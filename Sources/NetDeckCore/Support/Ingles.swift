@@ -2142,6 +2142,20 @@ enum Ingles {
         "Esperar prompt": "Wait for prompt",
         "Esperar texto": "Wait for text",
         "Pausa": "Pause",
+        "Escribe una orden en la pestaña y pulsa Intro": "Types a command in the tab and presses Enter",
+        "Espera a que el equipo vuelva a su prompt (como mucho «máx.» segundos)":
+            "Waits for the device to return to its prompt (at most “max.” seconds)",
+        "Espera a que salga un texto (expresión regular), como mucho «máx.» segundos":
+            "Waits for a text to appear (regular expression), at most “max.” seconds",
+        "Espera unos segundos sin mirar la salida": "Waits a few seconds without looking at the output",
+        "Una macro repite órdenes en la pestaña activa. Tras cada «Enviar», espera al prompt antes de seguir.":
+            "A macro repeats commands in the active tab. After each “Send”, it waits for the prompt before going on.",
+        "Ejemplo: Enviar «terminal length 0» → Esperar prompt → Enviar «show ip interface brief» → Esperar prompt.":
+            "Example: Send “terminal length 0” → Wait for prompt → Send “show ip interface brief” → Wait for prompt.",
+        "Esperar texto: sigue cuando aparece la expresión regular (p. ej. ^\\[OK\\]), como mucho los segundos de «máx.».":
+            "Wait for text: goes on when the regular expression appears (e.g. ^\\[OK\\]), at most the “max.” seconds.",
+        "● Grabar: escribe las órdenes en la pestaña y pulsa ■ en la barra; vuelves aquí con ellas.":
+            "● Record: type the commands in the tab and press ■ in the bar; you come back here with them.",
         "■ Parar la grabación": "■ Stop recording",
         "● Grabar macro en «%@»": "● Record macro in “%@”",
         "● Grabar macro": "● Record macro",
@@ -2394,7 +2408,6 @@ enum Ingles {
         "no se ha podido leer el Administrador de credenciales: escríbela tú": "Couldn't read Credential Manager: type the password yourself",
         "¿Guardar la %@contraseña de %@ en el Administrador de credenciales?": "Save the %@password for %@ in Credential Manager?",
         "%@%@ no guardada: el Administrador de credenciales no la ha aceptado%@\n": "%@%@ not saved: Credential Manager didn't accept it%@\n",
-        "Una orden por línea": "One command per line",
         "desplegado": "expanded",
         "plegado": "collapsed",
         "desplegado, %@ sesiones": "expanded, %@ sessions",
@@ -2662,13 +2675,6 @@ enum Ingles {
         "✗ sin prompt de usuario en 30s": "✗ no user prompt in 30 s",
         "✗ sin prompt de contraseña en 30s": "✗ no password prompt in 30 s",
         "✓ login completado": "✓ login completed",
-        "Pasos avanzados →": "Advanced steps →",
-        "← Órdenes simples": "← Simple commands",
-        "Añadir paso": "Add step",
-        "Eliminar paso": "Remove step",
-        "Pausa (s)": "Pause (s)",
-        "Tiempo (s)": "Time (s)",
-        "Orden": "Command",
         "Llavero de Windows": "Windows Credential Store",
         "Gestionar contrase\u{00F1}as\u{2026}": "Manage passwords\u{2026}",
         "Nombre de la credencial": "Credential name",

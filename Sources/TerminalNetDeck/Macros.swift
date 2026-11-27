@@ -117,10 +117,12 @@ struct MacroSheet: View {
             HStack(spacing: 8) {
                 Text(L("Añadir:")).font(t.ui(11)).foregroundStyle(SwiftUI.Color(t.dim))
                 ForEach(MacroStep.Kind.allCases, id: \.self) { k in
-                    NeonButton(title: k.title, icon: k.icon) { add(k) }
+                    NeonButton(title: k.title, icon: k.icon) { draft.steps.append(.blank(k)) }.help(k.help)
                 }
                 Spacer()
             }
+            Text(Macro.editorHelp.joined(separator: "\n"))
+                .font(t.ui(10.5)).foregroundStyle(SwiftUI.Color(t.dim)).fixedSize(horizontal: false, vertical: true)
             if let p = problem {
                 Text("✗ " + p).font(t.ui(11)).foregroundStyle(SwiftUI.Color(t.bad)).lineLimit(2)
             } else if !draft.dangerousLines.isEmpty {
@@ -151,8 +153,8 @@ struct MacroSheet: View {
                 TextField("", value: step.seconds, format: .number).frame(width: 52)
                 Text("s").font(t.ui(10)).foregroundStyle(SwiftUI.Color(t.dim))
             }
-            IconButton(icon: "chevron.up", help: L("Subir")) { move(i, -1) }.disabled(i == 0)
-            IconButton(icon: "chevron.down", help: L("Bajar")) { move(i, 1) }.disabled(i == draft.steps.count - 1)
+            IconButton(icon: "chevron.up", help: L("Subir")) { draft.moveStep(i, by: -1) }.disabled(i == 0)
+            IconButton(icon: "chevron.down", help: L("Bajar")) { draft.moveStep(i, by: 1) }.disabled(i == draft.steps.count - 1)
             IconButton(icon: "minus", help: L("Quitar")) { draft.steps.remove(at: i) }
         }
         .padding(.vertical, 3).padding(.horizontal, 6)
@@ -169,6 +171,10 @@ struct MacroSheet: View {
             NeonButton(title: L("Guardar"), icon: "checkmark", active: dirty) { _ = save() }
                 .disabled(busy || !dirty)
                 .keyboardShortcut("s")
+            if let tab = model.current {
+                Text(L("En «\(tab.title)»")).font(t.ui(10.5)).foregroundStyle(SwiftUI.Color(t.dim)).lineLimit(1)
+                    .truncationMode(.middle).frame(maxWidth: 140, alignment: .trailing)
+            }
             NeonButton(title: L("Reproducir aquí"), icon: "play.fill", tint: t.good) { play(toAll: false) }
                 .disabled(busy || problem != nil || model.current == nil)
                 .help(model.current.map { L("En «\($0.title)»") } ?? "")
@@ -183,14 +189,7 @@ struct MacroSheet: View {
 
     // MARK: acciones
 
-    private var problem: String? {
-        if let p = draft.problem { return p }
-        let n = draft.name.trimmingCharacters(in: .whitespaces).lowercased()
-        if library.macros.contains(where: { $0.id != draft.id && $0.name.lowercased() == n }) {
-            return L("ya hay una macro con ese nombre")
-        }
-        return nil
-    }
+    private var problem: String? { library.problem(saving: draft) }
 
     private func load() {
         guard !loaded else { return }
@@ -217,7 +216,7 @@ struct MacroSheet: View {
             draft = m
             baseline = m
         } else {
-            draft = Macro(name: library.uniqueName(L("macro")), steps: [.send(""), .prompt()])
+            draft = library.blankMacro()
             baseline = nil
         }
     }
@@ -249,10 +248,8 @@ struct MacroSheet: View {
 
     @discardableResult private func save() -> Bool {
         if let p = problem { message = "✗ " + p; return false }
-        var lib = library
-        var m = draft
-        m.name = m.name.trimmingCharacters(in: .whitespaces)
-        if let i = lib.macros.firstIndex(where: { $0.id == m.id }) { lib.macros[i] = m } else { lib.macros.append(m) }
+        let lib = library.saving(draft)
+        guard let m = lib.macro(draft.id) else { return false }
         if let e = model.saveMacros(lib) { message = "✗ " + e; return false }
         library = lib
         selected = m.id
@@ -265,12 +262,8 @@ struct MacroSheet: View {
     private func duplicate() {
         act {
             guard await confirmLeave() else { return }
-            var c = draft
-            c.id = UUID()
-            c.name = library.uniqueName(c.name)
-            c.steps = c.steps.map { MacroStep(kind: $0.kind, text: $0.text, seconds: $0.seconds) }
             selected = nil
-            draft = c
+            draft = library.duplicate(draft)
             baseline = nil
         }
     }
@@ -287,21 +280,6 @@ struct MacroSheet: View {
         message = L("✓ Borrada")
     }
 
-    private func add(_ k: MacroStep.Kind) {
-        switch k {
-        case .send: draft.steps.append(.send(""))
-        case .prompt: draft.steps.append(.prompt())
-        case .text: draft.steps.append(.text(""))
-        case .pause: draft.steps.append(.pause(1))
-        }
-    }
-
-    private func move(_ i: Int, _ d: Int) {
-        let j = i + d
-        guard draft.steps.indices.contains(j) else { return }
-        draft.steps.swapAt(i, j)
-    }
-
     /// Se reproduce tal como está (aunque no esté guardada): sólo con este clic.
     private func play(toAll: Bool) {
         let m = draft
@@ -313,15 +291,6 @@ struct MacroSheet: View {
 }
 
 extension MacroStep.Kind {
-    var title: String {
-        switch self {
-        case .send: L("Enviar")
-        case .prompt: L("Esperar prompt")
-        case .text: L("Esperar texto")
-        case .pause: L("Pausa")
-        }
-    }
-
     var icon: String {
         switch self {
         case .send: "return"

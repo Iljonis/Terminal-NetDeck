@@ -186,7 +186,9 @@ name, the app keeps that entry and tells you. External files are not rewritten; 
 - **Safe paste:** line by line, waiting for the prompt; it stops on CLI errors, pagers, unconfirmed dangerous commands
   (`reload`, `delete`…) or a password prompt.
 - **Device lists:** the same command on many devices behind a jump host, trying the password one device at a time.
-- **Macros:** record, edit and replay commands, wait for the prompt or some text and add pauses.
+- **Macros:** record, edit and replay commands, wait for the prompt or some text and add pauses, in the active
+  tab or in every MultiExec tab. Example: Send “terminal length 0” → Wait for prompt → Send
+  “show ip interface brief” → Wait for prompt.
 - **Button bar** with categories, F1–F12 keys and placeholders like `{{vlan=100}}`. Settings → Buttons **exports**
   them to a `.txt` to hand to a colleague and **imports** theirs (merged with yours without duplicates, or replacing
   them). Passwords never travel: only the name they're saved under in the Keychain.

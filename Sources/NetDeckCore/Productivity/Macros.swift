@@ -10,6 +10,26 @@ import Foundation
 public struct MacroStep: Codable, Hashable, Sendable, Identifiable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
         case send = "enviar", prompt, text = "texto", pause = "pausa"
+
+        /// El nombre en los editores (Mac y Windows).
+        public var title: String {
+            switch self {
+            case .send: L("Enviar")
+            case .prompt: L("Esperar prompt")
+            case .text: L("Esperar texto")
+            case .pause: L("Pausa")
+            }
+        }
+
+        /// La ayuda de su botón «Añadir:».
+        public var help: String {
+            switch self {
+            case .send: L("Escribe una orden en la pestaña y pulsa Intro")
+            case .prompt: L("Espera a que el equipo vuelva a su prompt (como mucho «máx.» segundos)")
+            case .text: L("Espera a que salga un texto (expresión regular), como mucho «máx.» segundos")
+            case .pause: L("Espera unos segundos sin mirar la salida")
+            }
+        }
     }
 
     /// (sólo para las listas de la interfaz; no se guarda)
@@ -74,6 +94,28 @@ public struct MacroStep: Codable, Hashable, Sendable, Identifiable {
         }
         return nil
     }
+
+    /// El paso nuevo de cada tipo («Añadir:» de los editores): enviar vacío, esperas de 20 s y pausa de 1 s.
+    public static func blank(_ kind: Kind) -> Self {
+        switch kind {
+        case .send: .send("")
+        case .prompt: .prompt()
+        case .text: .text("")
+        case .pause: .pause(1)
+        }
+    }
+
+    /// Los segundos escritos a mano: admite coma decimal («1,5») y espacios; nil si no es un número.
+    public static func parseSeconds(_ text: String) -> Double? {
+        let t = text.trimmed.replacingOccurrences(of: ",", with: ".")
+        guard !t.isEmpty, let v = Double(t), v.isFinite else { return nil }
+        return v
+    }
+
+    /// Los segundos para un campo de texto: «20» o «1.5» (se vuelven a leer con `parseSeconds`).
+    public var secondsText: String {
+        seconds == seconds.rounded() && abs(seconds) < 1e9 ? String(Int(seconds)) : String(seconds)
+    }
 }
 
 /// Una macro: nombre, pasos y si hay que confirmar antes de reproducirla.
@@ -103,6 +145,14 @@ public struct Macro: Codable, Hashable, Sendable, Identifiable {
         steps = try c.decode([MacroStep].self, forKey: .steps)
     }
 
+    /// La ayuda corta de los editores (junto a los pasos y cuando no hay ninguno).
+    public static var editorHelp: [String] {
+        [L("Una macro repite órdenes en la pestaña activa. Tras cada «Enviar», espera al prompt antes de seguir."),
+         L("Ejemplo: Enviar «terminal length 0» → Esperar prompt → Enviar «show ip interface brief» → Esperar prompt."),
+         L("Esperar texto: sigue cuando aparece la expresión regular (p. ej. ^\\[OK\\]), como mucho los segundos de «máx.»."),
+         L("● Grabar: escribe las órdenes en la pestaña y pulsa ■ en la barra; vuelves aquí con ellas.")]
+    }
+
     /// Las líneas que envía.
     public var lines: [String] { steps.filter { $0.kind == .send }.map(\.text) }
     /// Las peligrosas (para confirmarlas ANTES de empezar).
@@ -126,6 +176,12 @@ public struct Macro: Codable, Hashable, Sendable, Identifiable {
     /// Las líneas grabadas, cada una seguida de «esperar prompt».
     public static func recorded(_ lines: [String], timeout: Double = MacroStep.defaultTimeout) -> [MacroStep] {
         lines.flatMap { [MacroStep.send($0), .prompt(timeout: timeout)] }
+    }
+
+    /// Sube (-1) o baja (+1) el paso `i`; no hace nada si se sale de la lista.
+    public mutating func moveStep(_ i: Int, by d: Int) {
+        guard steps.indices.contains(i), steps.indices.contains(i + d) else { return }
+        steps.swapAt(i, i + d)
     }
 }
 
@@ -269,6 +325,36 @@ public struct MacroLibrary: Sendable, Equatable {
         var n = b, k = 2
         while taken.contains(n.lowercased()) { n = "\(b) \(k)"; k += 1 }
         return n
+    }
+
+    /// Una macro nueva para el editor: «macro», «macro 2»… con «Enviar» y «Esperar prompt» por rellenar.
+    public func blankMacro() -> Macro { Macro(name: uniqueName(L("macro")), steps: [.send(""), .prompt()]) }
+
+    /// Lo recién grabado, con un nombre libre (sin guardar todavía).
+    public func recordedMacro(_ lines: [String]) -> Macro { Macro(name: uniqueName(L("macro")), steps: Macro.recorded(lines)) }
+
+    /// «Duplicar»: la copia con otro id (y pasos con ids nuevos) y un nombre libre («nombre 2»…).
+    public func duplicate(_ m: Macro) -> Macro {
+        Macro(name: uniqueName(m.name), confirm: m.confirm,
+              steps: m.steps.map { MacroStep(kind: $0.kind, text: $0.text, seconds: $0.seconds) })
+    }
+
+    /// Por qué no se puede guardar `draft` aquí (sus pasos, o el nombre de otra), o nil.
+    public func problem(saving draft: Macro) -> String? {
+        if let p = draft.problem { return p }
+        let n = draft.name.trimmed.lowercased()
+        if macros.contains(where: { $0.id != draft.id && $0.name.trimmed.lowercased() == n }) {
+            return L("ya hay una macro con ese nombre")
+        }
+        return nil
+    }
+
+    /// Con `draft` guardada: sustituye la del mismo id o la añade al final (el nombre, sin espacios a los lados).
+    public func saving(_ draft: Macro) -> MacroLibrary {
+        var lib = self, m = draft
+        m.name = m.name.trimmed
+        if let i = lib.macros.firstIndex(where: { $0.id == m.id }) { lib.macros[i] = m } else { lib.macros.append(m) }
+        return lib
     }
 }
 

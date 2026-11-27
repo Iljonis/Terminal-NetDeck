@@ -117,7 +117,8 @@ final class NetDeckWindows: SwiftApplication {
     private let pararGrabacion = Button()
     private let macroConfirm = PanelTexto(idPrefix: "MacroConfirmar")
     private var macrosDemo = MacroLibrary()
-    private var automatizacionActiva: (tab: PestanaTerminal, abort: AbortSwitch)?
+    /// La secuencia en marcha (pegado seguro, login, macro) y sus pestañas: una, o las de MultiExec con «En MultiExec».
+    private var automatizacionActiva: (tabs: [PestanaTerminal], abort: AbortSwitch)?
     private let pararAutomatizacion = Button()
     private let tuneles = PanelTuneles()
     private let asistente = AsistenteInicio()
@@ -567,7 +568,7 @@ final class NetDeckWindows: SwiftApplication {
             }
             grupoMulti.canReceiveKeystrokes = { [weak self] io in
                 guard let self, let io = io as? EntradaMacro else { return false }
-                return !io.tab.closed && io.tab !== self.automatizacionActiva?.tab
+                return !io.tab.closed && !self.reservada(io.tab)
             }
         }
         botonMulti.click.addHandler { [weak self] _, _ in self?.multiExec() }
@@ -643,9 +644,15 @@ final class NetDeckWindows: SwiftApplication {
         contenidoTarjeta.children.append(macros.view)
         macros.onClose = { [weak self] in self?.showPanel(nil) }
         macros.onSave = { [weak self] in self?.saveMacro($0) }
-        macros.onPlay = { [weak self] in self?.playMacro($0) }
+        macros.onPlay = { [weak self] macro, todas in self?.playMacro(macro, enMultiExec: todas) }
         macros.onRecord = { [weak self] in self?.startRecording() }
         macros.onDelete = { [weak self] in self?.confirmMacroDeletion($0) }
+        macros.onDiscard = { [weak self] nombre, seguir in self?.confirmMacroDiscard(nombre, seguir) }
+        macros.activeTab = { [weak self] in
+            guard let tab = self?.selected, !tab.closed, !tab.route.isLocal, [.ssh, .telnet].contains(tab.route.transport) else { return nil }
+            return tab.title
+        }
+        macros.multiExecOn = { [weak self] in self?.multiActivo == true }
         macroConfirm.onCancel = { [weak self] in self?.showMacros() }
         Grid.setRow(hojaConexion.view, Int32(2))
         contenidoTarjeta.children.append(hojaConexion.view)
@@ -1814,7 +1821,7 @@ final class NetDeckWindows: SwiftApplication {
             estado = L("No hay ningún terminal abierto")
             return
         }
-        guard automatizacionActiva?.tab !== selected else { return }
+        guard !reservada(selected) else { return }
         guard let text = pasteboardText(), !text.isEmpty else {
             estado = L("El portapapeles no tiene texto")
             return
@@ -1856,7 +1863,7 @@ final class NetDeckWindows: SwiftApplication {
 
     private func confirmPaste() {
         guard let pending = pendingPaste, selected === pending.tab, !pending.tab.closed,
-              automatizacionActiva?.tab !== pending.tab else {
+              !reservada(pending.tab) else {
             showPanel(nil)
             return
         }
@@ -1951,7 +1958,7 @@ final class NetDeckWindows: SwiftApplication {
         let targets = MainActor.assumeIsolated {
             terminals.filter { tab in
                 let id = ObjectIdentifier(tab)
-                guard tab.route.acceptsMultiExec, !tab.closed, tab !== automatizacionActiva?.tab,
+                guard tab.route.acceptsMultiExec, !tab.closed, !reservada(tab),
                       !entrandoPorLista.contains(id), !excluidasMulti.contains(id),
                       let control = clavesTerminal[id], control.conectado else { return false }
                 return PromptRule.isPrompt(control.io.cursorLine, custom: control.io.promptRule)
@@ -2283,7 +2290,7 @@ final class NetDeckWindows: SwiftApplication {
                         return
                     }
                     let abort = AbortSwitch()
-                    self.automatizacionActiva = (tab, abort)
+                    self.automatizacionActiva = ([tab], abort)
                     self.pararAutomatizacion.visibility = .visible
                     self.showPanel(nil)
                     self.estado = L("Login «%@»").replacingOccurrences(of: "%@", with: bname) + L(" · Esc para cortar")
@@ -2349,7 +2356,7 @@ final class NetDeckWindows: SwiftApplication {
         }
         if button.mode == .type {
             let io = makeTerminalInput(tab)
-            guard automatizacionActiva?.tab !== tab, grabando?.tab !== tab,
+            guard !reservada(tab), grabando?.tab !== tab,
                   MainActor.assumeIsolated({ PromptRule.isPrompt(io.cursorLine, custom: io.promptRule) }) else {
                 estado = L("Espera al prompt de la sesión antes de enviar órdenes")
                 return
@@ -2372,30 +2379,22 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func saveMacro(_ macro: Macro) {
-        if let problem = macro.problem {
-            estado = L("✗ macro no válida: \(problem)")
-            return
-        }
         let loaded = isDemo ? nil : MacroLibrary.load()
         if let error = loaded?.error {
             estado = error
             return
         }
-        var library = loaded?.library ?? macrosDemo
-        guard library.uniqueName(macro.name, except: macro.id) == macro.name else {
-            estado = L("ya hay una macro con ese nombre")
+        let current = loaded?.library ?? macrosDemo
+        if let problem = current.problem(saving: macro) {
+            estado = "✗ " + problem
             return
         }
-        if let index = library.macros.firstIndex(where: { $0.id == macro.id }) {
-            library.macros[index] = macro
-        } else {
-            library.macros.append(macro)
-        }
+        let library = current.saving(macro)
         do {
             if isDemo { macrosDemo = library } else { try library.save() }
-            macros.clearDraft()
+            // (la guardada sigue elegida, como en el Mac)
             macros.show(library, selected: macro.id)
-            estado = L("✓ Macro «\(macro.name)» guardada")
+            estado = L("✓ Macro «\(library.macro(macro.id)?.name ?? macro.name)» guardada")
         } catch {
             estado = L("No se puede guardar: \(error.localizedDescription)")
         }
@@ -2409,6 +2408,18 @@ final class NetDeckWindows: SwiftApplication {
         showPanel(macroConfirm.view)
     }
 
+    /// Cambiar de macro (o grabar) con cambios sin guardar: descartarlos o volver al editor (Cancelar).
+    private func confirmMacroDiscard(_ nombre: String, _ seguir: @escaping () -> Void) {
+        macroConfirm.show(title: L("La macro «\(nombre)» tiene cambios sin guardar"), hint: "", text: "",
+                          editable: false, confirmTitle: L("Descartar"), destructivo: true)
+        macroConfirm.onConfirm = { [weak self] _ in
+            guard let self else { return }
+            self.showPanel(self.macros.view)
+            seguir()
+        }
+        showPanel(macroConfirm.view)
+    }
+
     private func deleteMacro(_ id: Macro.ID) {
         let loaded = isDemo ? nil : MacroLibrary.load()
         if let error = loaded?.error {
@@ -2419,8 +2430,9 @@ final class NetDeckWindows: SwiftApplication {
         library.macros.removeAll { $0.id == id }
         do {
             if isDemo { macrosDemo = library } else { try library.save() }
-            macros.clearDraft()
-            showMacros()
+            macros.show(library, selected: library.macros.first?.id)
+            showPanel(macros.view)
+            estado = L("✓ Borrada")
         } catch {
             estado = error.localizedDescription
         }
@@ -2433,8 +2445,15 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func startRecording() {
-        guard grabando == nil, let tab = selected, !tab.closed, !tab.route.isLocal,
-              [.ssh, .telnet].contains(tab.route.transport), automatizacionActiva?.tab !== tab else { return }
+        guard grabando == nil else { return }
+        guard let tab = selected, !tab.closed, !tab.route.isLocal, [.ssh, .telnet].contains(tab.route.transport) else {
+            estado = L("✗ Para grabar una macro, abre antes una pestaña de terminal")
+            return
+        }
+        guard !reservada(tab) else {
+            estado = L("Ya hay un envío en curso")
+            return
+        }
         let io = makeTerminalInput(tab)
         guard MainActor.assumeIsolated({ PromptRule.isPrompt(io.cursorLine, custom: io.promptRule) }) else {
             estado = L("Espera al prompt de la sesión antes de grabar")
@@ -2457,7 +2476,7 @@ final class NetDeckWindows: SwiftApplication {
         grabando = nil
         pararGrabacion.visibility = .collapsed
         let lines = MainActor.assumeIsolated { recording.recorder.lines }
-        showMacros()
+        showMacros()                                       // (y, con órdenes, lo grabado como macro nueva sin guardar)
         if lines.isEmpty {
             estado = L("Grabación parada: no hay órdenes que guardar")
         } else {
@@ -2466,57 +2485,100 @@ final class NetDeckWindows: SwiftApplication {
         }
     }
 
-    private func playMacro(_ macro: Macro, on target: PestanaTerminal? = nil) {
-        guard let tab = target ?? selected, !tab.closed, !tab.route.isLocal,
-              [.ssh, .telnet].contains(tab.route.transport) else {
-            estado = L("No hay pestañas SSH o Telnet abiertas")
-            return
+    /// En la pestaña activa (o en `target`) o, con `enMultiExec`, en las de MultiExec que aceptan lo repartido (ni las
+    /// que se autentican ni las sacadas del grupo), como «En MultiExec» del Mac.
+    private func playMacro(_ macro: Macro, on target: PestanaTerminal? = nil, enMultiExec: Bool = false) {
+        let tabs: [PestanaTerminal]
+        if enMultiExec {
+            tabs = !multiActivo ? [] : MainActor.assumeIsolated {
+                grupoMulti.terminals.filter { grupoMulti.accepts($0) }.compactMap { ($0 as? EntradaMacro)?.tab }
+                    .filter { !$0.closed && $0.route.acceptsMultiExec }
+            }
+            guard !tabs.isEmpty else {
+                estado = L("✗ No hay ninguna pestaña donde reproducir «\(macro.name)»")
+                return
+            }
+        } else {
+            guard let tab = target ?? selected, !tab.closed, !tab.route.isLocal,
+                  [.ssh, .telnet].contains(tab.route.transport) else {
+                estado = L("No hay pestañas SSH o Telnet abiertas")
+                return
+            }
+            tabs = [tab]
         }
         if macro.confirm || !macro.dangerousLines.isEmpty {
             macroConfirm.show(title: L("¿Reproducir «\(macro.name)»?"),
-                              hint: L("\(macro.lines.count) órdenes en \(tab.title)"),
+                              hint: L("\(macro.lines.count) órdenes en \(tabs.map(\.title).joined(separator: ", "))"),
                               text: macro.lines.joined(separator: "\n"), editable: false,
                               confirmTitle: L("Reproducir"))
-            macroConfirm.onConfirm = { [weak self, weak tab] _ in
-                guard let self, let tab else { return }
-                self.runMacro(macro, on: tab, allowDangerous: true)
+            macroConfirm.onConfirm = { [weak self] _ in
+                self?.runMacro(macro, on: tabs, enMultiExec: enMultiExec, allowDangerous: true)
             }
             showPanel(macroConfirm.view)
         } else {
-            runMacro(macro, on: tab, allowDangerous: false)
+            runMacro(macro, on: tabs, enMultiExec: enMultiExec, allowDangerous: false)
         }
     }
 
-    private func runMacro(_ macro: Macro, on tab: PestanaTerminal, allowDangerous: Bool) {
-        startAutomation(on: tab, title: L("▶ «\(macro.name)»")) { [weak self] io, abort in
-            let report = await MacroPlayer(allowDangerous: allowDangerous).run(macro, on: io, abort: abort)
-            return self?.macroResult(report) ?? ""
+    private func runMacro(_ macro: Macro, on tabs: [PestanaTerminal], enMultiExec: Bool, allowDangerous: Bool) {
+        let player = MacroPlayer(allowDangerous: allowDangerous)
+        guard enMultiExec else {
+            guard let tab = tabs.first else { return }
+            startAutomation(on: tab, title: L("▶ «\(macro.name)»")) { [weak self] io, abort in
+                let report = await player.run(macro, on: io, abort: abort)
+                return self?.macroResult(report) ?? ""
+            }
+            return
+        }
+        // (todas a la vez, cada una a su ritmo; un Esc en cualquiera de ellas, o ■, las para todas)
+        let grupo = grupoMulti
+        startAutomation(on: tabs, title: L("▶ «\(macro.name)»") + " ×\(tabs.count)") { [weak self] _, abort in
+            let reports = await grupo.run(macro, player: player, abort: abort)
+            guard let self else { return "" }
+            let failed = reports.contains { $0.outcome != .completed }
+            return (failed ? "✗ " : "") + L("«\(macro.name)» en \(reports.count): ")
+                + reports.map(self.macroResult).joined(separator: " · ")
         }
     }
 
+    /// ¿La reserva una secuencia en marcha? (su teclado sólo sirve para cortarla)
+    private func reservada(_ tab: PestanaTerminal?) -> Bool {
+        guard let tab else { return false }
+        return automatizacionActiva?.tabs.contains { $0 === tab } == true
+    }
+
+    /// Una secuencia en la pestaña a la vista (o en una separada).
     private func startAutomation(on tab: PestanaTerminal, title: String,
                                  run: @escaping @MainActor (EntradaMacro, AbortSwitch) async -> String) {
+        guard !tab.closed, selected === tab || ventanasPestana[ObjectIdentifier(tab)] != nil else { return }
+        startAutomation(on: [tab], title: title) { ios, abort in await run(ios[0], abort) }
+    }
+
+    /// Reserva `tabs` mientras dura `run` (todas en su prompt y ninguna grabando) y deja el resultado en la barra.
+    private func startAutomation(on tabs: [PestanaTerminal], title: String,
+                                 run: @escaping @MainActor ([EntradaMacro], AbortSwitch) async -> String) {
         guard automatizacionActiva == nil else {
             estado = L("Ya hay un envío en curso")
             return
         }
-        guard !tab.closed, selected === tab || ventanasPestana[ObjectIdentifier(tab)] != nil else { return }
+        let tabs = tabs.filter { !$0.closed }
+        guard !tabs.isEmpty else { return }
         let abort = AbortSwitch()
-        guard grabando?.tab !== tab else {
+        guard !tabs.contains(where: { grabando?.tab === $0 }) else {
             estado = L("Para la grabación antes de enviar órdenes en esa pestaña")
             return
         }
-        let io = makeTerminalInput(tab)
-        guard MainActor.assumeIsolated({ PromptRule.isPrompt(io.cursorLine, custom: io.promptRule) }) else {
+        let ios = tabs.map(makeTerminalInput)
+        guard MainActor.assumeIsolated({ ios.allSatisfy { PromptRule.isPrompt($0.cursorLine, custom: $0.promptRule) } }) else {
             estado = L("Espera al prompt de la sesión antes de enviar órdenes")
             return
         }
-        automatizacionActiva = (tab, abort)
+        automatizacionActiva = (tabs, abort)
         showPanel(nil)
         pararAutomatizacion.visibility = .visible
         estado = title + L(" · Esc para cortar")
         Task { @MainActor [weak self] in
-            let result = await run(io, abort)
+            let result = await run(ios, abort)
             self?.onUI { app in
                 app.automatizacionActiva = nil
                 app.pararAutomatizacion.visibility = .collapsed
@@ -3643,7 +3705,7 @@ final class NetDeckWindows: SwiftApplication {
                 else if self.panelesSFTP[ObjectIdentifier(session)]?.iniciado == false {
                     self.intentarLateralSFTP(session, forzar: false)
                 }
-                if session.closed, self.automatizacionActiva?.tab === session { self.automatizacionActiva?.abort.trip() }
+                if session.closed, self.reservada(session) { self.automatizacionActiva?.abort.trip() }
                 if session.closed, self.grabando?.tab === session { self.finishRecording() }
                 if let detached = self.ventanasPestana[ObjectIdentifier(session)] {
                     self.renderDetached(detached)
@@ -4059,7 +4121,7 @@ final class NetDeckWindows: SwiftApplication {
 
     private func closeSelected() {
         guard let selected else { return }
-        if automatizacionActiva?.tab === selected { automatizacionActiva?.abort.trip() }
+        if reservada(selected) { automatizacionActiva?.abort.trip() }
         let acabaGrabacion = grabando?.tab === selected
         selected.close()
         removeFromMain(selected)
@@ -4089,7 +4151,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func detach(_ tab: PestanaTerminal) {
-        guard !tab.closed, automatizacionActiva?.tab !== tab, grabando?.tab !== tab else { return }
+        guard !tab.closed, !reservada(tab), grabando?.tab !== tab else { return }
         let id = ObjectIdentifier(tab)
         let window = Window()
         let vista = VistaTerminal(id: "PantallaTerminalSeparada")
@@ -4140,7 +4202,7 @@ final class NetDeckWindows: SwiftApplication {
             }
             guard !tab.closed, let keys = self.keySequence(args.key.rawValue, tab: tab) else { return }
             args.handled = true
-            if self.automatizacionActiva?.tab === tab {
+            if self.reservada(tab) {
                 guard AbortKey.isAbort(keys.utf8) else { return }
                 self.automatizacionActiva?.abort.trip()
                 if keys == "\u{1b}" { return }
@@ -4153,7 +4215,7 @@ final class NetDeckWindows: SwiftApplication {
             let text = String(args.character)
             guard text.rangeOfCharacter(from: .controlCharacters) == nil else { return }
             args.handled = true
-            if self.automatizacionActiva?.tab !== tab { self.emitirTecleo(text, a: tab) }
+            if !self.reservada(tab) { self.emitirTecleo(text, a: tab) }
         }
         window.closed.addHandler { [weak self] _, _ in
             if let self, let tab = ventanasPestana.removeValue(forKey: id)?.session {
@@ -4373,7 +4435,7 @@ final class NetDeckWindows: SwiftApplication {
             guard let self, let args, let tab = self.terminalEn(index), !tab.closed,
                   let bytes = self.keySequence(args.key.rawValue, tab: tab) else { return }
             args.handled = true
-            if self.automatizacionActiva?.tab === tab {
+            if self.reservada(tab) {
                 guard AbortKey.isAbort(bytes.utf8) else { return }
                 self.automatizacionActiva?.abort.trip()
                 if bytes == "\u{1b}" { return }
@@ -4386,7 +4448,7 @@ final class NetDeckWindows: SwiftApplication {
             let text = String(args.character)
             guard text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return }
             args.handled = true
-            if self.automatizacionActiva?.tab !== tab {
+            if !self.reservada(tab) {
                 self.emitirTecleo(text, a: tab)
             }
         }

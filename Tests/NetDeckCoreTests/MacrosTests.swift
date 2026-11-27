@@ -98,6 +98,64 @@ import Testing
     }
 }
 
+/// Lo que comparten los editores de macros del Mac y de Windows (paridad: una sola lógica).
+@Suite struct MacroEditorTests {
+    @Test func segundosConComaOPunto() {
+        #expect(MacroStep.parseSeconds("1,5") == 1.5)
+        #expect(MacroStep.parseSeconds(" 20 ") == 20)
+        #expect(MacroStep.parseSeconds("0.1") == 0.1)
+        #expect(MacroStep.parseSeconds("") == nil)
+        #expect(MacroStep.parseSeconds("abc") == nil)
+        #expect(MacroStep.parseSeconds("inf") == nil)
+        #expect(MacroStep.prompt(timeout: 20).secondsText == "20")
+        #expect(MacroStep.pause(1.5).secondsText == "1.5")
+        #expect(MacroStep.parseSeconds(MacroStep.pause(0.1).secondsText) == 0.1)
+    }
+
+    @Test func pasoNuevoDeCadaTipo() {
+        #expect(MacroStep.blank(.send) == .send(""))
+        #expect(MacroStep.blank(.prompt) == .prompt())
+        #expect(MacroStep.blank(.text) == .text(""))
+        #expect(MacroStep.blank(.pause) == .pause(1))
+        #expect(MacroStep.blank(.pause).problem == nil && MacroStep.blank(.prompt).problem == nil)
+        #expect(MacroStep.blank(.send).problem != nil)
+    }
+
+    @Test func subirYBajarPasos() {
+        var m = Macro(name: "m", steps: [.send("a"), .prompt(), .send("b")])
+        m.moveStep(2, by: -1)
+        #expect(m.steps == [.send("a"), .send("b"), .prompt()])
+        m.moveStep(0, by: -1)                                     // (se sale: no cambia)
+        m.moveStep(2, by: 1)
+        #expect(m.steps == [.send("a"), .send("b"), .prompt()])
+    }
+
+    @Test func nuevaGrabadaYDuplicada() {
+        let base = Macro(name: "macro", confirm: true, steps: [.send("show clock"), .prompt(timeout: 10)])
+        let lib = MacroLibrary(macros: [base])
+        let nueva = lib.blankMacro()
+        #expect(nueva.name == "macro 2" && nueva.steps == [.send(""), .prompt()])
+        #expect(lib.recordedMacro(["show clock"]).steps == Macro.recorded(["show clock"]))
+        let copia = lib.duplicate(base)
+        #expect(copia.id != base.id && copia.name == "macro 2" && copia.confirm)
+        #expect(copia.steps == base.steps && Set(copia.steps.map(\.id)).isDisjoint(with: base.steps.map(\.id)))
+    }
+
+    @Test func guardarElBorrador() {
+        let a = Macro(name: "Ver", steps: [.send("show clock")])
+        let lib = MacroLibrary(macros: [a])
+        #expect(lib.problem(saving: Macro(name: " ver ", steps: [.send("show version")])) == L("ya hay una macro con ese nombre"))
+        #expect(lib.problem(saving: Macro(name: "x", steps: [])) == L("sin pasos"))
+        var editada = a
+        editada.name = " Ver "
+        #expect(lib.problem(saving: editada) == nil)
+        let guardada = lib.saving(editada)
+        #expect(guardada.macros.count == 1 && guardada.macros[0].name == "Ver")
+        let otra = Macro(name: "Otra", steps: [.send("show users")])
+        #expect(lib.saving(otra).macros.map(\.name) == ["Ver", "Otra"])
+    }
+}
+
 @Suite @MainActor struct MacroRecorderTests {
     func type(_ r: MacroRecorder, _ text: String, _ io: FakeTerminal) {
         for b in Array(text.utf8) { r.feed([b], from: io) }
