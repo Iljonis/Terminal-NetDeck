@@ -45,7 +45,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Importar y exportar `botones.txt` | ⚙️ | `ButtonFile.merge` |
 | Macros: duplicar, subir/bajar, MultiExec | ⚙️ | Operaciones puras por mover a `MacroLibrary` |
 | Túneles: saltos y duplicar | ⚙️ | `Tunnel.jump` existe; falta la interfaz |
-| SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | ❌ | Modelo por extraer (`RemoteListing`, `TransferCenter`) |
+| SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | 🟡 | Aspecto, filtro, ocultos, orden y atrás/adelante ya en las dos (`RemoteListing`, `RemoteHistory`; Windows sin compilar). Faltan selección múltiple, arrastrar y soltar, cola, «Enviar a…» y `verifyTransfers` (`TransferCenter` por extraer) |
 | Editor de resaltado con vista previa | 🟡 | Windows edita el YAML; validación y recuento por extraer |
 | Temas: 51 y importar `.tema` | ✅ | Falta exportar `.tema` ⚙️ |
 | Asistente de primer arranque (7 pasos) | 🟡 | Falta la vista previa al pasar el ratón |

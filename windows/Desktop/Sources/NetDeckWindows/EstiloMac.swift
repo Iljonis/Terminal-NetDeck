@@ -10,6 +10,8 @@ struct EstiloMac {
     static let idPorDefecto = "liquid-glass"
     static var fuenteInterfaz = FontFamily("Segoe UI Variable, Segoe UI")
     static let fuenteIconos = FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets")
+    /// La de rutas y listados (el `mono` del Mac).
+    static let fuenteMono = FontFamily("Cascadia Mono, Consolas")
     /// El del tema elegido ahora (lo fija `aplicarMarco`): para lo que se pinta fuera del marco o sin recibirlo.
     static var actual = EstiloMac(tema: nil)
 
@@ -240,4 +242,26 @@ enum Glifo {
     static let aviso = "\u{E7BA}"
     static let info = "\u{E946}"
     static let descargar = "\u{E896}"
+    // Explorador SFTP/FTP (códigos comprobados en las tablas de Segoe Fluent Icons y Segoe MDL2 Assets de Microsoft)
+    static let atras = "\u{E72B}"
+    static let adelante = "\u{E72A}"
+    static let arriba = "\u{E74A}"
+    static let inicio = "\u{E80F}"
+    static let nuevaCarpeta = "\u{E8F4}"
+    static let subir = "\u{E898}"
+    static let renombrar = "\u{E8AC}"
+    static let borrar = "\u{E74D}"
+    static let ver = "\u{E890}"
+    static let masOpciones = "\u{E712}"
+    static let copiar = "\u{E8C8}"
+    static let cursorTexto = "\u{E933}"
+    static let candado = "\u{E72E}"
+    static let documento = "\u{E8A5}"
+    static let enlace = "\u{E71B}"
+    static let codigo = "\u{E943}"
+    static let paquete = "\u{E7B8}"
+    static let desconocido = "\u{E9CE}"
+    static let error = "\u{E783}"
+    static let espera = "\u{E916}"
+    static let flechaArriba = "\u{E70E}"
 }
