@@ -13,45 +13,32 @@ struct ThemeGallery: View {
     var body: some View {
         let all = model.themes.all
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(Theme.groups + [""], id: \.self) { g in
-                let items = all.filter { $0.theme.group == g || (g.isEmpty && !Theme.groups.contains($0.theme.group)) }
-                if !items.isEmpty {
-                    HStack {
-                        Text(g.isEmpty ? L("OTROS") : L(nombre: g).uppercased()).font(t.ui(10, .bold)).tracking(2.5)
-                            .foregroundStyle(SwiftUI.Color(t.accent2))
-                        Rectangle().fill(SwiftUI.Color(t.accent2).opacity(0.25)).frame(height: 1)
-                        Text("\(items.count)").font(t.ui(9.5)).foregroundStyle(SwiftUI.Color(t.dim))
-                    }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 186), spacing: 12)], spacing: 12) {
-                        ForEach(items, id: \.theme.id) { item in
-                            // (con sus colores a medida, si los tiene: se ve como queda y lo dice)
-                            let mine = model.themes.overrides[item.theme.id]
-                            ThemeCard(theme: ThemeOverrides.effective(item.theme, mine, solid: false),
-                                      active: item.theme.id == active, badge: badge(item.source, custom: mine != nil))
-                                .onTapGesture { select(item.theme.id) }
-                                .onHover { hover($0 ? item.theme.id : nil) }
-                                .pressable(item.theme.name, selected: item.theme.id == active) { select(item.theme.id) }
-                                .themedContextMenu {
-                                    Button(L("Usar «\(item.theme.name)»")) { select(item.theme.id) }
-                                    if item.source == .imported, let remove {
-                                        Button(L("Quitar (importado)")) { remove(item.theme.id) }
-                                    }
+            ForEach(ThemeLibrary.grouped(all) { $0.theme.group }, id: \.group) { entry in
+                HStack {
+                    Text(ThemeLibrary.groupTitle(entry.group)).font(t.ui(10, .bold)).tracking(2.5)
+                        .foregroundStyle(SwiftUI.Color(t.accent2))
+                    Rectangle().fill(SwiftUI.Color(t.accent2).opacity(0.25)).frame(height: 1)
+                    Text("\(entry.items.count)").font(t.ui(9.5)).foregroundStyle(SwiftUI.Color(t.dim))
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 186), spacing: 12)], spacing: 12) {
+                    ForEach(entry.items, id: \.theme.id) { item in
+                        // (con sus colores a medida, si los tiene: se ve como queda y lo dice)
+                        let mine = model.themes.overrides[item.theme.id]
+                        ThemeCard(theme: ThemeOverrides.effective(item.theme, mine, solid: false),
+                                  active: item.theme.id == active, badge: item.source.badge(custom: mine != nil))
+                            .onTapGesture { select(item.theme.id) }
+                            .onHover { hover($0 ? item.theme.id : nil) }
+                            .pressable(item.theme.name, selected: item.theme.id == active) { select(item.theme.id) }
+                            .themedContextMenu {
+                                Button(L("Usar «\(item.theme.name)»")) { select(item.theme.id) }
+                                if item.source == .imported, let remove {
+                                    Button(L("Quitar (importado)")) { remove(item.theme.id) }
                                 }
-                        }
+                            }
                     }
                 }
             }
         }
-    }
-
-    private func badge(_ s: ThemeLibrary.Source, custom: Bool) -> String? {
-        let source: String? = switch s {
-        case .imported: L("importado")
-        case .netdeck: L("local")
-        default: nil
-        }
-        let all = [source, custom ? L("personalizado") : nil].compactMap(\.self)
-        return all.isEmpty ? nil : all.joined(separator: " · ")
     }
 }
 

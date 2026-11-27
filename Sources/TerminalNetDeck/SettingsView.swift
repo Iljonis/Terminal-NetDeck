@@ -342,11 +342,7 @@ struct FontSettings: View {
     }
 
     /// Todas las fuentes que recomiendan los temas (instalados y del catálogo).
-    private var catalog: [String] {
-        let all = model.themes.all.map(\.theme)
-        var seen = Set<String>()
-        return all.flatMap(\.fonts).filter { seen.insert($0).inserted }.sorted()
-    }
+    private var catalog: [String] { Theme.fontCatalog(model.themes.all.map(\.theme)) }
 
     private func install(_ f: String) {
         installing = f
@@ -374,10 +370,7 @@ struct HighlightSettings: View {
             Section {
                 Toggle(L("Resaltar la salida de los equipos"), isOn: $s.highlightEnabled)
                 ThemedPicker(L("Reglas"), selection: $s.highlightSource) { o in
-                    o.append((AppSettings.HighlightSource.auto, L("Automático")))
-                    o.append((AppSettings.HighlightSource.netdeck, L("Reglas incluidas (chromaterm.yml)")))
-                    o.append((AppSettings.HighlightSource.app, L("Las de la app")))
-                    o.append((AppSettings.HighlightSource.custom, L("Personalizadas")))
+                    for x in AppSettings.HighlightSource.allCases { o.append((x, x.label)) }
                 }
                 Toggle(L("Con los colores del tema"), isOn: $s.highlightThemeColors)
                 HStack {
