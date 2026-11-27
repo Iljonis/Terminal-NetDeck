@@ -48,6 +48,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | ❌ | Modelo por extraer (`RemoteListing`, `TransferCenter`) |
 | Editor de resaltado con vista previa | 🟡 | Windows edita el YAML; validación y recuento por extraer |
 | Temas: 51 y importar `.tema` | ✅ | Falta exportar `.tema` ⚙️ |
+| Halo de neón de los temas y pestañas con chaflán | 🟡 | Regla y caída de la luz una vez en el núcleo (`Theme.glows`, `NeonGlow`); Windows lo pinta con aros y degradados, sin Composition (2026-11-27, sin compilar): pestaña elegida, punto de estado, iconos activos, «VISTA», botones al pasar el ratón, buscador con foco, panel activo, barra de estado y REC. Faltan el parpadeo de REC, los separadores, la raya de los menús, la fila elegida de la barra lateral y calibrarlo con capturas de las dos apps |
 | Asistente de primer arranque (7 pasos) | 🟡 | Falta la vista previa al pasar el ratón |
 | Credenciales, listas, vista dividida, MultiExec en vivo | ✅ | |
 | Accesibilidad | 🟡 | Windows no detecta el alto contraste del sistema |

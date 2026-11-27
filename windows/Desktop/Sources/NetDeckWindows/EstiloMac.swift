@@ -2,6 +2,7 @@ import Foundation
 import NetDeckCore
 import struct UWP.Color
 import struct UWP.FontWeight
+import struct WindowsFoundation.Point
 import WinUI
 
 /// El marco de la ventana como el del Mac (barra con pestañas e iconos, barra lateral, barra de estado): los colores
@@ -65,6 +66,101 @@ struct EstiloMac {
 
     static func radio(_ r: Double) -> CornerRadius { CornerRadius(topLeft: r, topRight: r, bottomRight: r, bottomLeft: r) }
 
+    // MARK: Halo de neón (el `.shadow(color:radius:)` del Mac, sin Composition: aros, degradados y `NeonGlow`)
+    // no verificado en Windows
+
+    /// Con halo: el estilo de neón o «brillo = sí» (`Theme.glows`, la regla del Mac).
+    var brilla: Bool { tema.glows }
+    /// El radio de la sombra del Mac, o 0 si el tema no brilla (el `glow(_:)` del Mac).
+    func halo(_ r: Double) -> Double { brilla ? r : 0 }
+    /// Esquina superior derecha cortada de las pestañas y del chip «VISTA» en neón (`ChamferShape` del Mac); nil en los
+    /// demás, con las esquinas de `esquinasPestana`.
+    var chaflan: Double? { tema.style == .neon ? 9 : nil }
+    var esquinasPestana: Double { tema.style == .fluent ? 6 : 10 }
+
+    /// Enciende (o apaga) el halo de un elemento: `color` con la opacidad y el radio de la sombra del Mac.
+    func halo(para h: Halo, color: Color, opacidad: Double, radio: Double, esquinas: Double = 6, encendido: Bool = true) {
+        h.pintar(color, aros: NeonGlow.rings(radius: halo(radio), opacity: encendido ? opacidad : 0), esquinas: esquinas)
+    }
+
+    /// Punto de estado o de grabación (un círculo de `diametro`) con su halo detrás: degradado radial `NeonGlow.dotStops`.
+    func punto(_ color: Color, diametro: Double, opacidad: Double, radio: Double) -> Grid {
+        let caja = Grid()
+        caja.width = diametro
+        caja.height = diametro
+        caja.verticalAlignment = .center
+        caja.isHitTestVisible = false
+        let paradas = NeonGlow.dotStops(diameter: diametro, radius: halo(radio), opacity: opacidad)
+        if !paradas.isEmpty {
+            let lado = diametro + 2 * NeonGlow.extent(halo(radio))
+            let luz = Ellipse()
+            luz.width = lado
+            luz.height = lado
+            let m = -(lado - diametro) / 2                  // (fuera de la caja: no la agranda)
+            luz.margin = Thickness(left: m, top: m, right: m, bottom: m)
+            let pincel = RadialGradientBrush()
+            pincel.mappingMode = .relativeToBoundingBox
+            pincel.center = Point(x: 0.5, y: 0.5)
+            pincel.gradientOrigin = pincel.center
+            pincel.radiusX = 0.5
+            pincel.radiusY = 0.5
+            for p in paradas { pincel.gradientStops.append(Self.parada(color, p)) }
+            luz.fill = pincel
+            caja.children.append(luz)
+        }
+        let disco = Ellipse()
+        disco.fill = SolidColorBrush(color)
+        caja.children.append(disco)
+        return caja
+    }
+
+    /// El halo de una línea fina de neón (`NeonLine` del Mac: la barra de estado) en `banda`, una franja que se pone
+    /// encima de la línea, centrada en ella (arriba del todo de su celda) y sin recibir el ratón. Sin brillo, oculta.
+    func lineaNeon(_ banda: Border, color: Color, opacidad: Double = 0.6, radio: Double = 3, grosor: Double = 1) {
+        let paradas = NeonGlow.lineStops(width: grosor, radius: halo(radio), opacity: opacidad)
+        let alcance = NeonGlow.extent(halo(radio))
+        banda.isHitTestVisible = false
+        banda.verticalAlignment = .top
+        banda.visibility = paradas.isEmpty ? .collapsed : .visible
+        banda.height = grosor + 2 * alcance
+        banda.margin = Thickness(left: 0, top: -alcance, right: 0, bottom: 0)
+        let pincel = LinearGradientBrush()
+        pincel.startPoint = Point(x: 0.5, y: 0)
+        pincel.endPoint = Point(x: 0.5, y: 1)
+        for p in paradas { pincel.gradientStops.append(Self.parada(color, p)) }
+        banda.background = pincel
+    }
+
+    static func conAlfa(_ c: Color, _ alfa: Double) -> Color {
+        Color(a: UInt8(max(0, min(255, (Double(c.a) * alfa).rounded()))), r: c.r, g: c.g, b: c.b)
+    }
+
+    private static func parada(_ c: Color, _ p: NeonGlow.Stop) -> GradientStop {
+        let paso = GradientStop()
+        paso.offset = p.offset
+        paso.color = conAlfa(c, p.alpha)
+        return paso
+    }
+
+    /// Forma de una pestaña (o del chip «VISTA»): en neón, el chaflán lo dibuja el halo detrás del botón, que queda
+    /// transparente, y `encima` es el relleno al pasar el ratón; en los demás, el fondo del botón con sus esquinas.
+    func formaPestana(_ boton: Button, halo h: Halo, relleno: SolidColorBrush, encima: SolidColorBrush,
+                      pulsado: SolidColorBrush) {
+        boton.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
+        guard let corte = chaflan else {
+            boton.cornerRadius = Self.radio(esquinasPestana)
+            boton.background = relleno
+            Self.conservarColores(boton, encima: encima, pulsado: pulsado)
+            return
+        }
+        boton.cornerRadius = Self.radio(0)
+        boton.background = transparente
+        Self.conservarColores(boton, encima: transparente, pulsado: transparente)
+        h.chaflan(corte, relleno: relleno)
+        boton.pointerEntered.addHandler { [weak h] _, _ in h?.relleno = encima }
+        boton.pointerExited.addHandler { [weak h] _, _ in h?.relleno = relleno }
+    }
+
     static func icono(_ glifo: String, tamano: Double = 14, color: Brush? = nil) -> TextBlock {
         let t = TextBlock()
         t.text = glifo
@@ -109,8 +205,10 @@ struct EstiloMac {
     }
 
     /// Estado activo de un icono de la barra (MultiExec, pantalla dividida, SFTP lateral, sesiones), como el Mac:
-    /// relleno de acento y el glifo con el color que se lee sobre él.
-    func marcarIcono(_ boton: Button, glifo: TextBlock, activo: Bool, tinte: SolidColorBrush? = nil) {
+    /// relleno de acento, el glifo con el color que se lee sobre él y, en los temas que brillan, su halo (tinte o acento,
+    /// 0,6 y radio 6).
+    func marcarIcono(_ boton: Button, glifo: TextBlock, activo: Bool, tinte: SolidColorBrush? = nil, halo h: Halo? = nil) {
+        if let h { halo(para: h, color: (tinte ?? acento).color, opacidad: 0.6, radio: 6, encendido: activo) }
         boton.background = activo ? acento : panel(alfa: 0.4)
         glifo.foreground = activo ? Self.pincel(tema.accent.readable) : (tinte ?? texto)
         Self.conservarColores(boton, encima: activo ? acento(alfa: 0.85) : panel(alfa: 0.7),
@@ -202,6 +300,116 @@ struct EstiloMac {
             _ = recursos.insert("ButtonBorderBrushPointerOver", borde)
             _ = recursos.insert("ButtonBorderBrushPressed", borde)
         }
+    }
+}
+
+/// El halo de neón de un elemento, como la sombra de color del Mac: aros concéntricos (`NeonGlow.rings`) por fuera y
+/// detrás, que no reciben el ratón ni agrandan el elemento (márgenes negativos). `envolviendo` mete el elemento en una
+/// rejilla con ellos (se coloca `vista` en su lugar, con su margen y su fila); `en` los pone detrás de lo que ya hay
+/// en una rejilla (`fuera`: el grosor del borde que la rodea). Se pinta con `EstiloMac.halo(para:…)`.
+/// no verificado en Windows
+final class Halo {
+    let vista: Grid
+    private let capa = Grid()
+    private let fondo = WinUI.Path()
+    private var color = Color(a: 0, r: 0, g: 0, b: 0)
+    private var aros: [NeonGlow.Ring] = []
+    private var esquinas = 0.0
+    private var corte: Double?
+    /// El relleno de la pestaña con chaflán (lo cambia el ratón).
+    var relleno: Brush? {
+        get { fondo.fill }
+        set { fondo.fill = newValue }
+    }
+
+    init(envolviendo elemento: FrameworkElement) {
+        vista = Grid()
+        capa.isHitTestVisible = false
+        fondo.isHitTestVisible = false
+        vista.children.append(capa)
+        vista.children.append(fondo)
+        vista.children.append(elemento)
+        vista.sizeChanged.addHandler { [weak self] _, _ in
+            if self?.corte != nil { self?.dibujar() }
+        }
+    }
+
+    init(en rejilla: Grid, fuera: Double = 0, filas: Int32 = 1) {
+        vista = rejilla
+        capa.isHitTestVisible = false
+        capa.margin = Thickness(left: -fuera, top: -fuera, right: -fuera, bottom: -fuera)
+        Grid.setRowSpan(capa, filas)
+        rejilla.children.insertAt(0, capa)
+    }
+
+    /// Pestaña de neón: el relleno y los aros siguen la esquina cortada (se rehacen al cambiar de tamaño).
+    func chaflan(_ corte: Double, relleno: Brush) {
+        self.corte = corte
+        fondo.fill = relleno
+        dibujar()
+    }
+
+    func pintar(_ color: Color, aros: [NeonGlow.Ring], esquinas: Double) {
+        self.color = color
+        self.aros = aros
+        self.esquinas = esquinas
+        dibujar()
+    }
+
+    private func dibujar() {
+        capa.children.clear()
+        if let corte {
+            let ancho = vista.actualWidth, alto = vista.actualHeight
+            guard ancho > 0, alto > 0 else { return }
+            fondo.data = Self.contorno(ancho, alto, corte: corte, fuera: 0, desde: 0)
+            Self.sinMedida(fondo, ancho, alto, desde: 0)
+            let alcance = aros.last.map { $0.inner + $0.width } ?? 0
+            for aro in aros {
+                let trazo = WinUI.Path()
+                trazo.data = Self.contorno(ancho, alto, corte: corte, fuera: aro.inner + aro.width / 2, desde: alcance)
+                trazo.stroke = SolidColorBrush(EstiloMac.conAlfa(color, aro.alpha))
+                trazo.strokeThickness = aro.width
+                Self.sinMedida(trazo, ancho, alto, desde: alcance)
+                capa.children.append(trazo)
+            }
+            return
+        }
+        for aro in aros {
+            let fuera = aro.inner + aro.width
+            let borde = Border()
+            borde.borderBrush = SolidColorBrush(EstiloMac.conAlfa(color, aro.alpha))
+            borde.borderThickness = Thickness(left: aro.width, top: aro.width, right: aro.width, bottom: aro.width)
+            borde.cornerRadius = EstiloMac.radio(esquinas > 0 ? esquinas + fuera : 0)
+            borde.margin = Thickness(left: -fuera, top: -fuera, right: -fuera, bottom: -fuera)
+            capa.children.append(borde)
+        }
+    }
+
+    /// Un trazo cuyo dibujo empieza `e` px antes del elemento, sin que cuente al medir (un Path mide lo que su
+    /// geometría: sin esto, la pestaña no podría encoger).
+    private static func sinMedida(_ forma: WinUI.Path, _ ancho: Double, _ alto: Double, desde e: Double) {
+        forma.stretch = .none
+        forma.horizontalAlignment = .left
+        forma.verticalAlignment = .top
+        forma.margin = Thickness(left: -e, top: -e, right: -(ancho + e), bottom: -(alto + e))
+    }
+
+    /// El contorno con chaflán `d` px por fuera (el corte, a inglete: tan 22,5°), movido `e` px para que no tenga
+    /// coordenadas negativas dentro de un trazo con margen −e.
+    private static func contorno(_ ancho: Double, _ alto: Double, corte: Double, fuera d: Double, desde e: Double) -> PathGeometry {
+        let k = 0.414_213_56 * d
+        let puntos = [(-d, alto + d), (-d, -d), (ancho - corte + k, -d), (ancho + d, corte - k), (ancho + d, alto + d)]
+        let figura = PathFigure()
+        figura.isClosed = true
+        figura.startPoint = Point(x: Float(puntos[0].0 + e), y: Float(puntos[0].1 + e))
+        for (x, y) in puntos.dropFirst() {
+            let recta = LineSegment()
+            recta.point = Point(x: Float(x + e), y: Float(y + e))
+            figura.segments.append(recta)
+        }
+        let geometria = PathGeometry()
+        geometria.figures.append(figura)
+        return geometria
     }
 }
 
