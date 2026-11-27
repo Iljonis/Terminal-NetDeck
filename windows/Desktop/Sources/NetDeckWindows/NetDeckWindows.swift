@@ -163,12 +163,24 @@ final class NetDeckWindows: SwiftApplication {
     private let reloj = TextBlock()
     /// Las etiquetas de la barra de estado del Mac (`StatusBar`): ⬆ versión, MULTIEXEC ×n y el modo de las contraseñas.
     private let etiquetas = StackPanel()
-    /// Los iconos de la barra que tienen estado (activo con relleno de acento, como el Mac) y su tinte sin activar.
-    private var iconosActivables: [ToolbarButton: (Button, TextBlock, SolidColorBrush?)] = [:]
+    /// Los iconos de la barra que tienen estado (activo con relleno de acento, como el Mac), su tinte sin activar y su
+    /// halo de neón.
+    private var iconosActivables: [ToolbarButton: (Button, TextBlock, SolidColorBrush?, Halo)] = [:]
+    /// (los de los botones que no se rehacen con la barra: un elemento sólo puede estar en una rejilla)
+    private lazy var haloDividir = Halo(envolviendo: dividir)
+    private lazy var haloMulti = Halo(envolviendo: botonMulti)
+    private lazy var haloBuscar = Halo(envolviendo: buscarSesion)
+    private var buscarConFoco = false
+    /// El halo de la línea de la barra de estado (`NeonLine` del Mac), los de las pestañas (que siguen vivos para
+    /// rehacer el chaflán al cambiar de tamaño) y los de los paneles de la vista dividida.
+    private let haloEstado = Border()
+    private var halosPestanas: [Halo] = []
+    private var halosPaneles: [Halo] = []
+    private var halosBotones: [Halo] = []
 
     private func actualizarIconosActivos() {
         let e = estilo
-        for (boton, (b, glifo, tinte)) in iconosActivables {
+        for (boton, (b, glifo, tinte, halo)) in iconosActivables {
             let activo: Bool
             switch boton {
             case .multiExec: activo = multiActivo
@@ -177,8 +189,14 @@ final class NetDeckWindows: SwiftApplication {
             case .mostrarSesiones: activo = settings.listaSesiones
             default: activo = false
             }
-            e.marcarIcono(b, glifo: glifo, activo: activo, tinte: tinte)
+            e.marcarIcono(b, glifo: glifo, activo: activo, tinte: tinte, halo: halo)
         }
+    }
+
+    /// El buscador de la barra lateral con el foco: el halo del Mac (acento al 35 %, radio 5, esquinas de 7).
+    private func marcarBuscar(_ foco: Bool) {
+        buscarConFoco = foco
+        estilo.halo(para: haloBuscar, color: estilo.acento.color, opacidad: 0.35, radio: 5, esquinas: 7, encendido: foco)
     }
     /// El mensaje de la barra de estado. Los avisos (✗ errores, 🔑 contraseñas, ⎋ cortes, ⬆ versiones: `StatusNotice`)
     /// salen con su color y en negrita, como el aviso del Mac; lo demás, apagado.
@@ -251,11 +269,13 @@ final class NetDeckWindows: SwiftApplication {
         tabs.orientation = .horizontal
         tabs.spacing = 4
         tabs.verticalAlignment = .center
+        // (sitio para el halo de la elegida, que el ScrollViewer recortaría: la barra mide 40 y las pestañas, 29)
+        tabs.padding = Thickness(left: 4, top: 5, right: 4, bottom: 5)
         tabsScroll.content = tabs
         tabsScroll.horizontalScrollBarVisibility = .auto
         tabsScroll.verticalScrollBarVisibility = .disabled
         tabsScroll.verticalAlignment = .center
-        tabsScroll.margin = Thickness(left: 10, top: 0, right: 6, bottom: 0)
+        tabsScroll.margin = Thickness(left: 6, top: 0, right: 6, bottom: 0)
         tabsScroll.horizontalScrollMode = .enabled
         tabsScroll.pointerWheelChanged.addHandler { [weak self] _, args in
             guard let self, let args, tabsScroll.scrollableWidth > 0,
@@ -309,8 +329,10 @@ final class NetDeckWindows: SwiftApplication {
 
         // Barra lateral: buscador, sesiones por carpetas y pie de iconos
         buscarSesion.placeholderText = L("Buscar sesi\u{00F3}n, equipo, IP, usuario o tipo")
-        buscarSesion.margin = Thickness(left: 10, top: 10, right: 10, bottom: 6)
+        haloBuscar.vista.margin = Thickness(left: 10, top: 10, right: 10, bottom: 6)
         buscarSesion.cornerRadius = EstiloMac.radio(7)
+        buscarSesion.gotFocus.addHandler { [weak self] _, _ in self?.marcarBuscar(true) }
+        buscarSesion.lostFocus.addHandler { [weak self] _, _ in self?.marcarBuscar(false) }
         buscarSesion.textChanged.addHandler { [weak self] _, _ in self?.buildSidebar() }
         AutomationProperties.setAutomationId(buscarSesion, "Sidebar_Buscar")
         sidebar.orientation = .vertical
@@ -330,10 +352,10 @@ final class NetDeckWindows: SwiftApplication {
             fila.height = GridLength(value: 1, gridUnitType: alto)
             sideColumn.rowDefinitions.append(fila)
         }
-        Grid.setRow(buscarSesion, Int32(0))
+        Grid.setRow(haloBuscar.vista, Int32(0))
         Grid.setRow(sideScroll, Int32(1))
         Grid.setRow(pieBorde, Int32(2))
-        sideColumn.children.append(buscarSesion)
+        sideColumn.children.append(haloBuscar.vista)
         sideColumn.children.append(sideScroll)
         sideColumn.children.append(pieBorde)
         ladoBorde.child = sideColumn
@@ -402,10 +424,12 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRow(barraBotonesFondo, Int32(1))
         Grid.setRow(root, Int32(2))
         Grid.setRow(barraEstadoBorde, Int32(4))
+        Grid.setRow(haloEstado, Int32(4))
         marco.children.append(bordeSuperior)
         marco.children.append(barraBotonesFondo)
         marco.children.append(root)
         marco.children.append(barraEstadoBorde)
+        marco.children.append(haloEstado)
 
         // Capa de ventanas emergentes: el terminal sigue detrás (oscurecido); se cierra con la ✕ o con Esc, no al
         // pulsar fuera, para no perder lo escrito en un formulario.
@@ -853,7 +877,10 @@ final class NetDeckWindows: SwiftApplication {
         pieBorde.borderBrush = e.linea
         buscarSesion.background = e.panel(alfa: 0.6)
         barraEstadoBorde.background = e.barra
-        barraEstadoBorde.borderBrush = EstiloMac.pincel(e.tema.accent2, alfa: 0.6)
+        // (`NeonLine` del Mac: la línea al 35 % y su halo al 60 %, radio 3)
+        barraEstadoBorde.borderBrush = EstiloMac.pincel(e.tema.accent2, alfa: 0.35)
+        e.lineaNeon(haloEstado, color: e.acento2.color)
+        marcarBuscar(buscarConFoco)
         status.foreground = e.apagado
         temaEtiqueta.foreground = e.apagado
         temaEtiqueta.text = e.tema.name.uppercased()
@@ -913,9 +940,9 @@ final class NetDeckWindows: SwiftApplication {
         }
         iconosActivables = [:]
         iconosActivables[.dividirTerminal] = (dividir, e.vestirIcono(dividir, Glifo.dividir, ayuda: L("Pantalla dividida"),
-                                                                     id: ToolbarButton.dividirTerminal.rawValue), nil)
+                                                                     id: ToolbarButton.dividirTerminal.rawValue), nil, haloDividir)
         prepararMenuDivision()
-        if barra.isVisible(.dividirTerminal) { iconos.children.append(dividir) }
+        if barra.isVisible(.dividirTerminal) { iconos.children.append(haloDividir.vista) }
         if barra.isVisible(.llavero) {
             iconos.children.append(e.botonIcono(Glifo.llave, ayuda: L("Contraseñas y Llavero"), id: ToolbarButton.llavero.rawValue) {
                 [weak self] in self?.showLlavero()
@@ -923,8 +950,8 @@ final class NetDeckWindows: SwiftApplication {
         }
         iconosActivables[.multiExec] = (botonMulti, e.vestirIcono(botonMulti, Glifo.multiExec,
                       ayuda: L("MultiExec: lo que escribes va a la vez a los paneles (Ctrl+Mayús+M). Clic derecho en un panel → excluirlo"),
-                      id: ToolbarButton.multiExec.rawValue, tinte: e.aviso), e.aviso)
-        if barra.isVisible(.multiExec) { iconos.children.append(botonMulti) }
+                      id: ToolbarButton.multiExec.rawValue, tinte: e.aviso), e.aviso, haloMulti)
+        if barra.isVisible(.multiExec) { iconos.children.append(haloMulti.vista) }
         actualizarMultiExec()
         e.vestirIcono(pararAutomatizacion, Glifo.parar, ayuda: L("Detener env\u{00ED}o"), id: "Macros_Parar", tinte: e.mal)
         iconos.children.append(pararAutomatizacion)
@@ -951,8 +978,10 @@ final class NetDeckWindows: SwiftApplication {
             let b = Button()
             let g = e.vestirIcono(b, glifo, ayuda: ayuda, id: boton.rawValue)
             b.click.addHandler { _, _ in accion() }
-            if boton != .espacios { iconosActivables[boton] = (b, g, nil) }
-            iconos.children.append(b)
+            guard boton != .espacios else { iconos.children.append(b); continue }
+            let halo = Halo(envolviendo: b)
+            iconosActivables[boton] = (b, g, nil, halo)
+            iconos.children.append(halo.vista)
         }
         actualizarIconosActivos()
         // (lo del menú de la app y el de Ayuda del Mac)
@@ -1117,10 +1146,12 @@ final class NetDeckWindows: SwiftApplication {
     private func construirBarraBotones() {
         let e = estilo
         barraBotonesGrid.children.clear()
+        halosBotones = []
         let fila = StackPanel()
         fila.orientation = .horizontal
         fila.spacing = 6
         fila.verticalAlignment = .center
+        fila.padding = Thickness(left: 0, top: 5, right: 0, bottom: 5)     // (sitio para el halo: la barra mide 34)
         let grupos = archivoBotones.groups
         if let actual = grupoBotones.flatMap({ grupos.contains($0) ? $0 : nil }) ?? grupos.first {
             grupoBotones = actual
@@ -1166,7 +1197,16 @@ final class NetDeckWindows: SwiftApplication {
                 ToolTipService.setToolTip(chip, boton.hotkey.map { "\(boton.mode.title) \u{00B7} \($0)" } ?? boton.mode.title)
                 AutomationProperties.setName(chip, boton.name)
                 chip.click.addHandler { [weak self] _, _ in self?.useCommandButton(boton) }
-                fila.children.append(chip)
+                // (al pasar el ratón, el halo del Mac: el color del modo al 50 %, radio 5)
+                let halo = Halo(envolviendo: chip)
+                halosBotones.append(halo)
+                chip.pointerEntered.addHandler { [weak halo] _, _ in
+                    if let halo { e.halo(para: halo, color: EstiloMac.color(tono), opacidad: 0.5, radio: 5) }
+                }
+                chip.pointerExited.addHandler { [weak halo] _, _ in
+                    if let halo { e.halo(para: halo, color: EstiloMac.color(tono), opacidad: 0.5, radio: 5, encendido: false) }
+                }
+                fila.children.append(halo.vista)
             }
         } else {
             fila.children.append(EstiloMac.letra(L("Sin botones de \u{00F3}rdenes: cr\u{00E9}alos con el l\u{00E1}piz"),
@@ -3649,11 +3689,13 @@ final class NetDeckWindows: SwiftApplication {
         if focus { focusTerminal() }
     }
 
-    /// Pestañas como las del Mac: píldoras de 29 de alto (96 a 200 de ancho) con el punto de estado, el título y la ✕
-    /// en la elegida; la elegida, del color de la pestaña del tema; las demás, del panel.
+    /// Pestañas como las del Mac: de 29 de alto (96 a 200 de ancho), con chaflán en neón y esquinas redondeadas en los
+    /// demás, con el punto de estado, el título y la ✕ en la elegida; la elegida, del color de la pestaña del tema y con
+    /// su halo; las demás, del panel.
     private func construirPestanas() {
         let e = estilo
         tabs.children.clear()
+        halosPestanas = []
         if panelDividido || vistaGuardada != nil {
             let cuenta = panelDividido ? terminalesVisibles.compactMap { $0 }.count : (vistaGuardada?.paneles.count ?? 0)
             let chip = Button()
@@ -3661,7 +3703,12 @@ final class NetDeckWindows: SwiftApplication {
             chip.content = EstiloMac.letra(L("VISTA ×\(cuenta)"), tamano: 11, peso: 700,
                                            color: panelDividido ? e.fondo : e.acento)
             chip.height = 29
-            chip.background = panelDividido ? e.acento : e.panel(alfa: 0.7)
+            let halo = Halo(envolviendo: chip)
+            halosPestanas.append(halo)
+            e.formaPestana(chip, halo: halo, relleno: panelDividido ? e.acento : e.panel(alfa: 0.7),
+                           encima: panelDividido ? e.acento : e.panel(alfa: 0.85), pulsado: e.acento(alfa: 0.3))
+            e.halo(para: halo, color: e.acento.color, opacidad: 0.6, radio: 8, esquinas: e.esquinasPestana,
+                   encendido: panelDividido)
             chip.click.addHandler { [weak self] _, _ in
                 guard let self, !panelDividido else { return }
                 toggleSplit()
@@ -3673,12 +3720,12 @@ final class NetDeckWindows: SwiftApplication {
                 vistaIndividual(selected)
             }
             chip.contextFlyout = menu
-            tabs.children.append(chip)
+            tabs.children.append(halo.vista)
         }
         for candidate in terminals {
             let elegida = candidate === selected
             let contenido = filaLateral(columnas: [.auto, .star, .auto])
-            let punto = EstiloMac.letra("\u{25CF}", tamano: 8, color: candidate.closed ? e.mal : e.bien)
+            let punto = e.punto((candidate.closed ? e.mal : e.bien).color, diametro: 7, opacidad: 0.8, radio: 3)
             punto.margin = Thickness(left: 0, top: 0, right: 7, bottom: 0)
             let titulo = EstiloMac.letra(self.titulo(candidate), tamano: 12, peso: 600,
                                          color: elegida ? e.sobrePestana : e.acento2)
@@ -3712,11 +3759,11 @@ final class NetDeckWindows: SwiftApplication {
                 tab.pointerEntered.addHandler { _, _ in cerrar.visibility = .visible }
                 tab.pointerExited.addHandler { _, _ in cerrar.visibility = .collapsed }
             }
-            tab.cornerRadius = EstiloMac.radio(10)
-            tab.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-            tab.background = elegida ? e.pestana : e.panel(alfa: 0.6)
-            EstiloMac.conservarColores(tab, encima: elegida ? e.pestana : e.acento(alfa: 0.25),
-                                       pulsado: elegida ? e.pestana : e.acento(alfa: 0.4))
+            let halo = Halo(envolviendo: tab)
+            halosPestanas.append(halo)
+            e.formaPestana(tab, halo: halo, relleno: elegida ? e.pestana : e.panel(alfa: 0.6),
+                           encima: elegida ? e.pestana : e.acento(alfa: 0.25), pulsado: elegida ? e.pestana : e.acento(alfa: 0.4))
+            e.halo(para: halo, color: e.pestana.color, opacidad: 0.6, radio: 8, esquinas: e.esquinasPestana, encendido: elegida)
             tab.horizontalContentAlignment = .stretch
             tab.verticalAlignment = .center
             AutomationProperties.setName(tab, self.titulo(candidate))
@@ -3787,7 +3834,7 @@ final class NetDeckWindows: SwiftApplication {
             }
             menu.items.append(cerrarItem)
             tab.contextFlyout = menu
-            tabs.children.append(tab)
+            tabs.children.append(halo.vista)
         }
     }
 
@@ -4299,6 +4346,8 @@ final class NetDeckWindows: SwiftApplication {
         let borde = Border()
         borde.child = contenido
         marcosTerminal.append(borde)
+        // (el halo del panel activo, por fuera del borde de 1 px de la vista dividida)
+        halosPaneles.append(Halo(en: contenido, fuera: 1, filas: 2))
         cabecerasTerminal.append(cabecera)
         let surface = vista.surface
         vista.alDesplazar = { [weak self] in self?.render(index) }
@@ -4475,6 +4524,7 @@ final class NetDeckWindows: SwiftApplication {
             cabecera.columnDefinitions.clear()
             cabecera.visibility = panelDividido ? .visible : .collapsed
             borde.borderThickness = panelDividido ? Thickness(left: 1, top: 1, right: 1, bottom: 1) : Thickness()
+            e.halo(para: halosPaneles[index], color: e.acento.color, opacidad: 0.35, radio: 6, encendido: false)
             guard panelDividido else { superficie.visibility = .visible; continue }
             guard let tab = terminalEn(index) else {
                 cabecera.background = e.panel
@@ -4503,7 +4553,10 @@ final class NetDeckWindows: SwiftApplication {
             let activo = index == panelActivo
             let multi = multiActivo && tab.route.acceptsMultiExec && !tab.closed
             let excluida = excluidasMulti.contains(ObjectIdentifier(tab))
-            borde.borderBrush = multi && !excluida ? e.aviso : (activo ? e.acento : e.panel)
+            let filo = multi && !excluida ? e.aviso : (activo ? e.acento : e.panel)
+            borde.borderBrush = filo
+            // (el halo del Mac en el activo: el color del borde al 35 %, radio 6)
+            e.halo(para: halosPaneles[index], color: filo.color, opacidad: 0.35, radio: 6, esquinas: 0, encendido: activo)
             cabecera.background = activo ? e.pestana : e.panel(alfa: 0.8)
             let color = activo ? e.sobrePestana : e.texto
             let selector = Button()

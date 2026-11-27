@@ -194,7 +194,13 @@ final class VistaTerminal {
     }
     private func vestirRegistro() {
         indicadorHistorial.background = estiloRegistro.apagado
-        rec.content = EstiloMac.letra("● " + L("REC"), tamano: 11, peso: 700, color: estiloRegistro.mal)
+        // (el punto del Mac, de 8 y con su halo: el color de error entero, radio 4; aún sin el parpadeo de 1 s)
+        let contenido = StackPanel()
+        contenido.orientation = .horizontal
+        contenido.spacing = 5
+        contenido.children.append(estiloRegistro.punto(estiloRegistro.mal.color, diametro: 8, opacidad: 1, radio: 4))
+        contenido.children.append(EstiloMac.letra(L("REC"), tamano: 11, peso: 700, color: estiloRegistro.mal))
+        rec.content = contenido
         rec.background = estiloRegistro.fondo
         rec.borderBrush = estiloRegistro.mal
         rec.borderThickness = Thickness(left: 2, top: 2, right: 2, bottom: 2)

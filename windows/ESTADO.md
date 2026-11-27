@@ -14,6 +14,30 @@
 - **Sin verificar:** no compilado en Windows (sólo APIs ya usadas en esa carpeta: `placeholderText`, `ToolTipService.setToolTip`). El
   resto de nombres (grupos, listas, túneles, macros, credenciales con nombre, espacios, botones y categorías) ya admitían espacios.
 
+## 2026-11-27 · Mac · Halo de neón de los temas, como en el Mac (sin compilar en Windows)
+
+- **Por qué:** en el Mac, 81 de los 85 temas (todos menos Liquid Glass y Windows 11, con sus claros) brillan con `.shadow(color:radius:)`;
+  Windows no pintaba ningún halo y las pestañas de neón no tenían el chaflán. WinUI no tiene sombras de color sin Composition
+  (`ElementCompositionPreview` y Win2D no están en swift-winui 0.1.1), así que se imita sin ella («vía B»).
+- **Núcleo:** `Theme.glows` (neón o «brillo = sí»; antes sólo en la app del Mac, que ahora lo usa de aquí sin cambiar nada) y `NeonGlow`
+  (`Themes/NeonGlow.swift`): aros concéntricos, degradado de un punto y de una línea fina, con tests (`NeonGlowTests`). Supuesto por
+  calibrar: la sombra de radio r es una gaussiana de sigma r/2 que se apaga a 2r.
+- **Windows (`EstiloMac.swift`):** `brilla`, `halo(_:)`, `halo(para:color:opacidad:radio:esquinas:encendido:)`, `punto(…)`, `lineaNeon(…)`,
+  `formaPestana(…)` y la clase `Halo` (bordes de 1 px o más con márgenes negativos, detrás del elemento y sin recibir el ratón). Con los
+  valores del Mac: pestaña elegida (color de pestaña 0,6, r8), punto de estado (`Ellipse` de 7 con degradado radial, 0,8, r3), iconos
+  activos (tinte o acento 0,6, r6), chip «VISTA» (acento 0,6, r8), botones de órdenes al pasar el ratón (su color 0,5, r5), buscador con
+  foco (acento 0,35, r5), panel activo de la vista dividida (color del borde 0,35, r6), barra de estado (línea al 35 % y halo de
+  `LinearGradientBrush` 0,6, r3) y el punto de REC (`mal` entero, r4).
+- **Chaflán:** en neón, las pestañas y el chip «VISTA» se dibujan con un `Path` de esquina cortada (9 px, como `ChamferShape`) que se rehace
+  al cambiar de tamaño; el botón queda transparente. Los demás estilos: esquinas de 10 (cristal) o 6 (fluent), antes 10 siempre.
+- **APIs:** `RadialGradientBrush`, `GradientStop`, `Path`, `PathGeometry`, `PathFigure`, `LineSegment`, `Grid.setRowSpan`, `pointerEntered/
+  Exited` y `gotFocus` ya se usaban aquí; `LinearGradientBrush` (`startPoint`, `endPoint`, `gradientStops`), `Ellipse`, `Shape.stroke/
+  strokeThickness`, `StackPanel.padding`, `UIElement.lostFocus` y `UIElementCollection.insertAt`, comprobadas en los bindings de
+  swift-winui 0.1.1 (73d5d19).
+- **Sin verificar:** no compilado en Windows ni visto en pantalla. Dudas: que `Border` y `Grid` no recorten lo que sale por márgenes
+  negativos (el halo del panel activo va dentro de su `Border`) y la intensidad (calibrar con capturas). Pendiente: parpadeo de REC,
+  separadores (`NeonLine` del panel), raya de 2 px de los menús, fila elegida de la barra lateral y `NeonLabel`.
+
 ## 2026-11-27 · Mac · Categorías de botones en Windows y versión 1.1.1 (sin compilar en Windows)
 
 - **Categorías de botones** (pedido por el autor; el Mac ya las tenía): en `PanelBotones.swift`, un desplegable «Categoría» con «Nueva
