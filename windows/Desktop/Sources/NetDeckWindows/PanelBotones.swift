@@ -17,6 +17,7 @@ final class PanelBotones {
     var onUse: ((CommandButton) -> Void)?
     var onSave: ((CommandButton, CommandButton.ID?) -> Void)?
     var onCategoria: ((AccionCategoria) -> Void)?
+    var onQuitarRepetidos: (() -> Void)?
     var onClose: (() -> Void)?
 
     private let lista = ComboBox()
@@ -32,6 +33,8 @@ final class PanelBotones {
     private let subirCategoria = Button()
     private let bajarCategoria = Button()
     private let borrarCategoria = Button()
+    private let avisoRepetidos = TextBlock()
+    private let quitarRepetidos = Button()
     private var botones: [CommandButton] = []
     private var grupos: [String] = []
     private var original: CommandButton?
@@ -137,8 +140,18 @@ final class PanelBotones {
             filaCategorias.children.append(control)
         }
 
-        for control in [titulo as FrameworkElement, lista, fila, categorias, filaCategorias, grupo, nombre, modo, orden, hotkey,
-                        guardar, cerrar] {
+        // Botones repetidos en su categoría (la regla es la del núcleo, ButtonFile.repeats; la misma que en el Mac)
+        avisoRepetidos.textWrapping = .wrap
+        avisoRepetidos.visibility = .collapsed
+        quitarRepetidos.content = L("Quitar los repetidos")
+        quitarRepetidos.visibility = .collapsed
+        ToolTipService.setToolTip(quitarRepetidos,
+            L("Quita los botones iguales a otro de su categoría (mismo nombre, modo y orden). Los que sólo se llaman igual se quedan."))
+        AutomationProperties.setAutomationId(quitarRepetidos, "Botones_QuitarRepetidos")
+        quitarRepetidos.click.addHandler { [weak self] _, _ in self?.onQuitarRepetidos?() }
+
+        for control in [titulo as FrameworkElement, lista, fila, avisoRepetidos, quitarRepetidos, categorias, filaCategorias, grupo,
+                        nombre, modo, orden, hotkey, guardar, cerrar] {
             form.children.append(control)
         }
         view.content = form
@@ -150,8 +163,14 @@ final class PanelBotones {
     func show(_ file: ButtonFile, select: CommandButton? = nil, categoria: String? = nil) {
         let antes = categoriaElegida()
         botones = file.buttons.filter { Self.modos.contains($0.mode) }
+        let repetidos = file.repeatedIDs
         lista.items.clear()
-        for button in botones { lista.items.append(button.group + " · " + button.name) }
+        for button in botones { lista.items.append((repetidos.contains(button.id) ? "⚠ " : "") + button.group + " · " + button.name) }
+        let aviso = file.repeatsSummary
+        avisoRepetidos.text = aviso.map { "⚠ " + $0 } ?? ""
+        avisoRepetidos.foreground = EstiloMac.actual.aviso
+        avisoRepetidos.visibility = aviso == nil ? .collapsed : .visible
+        quitarRepetidos.visibility = file.repeats.contains { $0.kind == .identical } ? .visible : .collapsed
         aplicar.isEnabled = !botones.isEmpty
         editar.isEnabled = aplicar.isEnabled
         lista.selectedIndex = botones.isEmpty ? -1 : Int32(botones.firstIndex { $0 == select } ?? 0)

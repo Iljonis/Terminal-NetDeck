@@ -45,6 +45,37 @@ import Testing
         #expect(back.buttons == f.buttons)
     }
 
+    /// Repetidos en su categoría: iguales (se pueden quitar) y con el mismo nombre (sólo se avisa).
+    @Test func repetidosEnSuCategoria() {
+        var f = ButtonFile()
+        f.buttons = [
+            CommandButton(group: "Cisco", mode: .run, name: "Versión", command: "show version"),
+            CommandButton(group: "Cisco", mode: .run, name: "Versión", command: "show version"),          // igual
+            CommandButton(group: "Cisco", mode: .run, name: "versión ", command: "show version detail"),  // mismo nombre
+            CommandButton(group: "Juniper", mode: .run, name: "Versión", command: "show version"),        // otra categoría: no
+            CommandButton(group: "Cisco", mode: .type, name: "Versión", command: "show version"),         // otro modo: nombre
+            CommandButton(group: "Cisco", mode: .run, name: "Interfaces", command: "show ip int brief"),
+        ]
+        let ids = f.buttons.map(\.id)
+        let r = f.repeats
+        #expect(r.count == 2)
+        #expect(r.first { $0.kind == .identical } == ButtonFile.Repeat(kind: .identical, first: ids[0], others: [ids[1]]))
+        #expect(r.first { $0.kind == .sameName } == ButtonFile.Repeat(kind: .sameName, first: ids[0], others: [ids[2], ids[4]]))
+        #expect(f.repeatedIDs == [ids[1], ids[2], ids[4]])
+        #expect(f.repeatsSummary?.contains("«Versión» (Cisco)") == true)
+        // al editar o crear desde la interfaz
+        #expect(f.repeatKind(of: CommandButton(group: "Cisco", mode: .run, name: "Interfaces", command: "show ip int brief")) == .identical)
+        #expect(f.repeatKind(of: f.buttons[5], editing: ids[5]) == nil)                  // él mismo no cuenta
+        #expect(f.repeatKind(of: CommandButton(group: "Cisco", mode: .run, name: "INTERFACES", command: "x")) == .sameName)
+        #expect(f.repeatKind(of: CommandButton(group: "Huawei", mode: .run, name: "Interfaces", command: "x")) == nil)
+        // quitar sólo quita los iguales y deja el primero
+        #expect(f.removeIdenticalRepeats() == 1)
+        #expect(f.buttons.map(\.id) == [ids[0], ids[2], ids[3], ids[4], ids[5]])
+        #expect(f.repeats.map(\.kind) == [.sameName])
+        #expect(f.removeIdenticalRepeats() == 0)
+        #expect(ButtonFile(text: "Cisco :: run :: A :: x\n").repeatsSummary == nil)
+    }
+
     @Test func leeComoNetDeck() {
         let f = ButtonFile(text: Self.text)
         #expect(f.header == ["# mis botones", "#  Formato: Grupo :: modo :: Nombre :: comando"])

@@ -275,6 +275,17 @@ struct ButtonEditor: View {
             Divider()
             HStack {
                 if let p = file.problems.first { Text("⚠︎ \(p)").font(.caption).foregroundStyle(.orange).lineLimit(1) }
+                if let r = file.repeatsSummary {
+                    Text("⚠︎ \(r)").font(.caption).foregroundStyle(.orange).lineLimit(1).help(r)
+                    if file.repeats.contains(where: { $0.kind == .identical }) {
+                        Button(L("Quitar los repetidos")) {
+                            let n = file.removeIdenticalRepeats()
+                            if !file.buttons.contains(where: { $0.id == selected }) { selected = file.buttons.first?.id }
+                            message = L("\(n) quitados · pulsa «Guardar»")
+                        }
+                        .help(L("Quita los botones iguales a otro de su categoría (mismo nombre, modo y orden). Los que sólo se llaman igual se quedan."))
+                    }
+                }
                 Text(message).font(.caption).lineLimit(1)
                 Spacer()
                 if file.buttons.isEmpty {
@@ -306,13 +317,18 @@ struct ButtonEditor: View {
     }
 
     private var list: some View {
-        VStack(spacing: 0) {
+        let repetidos = file.repeatedIDs
+        return VStack(spacing: 0) {
             List(selection: $selected) {
                 ForEach(file.groups, id: \.self) { g in
                     Section {
                         ForEach(file.buttons.filter { $0.group == g }) { b in
                             HStack {
                                 Text(b.name)
+                                if repetidos.contains(b.id) {
+                                    Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(.orange)
+                                        .help(L("Repite a otro botón de su categoría"))
+                                }
                                 Spacer()
                                 if let k = b.hotkey { Text(k).font(.caption2.monospaced()).foregroundStyle(.secondary) }
                                 Text(b.mode.rawValue).font(.caption2).foregroundStyle(.secondary)

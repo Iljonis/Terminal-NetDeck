@@ -562,6 +562,15 @@ final class NetDeckWindows: SwiftApplication {
         botones.onUse = { [weak self] in self?.useCommandButton($0) }
         botones.onSave = { [weak self] button, replacing in self?.saveCommandButton(button, replacing: replacing) }
         botones.onCategoria = { [weak self] in self?.categoriaBotones($0) }
+        botones.onQuitarRepetidos = { [weak self] in
+            guard let self else { return }
+            var quitados = 0
+            self.cambiarBotones(categoria: nil) { file in
+                quitados = file.removeIdenticalRepeats()
+                return quitados > 0
+            }
+            self.estado = L("\(quitados) botones repetidos quitados")
+        }
         botones.onClose = { [weak self] in self?.showPanel(nil) }
         confirmarBoton.onCancel = { [weak self] in self?.showCommandButtons() }
         espacios.onOpen = { [weak self] in self?.restoreWorkspace($0) }
@@ -2034,6 +2043,18 @@ final class NetDeckWindows: SwiftApplication {
             let original = id.flatMap { key in archivoBotones.buttons.first { $0.id == key } }
             var file = try readCommandButtons()
             guard file.problems.isEmpty else { throw RemoteError(file.problems[0]) }
+            // Repetidos (la regla del núcleo, como en el Mac): uno igual a otro de su categoría no se guarda; con el mismo
+            // nombre, se guarda y se avisa (en la barra no se distinguirían).
+            let editando = original.flatMap { o in file.buttons.first { $0 == o }?.id }
+            var avisoRepetido: String?
+            switch file.repeatKind(of: button, editing: editando) {
+            case .identical?:
+                throw RemoteError(L("Ya hay un botón igual en «\(button.group)»: «\(button.name)»"))
+            case .sameName?:
+                avisoRepetido = L("Ojo: ya hay otro «\(button.name)» en «\(button.group)»")
+            case nil:
+                break
+            }
             if let original {
                 let indices = file.buttons.indices.filter { file.buttons[$0] == original }
                 guard indices.count == 1, let index = indices.first else {
@@ -2052,7 +2073,7 @@ final class NetDeckWindows: SwiftApplication {
             archivoBotones = file
             construirBarraBotones()
             botones.show(file, select: button)
-            estado = L("Botón «\(button.name)» guardado")
+            estado = avisoRepetido.map { L("Botón «\(button.name)» guardado") + " · " + $0 } ?? L("Botón «\(button.name)» guardado")
         } catch {
             estado = L("No se puede guardar: \(error.localizedDescription)")
         }
