@@ -61,12 +61,12 @@ final class MenuNuevo {
             menu.children.append(separador())
             menu.children.append(titulo(L("Favoritas")))
             if let inicioSolo {
-                menu.children.append(fila(inicioSolo.name, Glifo.encendido, tecla: L("al arrancar"), aviso: true) { abrir(inicioSolo) })
+                menu.children.append(fila(inicioSolo.displayName, Glifo.encendido, tecla: L("al arrancar"), aviso: true) { abrir(inicioSolo) })
             }
             let filas = StackPanel()
             filas.spacing = 1
             for perfil in fijas {
-                filas.children.append(fila(perfil.name, perfil.name == inicio ? Glifo.encendido : Glifo.estrella,
+                filas.children.append(fila(perfil.displayName, perfil.name == inicio ? Glifo.encendido : Glifo.estrella,
                                            tecla: destino(perfil), aviso: true) { abrir(perfil) })
             }
             if !fijas.isEmpty { menu.children.append(scroll(filas, alto: min(Double(fijas.count), 6.5) * 27)) }
@@ -110,7 +110,7 @@ final class MenuNuevo {
         filas.spacing = 1
         for perfil in sesiones {
             let fav = favoritas.contains(perfil.name)
-            filas.children.append(fila(perfil.name, fav ? Glifo.estrella : icono(perfil),
+            filas.children.append(fila(perfil.displayName, fav ? Glifo.estrella : icono(perfil),
                                        tecla: destino(perfil), aviso: fav) { abrir(perfil) })
         }
         submenu.children.append(scroll(filas, alto: min(Double(sesiones.count), 12.5) * 27))

@@ -581,7 +581,7 @@ struct GeneralSettings: View {
                 ThemedPicker(L("Sesión de inicio"), selection: $s.startupSession) { o in
                     o.append(("", L("(ninguna)")))
                     if !s.startupSession.isEmpty, model.startupProfile == nil { o.append((s.startupSession, L("\(s.startupSession) (ya no existe)"))) }
-                    for x in model.sessions.profiles.map(\.name) { o.append((x, x)) }
+                    for x in model.sessions.profiles { o.append((x.name, x.displayName)) }
                 }
                 Toggle(L("Abrir una terminal local al arrancar si no hay otras pestañas"), isOn: $s.startupLocalTerminal)
                 Text(L("La sesión de inicio también se marca con clic derecho en la lista y se abre con ⌥⌘K; la terminal local, con ⌘T."))

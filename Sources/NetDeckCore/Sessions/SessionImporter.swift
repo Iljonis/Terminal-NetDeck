@@ -98,7 +98,7 @@ public enum SessionImporter {
         let file = SessionFile(text: text)
         if !file.sessions.isEmpty {
             return ("ssh_config", file.sessions.map {
-                Found(group: $0.group == "General" ? "ssh_config" : $0.group, original: $0.name,
+                Found(group: $0.group == "General" ? "ssh_config" : $0.group, original: $0.displayName,
                       host: $0.host.isEmpty && $0.kind.isNetwork ? $0.name : $0.host, user: $0.user, port: $0.port,
                       jump: $0.jump, ref: $0.name, summary: $0.summary, telnet: $0.telnet, keyFile: $0.keyFile,
                       legacy: $0.legacy, extra: $0.extra, kind: $0.kind, serial: $0.kind == .serial ? $0.serial : nil,
@@ -124,7 +124,7 @@ public enum SessionImporter {
         "rekeylimit", "escapechar", "hashknownhosts", "fingerprinthash", "visualhostkey",
     ]
 
-    static let reservedNotes = ["grupo", "clave", "tipo", "serie", "telnet", "desc", "antiguo"] + TerminalProfile.keys
+    static let reservedNotes = ["grupo", "clave", "tipo", "serie", "telnet", "desc", "antiguo", "nombre"] + TerminalProfile.keys
 
     /// Una opción por línea: cada elemento se parte por sus saltos de línea («ServerAliveInterval 5\nProxyCommand …»
     /// serían dos líneas en el ssh_config), sin caracteres de control, y sólo quedan las de `allowedOptions`.
@@ -420,8 +420,13 @@ public enum SessionImporter {
                                     name: name)
             if s.group.isEmpty { s.group = "Importadas" }
             s.summary = e.summary.replacingOccurrences(of: #"[\x00-\x1f\x7f]"#, with: "", options: .regularExpression).trimmed
-            if s.summary.isEmpty, name != e.original { s.summary = String(e.original.prefix(60)) }
             let clean = { (t: String) in t.replacingOccurrences(of: #"[\x00-\x1f\x7f]"#, with: "", options: .regularExpression).trimmed }
+            // («Core 01 Madrid» se sigue viendo así: el alias, «Core-01-Madrid», sólo es para ssh)
+            if !EditableSession.isValidName(e.original) {
+                s.label = String(clean(String(e.original.prefix(120))).drop { $0 == "-" }).trimmed
+            } else if s.summary.isEmpty, name != e.original {
+                s.summary = String(e.original.prefix(60))
+            }
             s.kind = kind
             if kind.isNetwork {
                 s.host = host

@@ -60,6 +60,12 @@ public final class SessionManager {
         profiles.first { $0.name == name }
     }
 
+    /// La sesión escrita en la conexión rápida: por su alias o, si no, por el nombre que se ve (sin mirar mayúsculas).
+    public func profile(typed text: String) -> SessionProfile? {
+        let t = text.trimmed
+        return profile(named: t) ?? profiles.first { $0.label?.caseInsensitiveCompare(t) == .orderedSame }
+    }
+
     /// Grupos en el orden en que aparecen («Sin grupo» al final).
     public var groups: [(name: String, profiles: [SessionProfile])] {
         var order: [String] = []
@@ -79,12 +85,12 @@ public final class SessionManager {
         switch p.transport {
         case .local:
             var r = ConnectionRoute.local()
-            r.title = p.name
+            r.title = p.displayName
             r.sessionName = p.name
             return r
         case .serial:
             guard let line = p.serial, line.isValid else { throw RouteError.badDevice(p.serial?.device ?? p.name) }
-            return .serial(line, title: p.name, sessionName: p.name)
+            return .serial(line, title: p.displayName, sessionName: p.name)
         case .ssh, .telnet, .sftp, .ftp:
             break
         }
@@ -96,7 +102,7 @@ public final class SessionManager {
             throw RouteError.badDevice(p.endpoint.host)
         }
         let alias = p.transport == .ssh || p.transport == .sftp ? p.name : nil      // (sftp lee el mismo ssh_config)
-        var r = ConnectionRoute(title: p.name, target: p.endpoint, jumps: jumps,
+        var r = ConnectionRoute(title: p.displayName, target: p.endpoint, jumps: jumps,
                                 transport: p.transport, alias: alias, sessionName: p.name)
         r.authenticationProfile = p.name
         // (con un ProxyCommand suyo en el ssh_config no se comparte: se respeta el suyo)
@@ -143,7 +149,7 @@ public final class SessionManager {
         }
         if target.user == nil { target.user = user }
         guard let cmd = ConnectionRoute.hopCommand(to: target, transport: t) else { throw RouteError.badDevice(device) }
-        r.title = "\(profile(named: device)?.name ?? target.host) ⟵ \(jump)"
+        r.title = "\(profile(named: device)?.displayName ?? target.host) ⟵ \(profile(named: jump)?.displayName ?? jump)"
         r.thenCommand = cmd
         r.thenUser = target.user
         return r

@@ -48,6 +48,8 @@ final class PanelEditorSesion {
     private let extra = StackPanel()
     private var draft = EditableSession(name: "")
     private var original: String?
+    /// Los alias de las demás sesiones (en minúsculas): el que sale de un nombre con espacios no repite ninguno.
+    private var otrosAlias = Set<String>()
     private var loading = false
     private let tipos = SessionProfile.Transport.allCases
     private var credenciales: [String] = []
@@ -92,6 +94,7 @@ final class PanelEditorSesion {
         defer { loading = false }
         draft = session
         self.original = original
+        otrosAlias = Set(disponiblesSaltos.map { $0.lowercased() })
         for panel in [form, conexion, saltos, ssh, passwords, serie, perfil, extra] { panel.children.clear() }
 
         func seccion(_ titulo: String, en panel: StackPanel) {
@@ -202,7 +205,9 @@ final class PanelEditorSesion {
         acciones.children.append(boton(L("Guardar y conectar"), estilo: estilo) { [weak self] in self?.conectar(guardar: true) })
         form.children.append(acciones)
 
-        name.text = session.name
+        name.text = session.displayName
+        name.placeholderText = L("core-01 o Core 01 Madrid")
+        ToolTipService.setToolTip(name, L("Alias para ssh y saltos: «\(session.name)»"))    // no verificado en Windows
         group.text = session.group
         host.text = session.host
         user.text = session.user
@@ -279,7 +284,7 @@ final class PanelEditorSesion {
             campo.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
         var s = draft
-        s.name = texto(name)
+        s.setDisplayName(texto(name), taken: otrosAlias)       // (con espacios: «# @nombre» y un alias sin ellos)
         s.group = texto(group).isEmpty ? "General" : texto(group)
         s.summary = texto(summary)
         s.host = texto(host)

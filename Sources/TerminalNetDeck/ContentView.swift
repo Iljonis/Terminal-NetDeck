@@ -611,7 +611,7 @@ struct NewMenu: View {
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(ps, id: \.name) { p in
                         let fav = model.favorites.contains(p.name)
-                        item(p.name, icon: fav ? "star.fill" : p.transport.icon(jump: !p.proxyJump.isEmpty),
+                        item(p.displayName, icon: fav ? "star.fill" : p.transport.icon(jump: !p.proxyJump.isEmpty),
                              key: p.user.map { "\($0)@\(p.endpoint.host)" } ?? p.endpoint.host,
                              tint: fav ? t.warning : nil) { model.open(p) }
                     }
