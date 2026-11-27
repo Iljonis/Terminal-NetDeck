@@ -13,6 +13,10 @@
   (sólo pide que no esté vacío), lista lateral, buscador, conexión rápida, duplicar y `MenuNuevo.swift` con `displayName`.
 - **Sin verificar:** no compilado en Windows (sólo APIs ya usadas en esa carpeta: `placeholderText`, `ToolTipService.setToolTip`). El
   resto de nombres (grupos, listas, túneles, macros, credenciales con nombre, espacios, botones y categorías) ya admitían espacios.
+- **Renombrar (decidido por el autor el 27-11): alias fijo.** Una sesión ya guardada sólo cambia el nombre que se ve (`# @nombre`); su
+  `Host` se queda, así que saltos, favoritas, listas, túneles y espacios la siguen encontrando. Una nueva saca el alias del nombre.
+  `setDisplayName(_:taken:keepAlias:)`; en el Mac, `keepAlias` si está en `saved`; en Windows, si hay `original`. Test
+  `renombrarUnaGuardadaNoCambiaSuAlias`.
 
 ## 2026-11-27 · Mac · Halo de neón de los temas, como en el Mac (sin compilar en Windows)
 

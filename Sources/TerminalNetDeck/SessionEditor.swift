@@ -238,7 +238,12 @@ struct SessionEditor: View {
                     } label: { Image(systemName: "chevron.down.circle") }.fixedSize()
                 }
                 LabeledContent(L("Nombre")) {
-                    TextField("", text: Binding(get: { file.sessions[i].displayName }, set: { file.setDisplayName($0, at: i) }),
+                    // (una ya guardada conserva su alias: renombrar sólo cambia lo que se ve)
+                    TextField("", text: Binding(get: { file.sessions[i].displayName },
+                                                set: { v in
+                                                    let id = file.sessions[i].id
+                                                    file.setDisplayName(v, at: i, keepAlias: saved.sessions.contains { $0.id == id })
+                                                }),
                               prompt: Text(L("core-01 o Core 01 Madrid"))).frame(maxWidth: 380)
                 }
                 if file.sessions[i].name.trimmingCharacters(in: .whitespaces).isEmpty {

@@ -284,7 +284,8 @@ final class PanelEditorSesion {
             campo.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
         var s = draft
-        s.setDisplayName(texto(name), taken: otrosAlias)       // (con espacios: «# @nombre» y un alias sin ellos)
+        // (con espacios: «# @nombre» y un alias sin ellos; una ya guardada, `original`, conserva su alias al renombrarla)
+        s.setDisplayName(texto(name), taken: otrosAlias, keepAlias: original != nil)
         s.group = texto(group).isEmpty ? "General" : texto(group)
         s.summary = texto(summary)
         s.host = texto(host)

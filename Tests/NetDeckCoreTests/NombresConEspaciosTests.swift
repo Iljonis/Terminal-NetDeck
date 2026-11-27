@@ -43,6 +43,23 @@ import Testing
         #expect(f.sessions[1].name == "Bastion-2" && f.sessions[1].label == "Bastion ")
     }
 
+    /// Una sesión ya guardada: renombrarla sólo cambia lo que se ve; el alias (al que apuntan saltos, favoritas,
+    /// listas y túneles) se queda.
+    @Test func renombrarUnaGuardadaNoCambiaSuAlias() {
+        var f = SessionFile(text: base)
+        f.setDisplayName("Core 01 Madrid", at: 1, keepAlias: true)
+        #expect(f.sessions[1].name == "core-01" && f.sessions[1].label == "Core 01 Madrid" && f.problems().isEmpty)
+        f.setDisplayName("core-02", at: 1, keepAlias: true)                 // (aunque valga como alias)
+        #expect(f.sessions[1].name == "core-01" && f.sessions[1].displayName == "core-02")
+        f.setDisplayName("core-01", at: 1, keepAlias: true)                 // (volver al alias: sin «# @nombre»)
+        #expect(f.sessions[1].label.isEmpty && f.sessions[1].displayName == "core-01")
+        #expect(f.sessions[1].savedLabel == nil && f.render().contains("\nHost core-01\n    HostName"))
+        // una nueva (sin alias todavía) sí lo saca del nombre
+        var nueva = EditableSession(name: "")
+        nueva.setDisplayName("Core 09 Sevilla", keepAlias: true)
+        #expect(nueva.name == "Core-09-Sevilla")
+    }
+
     @Test func seEscribeYSeLeeComoAnotacion() {
         var f = SessionFile(text: base)
         f.setDisplayName("Core 01 Madrid ", at: 1)

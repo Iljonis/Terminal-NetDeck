@@ -86,7 +86,13 @@ public struct EditableSession: Hashable, Sendable, Identifiable {
     /// El nombre escrito en el editor. Si vale como alias (sin espacios ni * ? !) es el «Host», como siempre; si no,
     /// va tal cual a «# @nombre» y el alias sale de él («Core 01 Madrid» → «Core-01-Madrid»), sin repetir uno de
     /// `taken` (en minúsculas). Sin trim: así se puede escribir un espacio al final (al guardar no cuenta).
-    public mutating func setDisplayName(_ typed: String, taken: Set<String> = []) {
+    /// `keepAlias` (una sesión ya guardada, decidido por el autor): renombrar sólo cambia lo que se ve y el alias se
+    /// queda; así lo que la nombra (saltos -J, favoritas, listas, túneles, espacios) sigue encontrándola.
+    public mutating func setDisplayName(_ typed: String, taken: Set<String> = [], keepAlias: Bool = false) {
+        if keepAlias, !name.trimmed.isEmpty {
+            label = typed.trimmed == name ? "" : typed
+            return
+        }
         if typed.trimmed.isEmpty || Self.isValidName(typed) { name = typed; label = ""; return }
         label = typed
         name = Self.unique(SessionImporter.validName(typed), taken: taken)
@@ -263,9 +269,9 @@ public struct SessionFile: Sendable {
     }
 
     /// `EditableSession.setDisplayName` en la sesión `i`, con un alias que no tenga ninguna otra.
-    public mutating func setDisplayName(_ typed: String, at i: Int) {
+    public mutating func setDisplayName(_ typed: String, at i: Int, keepAlias: Bool = false) {
         let taken = Set(sessions.indices.filter { $0 != i }.map { sessions[$0].name.lowercased() })
-        sessions[i].setDisplayName(typed, taken: taken)
+        sessions[i].setDisplayName(typed, taken: taken, keepAlias: keepAlias)
     }
 
     /// Quién usa una contraseña con nombre: las sesiones con «# @clave NOMBRE» y los grupos con «# @clave-grupo NOMBRE».
