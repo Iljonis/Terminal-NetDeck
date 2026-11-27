@@ -1,3 +1,25 @@
+## 2026-11-27 · Mac · Editor de macros de Windows como el del Mac (sin compilar en Windows)
+
+- **Por qué:** los usuarios no entendían el panel de Macros de Windows (una sola columna con la biblioteca en un desplegable, un modo
+  «simple» que añadía «Esperar prompt» sin decirlo y los pasos escondidos en otro desplegable).
+- **`PanelMacros.swift` rehecho** como la hoja del Mac: a la izquierda la lista (nombre y «N órdenes», la elegida resaltada,
+  «MACROS» y «● sin guardar») con +, Duplicar, Borrar… y ● Grabar; a la derecha Nombre, «Confirmar antes de reproducir», una fila por
+  paso (`FilaPasoMacro.swift`: número, tipo con su cabecera, orden o regex con los mismos ejemplos que el Mac, «máx.»/«dura» N s y
+  ↑ ↓ −; en rojo si no vale), «Añadir:» con un botón por tipo, la ayuda corta, el ✗/⚠ en vivo y la nota «Se para si…». Pie: Cerrar,
+  Guardar, la pestaña de destino, «Reproducir aquí» (el borrador, aunque no esté guardado) y «En MultiExec». Sin modo simple/avanzado.
+- **Arreglos:** los segundos aceptan coma («1,5») y, si no son un número, el paso muestra su problema (antes, 20 s sin avisar); grabar
+  sin pestaña ssh/telnet avisa («✗ Para grabar una macro, abre antes una pestaña de terminal»); lo grabado lleva nombre libre
+  («macro 2»…); tras guardar, la guardada sigue elegida; ya no se pierden cambios al alternar modos ni se ve el texto de otra macro.
+  Con cambios sin guardar, cambiar de macro, crear, duplicar o grabar pregunta antes (`macroConfirm`, «Descartar»); cerrar el panel
+  los conserva hasta volver a abrirlo.
+- **«En MultiExec»:** `automatizacionActiva` reserva ahora varias pestañas (`reservada(_:)`) y `startAutomation(on: [tabs])` reparte la
+  macro con `MultiExecGroup.run` a las que aceptan lo repartido; Esc en cualquiera o ■ las para todas.
+- **Núcleo (con tests, `MacroEditorTests`):** `MacroStep.blank/parseSeconds/secondsText`, `Kind.title/help`, `Macro.moveStep`,
+  `Macro.editorHelp`, `MacroLibrary.blankMacro/recordedMacro/duplicate/problem(saving:)/saving`. El Mac los usa (mismo comportamiento)
+  y gana la ayuda corta, la ayuda de cada botón «Añadir:» y la pestaña de destino junto a «Reproducir aquí».
+- **Sin verificar:** no compilado en Windows (lo compila el CI); APIs de WinUI sólo las ya usadas en el proyecto. `./test.sh` en verde en
+  el Mac; falta la demo en el Mac antes de fusionar.
+
 ## 2026-11-27 · Mac · Categorías de botones en Windows y versión 1.1.1 (sin compilar en Windows)
 
 - **Categorías de botones** (pedido por el autor; el Mac ya las tenía): en `PanelBotones.swift`, un desplegable «Categoría» con «Nueva

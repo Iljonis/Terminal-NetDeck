@@ -240,4 +240,8 @@ enum Glifo {
     static let aviso = "\u{E7BA}"
     static let info = "\u{E946}"
     static let descargar = "\u{E896}"
+    static let flechaArriba = "\u{E70E}"
+    static let quitar = "\u{E738}"
+    static let duplicar = "\u{E8C8}"
+    static let papelera = "\u{E74D}"
 }

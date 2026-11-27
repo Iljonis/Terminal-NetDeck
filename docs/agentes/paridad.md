@@ -43,7 +43,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Exportar sesiones JSON/CSV | ⚙️ | `SessionExport` |
 | Categorías de botones (crear, renombrar o juntar, ordenar, borrar, cambiar la de un botón) | ⚙️→✅ | `ButtonFile.renameGroup/moveGroup/removeGroup/moveButton(toGroup:)`; en Windows, en el panel de botones (1.1.1, sin compilar al escribirlo). Mover botones dentro de la categoría y duplicar, aún sólo en el Mac |
 | Importar y exportar `botones.txt` | ⚙️ | `ButtonFile.merge` |
-| Macros: duplicar, subir/bajar, MultiExec | ⚙️ | Operaciones puras por mover a `MacroLibrary` |
+| Macros: duplicar, subir/bajar, MultiExec | ⚙️→✅ | `MacroLibrary.duplicate/blankMacro/recordedMacro/problem(saving:)/saving`, `Macro.moveStep`, `MacroStep.blank/parseSeconds` y la ayuda (`Macro.editorHelp`, `Kind.title/help`) en el núcleo; en Windows, el editor de dos columnas como el Mac (2026-11-27, sin compilar al escribirlo) |
 | Túneles: saltos y duplicar | ⚙️ | `Tunnel.jump` existe; falta la interfaz |
 | SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | ❌ | Modelo por extraer (`RemoteListing`, `TransferCenter`) |
 | Editor de resaltado con vista previa | 🟡 | Windows edita el YAML; validación y recuento por extraer |
