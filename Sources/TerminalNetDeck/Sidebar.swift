@@ -119,15 +119,11 @@ struct Sidebar: View {
         let row: GroupTree.Row<SessionProfile>
     }
 
-    /// Carpetas (anidadas con «/») y sesiones; buscando, todo abierto y sólo lo que encaja (nombre, equipo, usuario,
-    /// descripción, grupo, tipo o puerto serie).
+    /// Carpetas (anidadas con «/») y sesiones; buscando, todo abierto y sólo lo que encaja (`SessionProfile.matches`).
     private var rows: [Row] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let q = query.trimmingCharacters(in: .whitespaces)
         let groups: [(name: String, items: [SessionProfile])] = model.sessions.groups.compactMap { g in
-            let ps = q.isEmpty ? g.profiles : g.profiles.filter { p in
-                [p.name, p.endpoint.description, p.user ?? "", p.summary ?? "", p.group ?? "", p.transport.label,
-                 p.transport.rawValue, p.serial?.device ?? ""].contains { $0.lowercased().contains(q) }
-            }
+            let ps = g.profiles.filter { $0.matches(q) }
             return ps.isEmpty ? nil : (g.name, ps)
         }
         return GroupTree.rows(groups, collapsed: q.isEmpty ? collapsed : []).map { r in
@@ -209,7 +205,7 @@ struct SessionRow: View {
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(SwiftUI.Color(hover || selected ? t.accent : profile.transport.tint(t)))
                 .frame(width: 16)
-            Text(profile.name).font(t.ui(12, .medium)).foregroundStyle(SwiftUI.Color(t.text)).lineLimit(1)
+            Text(profile.displayName).font(t.ui(12, .medium)).foregroundStyle(SwiftUI.Color(t.text)).lineLimit(1)
                 .layoutPriority(1)
             Text(subtitle).font(t.ui(10)).foregroundStyle(SwiftUI.Color(t.dim)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 2)
@@ -241,7 +237,7 @@ struct SessionRow: View {
         .onHover { hover = $0 }
         .help(help)
         // (VoiceOver: el nombre, el destino y lo que la marca; su acción conecta, como el doble clic)
-        .pressable(profile.name, value: [subtitle, profile.transport.label, model.favorites.contains(profile.name) ? L("favorita") : nil,
+        .pressable(profile.displayName, value: [subtitle, profile.transport.label, model.favorites.contains(profile.name) ? L("favorita") : nil,
                                          model.tabs.contains { $0.route.sessionName == profile.name } ? L("Abierta") : nil]
                     .compactMap { $0 }.joined(separator: ", "), selected: selected,
                    actions: [(L("Editar…"), { model.editSessions(.session(profile.name)) }),

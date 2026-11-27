@@ -639,7 +639,7 @@ final class NetDeckWindows: SwiftApplication {
                 } catch {
                     self.estado = "\u{2717} \(error.localizedDescription)"
                 }
-            } else if let perfil = MainActor.assumeIsolated({ self.sessions.profile(named: equipo) }) {
+            } else if let perfil = MainActor.assumeIsolated({ self.sessions.profile(typed: equipo) }) {
                 self.openProfile(perfil)
             } else if var destino = Endpoint(parsing: equipo) {
                 if destino.user == nil { destino.user = usuario }
@@ -1320,15 +1320,8 @@ final class NetDeckWindows: SwiftApplication {
             }
         }
 
-        func coincide(_ p: SessionProfile) -> Bool {
-            guard !filter.isEmpty else { return true }
-            return [p.name, p.endpoint.description, p.user ?? "", p.summary ?? "", p.group ?? "",
-                    p.transport.label, p.transport.rawValue, p.serial?.device ?? ""]
-                .contains { $0.localizedCaseInsensitiveContains(filter) }
-        }
-
         let arbol = grupos.map { grupo in
-            (name: grupo.name, items: grupo.profiles.filter(coincide))
+            (name: grupo.name, items: grupo.profiles.filter { $0.matches(filter) })
         }.filter { !$0.items.isEmpty }
         if arbol.isEmpty, !filter.isEmpty {
             let mensaje = EstiloMac.letra(L("Nada coincide con «\(filter)»"), tamano: 11, color: estilo.apagado)
@@ -1470,7 +1463,7 @@ final class NetDeckWindows: SwiftApplication {
         let (glifo, tono) = iconoTransporte(perfil)
         let fila = filaLateral(columnas: [.pixel, .auto, .star, .auto])
         let icono = EstiloMac.icono(glifo, tamano: 11, color: elegido ? e.acento : tono)
-        let nombre = EstiloMac.letra(perfil.name, tamano: 12, peso: 500, color: e.texto)
+        let nombre = EstiloMac.letra(perfil.displayName, tamano: 12, peso: 500, color: e.texto)
         let detalle = EstiloMac.letra(subtitulo(perfil), tamano: 10, color: e.apagado)
         detalle.margin = Thickness(left: 6, top: 1, right: 4, bottom: 0)
         let marcas = StackPanel()
@@ -1497,9 +1490,9 @@ final class NetDeckWindows: SwiftApplication {
             btn.borderBrush = e.acento
             btn.borderThickness = Thickness(left: 2, top: 0, right: 0, bottom: 0)
         }
-        ToolTipService.setToolTip(btn, "\(perfil.name) \u{00B7} \(subtitulo(perfil))")
+        ToolTipService.setToolTip(btn, "\(perfil.displayName) \u{00B7} \(subtitulo(perfil))")
         AutomationProperties.setAutomationId(btn, "Sesion_\(perfil.name)")
-        AutomationProperties.setName(btn, perfil.name)
+        AutomationProperties.setName(btn, perfil.displayName)
         botonesSesion.append((perfil.name, btn))
         btn.click.addHandler { [weak self] _, _ in self?.seleccionarFilaSesion(perfil.name) }
         btn.doubleTapped.addHandler { [weak self] _, args in
@@ -1666,12 +1659,12 @@ final class NetDeckWindows: SwiftApplication {
         let saved: EditableSession? = isDemo ? library.sessions.first { $0.name == perfil.name }
             : (try? SessionFile(contentsOf: SessionFile.defaultURL))?.sessions.first { $0.name == perfil.name }
         var copy = saved ?? NetDeckWindows.editable(from: perfil)
-        copy.name = archivoEditable()?.uniqueName(perfil.name) ?? (perfil.name + "-2")
+        copy = copy.copy(named: archivoEditable()?.uniqueName(perfil.name) ?? (perfil.name + "-2"))
         showEditor(copy, original: nil)
     }
 
     private func confirmDeleteProfile(_ perfil: SessionProfile) {
-        borrarSesion.show(title: L("\u{00BF}Borrar \u{00AB}\(perfil.name)\u{00BB}?"),
+        borrarSesion.show(title: L("\u{00BF}Borrar \u{00AB}\(perfil.displayName)\u{00BB}?"),
                           hint: L("Esta acci\u{00F3}n no se puede deshacer."),
                           text: "", editable: false, confirmTitle: L("Borrar"), destructivo: true)
         borrarSesion.onConfirm = { [weak self] _ in self?.deleteProfile(perfil) }
@@ -1693,7 +1686,7 @@ final class NetDeckWindows: SwiftApplication {
         }
         buildSidebar()
         showPanel(nil)
-        estado = L("Sesi\u{00F3}n \u{00AB}\(perfil.name)\u{00BB} borrada")
+        estado = L("Sesi\u{00F3}n \u{00AB}\(perfil.displayName)\u{00BB} borrada")
     }
 
     private func recargarSesiones() {
@@ -3302,8 +3295,9 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Guarda la sesion: en demo solo en memoria; en real, en el ssh_config de NetDeck. Devuelve true si se guardo.
     private func saveSession(_ session: EditableSession, replacing original: String?) -> Bool {
-        guard EditableSession.isValidName(session.name) else {
-            estado = L("El nombre es obligatorio y no puede llevar espacios ni * ? !")
+        // (un nombre con espacios ya llega como «# @nombre» con su alias: lo demás lo dice `problems()` al guardar)
+        guard !session.name.isEmpty else {
+            estado = L("El nombre es obligatorio")
             return false
         }
         guard var file = archivoEditable() else { return false }
@@ -3314,7 +3308,7 @@ final class NetDeckWindows: SwiftApplication {
         }
         guard persistirSesiones(file) else { return false }
         hideEditor()
-        estado = L("Sesión «\(session.name)» guardada")
+        estado = L("Sesión «\(session.displayName)» guardada")
         return true
     }
 
@@ -3354,6 +3348,7 @@ final class NetDeckWindows: SwiftApplication {
     /// Una sesion del ssh_config leido (sidebar) como sesion editable, para el modo demo o si no esta en el archivo.
     private static func editable(from perfil: SessionProfile) -> EditableSession {
         var session = EditableSession(group: perfil.group ?? "General", name: perfil.name)
+        session.label = perfil.label ?? ""
         session.kind = perfil.transport
         session.host = perfil.hostName ?? ""
         session.user = perfil.user ?? ""

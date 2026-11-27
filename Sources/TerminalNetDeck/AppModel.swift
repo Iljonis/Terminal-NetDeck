@@ -1117,7 +1117,7 @@ final class AppModel {
         guard !t.isEmpty else { return }
         if !jump.isEmpty {
             self.jump(to: t, via: jump, user: user, transport: transport)
-        } else if let p = sessions.profile(named: t) {
+        } else if let p = sessions.profile(typed: t) {
             open(p)
         } else if var e = Endpoint(parsing: t) {
             if e.user == nil { e.user = user }

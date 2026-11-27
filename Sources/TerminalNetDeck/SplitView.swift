@@ -144,7 +144,7 @@ struct EmptyPane: View {
                     ForEach(model.sessions.groups, id: \.name) { g in
                         MenuHeader(title: L(nombre: g.name))
                         ForEach(g.profiles) { p in
-                            Button(p.name) {
+                            Button(p.displayName) {
                                 if let r = try? model.sessions.route(to: p) { model.openInSplit(r, at: index) }
                             }
                         }

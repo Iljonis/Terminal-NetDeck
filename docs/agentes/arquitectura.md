@@ -8,7 +8,9 @@ errores. Las reglas en corto están en la raíz (CLAUDE.md / AGENTS.md); aquí, 
   desde cualquier terminal. Los datos propios de la app van como anotaciones: `# @grupo` (con `/` para carpetas),
   `# @clave`, `# @clave-grupo`, `# @desc`, `# @telnet`, `# @tipo sftp|ftp|serie|local`, `# @serie /dev/cu.x 9600 8N1`
   y `# @antiguo`. El perfil de cada sesión también: `# @tema`, `# @fuente`, `# @interlineado`, `# @scrollback`,
-  `# @teclado`, `# @prompt`.
+  `# @teclado`, `# @prompt`. Un nombre con espacios va en `# @nombre` (lo que se ve: lista, pestaña, menús); el
+  `Host` es su alias sin espacios (`SessionImporter.validName`), y es lo que guardan saltos, listas, favoritas,
+  recientes, túneles y espacios.
 - **Ventanas:** hay un `AppCore`, común a todas, con los ajustes, temas, sesiones, Llavero, botones, macros, túneles,
   espacios y resaltado, y con un `abiertas.json` por ventana con su marco. Cada ventana tiene su `AppModel`, con sus
   pestañas, vista dividida, MultiExec, hojas y avisos.

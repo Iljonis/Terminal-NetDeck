@@ -476,7 +476,7 @@ struct ButtonEditor: View {
             let names = model.sessions.profiles.map(\.name)
             ThemedPicker(L("Sesión"), selection: b.command) { o in
                 o.append(("", L("(elige una)")))
-                for x in names { o.append((x, x)) }
+                for x in model.sessions.profiles { o.append((x.name, x.displayName)) }
                 if !b.command.wrappedValue.isEmpty, !names.contains(b.command.wrappedValue) { o.append((b.command.wrappedValue, L("\(b.command.wrappedValue) (no está en tus sesiones)"))) }
             }
         case .run, .type:

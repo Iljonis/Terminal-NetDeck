@@ -96,7 +96,8 @@ struct Welcome: View {
         let q = target.trimmingCharacters(in: .whitespaces).lowercased()
         let all = model.sessions.profiles
         guard !q.isEmpty else { return Array(all.prefix(12)) }
-        return all.filter { $0.name.lowercased().contains(q) || $0.endpoint.description.lowercased().contains(q) }.prefix(12).map { $0 }
+        return all.filter { p in [p.displayName, p.name, p.endpoint.description].contains { $0.lowercased().contains(q) } }
+            .prefix(12).map { $0 }
     }
 
     private func connect() {
@@ -120,7 +121,7 @@ struct SessionCard: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(SwiftUI.Color(profile.transport.tint(t)))
                         .frame(width: 16)
-                    Text(profile.name).font(t.ui(13, .bold)).foregroundStyle(SwiftUI.Color(t.text)).lineLimit(1)
+                    Text(profile.displayName).font(t.ui(13, .bold)).foregroundStyle(SwiftUI.Color(t.text)).lineLimit(1)
                     Spacer(minLength: 0)
                     if model.favorites.contains(profile.name) {
                         Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(SwiftUI.Color(t.warning))
@@ -194,7 +195,7 @@ struct JumpPicker: View {
         ThemedMenu {
             Button(L("Directo")) { jump = "" }
             MenuDivider()
-            ForEach(model.sessions.profiles) { p in Button("⟵ \(p.name)") { jump = p.name } }
+            ForEach(model.sessions.profiles) { p in Button("⟵ \(p.displayName)") { jump = p.name } }
         } label: {
             NeonLabel(title: jump.isEmpty ? L("directo") : "⟵ \(jump)", icon: "arrow.triangle.branch", tint: t.accent2)
         }

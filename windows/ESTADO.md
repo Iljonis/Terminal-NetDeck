@@ -1,3 +1,19 @@
+## 2026-11-27 · Mac · Nombres de sesión con espacios en las dos apps (sin compilar en Windows)
+
+- **Causa:** el nombre de la sesión era el alias del `Host` del ssh_config y ssh separa los patrones de `Host` por espacios
+  (`Host Core 01` son dos equipos) y trata `* ? !` como comodines. Por eso `EditableSession.isValidName` (`SessionFile.swift`) los
+  rechazaba, y con él `SessionFile.problems`, el editor del Mac y `saveSession` de Windows.
+- **Arreglo en el núcleo:** el nombre que se ve va en `# @nombre Core 01 Madrid` y el `Host` sigue siendo un alias válido
+  (`Core-01-Madrid`, con `SessionImporter.validName` y sin repetir otro). `EditableSession.setDisplayName`/`SessionFile.setDisplayName`,
+  `displayName` en `EditableSession` y `SessionProfile`, `SessionProfile.matches` (buscar) y `SessionManager.profile(typed:)` (conexión
+  rápida). Las pestañas muestran el nombre (`route.title`); saltos, listas, favoritas, recientes, túneles y espacios siguen guardando el
+  alias. Un nombre sin espacios sigue siendo el alias, como antes, y los archivos sin `# @nombre` no cambian. Al importar de MobaXterm,
+  SecureCRT, PuTTY… se conserva el nombre original; el JSON exportado lleva `alias` para que los saltos se resuelvan.
+- **Windows:** `EditorSesion.swift` (campo «Nombre» con el nombre, alias en el tooltip, sin repetir los de las demás), `saveSession`
+  (sólo pide que no esté vacío), lista lateral, buscador, conexión rápida, duplicar y `MenuNuevo.swift` con `displayName`.
+- **Sin verificar:** no compilado en Windows (sólo APIs ya usadas en esa carpeta: `placeholderText`, `ToolTipService.setToolTip`). El
+  resto de nombres (grupos, listas, túneles, macros, credenciales con nombre, espacios, botones y categorías) ya admitían espacios.
+
 ## 2026-11-27 · Mac · Categorías de botones en Windows y versión 1.1.1 (sin compilar en Windows)
 
 - **Categorías de botones** (pedido por el autor; el Mac ya las tenía): en `PanelBotones.swift`, un desplegable «Categoría» con «Nueva

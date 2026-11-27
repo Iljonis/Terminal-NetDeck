@@ -166,7 +166,7 @@ private let netdeckFile = """
         let r = SessionImporter.read(url, existing: [mine])
         #expect(r.sessions.map(\.name) == ["core-01-2", "olt"])
         #expect(r.sessions[0].group == "Red/Core" && r.sessions[0].user == "admin")
-        #expect(r.sessions[0].summary == "core 01")
+        #expect(r.sessions[0].label == "core 01" && r.sessions[0].summary.isEmpty)   // (se ve como en MobaXterm)
         #expect(r.sessions[1].telnet && r.sessions[1].port == "23")
         #expect(r.skipped.contains { $0.1 == "RDP" })
     }

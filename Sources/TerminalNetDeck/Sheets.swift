@@ -16,7 +16,7 @@ struct ConnectSheet: View {
             LabeledContent(L("Equipo")) { TextField("", text: $device, prompt: Text(L("192.0.2.5 · admin@core-01 · core-01:2222"))).frame(maxWidth: 380) }
             ThemedPicker(L("Salto"), selection: $jump) { o in
                 o.append(("", L("Directo")))
-                for x in model.sessions.profiles { o.append((x.name, x.name)) }
+                for x in model.sessions.profiles { o.append((x.name, x.displayName)) }
             }
             LabeledContent(L("Usuario")) { TextField("", text: $user, prompt: Text(L("(el del equipo o el de la sesión)"))).frame(maxWidth: 380) }
             ThemedSegmented(L("Protocolo"), selection: $transport) { o in
@@ -510,7 +510,7 @@ struct ListSheet: View {
             LabeledContent(L("Nombre")) { TextField("", text: $name, prompt: Text(L("Nombre"))).frame(maxWidth: 380) }
             ThemedPicker(L("Salto"), selection: $jump) { o in
                 if !jump.isEmpty, model.sessions.profile(named: jump) == nil { o.append((jump, jump)) }
-                for x in model.sessions.profiles { o.append((x.name, x.name)) }
+                for x in model.sessions.profiles { o.append((x.name, x.displayName)) }
             }
             LabeledContent(L("Usuario en los equipos")) { TextField("", text: $user, prompt: Text("tu.usuario")).frame(maxWidth: 380) }
             HStack {

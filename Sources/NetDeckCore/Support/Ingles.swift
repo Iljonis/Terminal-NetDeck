@@ -225,8 +225,8 @@ enum Ingles {
             "Invalid jump host: “%@”",
         "Equipo no válido: «%@»":
             "Invalid device: “%@”",
-        "«%@»: el nombre no puede llevar espacios ni * ? !":
-            "“%@”: the name can't contain spaces or * ? !",
+        "«%@»: el alias para ssh no puede llevar espacios ni * ? !":
+            "“%@”: the ssh alias can't contain spaces or * ? !",
         "«%@» está repetida":
             "“%@” is duplicated",
         "«%@»: puerto «%@»":
@@ -647,10 +647,10 @@ enum Ingles {
             "Remove the group (its sessions move to General)",
         "Elige una sesión o crea una nueva":
             "Pick a session or create a new one",
-        "core-01 (sin espacios)":
-            "core-01 (no spaces)",
-        "Sin espacios ni * ? ! (es el nombre que usa ssh)":
-            "No spaces or * ? ! (it's the name ssh uses)",
+        "core-01 o Core 01 Madrid":
+            "core-01 or Core 01 Madrid",
+        "Alias para ssh y saltos: «%@»":
+            "Alias for ssh and jump hosts: “%@”",
         "Descripción":
             "Description",
         "SESIÓN":
@@ -1344,8 +1344,8 @@ enum Ingles {
             "“%@”: serial port “%@”",
         "«%@»: saltos de línea en el grupo o las notas":
             "“%@”: line breaks in the group or the notes",
-        "«%@»: una nota no puede empezar por @grupo ni @clave-grupo":
-            "“%@”: a note can't start with @grupo or @clave-grupo",
+        "«%@»: una nota no puede empezar por @grupo, @clave-grupo ni @nombre":
+            "“%@”: a note can't start with @grupo, @clave-grupo or @nombre",
         "Puerto serie no válido: «%@» (sólo /dev/cu.* o /dev/tty.*)":
             "Invalid serial port: “%@” (only /dev/cu.* or /dev/tty.*)",
         "Puerto serie no válido: «%@» (sólo COMn)":
@@ -1822,6 +1822,8 @@ enum Ingles {
             "“%@”: “%@” can't go in the options (it would open another block)",
         "«%@»: el equipo, el usuario o el salto no pueden empezar por «-»":
             "“%@”: the host, user or jump host can't start with “-”",
+        "«%@»: el nombre no puede empezar por «-»":
+            "“%@”: the name can't start with “-”",
         "Conexión cancelada":
             "Connection cancelled",
         "no contesta en %@ s (¿está bloqueado?)":
@@ -2536,7 +2538,7 @@ enum Ingles {
         "instalada": "installed",
         "%@ (se instalará)": "%@ (will be installed)",
         "Editar sesión": "Edit session",
-        "El nombre es obligatorio y no puede llevar espacios ni * ? !": "The name is required and cannot contain spaces or * ? !",
+        "El nombre es obligatorio": "The name is required",
         "No se puede leer el archivo de sesiones: %@": "Can’t read the sessions file: %@",
         "No se puede guardar: %@": "Can’t save: %@",
         "Sesión «%@» guardada": "Session “%@” saved",
