@@ -2140,6 +2140,20 @@ enum Ingles {
         "Esperar prompt": "Wait for prompt",
         "Esperar texto": "Wait for text",
         "Pausa": "Pause",
+        "Escribe una orden en la pestaña y pulsa Intro": "Types a command in the tab and presses Enter",
+        "Espera a que el equipo vuelva a su prompt (como mucho «máx.» segundos)":
+            "Waits for the device to return to its prompt (at most “max.” seconds)",
+        "Espera a que salga un texto (expresión regular), como mucho «máx.» segundos":
+            "Waits for a text to appear (regular expression), at most “max.” seconds",
+        "Espera unos segundos sin mirar la salida": "Waits a few seconds without looking at the output",
+        "Una macro repite órdenes en la pestaña activa. Tras cada «Enviar», espera al prompt antes de seguir.":
+            "A macro repeats commands in the active tab. After each “Send”, it waits for the prompt before going on.",
+        "Ejemplo: Enviar «terminal length 0» → Esperar prompt → Enviar «show ip interface brief» → Esperar prompt.":
+            "Example: Send “terminal length 0” → Wait for prompt → Send “show ip interface brief” → Wait for prompt.",
+        "Esperar texto: sigue cuando aparece la expresión regular (p. ej. ^\\[OK\\]), como mucho los segundos de «máx.».":
+            "Wait for text: goes on when the regular expression appears (e.g. ^\\[OK\\]), at most the “max.” seconds.",
+        "● Grabar: escribe las órdenes en la pestaña y pulsa ■ en la barra; vuelves aquí con ellas.":
+            "● Record: type the commands in the tab and press ■ in the bar; you come back here with them.",
         "■ Parar la grabación": "■ Stop recording",
         "● Grabar macro en «%@»": "● Record macro in “%@”",
         "● Grabar macro": "● Record macro",

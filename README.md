@@ -184,7 +184,9 @@ siguen únicamente en el Llavero de macOS.
 - **Pegado seguro:** línea a línea esperando al prompt; se para ante errores de la CLI, paginadores, órdenes
   peligrosas sin confirmar (`reload`, `delete`…) o una petición de contraseña.
 - **Listas de equipos:** la misma orden en muchos equipos detrás de un salto, probando la contraseña de uno en uno.
-- **Macros:** grabar, editar y reproducir órdenes, esperar al prompt o a un texto y añadir pausas.
+- **Macros:** grabar, editar y reproducir órdenes, esperar al prompt o a un texto y añadir pausas, en la pestaña
+  activa o en todas las de MultiExec. Ejemplo: Enviar «terminal length 0» → Esperar prompt → Enviar
+  «show ip interface brief» → Esperar prompt.
 - **Barra de botones** con categorías, teclas F1–F12 y huecos como `{{vlan=100}}`. En Ajustes → Botones se
   **exportan** a un `.txt` para pasárselos a un compañero y se **importan** los suyos (añadiéndolos a los tuyos sin
   repetir, o sustituyéndolos). Las contraseñas no viajan: sólo el nombre con el que están en el Llavero.

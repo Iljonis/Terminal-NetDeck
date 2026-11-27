@@ -1628,7 +1628,7 @@ final class AppModel {
             status = L("Grabación parada: no hay órdenes que guardar")
             return
         }
-        macroDraft = Macro(name: macros.uniqueName(L("macro")), steps: r.steps)
+        macroDraft = macros.recordedMacro(r.lines)
         status = L("■ Grabadas \(r.lines.count) órdenes") + (r.skipped > 0 ? L(" · \(r.skipped) sin grabar (secretos)") : "")
         if !modalOpen { present(.macros) }
     }
