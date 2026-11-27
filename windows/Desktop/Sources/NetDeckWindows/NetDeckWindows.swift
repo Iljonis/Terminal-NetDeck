@@ -78,9 +78,11 @@ final class NetDeckWindows: SwiftApplication {
     private var arrastreSFTP: (x: Double, ancho: Double)?
     private let esperaSFTP = StackPanel()
     private let textoEsperaSFTP = TextBlock()
+    private let iconoEsperaSFTP = TextBlock()
     private let conectarLateral = Button()
+    private let ocultarLateral = Button()
     private final class ExploradorLateral {
-        let explorador = ExploradorSFTP()
+        let explorador = ExploradorSFTP(compacto: true)
         let ruta: ConnectionRoute
         var iniciado = false
         var visible = true
@@ -455,6 +457,7 @@ final class NetDeckWindows: SwiftApplication {
             guard let self else { return }
             self.tarjeta.maxHeight = max(200, self.capaEmergente.actualHeight - 40)
             self.ajustes.ajustarAlto(self.capaEmergente.actualHeight - 60)
+            self.explorador.ajustarAlto(self.capaEmergente.actualHeight - 60)
         }
         Grid.setRow(capaEmergente, Int32(1))
         Grid.setRowSpan(capaEmergente, Int32(4))
@@ -879,7 +882,10 @@ final class NetDeckWindows: SwiftApplication {
         zonaSFTPLateral.background = e.barra
         zonaSFTPLateral.borderBrush = e.linea
         asaSFTP.background = e.transparente
-        textoEsperaSFTP.foreground = e.apagado
+        textoEsperaSFTP.foreground = e.texto
+        iconoEsperaSFTP.foreground = e.acento2
+        explorador.aplicarEstilo()
+        for panel in panelesSFTP.values { panel.explorador.aplicarEstilo() }
         ladoBorde.borderBrush = e.linea
         pieBorde.borderBrush = e.linea
         buscarSesion.background = e.panel(alfa: 0.6)
@@ -1763,6 +1769,12 @@ final class NetDeckWindows: SwiftApplication {
         tarjeta.cornerRadius = EstiloMac.radio(sonAjustes ? 14 : 12)
         cerrarTarjeta.visibility = sonAjustes ? .collapsed : .visible
         if sonAjustes { ajustes.ajustarAlto(capaEmergente.actualHeight - 60) }
+        // (el explorador ya no tiene «Cerrar» propio: al cerrar su tarjeta, o al cambiarla por otra, se desconecta)
+        if panel === explorador.view {
+            explorador.ajustarAlto(capaEmergente.actualHeight - 60)
+        } else if explorador.view.visibility == .visible {
+            explorador.disconnect()
+        }
         editor.view.visibility = panel === editor.view ? .visible : .collapsed
         listas.view.visibility = panel === listas.view ? .visible : .collapsed
         ajustes.view.visibility = panel === ajustes.view ? .visible : .collapsed
@@ -3526,17 +3538,41 @@ final class NetDeckWindows: SwiftApplication {
         asaSFTP.pointerCaptureLost.addHandler { [weak self] _, _ in self?.arrastreSFTP = nil }
         marcoSFTPLateral.children.append(asaSFTP)
         zonaSFTPLateral.borderThickness = Thickness(left: 1, top: 0, right: 0, bottom: 0)
-        esperaSFTP.padding = Thickness(left: 14, top: 14, right: 14, bottom: 14)
-        esperaSFTP.spacing = 8
+        // (como el Mac: icono, el porqué en el centro y «Conectar ya» / «Ocultar»)
+        esperaSFTP.padding = Thickness(left: 16, top: 16, right: 16, bottom: 16)
+        esperaSFTP.spacing = 14
+        esperaSFTP.verticalAlignment = .center
+        iconoEsperaSFTP.text = Glifo.espera
+        iconoEsperaSFTP.fontFamily = EstiloMac.fuenteIconos
+        iconoEsperaSFTP.fontSize = 28
+        iconoEsperaSFTP.horizontalAlignment = .center
+        esperaSFTP.children.append(iconoEsperaSFTP)
         textoEsperaSFTP.text = L("El explorador se conecta cuando entre el terminal")
         textoEsperaSFTP.textWrapping = .wrap
+        textoEsperaSFTP.textAlignment = .center
+        textoEsperaSFTP.fontSize = 12.5
+        textoEsperaSFTP.maxWidth = 320
+        textoEsperaSFTP.horizontalAlignment = .center
         esperaSFTP.children.append(textoEsperaSFTP)
         conectarLateral.content = L("Conectar ya")
         conectarLateral.click.addHandler { [weak self] _, _ in
             guard let self, let selected else { return }
             intentarLateralSFTP(selected, forzar: true)
         }
-        esperaSFTP.children.append(conectarLateral)
+        ocultarLateral.content = L("Ocultar")
+        ocultarLateral.click.addHandler { [weak self] _, _ in
+            guard let self, let selected else { return }
+            alternarLateralSFTP(selected)
+        }
+        AutomationProperties.setAutomationId(conectarLateral, "SFTP_ConectarYa")
+        AutomationProperties.setAutomationId(ocultarLateral, "SFTP_OcultarEspera")
+        let botonesEspera = StackPanel()
+        botonesEspera.orientation = .horizontal
+        botonesEspera.spacing = 8
+        botonesEspera.horizontalAlignment = .center
+        botonesEspera.children.append(conectarLateral)
+        botonesEspera.children.append(ocultarLateral)
+        esperaSFTP.children.append(botonesEspera)
     }
 
     private func prepararLateralSFTP(_ tab: PestanaTerminal) {

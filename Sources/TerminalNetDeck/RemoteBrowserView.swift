@@ -377,8 +377,7 @@ struct RemoteBrowserView: View {
 
     private var footer: some View {
         let rows = browser.rows
-        let files = rows.filter { !$0.entry.isDirectory }
-        let bytes = files.compactMap(\.entry.size).reduce(0, +)
+        let bytes = RemoteListing.bytes(rows.map(\.entry))
         return HStack(spacing: 12) {
             if let m = browser.message {
                 Text(m).foregroundStyle(SwiftUI.Color(t.bad)).lineLimit(1).truncationMode(.middle)
@@ -634,16 +633,15 @@ private struct EntryRow: View {
     }
 
     private var icon: String {
-        switch entry.kind {
-        case .directory: return "folder.fill"
-        case .link: return entry.linkToDirectory ? "folder.badge.questionmark" : "link"
-        case .other: return "questionmark.square.dashed"
-        case .file:
-            let ext = (entry.name as NSString).pathExtension.lowercased()
-            if ["cfg", "conf", "txt", "log", "ini", "yaml", "yml", "json", "xml"].contains(ext) { return "doc.text" }
-            if ["bin", "img", "iso", "pkg", "tar", "gz", "tgz", "zip", "bz2", "xz"].contains(ext) { return "shippingbox.fill" }
-            if ["sh", "py", "pl", "rb", "js"].contains(ext) { return "chevron.left.forwardslash.chevron.right" }
-            return "doc"
+        switch RemoteListing.icon(for: entry) {       // (el tipo lo decide el núcleo, igual que en Windows)
+        case .folder: "folder.fill"
+        case .folderLink: "folder.badge.questionmark"
+        case .link: "link"
+        case .other: "questionmark.square.dashed"
+        case .text: "doc.text"
+        case .archive: "shippingbox.fill"
+        case .code: "chevron.left.forwardslash.chevron.right"
+        case .file: "doc"
         }
     }
 

@@ -13,7 +13,7 @@ final class RemoteBrowser {
         case failed(String)
     }
 
-    enum SortKey: String { case name, size, permissions, modified }
+    typealias SortKey = RemoteListing.SortKey
 
     /// Para el askpass (contraseñas que ha dado) y el ledger: distinto del de la consola.
     let id = UUID()
@@ -32,8 +32,10 @@ final class RemoteBrowser {
     var showHidden = false
     var sortKey = SortKey.name
     var ascending = true
-    private(set) var back: [String] = []
-    private(set) var forward: [String] = []
+    /// Atrás y adelante (la regla, del núcleo: la misma en Windows).
+    private(set) var history = RemoteHistory()
+    var back: [String] { history.back }
+    var forward: [String] { history.forward }
     /// Lo último que ha fallado (se ve abajo, en rojo).
     var message: String?
     /// La ventana del MD5 de un archivo (nil: cerrada).
@@ -258,7 +260,7 @@ final class RemoteBrowser {
         do {
             let list = try await fs.list(p)
             guard !Task.isCancelled, connectionGeneration == generation, self.fs === fs else { return }
-            if record, !path.isEmpty, path != p { back.append(path); forward = [] }
+            if record { history.visit(from: path, to: p) }
             path = p
             entries = Self.forSnapshot(list)
             selection = []
@@ -273,14 +275,12 @@ final class RemoteBrowser {
     }
 
     func goBack() {
-        guard let p = back.popLast() else { return }
-        forward.append(path)
+        guard let p = history.goBack(from: path) else { return }
         Task { await go(p, record: false) }
     }
 
     func goForward() {
-        guard let p = forward.popLast() else { return }
-        back.append(path)
+        guard let p = history.goForward(from: path) else { return }
         Task { await go(p, record: false) }
     }
 
@@ -345,11 +345,17 @@ final class RemoteBrowser {
 
     // MARK: lo que se ve
 
+    /// Ocultos, filtro y orden: la regla es la del núcleo (la misma en Windows).
+    private var listing: RemoteListing {
+        RemoteListing(filter: filter, showHidden: showHidden, sortKey: sortKey, ascending: ascending)
+    }
+
     /// Filas del árbol: (entrada, nivel), en orden, con el filtro y lo oculto.
     var rows: [(entry: RemoteEntry, depth: Int)] {
+        let listing = listing
         var out: [(RemoteEntry, Int)] = []
         func add(_ list: [RemoteEntry], _ depth: Int) {
-            for e in sorted(list) where visible(e) {
+            for e in listing.rows(list) {
                 out.append((e, depth))
                 if e.isDirectory, expanded.contains(e.path), let c = children[e.path] { add(c, depth + 1) }
             }
@@ -358,27 +364,10 @@ final class RemoteBrowser {
         return out
     }
 
-    private func visible(_ e: RemoteEntry) -> Bool {
-        if !showHidden, e.name.hasPrefix(".") { return false }
-        let q = filter.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty || e.isDirectory || e.name.localizedCaseInsensitiveContains(q)
-    }
-
-    private func sorted(_ list: [RemoteEntry]) -> [RemoteEntry] {
-        list.sorted { a, b in
-            if a.isDirectory != b.isDirectory { return a.isDirectory }
-            let r: Bool = switch sortKey {
-            case .name: a.name.localizedStandardCompare(b.name) == .orderedAscending
-            case .size: (a.size ?? 0) < (b.size ?? 0)
-            case .permissions: (a.permissions ?? 0) < (b.permissions ?? 0)
-            case .modified: (a.modified ?? .distantPast) < (b.modified ?? .distantPast)
-            }
-            return ascending ? r : !r
-        }
-    }
-
     func sort(by k: SortKey) {
-        if sortKey == k { ascending.toggle() } else { sortKey = k; ascending = true }
+        var l = listing
+        l.sort(by: k)
+        (sortKey, ascending) = (l.sortKey, l.ascending)
     }
 
     var selectedEntries: [RemoteEntry] { rows.map(\.entry).filter { selection.contains($0.path) } }

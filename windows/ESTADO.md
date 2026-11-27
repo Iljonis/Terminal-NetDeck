@@ -60,6 +60,28 @@
 - **Sin verificar:** no compilado en Windows (lo compila el CI); APIs de WinUI sólo las ya usadas en el proyecto. `./test.sh` en verde en
   el Mac; falta la demo en el Mac antes de fusionar.
 
+## 2026-11-27 · Mac · Explorador SFTP/FTP de Windows como el del Mac (sin compilar en Windows)
+
+- **Por qué:** el explorador de Windows era una lista con emojis, un título de 20 y botones de texto («⬆ Arriba», «Actualizar»,
+  «+ Carpeta», «Cerrar»); el del Mac, una barra de iconos, migas, columnas y pie. Paridad visual pedida por el autor.
+- **Núcleo (con tests, `RemoteListingTests`):** `RemoteListing` (ocultos fuera por defecto, filtro, orden por columna, icono por tipo y
+  extensión, bytes del pie) y `RemoteHistory` (atrás y adelante). El Mac (`RemoteBrowser`, `RemoteBrowserView`) los usa ya; su
+  comportamiento no cambia.
+- **Windows:** `ExploradorSFTP.swift` reescrito en su parte visible y `PiezasExplorador.swift` (lo que sólo pinta) con las medidas del Mac:
+  barra de iconos 30×26 (atrás, adelante, arriba, inicio, actualizar | carpeta nueva, subir, descargar, renombrar, editar, borrar en `mal`;
+  «Filtrar» de 200 y el ojo de los ocultos con `marcarIcono`); ruta de 32 con candado `bien` (SFTP) o disco `aviso` (FTP), migas en mono
+  12 (la última en negrita y `acento`), «Escribir la ruta» y «Copiar la ruta»; cabecera de 24 que ordena; filas de 24 con cebra, elegida
+  con raya de 2 y glifos por tipo; menú de fila (Abrir/Descargar, Renombrar…, Mover a…, Copiar la ruta, Calcular / ver MD5…, Editar…,
+  Borrar…) y del hueco; pie de 24 con «N elementos · tamaño», la conexión y los errores en `mal`; «Conectando a …» con «Cancelar» y
+  «No se ha podido conectar» con el motivo y «Reintentar». El lateral va `compacto` (menos columnas y botones, «⋯» y «Ocultar») y su
+  espera, con icono, «Conectar ya» y «Ocultar». Subir abre el selector (fuera el campo de ruta local). `ArchivosExplorador.swift`: nombres
+  locales y tamaños. `NetDeckWindows.swift`: tema, alto de la tarjeta y desconexión al cerrarla (ya no hay «Cerrar» propio).
+- **APIs de WinUI nuevas en la app** (comprobadas en los enlaces de swift-winui 0.1.1, no compiladas): `ProgressRing.isActive`,
+  `MenuFlyoutSeparator`, `UIElement.tapped`, `Grid.setColumnSpan`.
+- **Pendiente:** panel de transferencias, selección múltiple, arrastrar y soltar, árbol desplegable, «Enviar a» otro servidor, la tarjeta
+  de contraseña FTP; descargar pide carpeta en el Mac y aquí va a Descargas.
+- **Sin verificar:** no compilado en Windows; sin demo en el Mac (sólo cambia la lógica interna del explorador del Mac). `./test.sh` en verde.
+
 ## 2026-11-27 · Mac · Categorías de botones en Windows y versión 1.1.1 (sin compilar en Windows)
 
 - **Categorías de botones** (pedido por el autor; el Mac ya las tenía): en `PanelBotones.swift`, un desplegable «Categoría» con «Nueva
