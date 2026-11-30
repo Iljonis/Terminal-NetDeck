@@ -2306,14 +2306,14 @@ final class NetDeckWindows: SwiftApplication {
                 guard let self, let tab, !tab.closed else { return }
                 do {
                     guard let password = try KeychainStore().password(for: ref) else {
-                        self.estado = L("🔑 «%@» no está en el Llavero").replacingOccurrences(of: "%@", with: credName)
+                        self.estado = L("🔑 «\(credName)» no está en el Llavero")
                         return
                     }
                     self.showPanel(nil)
                     tab.write(password + "\r")
                     self.estado = L("Contraseña enviada")
                 } catch {
-                    self.estado = L("Llavero: %@").replacingOccurrences(of: "%@", with: error.localizedDescription)
+                    self.estado = L("Llavero: \(error.localizedDescription)")
                 }
             }
             return
@@ -2339,21 +2339,21 @@ final class NetDeckWindows: SwiftApplication {
                 guard let self, let tab, !tab.closed else { return }
                 do {
                     guard let password = try KeychainStore().password(for: ref) else {
-                        self.estado = L("🔑 «%@» no está en el Llavero").replacingOccurrences(of: "%@", with: credName)
+                        self.estado = L("🔑 «\(credName)» no está en el Llavero")
                         return
                     }
                     let abort = AbortSwitch()
                     self.automatizacionActiva = ([tab], abort)
                     self.pararAutomatizacion.visibility = .visible
                     self.showPanel(nil)
-                    self.estado = L("Login «%@»").replacingOccurrences(of: "%@", with: bname) + L(" · Esc para cortar")
+                    self.estado = L("Login «\(bname)»") + L(" · Esc para cortar")
                     let io = self.makeTerminalInput(tab)
                     let result = await self.loginSequence(user: user, password: password, io: io, abort: abort)
                     self.automatizacionActiva = nil
                     self.pararAutomatizacion.visibility = .collapsed
                     self.estado = result
                 } catch {
-                    self.estado = L("Llavero: %@").replacingOccurrences(of: "%@", with: error.localizedDescription)
+                    self.estado = L("Llavero: \(error.localizedDescription)")
                 }
             }
             return
