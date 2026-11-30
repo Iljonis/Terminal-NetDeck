@@ -2802,6 +2802,7 @@ enum Ingles {
             "The local terminal also opens with Ctrl+Shift+T or the terminal button in the bar.",
         // (explorador de Windows: copias, selección múltiple y contraseña FTP)
         "%@ elementos borrados": "%@ items deleted",
+        "Contraseña de %@": "Password for %@",
 
 
         // Windows · textos propios de la app de Windows que no tenían inglés (asistente de inicio y pegado seguro)
