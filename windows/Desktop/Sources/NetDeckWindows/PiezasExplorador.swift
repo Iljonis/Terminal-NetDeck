@@ -191,15 +191,12 @@ enum PiezasExplorador {
         return t
     }
 
-    /// Conectando: icono, rueda, «Conectando a …» y «Cancelar».
+    /// Conectando: icono, reloj de espera, «Conectando a …» y «Cancelar». (Sin ProgressRing: es de
+    /// Microsoft.UI.Xaml.Controls, como el RadialGradientBrush que tumbaba la app con el runtime incluido; sin comprobar
+    /// que éste también lo haga, se evita.)
     static func conectando(_ etiqueta: String, cancelar: @escaping () -> Void) -> [FrameworkElement] {
         let e = EstiloMac.actual
-        let anillo = ProgressRing()
-        anillo.isActive = true
-        anillo.width = 20
-        anillo.height = 20
-        anillo.foreground = e.acento
-        return [EstiloMac.icono(Glifo.red, tamano: 34, color: e.acento2), anillo,
+        return [EstiloMac.icono(Glifo.red, tamano: 34, color: e.acento2), EstiloMac.icono(Glifo.espera, tamano: 18, color: e.acento),
                 EstiloMac.letra(L("Conectando a \(etiqueta)…"), tamano: 13, color: e.texto),
                 fila([botonTexto(L("Cancelar"), Glifo.cerrar, id: "SFTP_CancelarConexion", tinte: e.mal, cancelar)])]
     }
