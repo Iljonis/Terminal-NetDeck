@@ -1,4 +1,5 @@
 import Foundation
+import WinSDK
 
 /// Lo local del explorador SFTP/FTP en Windows: dónde y con qué nombre se guarda lo que se baja, y cómo se cuentan los
 /// bytes en pantalla. (El Mac elige la carpeta con su panel y usa `ByteCountFormatter`.)
@@ -32,6 +33,18 @@ enum ArchivosExplorador {
         let cleaned = String(remote.map { "<>:\"/\\|?*".contains($0) || $0.isNewline || $0.asciiValue.map { $0 < 32 } == true ? "_" : $0 })
             .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
         return cleaned.isEmpty ? nil : cleaned
+    }
+
+    /// «Mostrar en Finder» del Mac: el Explorador de archivos con ese archivo o carpeta elegido.
+    static func mostrarEnExplorador(_ url: URL) {
+        let ruta = url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? url.path
+        let parametros = Array("/select,\"\(ruta)\"".utf16) + [0]
+        let explorador = Array("explorer.exe".utf16) + [0]
+        _ = parametros.withUnsafeBufferPointer { parametros in
+            explorador.withUnsafeBufferPointer { explorador in
+                ShellExecuteW(nil, nil, explorador.baseAddress, parametros.baseAddress, nil, SW_SHOWNORMAL)
+            }
+        }
     }
 
     /// «a.txt», «a (2).txt»…: el primero libre.

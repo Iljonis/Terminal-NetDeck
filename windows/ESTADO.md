@@ -1,3 +1,19 @@
+## 2026-11-30 · Mac · Explorador SFTP/FTP de dos paneles, como FileZilla (Windows sin probar a mano)
+
+- **Qué:** en la tarjeta del explorador, a la izquierda las carpetas de este equipo y a la derecha el servidor (`ExploradorDoble`). En medio,
+  → sube lo elegido a la izquierda y ← baja lo elegido a la derecha; también se copia arrastrando una fila de un panel al otro y con doble
+  clic en un archivo. Si algo ya existe, una barra pregunta una vez: «Sustituir», «Mantener los dos» («nombre 2») o «Saltar». Copia
+  carpetas enteras (antes, un archivo cada vez). «Panel local» en la barra del servidor lo oculta o lo enseña y se recuerda, igual que la
+  última carpeta local de cada conexión (`panel-sftp.json`, lo mismo que el Mac).
+- **Núcleo (lo mismo en las dos apps):** `LocalFileSystem` (el disco como un `RemoteFileSystem`: en Windows «/» son las unidades, «/C:» es
+  `C:\`; nombres que Windows no admite rechazados; borrar lleva a la papelera con `SHFileOperationW` y `FOF_ALLOWUNDO`), `TransferRunner`
+  (la copia del Mac: sin medio archivo ni tocar el origen), `TransferNames` y `SFTPPanelStore.local`. Tests en `PanelLocalTests`.
+- **Windows:** `ExploradorSFTP(local: true)` es el panel izquierdo (sin editar, con «Mostrar en el Explorador» y la papelera);
+  columnas estrechas (nombre, tamaño y fecha) con los dos paneles; arrastrar con `canDrag`/`dragStarting`/`allowDrop`/`drop` de WinUI.
+  `mostrarEnExplorador` pasa a `ArchivosExplorador` (la usan la ventana y el panel local).
+- **Sin verificar en Windows:** la compilación la dice la CI (`windows.yml` y `windows-release.yml`); falta probarlo a mano (arrastrar,
+  papelera, unidades). Sin separador arrastrable entre los paneles (mitad y mitad) y una fila elegida cada vez.
+
 ## 2026-11-27 · Mac · Nombres de sesión con espacios en las dos apps (sin compilar en Windows)
 
 - **Causa:** el nombre de la sesión era el alias del `Host` del ssh_config y ssh separa los patrones de `Host` por espacios

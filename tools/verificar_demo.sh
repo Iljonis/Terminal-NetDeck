@@ -162,6 +162,7 @@ caso pestanas              es neo-tokyo     "pestañas:12"
 caso explorador            es mobaxterm-net explorador
 caso explorador-vista      es neo-tokyo     explorador:vista
 caso explorador-md5        es neo-tokyo     explorador:md5
+caso explorador-local      es neo-tokyo     explorador:local
 caso panel-sftp            es neo-tokyo     panel-sftp
 caso macros                es neo-tokyo     macros
 caso macros-en             en neo-tokyo     macros

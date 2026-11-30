@@ -805,6 +805,7 @@ public enum RemoteOps {
             if let timeout { return try await withTimeout(timeout, body) }
             return try await body()
         }
+        if fs.movesToTrash { return try await call { try await fs.trash(entry.path) } }   // (entera, a la papelera)
         guard entry.kind == .directory else { return try await call { try await fs.remove(entry.path, directory: false) } }
         guard depth < maxDepth else { throw RemoteError(L("Demasiados niveles de carpetas en «\(entry.name)»")) }
         for e in try await call({ try await fs.list(entry.path) }) {

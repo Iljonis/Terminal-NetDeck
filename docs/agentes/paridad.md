@@ -26,7 +26,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
    compila en Windows se marca `// no verificado en Windows` hasta que se pruebe allí.
 7. **El PR lo dice.** La plantilla de PR pregunta por la paridad; contéstala.
 
-## Matriz (estado a 2026-11-27, revisada contra el código)
+## Matriz (estado a 2026-11-30, revisada contra el código)
 ✅ igual · 🟡 parcial · ❌ falta en Windows · ⚙️ lógica ya en el núcleo, falta sólo la interfaz de Windows.
 
 | Función | Estado | Nota |
@@ -45,7 +45,8 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Importar y exportar `botones.txt` | ⚙️ | `ButtonFile.merge` |
 | Macros: duplicar, subir/bajar, MultiExec | ⚙️→✅ | `MacroLibrary.duplicate/blankMacro/recordedMacro/problem(saving:)/saving`, `Macro.moveStep`, `MacroStep.blank/parseSeconds` y la ayuda (`Macro.editorHelp`, `Kind.title/help`) en el núcleo; en Windows, el editor de dos columnas como el Mac (2026-11-27, sin compilar al escribirlo) |
 | Túneles: saltos y duplicar | ⚙️ | `Tunnel.jump` existe; falta la interfaz |
-| SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | 🟡 | Aspecto, filtro, ocultos, orden y atrás/adelante ya en las dos (`RemoteListing`, `RemoteHistory`; Windows sin compilar). Faltan selección múltiple, arrastrar y soltar, cola, «Enviar a…» y `verifyTransfers` (`TransferCenter` por extraer) |
+| SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | 🟡 | Aspecto, filtro, ocultos, orden y atrás/adelante ya en las dos (`RemoteListing`, `RemoteHistory`; Windows sin compilar). Faltan selección múltiple, arrastrar desde el Explorador de Windows, «Enviar a…» y `verifyTransfers` |
+| SFTP/FTP de dos paneles (como FileZilla): carpetas locales a la izquierda, servidor a la derecha, ← → , arrastrar entre paneles, doble clic, nombres repetidos (sustituir / mantener los dos / saltar), ocultar el panel local | 🟡→✅ | Lógica única en el núcleo: `LocalFileSystem` (el disco como un `RemoteFileSystem`; en Windows «/» = las unidades), `TransferRunner` (copia de carpetas enteras, la del Mac), `TransferNames` y lo recordado en `SFTPPanelStore` (`local`). Windows (2026-11-30, `ExploradorDoble`): sin separador arrastrable entre paneles (mitad y mitad) y con una fila elegida cada vez, como el resto de su explorador |
 | Resaltado: reglas (encender, editar, duplicar, ordenar, borrar, nuevas y restaurar las de serie), editor con vista previa, colores con nombre | 🟡→✅ | Lógica única en `HighlightStore` (`HighlightRuleBook`, `HighlightSample`…); Windows sin compilar (2026-11-27). Falta en Windows el fondo de un trozo en las vistas previas (`Run` no tiene fondo) |
 | Temas: 85, importar varios `.tema`, galería con etiquetas y menú, personalizar colores, guardar como tema nuevo, exportar `.tema` | 🟡→✅ | `ThemeChoices` + `ThemeOverrides`; Windows sin compilar (2026-11-27) |
 | Fuentes: catálogo de los temas e interlineado | 🟡 | Windows no sabe si una fuente está instalada ni la instala |

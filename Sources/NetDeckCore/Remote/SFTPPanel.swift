@@ -79,9 +79,14 @@ public struct SFTPPanelStore: Sendable {
     public private(set) var writable = true
     private var corrupt = false
 
+    /// El panel local del explorador de dos paneles: si se ve y la última carpeta usada con cada conexión.
+    public private(set) var local = LocalPaneMemory()
+
     private struct Archivo: Codable {
         var version: Int
         var paneles: [String: SFTPPanelLayout]
+        /// (desde la 1.2: los archivos anteriores no lo llevan y se lee como nil)
+        var local: LocalPaneMemory?
     }
 
     public static var standard: URL { AppPaths.support.appendingPathComponent("panel-sftp.json") }
@@ -106,7 +111,10 @@ public struct SFTPPanelStore: Sendable {
             ErrorLog.warning("panel-sftp", "\(url.lastPathComponent) de la versión \(v.version.map(String.init) ?? "?"): no se sobrescribe")
             return
         }
-        if let a = try? JSONDecoder().decode(Archivo.self, from: Data(text.utf8)) { layouts = a.paneles } else { corrupt = true }
+        if let a = try? JSONDecoder().decode(Archivo.self, from: Data(text.utf8)) {
+            layouts = a.paneles
+            local = a.local ?? LocalPaneMemory()
+        } else { corrupt = true }
     }
 
     public func layout(for key: String) -> SFTPPanelLayout { layouts[key] ?? SFTPPanelLayout() }
@@ -120,6 +128,29 @@ public struct SFTPPanelStore: Sendable {
                 layouts[k] = nil
             }
         }
+        try save()
+    }
+
+    /// Ver u ocultar el panel local (en todas las conexiones).
+    public mutating func setLocal(visible: Bool) throws {
+        guard local.visible != visible else { return }
+        local.visible = visible
+        try save()
+    }
+
+    /// La carpeta local en la que se estaba con una conexión (la de su `SFTPPanel.key`).
+    public func localFolder(for key: String) -> String? { local.folders[key] }
+
+    public mutating func setLocalFolder(_ folder: String, for key: String) throws {
+        guard local.folders[key] != folder else { return }
+        local.folders[key] = folder
+        if local.folders.count > Self.maxEntries, let drop = local.folders.keys.sorted().first(where: { $0 != key }) {
+            local.folders[drop] = nil
+        }
+        try save()
+    }
+
+    private mutating func save() throws {
         guard writable else { return }
         AppPaths.ensure(url.deletingLastPathComponent())
         if corrupt {                                        // (el roto, apartado en .anterior/.original antes de sustituirlo)
@@ -128,7 +159,28 @@ public struct SFTPPanelStore: Sendable {
         }
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try enc.encode(Archivo(version: Self.version, paneles: layouts))
+        let data = try enc.encode(Archivo(version: Self.version, paneles: layouts, local: local))
         try SafeFile.write(String(decoding: data, as: UTF8.self), to: url)
+    }
+}
+
+/// Lo recordado del panel local (dentro de `panel-sftp.json`).
+public struct LocalPaneMemory: Codable, Equatable, Sendable {
+    /// Visible por defecto (se oculta con el botón «Panel local»).
+    public var visible = true
+    /// Clave de la conexión → carpeta (ruta del explorador, con «/»).
+    public var folders: [String: String] = [:]
+
+    public init(visible: Bool = true, folders: [String: String] = [:]) {
+        self.visible = visible
+        self.folders = folders
+    }
+
+    private enum CodingKeys: String, CodingKey { case visible = "visible", folders = "carpetas" }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        visible = (try? c.decode(Bool.self, forKey: .visible)) ?? true
+        folders = (try? c.decode([String: String].self, forKey: .folders)) ?? [:]
     }
 }

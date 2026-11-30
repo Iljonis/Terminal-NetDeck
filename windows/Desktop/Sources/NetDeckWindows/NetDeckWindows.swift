@@ -75,7 +75,8 @@ final class NetDeckWindows: SwiftApplication {
     private var excluidasMulti: Set<ObjectIdentifier> = []
     private var entrandoPorLista: Set<ObjectIdentifier> = []
     private lazy var grupoMulti = MainActor.assumeIsolated { MultiExecGroup() }
-    private let explorador = ExploradorSFTP()
+    /// El explorador de la tarjeta: carpetas de este equipo a la izquierda y el servidor a la derecha.
+    private let explorador = ExploradorDoble()
     private let marcoSFTPLateral = Grid()
     private let zonaSFTPLateral = Border()
     private let asaSFTP = Border()
@@ -533,7 +534,8 @@ final class NetDeckWindows: SwiftApplication {
         accesoFTP.onCancel = { [weak self] in self?.showPanel(nil) }
         accesoFTP.onConnect = { [weak self] route, user, password in
             guard let self else { return }
-            self.explorador.connectFTP(route: route, user: user, password: password)
+            self.explorador.prepararLocal(clave: SFTPPanel.key(for: route))
+            self.explorador.remoto.connectFTP(route: route, user: user, password: password)
             self.showPanel(self.explorador.view)
         }
         Grid.setRow(explorador.view, Int32(2))
@@ -542,6 +544,14 @@ final class NetDeckWindows: SwiftApplication {
         explorador.enqueue = { [weak self] action in
             _ = try? self?.window?.dispatcherQueue?.tryEnqueue { action() }
         }
+        // (el panel local: si se ve y la carpeta de cada conexión, en panel-sftp.json como en el Mac)
+        explorador.carpetaRecordada = { [weak self] clave in self?.ajustesSFTP.localFolder(for: clave) }
+        explorador.recordarCarpeta = { [weak self] carpeta, clave in
+            guard let self, !isDemo else { return }
+            try? ajustesSFTP.setLocalFolder(carpeta, for: clave)
+        }
+        explorador.panelLocalVisible = { [weak self] in self?.ajustesSFTP.local.visible ?? true }
+        explorador.recordarPanelLocal = { [weak self] visible in try? self?.ajustesSFTP.setLocal(visible: visible) }
         Grid.setRow(tuneles.view, Int32(2))
         contenidoTarjeta.children.append(tuneles.view)
         tuneles.persist = !isDemo
@@ -1115,16 +1125,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     /// «Mostrar en Finder» del Mac: el Explorador con el archivo elegido.
-    private func mostrarEnExplorador(_ url: URL) {
-        let ruta = url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? url.path
-        let parametros = Array("/select,\"\(ruta)\"".utf16) + [0]
-        let explorador = Array("explorer.exe".utf16) + [0]
-        _ = parametros.withUnsafeBufferPointer { parametros in
-            explorador.withUnsafeBufferPointer { explorador in
-                ShellExecuteW(nil, nil, explorador.baseAddress, parametros.baseAddress, nil, SW_SHOWNORMAL)
-            }
-        }
-    }
+    private func mostrarEnExplorador(_ url: URL) { ArchivosExplorador.mostrarEnExplorador(url) }
 
     private func prepararMenuNuevo() {
         let perfiles = MainActor.assumeIsolated { sessions.profiles }
@@ -1806,7 +1807,8 @@ final class NetDeckWindows: SwiftApplication {
         tarjeta.horizontalAlignment = avisos.contains { $0 === panel } ? .center : .stretch
         // Ajustes, como en el Mac: hasta 1000×720, sin márgenes y con su propio «Cerrar».
         let sonAjustes = panel === ajustes.view
-        tarjeta.maxWidth = sonAjustes ? 1000 : 900
+        // (el explorador, con sus dos paneles, como FileZilla: más ancho)
+        tarjeta.maxWidth = sonAjustes ? 1000 : panel === explorador.view ? 1500 : 900
         tarjeta.padding = sonAjustes ? Thickness(left: 0, top: 0, right: 0, bottom: 0)
                                      : Thickness(left: 8, top: 8, right: 8, bottom: 8)
         tarjeta.cornerRadius = EstiloMac.radio(sonAjustes ? 14 : 12)
@@ -3759,7 +3761,8 @@ final class NetDeckWindows: SwiftApplication {
     /// Abre el explorador SFTP (ssh con el subsistema sftp) en el area principal.
     private func openSFTP(_ route: ConnectionRoute) {
         if !explorador.sigueCon(route.title, ftp: false) {
-            guard conectarExplorador(explorador, ruta: route) else { return }
+            explorador.prepararLocal(clave: SFTPPanel.key(for: route))
+            guard conectarExplorador(explorador.remoto, ruta: route) else { return }
         }
         showPanel(explorador.view)
     }

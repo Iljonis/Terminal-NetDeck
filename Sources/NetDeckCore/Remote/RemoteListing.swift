@@ -24,7 +24,7 @@ public struct RemoteListing: Sendable, Equatable {
     /// Sin los ocultos (si no se piden) y, con filtro, sólo los archivos que lo llevan en el nombre (las carpetas se
     /// quedan: dentro puede haber lo que se busca).
     public func isVisible(_ e: RemoteEntry) -> Bool {
-        if !showHidden, e.name.hasPrefix(".") { return false }
+        if !showHidden, e.hidden || e.name.hasPrefix(".") { return false }
         let q = filter.trimmingCharacters(in: .whitespaces)
         return q.isEmpty || e.isDirectory || e.name.localizedCaseInsensitiveContains(q)
     }

@@ -52,24 +52,46 @@ final class RemoteBrowser {
     /// «Editar»: lo bajado para editar y su subida al guardarlo.
     @ObservationIgnored private(set) var edits: RemoteEdits?
 
+    /// El panel local del explorador de dos paneles: las carpetas del Mac (sin conexión ni edición remota).
+    let local: LocalFileSystem?
+    /// Se ha abierto otra carpeta (el panel local la recuerda para esa conexión).
+    @ObservationIgnored var onNavigate: ((String) -> Void)?
+
     init(route: ConnectionRoute, model: AppModel) {
         self.route = route
         self.model = model
+        local = nil
         edits = RemoteEdits(browser: self)
     }
+
+    /// El panel local, empezando en `start` (la última carpeta usada con esa conexión) o en Descargas.
+    init(localStart start: String?, model: AppModel) {
+        route = ConnectionRoute.local()
+        self.model = model
+        local = LocalFileSystem(start: start)
+        edits = nil
+    }
+
+    var isLocal: Bool { local != nil }
+    /// Cómo se nombra en los avisos: «Este Mac» o el de la pestaña.
+    var title: String { local?.label ?? route.title }
 
     /// Su pestaña ha pasado a otra ventana: los avisos y el Llavero, de ésa (la conexión sigue).
     func retarget(_ m: AppModel) { model = m }
 
     var isFTP: Bool { route.transport == .ftp }
     var user: String { route.target.user ?? model?.sessions.profile(named: route.sessionName ?? "")?.effectiveUser ?? AppPaths.userName }
-    var label: String { "\(route.transport.label) \(user)@\(route.target.host)" }
+    var label: String { local?.label ?? "\(route.transport.label) \(user)@\(route.target.host)" }
 
     // MARK: conexión
 
     func connect() {
         guard state != .connecting, state != .connected else { return }
-        if isFTP { connectFTP(password: nil, save: nil) } else { connectSFTP() }
+        if let local {
+            connectionGeneration &+= 1
+            let generation = connectionGeneration
+            connectTask = Task { try? await connected(local, generation: generation) }
+        } else if isFTP { connectFTP(password: nil, save: nil) } else { connectSFTP() }
     }
 
     func reconnect() {
@@ -232,6 +254,10 @@ final class RemoteBrowser {
         if ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] != nil,
            let d = ProcessInfo.processInfo.environment["NETDECK_SFTP_DIR"] { home = d }    // (capturas)
         state = .connected
+        if let local {
+            await go(local.start, record: false)
+            return
+        }
         DebugLog.log("explorador", "«\(route.title)» conectado en \(home)")
         await go(home, record: false)
     }
@@ -261,6 +287,7 @@ final class RemoteBrowser {
             let list = try await fs.list(p)
             guard !Task.isCancelled, connectionGeneration == generation, self.fs === fs else { return }
             if record { history.visit(from: path, to: p) }
+            if path != p { onNavigate?(p) }
             path = p
             entries = Self.forSnapshot(list)
             selection = []
@@ -545,10 +572,13 @@ final class TransferJob: Identifiable {
     func cancel() { task?.cancel() }
 
     /// Un archivo más copiado (el progreso, a su tamaño: no retrocede si llega tarde un aviso anterior).
-    func finishedFile(base: Int64, size: Int64?, verified: Bool) {
+    func finishedFile(base: Int64, size: Int64?, verified: Bool) { finishedFile(copied: base + (size ?? 0), verified: verified) }
+
+    /// Lo mismo con los bytes copiados hasta ahora (lo que da `TransferRunner`).
+    func finishedFile(copied: Int64, verified: Bool) {
         files += 1
         if verified { self.verified += 1 }
-        done = max(done, base + (size ?? 0))
+        done = max(done, copied)
     }
 }
 
@@ -587,33 +617,23 @@ final class TransferCenter {
 
     func clearFinished() { jobs.removeAll { $0.finished } }
 
-    /// Entre dos servidores (o el mismo): lectura y escritura a la vez, en memoria; nada pasa por el disco del Mac.
-    func bridge(_ entries: [RemoteEntry], from src: any RemoteFileSystem, to dst: any RemoteFileSystem, dir: String) {
+    /// Entre dos servidores (o el mismo, o el panel local y un servidor): lectura y escritura a la vez, en memoria; nada
+    /// pasa por el disco del Mac. `names`: con qué nombre va cada uno (`TransferNames.plan`; nil, se salta).
+    func bridge(_ entries: [RemoteEntry], from src: any RemoteFileSystem, to dst: any RemoteFileSystem, dir: String,
+                names: [String: String?] = [:]) {
         let job = TransferJob(title: entries.count == 1 ? entries[0].name : L("\(entries.count) elementos"),
                               from: src.label, to: "\(dst.label):\(dir)")
         let verify = verify()
         let shown = ShowCopied { [weak self] in self?.showCopied?(dst, dir) }   // (aquí: la copia no retiene `self`)
-        run(job, destination: (dst, dir)) { job in
-            let items = try await Self.plan(entries, in: src)
-            await MainActor.run { job.total = items.compactMap(\.size).reduce(0, +) }
-            let origin = SourceGuard.remote(src, to: dst)                       // (el origen, de sólo lectura)
-            for it in items {
-                try Task.checkCancellation()
-                guard RemoteOps.isSafeRelative(it.relative) else { continue }  // (nombres del origen que saldrían de `dir`)
-                let target = RemotePath.join(dir, it.relative)
-                if it.isDirectory {
-                    try? await dst.makeDirectory(target)                       // (si ya existe, se sigue)
-                    continue
-                }
-                try await origin.check(source: it.source, target: target)
-                let base = await MainActor.run { job.done }
-                try await Self.copy(from: { try await src.openRead(it.source) },
-                                    to: { try await AtomicRemoteWriter.open(dst, target, verify: verify) }) { n in
-                    Task { @MainActor in job.done = max(job.done, base + n) }
-                }
-                await MainActor.run { job.finishedFile(base: base, size: it.size, verified: verify) }
+        let events = TransferEvents(
+            total: { n in await MainActor.run { job.total = n } },
+            progress: { n in Task { @MainActor in job.done = max(job.done, n) } },
+            fileDone: { copied, verified in
+                await MainActor.run { job.finishedFile(copied: copied, verified: verified) }
                 await shown.tick()
-            }
+            })
+        run(job, destination: (dst, dir)) { _ in
+            try await TransferRunner.copy(entries, from: src, to: dst, dir: dir, names: names, verify: verify, events: events)
         }
     }
 
@@ -623,7 +643,7 @@ final class TransferCenter {
                               from: src.label, to: AppPaths.tilde(folder.path))
         let verify = verify()
         run(job, destination: nil) { job in
-            let items = try await Self.plan(entries, in: src)
+            let items = try await TransferRunner.plan(entries, in: src)
             await MainActor.run { job.total = items.compactMap(\.size).reduce(0, +) }
             var roots: [String: URL] = [:]                                     // (raíz pedida → nombre libre en el Mac)
             for it in items {
@@ -714,16 +734,6 @@ final class TransferCenter {
             throw error
         }
         try await Transfer.copy(from: reader, to: writer, progress: progress)
-    }
-
-    nonisolated private static func plan(_ entries: [RemoteEntry], in fs: any RemoteFileSystem) async throws -> [TransferItem] {
-        var out: [TransferItem] = []
-        for e in entries {
-            var items = try await RemoteOps.plan(fs, e)
-            if !e.isDirectory, items.first?.size == nil, let n = await fs.size(of: e.path) { items[0].size = n }
-            out += items
-        }
-        return out
     }
 
     /// Lo que cuelga de unas rutas del Mac (sin seguir enlaces).
