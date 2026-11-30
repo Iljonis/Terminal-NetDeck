@@ -148,16 +148,53 @@ enum PiezasExplorador {
         return out
     }
 
-    /// Las celdas de una fila (mono 11.5; el nombre, 12 y en seminegrita si es carpeta; lo secundario, `apagado`).
-    static func celdas(_ entry: RemoteEntry, compacto: Bool) -> (rejilla: Grid, nombre: TextBlock) {
+    /// El ▸ de una carpeta del árbol: desplegada (▾), leyéndose (reloj) y qué hacer al pulsarlo.
+    struct Plegable {
+        let abierta: Bool
+        let cargando: Bool
+        let alternar: () -> Void
+    }
+
+    /// Las celdas de una fila (mono 11.5; el nombre, 12 y en seminegrita si es carpeta; lo secundario, `apagado`). Como el
+    /// Mac: ▸ (carpetas, 14), icono (18) y nombre, con 16 de sangría por nivel del árbol.
+    static func celdas(_ entry: RemoteEntry, compacto: Bool, nivel: Int = 0,
+                       plegable: Plegable? = nil) -> (rejilla: Grid, nombre: TextBlock) {
         let e = EstiloMac.actual
         let grid = rejilla(compacto: compacto)
+        let cabeza = Grid()
+        for ancho in [14.0, 20.0, nil] {
+            let c = ColumnDefinition()
+            c.width = ancho.map { GridLength(value: $0, gridUnitType: .pixel) } ?? GridLength(value: 1, gridUnitType: .star)
+            cabeza.columnDefinitions.append(c)
+        }
+        cabeza.margin = Thickness(left: Double(nivel) * 16, top: 0, right: 0, bottom: 0)
+        if let plegable {
+            let flecha = EstiloMac.icono(plegable.cargando ? Glifo.espera : plegable.abierta ? Glifo.flechaAbajo : Glifo.flechaDerecha,
+                                         tamano: 9, color: e.apagado)
+            flecha.width = 14
+            flecha.verticalAlignment = .center
+            AutomationProperties.setName(flecha, plegable.abierta ? L("Plegar") : L("Desplegar aquí"))
+            flecha.tapped.addHandler { _, args in
+                args?.handled = true                    // (no elige la fila)
+                plegable.alternar()
+            }
+            flecha.doubleTapped.addHandler { _, args in args?.handled = true }
+            cabeza.children.append(flecha)
+        }
         let icono = EstiloMac.icono(glifo(entry), tamano: 12, color: color(entry, e))
         icono.horizontalAlignment = .left
+        icono.verticalAlignment = .center
         let nombre = texto(entry.name, mono: 12, peso: entry.isDirectory ? 600 : 400, color: entry.isDirectory ? e.acento2 : e.texto)
+        nombre.verticalAlignment = .center
+        Grid.setColumn(icono, 1)
+        Grid.setColumn(nombre, 2)
+        cabeza.children.append(icono)
+        cabeza.children.append(nombre)
+        Grid.setColumnSpan(cabeza, 2)
         let size = texto(entry.isDirectory ? "\u{2014}" : entry.size.map(ArchivosExplorador.human) ?? "?", mono: 11.5, color: e.texto)
         size.horizontalAlignment = .right
-        var celdas: [FrameworkElement] = [icono, nombre, size]
+        grid.children.append(cabeza)                    // (columnas 0 y 1)
+        var celdas: [FrameworkElement] = [size]
         if !compacto {
             let permisos = texto(entry.permissionString, mono: 11.5, color: e.apagado)
             permisos.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0)
@@ -167,7 +204,7 @@ enum PiezasExplorador {
             celdas += [permisos, dueno, fecha]
         }
         for (index, cell) in celdas.enumerated() {
-            Grid.setColumn(cell, Int32(index))
+            Grid.setColumn(cell, Int32(index + 2))
             grid.children.append(cell)
         }
         return (grid, nombre)
@@ -230,8 +267,8 @@ enum PiezasExplorador {
     }
 
     /// Un botón con texto e icono como los `NeonButton` del Mac: el principal, relleno de acento.
-    private static func botonTexto(_ titulo: String, _ glifo: String, id: String, principal: Bool = false,
-                                   tinte: SolidColorBrush? = nil, _ accion: @escaping () -> Void) -> Button {
+    static func botonTexto(_ titulo: String, _ glifo: String, id: String, principal: Bool = false,
+                           tinte: SolidColorBrush? = nil, _ accion: @escaping () -> Void) -> Button {
         let e = EstiloMac.actual
         let color = principal ? EstiloMac.pincel(e.tema.accent.readable) : (tinte ?? e.texto)
         let contenido = StackPanel()

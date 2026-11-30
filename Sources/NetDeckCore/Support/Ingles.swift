@@ -2513,8 +2513,6 @@ enum Ingles {
         "Escribe una carpeta absoluta distinta de la de origen": "Enter an absolute folder different from the source",
         "Calculando MD5…": "Calculating MD5…",
         "Carpeta de destino para «%@»": "Destination folder for “%@”",
-        "Conectar por FTP": "Connect over FTP",
-        "Explorador FTP": "FTP browser",
         "Espera al prompt de la sesión antes de enviar órdenes": "Wait for the session prompt before sending commands",
         "Ya hay un envío en curso": "Commands are already being sent",
         "El texto supera el límite de pegado de 100 KB": "The text exceeds the 100 KB paste limit",
@@ -2570,13 +2568,7 @@ enum Ingles {
         "Leyendo…": "Reading…",
         "No se puede leer la carpeta: %@": "Can’t read the folder: %@",
         "Nombre no válido: «%@»": "Invalid name: “%@”",
-        "Descargando «%@»…": "Downloading “%@”…",
-        "Descargando «%@»": "Downloading “%@”",
-        "Descargado en %@": "Downloaded to %@",
-        "No se puede descargar «%@»: %@": "Can’t download “%@”: %@",
-        "Subiendo «%@»": "Uploading “%@”",
         "Subido «%@»": "Uploaded “%@”",
-        "No se puede subir «%@»: %@": "Can’t upload “%@”: %@",
         "Abrir explorador SFTP": "Open SFTP browser",
         "FTP no disponible aún en la versión de Windows": "FTP isn’t available yet in the Windows version",
         "Túneles SSH": "SSH tunnels",
@@ -2808,5 +2800,7 @@ enum Ingles {
         "Cerrar pestaña (Ctrl+Mayús+W)": "Close tab (Ctrl+Shift+W)",
         "La terminal local también se abre con Ctrl+Mayús+T o con el botón de terminal de la barra.":
             "The local terminal also opens with Ctrl+Shift+T or the terminal button in the bar.",
+        // (explorador de Windows: copias, selección múltiple y contraseña FTP)
+        "%@ elementos borrados": "%@ items deleted",
 ]
 }
