@@ -12,7 +12,9 @@ import WinUI
 /// `@unchecked Sendable`: como `ExploradorSFTP`, los controles sólo se tocan en el hilo de WinUI (`enqueue`).
 /// no verificado en Windows
 final class ExploradorDoble: @unchecked Sendable {
-    let view = Grid()
+    /// Como el de `ExploradorSFTP` (lo que espera `showPanel`), sin desplazamiento propio: cada lista lleva el suyo.
+    let view = ScrollViewer()
+    private let raiz = Grid()
     let remoto = ExploradorSFTP()
     let local = ExploradorSFTP(local: true)
     var onClose: (() -> Void)? {
@@ -60,7 +62,7 @@ final class ExploradorDoble: @unchecked Sendable {
         for alto in [GridUnitType.auto, .star, .auto] {
             let fila = RowDefinition()
             fila.height = GridLength(value: 1, gridUnitType: alto)
-            view.rowDefinitions.append(fila)
+            raiz.rowDefinitions.append(fila)
         }
         columnaLocal.width = GridLength(value: 1, gridUnitType: .star)
         contenido.columnDefinitions.append(columnaLocal)
@@ -78,8 +80,11 @@ final class ExploradorDoble: @unchecked Sendable {
         copias.spacing = 2
         for (fila, pieza) in [(0, conflicto as FrameworkElement), (1, contenido), (2, copias)] {
             Grid.setRow(pieza, Int32(fila))
-            view.children.append(pieza)
+            raiz.children.append(pieza)
         }
+        view.content = raiz
+        view.verticalScrollBarVisibility = .disabled
+        view.horizontalScrollBarVisibility = .disabled
         view.visibility = .collapsed                   // (lo enseña la ventana con `showPanel`, como los demás paneles)
         remoto.view.visibility = .visible               // (los dos nacen plegados; el local, hasta `prepararLocal`)
         columnaLocal.width = GridLength(value: 0, gridUnitType: .pixel)
@@ -122,7 +127,7 @@ final class ExploradorDoble: @unchecked Sendable {
     }
 
     /// En la tarjeta del área principal, del alto de la ventana (como los Ajustes): hasta 720.
-    func ajustarAlto(_ disponible: Double) { view.height = max(320, min(720, disponible)) }
+    func ajustarAlto(_ disponible: Double) { raiz.height = max(320, min(720, disponible)) }
 
     func aplicarEstilo() {
         let e = EstiloMac.actual
@@ -250,7 +255,7 @@ final class ExploradorDoble: @unchecked Sendable {
             }
             enqueue {
                 guard let self else { return }
-                quitarFila(copia)
+                self.quitarFila(copia)
                 if let fallo {
                     destino.avisar("✗ \(copia.titulo): \(fallo)", error: true)
                 } else {
