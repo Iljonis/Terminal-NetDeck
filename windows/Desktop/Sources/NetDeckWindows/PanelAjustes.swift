@@ -1,6 +1,5 @@
 import Foundation
 import NetDeckCore
-import struct UWP.FontWeight
 import WinUI
 
 /// Ajustes que se guardan en UserDefaults (ndFuente, ndTamano, ndTemaNombre…). Los mismos que los del Mac que tienen
@@ -15,6 +14,8 @@ struct AjustesTerminal: Equatable {
     static let temas = ["Sistema (Mica)", "Claro", "Oscuro"]
     static let tamanos = 8...36
     static let posiciones = ["arriba", "abajo", "oculta"]
+    /// Resaltado encendido: la misma clave que el Mac.
+    static let claveResaltado = "highlightEnabled"
 
     var fuente = "Consolas"
     /// El tamaño con el que se dibuja; con `tamanoAuto`, el del tema (lo pone `conTamanoDelTema`).
@@ -29,7 +30,9 @@ struct AjustesTerminal: Equatable {
     var windowsClaro = false
     var coloresTema: [String: [String: String]] = [:]
     var fuenteInterfaz = ""
-    var idTemaActual: String { temaAuto ? (windowsClaro ? temaClaro : temaOscuro) : temaTerminal }
+    var idTemaActual: String {
+        Theme.chosenID(auto: temaAuto, dark: !windowsClaro, fixed: temaTerminal, light: temaClaro, darkID: temaOscuro)
+    }
 
     func temaPersonalizado(_ id: String? = nil) -> Theme? {
         let id = id ?? idTemaActual
@@ -51,6 +54,9 @@ struct AjustesTerminal: Equatable {
     var origenResaltado = "auto"
     var coloresResaltadoDelTema = true
     var coloresResaltado: [String: [String: String]] = [:]
+    /// Reglas apagadas y de serie quitadas (por su descripción), con las claves del Mac (`HighlightKeys`).
+    var reglasApagadas: Set<String> = []
+    var reglasDescartadas: Set<String> = []
     var pegarClicDerecho = false
     var scrollback = TerminalHistory.defaultLines
     var copiarAlSeleccionar = false
@@ -105,14 +111,17 @@ struct AjustesTerminal: Equatable {
         a.fuenteInterfaz = defaults.string(forKey: "uiFontFamily") ?? ""
         a.divisionApilada = defaults.bool(forKey: "ndDivisionApilada")
         let interlineado = defaults.double(forKey: "ndInterlineado")
-        if (1...1.5).contains(interlineado) { a.interlineado = interlineado }
+        if TerminalFont.lineSpacings.contains(interlineado) { a.interlineado = interlineado }
         a.filtroActivo = bool("ndFiltroActivo", true)
         a.filtro = defaults.string(forKey: "ndFiltroTerminal") ?? ScreenFilter.automatic
         if let value = defaults.object(forKey: "ndFiltroIntensidad") as? Double { a.intensidad = ScreenFilter.intensity(value) }
-        a.resaltado = bool("ndResaltadoTerminal", true)
-        a.origenResaltado = defaults.string(forKey: "highlightSource") ?? "auto"
-        a.coloresResaltadoDelTema = bool("highlightThemeColors", true)
-        a.coloresResaltado = (defaults.dictionary(forKey: "highlightColors") as? [String: [String: String]]) ?? [:]
+        // (la clave del Mac, «highlightEnabled»; la de antes en Windows, «ndResaltadoTerminal», si aún no la hay)
+        a.resaltado = defaults.object(forKey: Self.claveResaltado) as? Bool ?? bool("ndResaltadoTerminal", true)
+        a.origenResaltado = defaults.string(forKey: HighlightSource.key) ?? HighlightSource.auto.rawValue
+        a.coloresResaltadoDelTema = bool(HighlightKeys.themeColors, true)
+        a.coloresResaltado = (defaults.dictionary(forKey: HighlightKeys.colors) as? [String: [String: String]]) ?? [:]
+        a.reglasApagadas = Set(defaults.stringArray(forKey: HighlightKeys.disabled) ?? [])
+        a.reglasDescartadas = Set(defaults.stringArray(forKey: HighlightKeys.dismissed) ?? [])
         a.pegarClicDerecho = bool("ndPegarClicDerecho", false)
         a.scrollback = TerminalHistory.lines(defaults.object(forKey: TerminalHistory.key))
         a.copiarAlSeleccionar = bool("copyOnSelect", false)
@@ -156,10 +165,13 @@ struct AjustesTerminal: Equatable {
         defaults.set(filtroActivo, forKey: "ndFiltroActivo")
         defaults.set(filtro, forKey: "ndFiltroTerminal")
         defaults.set(intensidad, forKey: "ndFiltroIntensidad")
-        defaults.set(resaltado, forKey: "ndResaltadoTerminal")
-        defaults.set(origenResaltado, forKey: "highlightSource")
-        defaults.set(coloresResaltadoDelTema, forKey: "highlightThemeColors")
-        defaults.set(coloresResaltado, forKey: "highlightColors")
+        defaults.set(resaltado, forKey: Self.claveResaltado)
+        defaults.removeObject(forKey: "ndResaltadoTerminal")
+        defaults.set(origenResaltado, forKey: HighlightSource.key)
+        defaults.set(coloresResaltadoDelTema, forKey: HighlightKeys.themeColors)
+        defaults.set(coloresResaltado, forKey: HighlightKeys.colors)
+        defaults.set(Array(reglasApagadas), forKey: HighlightKeys.disabled)
+        defaults.set(Array(reglasDescartadas), forKey: HighlightKeys.dismissed)
         defaults.set(pegarClicDerecho, forKey: "ndPegarClicDerecho")
         defaults.set(scrollback, forKey: TerminalHistory.key)
         defaults.set(copiarAlSeleccionar, forKey: "copyOnSelect")
@@ -192,7 +204,6 @@ final class PanelAjustes {
     let view = ScrollViewer()
     var onChange: ((AjustesTerminal) -> Void)?
     var onClose: (() -> Void)?
-    var onHighlight: (() -> Void)?
     var onReloadHighlight: (() -> Void)?
     var onCustomizeHighlight: (() -> Void)?
     var rutaResaltado: (() -> String)?
@@ -214,10 +225,26 @@ final class PanelAjustes {
     private weak var formularioAnterior: StackPanel?
     var credencialesConNombre: (() -> [String])?
     var onEditarCredencial: ((String?) -> Void)?
-    var onTemaImportar: (() throws -> Theme?)?
+    /// «Importar .tema…»: los archivos elegidos (varios a la vez, como en el Mac).
+    var onElegirTemas: (() throws -> [URL])?
+    /// «Exportar .tema…»: dónde guardarlo, con el nombre propuesto (nil = cancelado).
+    var onElegirDestino: ((String) -> URL?)?
     var onTemaElegirColor: ((RGB, @escaping (RGB?) -> Void) -> Void)?
+    /// Una confirmación como `ThemedAlert.confirm` del Mac: título, explicación, botón (en rojo) y lo que hace.
+    var onConfirmar: ((String, String, String, @escaping () -> Void) -> Void)?
+    /// Pide un texto de una línea: título, explicación, valor inicial, botón y lo que hace con él.
+    var onPedirTexto: ((String, String, String, String, @escaping (String) -> Void) -> Void)?
+    /// Las reglas del resaltado (todas, también las apagadas), las de serie y lo que guarda Ajustes de ellas.
+    var libroResaltado: (() -> HighlightRuleBook?)?
+    /// Escribe un cambio de las reglas; nil = bien, si no, el error.
+    var onGuardarReglas: ((HighlightRuleEdit) -> String?)?
+    var onRestaurarReglas: (() -> String?)?
+    /// El editor de una regla: su puesto en la lista y la regla (nil, nil = una nueva).
+    var onEditarRegla: ((Int?, HighlightRule?) -> Void)?
     private var personalizarTema = false
     private var mensajeTema = ""
+    /// Lo último que ha pasado con las reglas del resaltado («✓ …» o «✗ …»).
+    var mensajeResaltado = ""
     var onElegirCarpetaRegistro: (() -> URL?)?
     var onAbrirRegistro: ((URL) -> Void)?
     var registrosActivos: (() -> [(String, URL, () -> Void)])?
@@ -231,8 +258,8 @@ final class PanelAjustes {
         ("terminal", L("Terminal"), Glifo.terminal), ("general", L("General"), Glifo.ajustes),
     ] }
 
-    private var settings = AjustesTerminal()
-    private var estilo = EstiloMac(tema: nil)
+    private(set) var settings = AjustesTerminal()
+    private(set) var estilo = EstiloMac(tema: nil)
     private var seccion = "contrasenas"
     private let raiz = Grid()
     private let nav = Grid()
@@ -306,7 +333,7 @@ final class PanelAjustes {
         updateText?.text = text
     }
 
-    private func cambiar(_ cambio: (inout AjustesTerminal) -> Void) {
+    func cambiar(_ cambio: (inout AjustesTerminal) -> Void) {
         guard !cargando else { return }
         cambio(&settings)
         settings = settings.conTamanoDelTema()
@@ -359,7 +386,7 @@ final class PanelAjustes {
         vestir(cerrar)
     }
 
-    private func construirSeccion() {
+    func construirSeccion() {
         cargando = true
         defer { cargando = false }
         formularioAnterior?.children.clear()
@@ -388,7 +415,7 @@ final class PanelAjustes {
     // MARK: - formulario con el tema (ThemedFormStyle del Mac)
 
     /// Un apartado: su título (11 negrita, acento2), la tarjeta con las filas y el pie (10,5, apagado).
-    private func apartado(_ titulo: String?, _ filas: [FrameworkElement], pie: String? = nil, en formulario: StackPanel) {
+    func apartado(_ titulo: String?, _ filas: [FrameworkElement], pie: String? = nil, en formulario: StackPanel) {
         let e = estilo
         let caja = StackPanel()
         caja.orientation = .vertical
@@ -430,7 +457,7 @@ final class PanelAjustes {
     }
 
     /// Etiqueta a la izquierda y el control a la derecha (`ThemedLabeledStyle`).
-    private func fila(_ etiqueta: String, _ control: FrameworkElement, id: String? = nil) -> Grid {
+    func fila(_ etiqueta: String, _ control: FrameworkElement, id: String? = nil) -> Grid {
         let g = Grid()
         let c0 = ColumnDefinition()
         c0.width = GridLength(value: 1, gridUnitType: .star)
@@ -451,7 +478,7 @@ final class PanelAjustes {
         return g
     }
 
-    private func texto(_ s: String, tamano: Double = 12, apagado: Bool = false) -> TextBlock {
+    func texto(_ s: String, tamano: Double = 12, apagado: Bool = false) -> TextBlock {
         let t = TextBlock()
         t.text = s
         t.fontSize = tamano
@@ -461,7 +488,7 @@ final class PanelAjustes {
         return t
     }
 
-    private func nota(_ s: String) -> TextBlock { texto(s, tamano: 11, apagado: true) }
+    func nota(_ s: String) -> TextBlock { texto(s, tamano: 11, apagado: true) }
 
     /// Interruptor del tema (`ThemedSwitchStyle`): la etiqueta y el interruptor a la derecha.
     private func interruptor(_ etiqueta: String, _ valor: Bool, id: String,
@@ -479,7 +506,7 @@ final class PanelAjustes {
         return fila(etiqueta, s, id: id)
     }
 
-    private func selector(_ opciones: [(valor: String, texto: String)], _ actual: String, ancho: Double = 240,
+    func selector(_ opciones: [(valor: String, texto: String)], _ actual: String, ancho: Double = 240,
                           _ alCambiar: @escaping (inout AjustesTerminal, String) -> Void) -> ComboBox {
         let c = ComboBox()
         c.minWidth = ancho
@@ -519,7 +546,7 @@ final class PanelAjustes {
         return s
     }
 
-    private func vestir(_ b: Button) {
+    func vestir(_ b: Button) {
         let e = estilo
         b.background = e.panel(alfa: 0.6)
         b.borderBrush = e.acento(alfa: 0.6)
@@ -529,7 +556,7 @@ final class PanelAjustes {
         b.padding = Thickness(left: 10, top: 2, right: 10, bottom: 2)
     }
 
-    private func boton(_ titulo: String, id: String, _ accion: @escaping () -> Void) -> Button {
+    func boton(_ titulo: String, id: String, _ accion: @escaping () -> Void) -> Button {
         let b = Button()
         b.content = EstiloMac.letra(titulo, tamano: 12, peso: 500, color: estilo.texto)
         vestir(b)
@@ -539,7 +566,7 @@ final class PanelAjustes {
         return b
     }
 
-    private func enLinea(_ elementos: [FrameworkElement], separacion: Double = 8) -> StackPanel {
+    func enLinea(_ elementos: [FrameworkElement], separacion: Double = 8) -> StackPanel {
         let s = StackPanel()
         s.orientation = .horizontal
         s.spacing = separacion
@@ -727,17 +754,15 @@ final class PanelAjustes {
         if personalizarTema { colores(actual, en: f) }
         f.children.append(nota(L("Pasa el rat\u{00F3}n por un tema para verlo arriba; p\u{00FA}lsalo y se aplica al momento a toda la app.")))
 
-        var grupos = Theme.groups.map { g in (g, temas.filter { $0.group == g }) }
-        let otros = temas.filter { !Theme.groups.contains($0.group) }
-        if !otros.isEmpty { grupos.append((L("Otros"), otros)) }
-        for (grupo, lista) in grupos where !lista.isEmpty {
+        // (como `ThemeGallery`: por grupos del núcleo, cada tarjeta con sus colores a medida y su etiqueta)
+        for (grupo, lista) in ThemeLibrary.grouped(TemasTerminal.biblioteca().all(), group: { $0.theme.group }) {
             let cabecera = Grid()
             for tipo in [GridUnitType.auto, .star, .auto] {
                 let c = ColumnDefinition()
                 c.width = GridLength(value: 1, gridUnitType: tipo)
                 cabecera.columnDefinitions.append(c)
             }
-            let nombre = EstiloMac.letra(L(nombre: grupo).uppercased(), tamano: 11, peso: 700, color: estilo.acento2)
+            let nombre = EstiloMac.letra(ThemeLibrary.groupTitle(grupo), tamano: 11, peso: 700, color: estilo.acento2)
             nombre.characterSpacing = 100
             let raya = Border()
             raya.height = 1
@@ -754,7 +779,7 @@ final class PanelAjustes {
             cabecera.margin = Thickness(left: 0, top: 6, right: 0, bottom: -6)
             f.children.append(cabecera)
             var filaActual: StackPanel?
-            for (i, tema) in lista.enumerated() {
+            for (i, item) in lista.enumerated() {
                 if i % 3 == 0 {
                     let nueva = StackPanel()
                     nueva.orientation = .horizontal
@@ -763,59 +788,164 @@ final class PanelAjustes {
                     f.children.append(nueva)
                     filaActual = nueva
                 }
-                filaActual?.children.append(tarjetaTema(tema))
+                filaActual?.children.append(tarjetaTema(item.theme, origen: item.source))
             }
         }
     }
 
+    /// Como el Mac: varios .tema a la vez, sin cambiar de tema; lo que pasa con cada uno, en la nota.
     private func importarTema() {
         do {
-            guard let tema = try onTemaImportar?() else { return }
-            mensajeTema = L("Tema «\(tema.name)» importado")
-            cambiar { $0.temaAuto = false; $0.temaTerminal = tema.id }
-            construirSeccion()
+            let archivos = try onElegirTemas?() ?? []
+            guard !archivos.isEmpty else { return }
+            let biblioteca = TemasTerminal.biblioteca()
+            mensajeTema = archivos.map(biblioteca.importReport).joined(separator: " · ")
         } catch {
-            mensajeTema = error.localizedDescription
-            construirSeccion()
+            mensajeTema = "✗ " + error.localizedDescription
         }
+        construirSeccion()
     }
 
-    private func colores(_ tema: Theme, en f: StackPanel) {
-        let campos: [(String, String, RGB)] = [
-            ("fondo", L("Fondo"), tema.background), ("texto", L("Texto"), tema.text),
-            ("acento", L("Acento"), tema.accent), ("acento2", L("Acento 2"), tema.accent2),
-            ("pestaña", L("Pestaña activa"), tema.tab), ("selección", L("Selección"), tema.selection),
-            ("cursor", L("Cursor"), tema.cursor),
-        ]
-        let cambios = settings.coloresTema[tema.id] ?? [:]
-        var filas: [FrameworkElement] = campos.map { clave, nombre, actual in
-            fila(nombre, elegirColor(clave, nombre, actual, tema: tema.id))
+    /// Quita un tema importado y sus colores a medida; si era el elegido, se vuelve al original (como el Mac).
+    private func quitarTema(_ id: String) {
+        do {
+            try TemasTerminal.biblioteca().remove(id)
+        } catch {
+            ErrorLog.warning("temas", "quitar \(id): \(error.localizedDescription)")
+            mensajeTema = "✗ " + error.localizedDescription
+            construirSeccion()
+            return
         }
-        filas.append(nota(L("Colores ANSI del terminal")))
+        cambiar {
+            $0.coloresTema[id] = nil
+            if $0.temaTerminal == id { $0.temaTerminal = Theme.builtIn.id }
+        }
+        construirSeccion()
+    }
+
+    /// «Personalizar colores» (`ThemeColorsEditor` del Mac): cada color con su nombre real, en negrita si es a medida,
+    /// su aviso de contraste y «Volver al color del tema»; los 16 ANSI; restablecer, guardar como tema y exportar.
+    // no verificado en Windows
+    private func colores(_ tema: Theme, en f: StackPanel) {
+        let capa = ThemeOverrides(settings.coloresTema[tema.id] ?? [:])
+        let avisos = ThemeOverrides.warningsByKey(tema)
+        var filas: [FrameworkElement] = []
+        var linea: [FrameworkElement] = []
+        for clave in ThemeOverrides.colorKeys {
+            let titulo = ThemeOverrides.labels[clave] ?? clave
+            let color = ThemeOverrides.color(clave, in: tema)
+            let nombres = StackPanel()
+            nombres.orientation = .vertical
+            nombres.children.append(EstiloMac.letra(titulo, tamano: 12, peso: capa[clave] != nil ? 700 : 400, color: estilo.texto))
+            nombres.children.append(EstiloMac.letra(color.nombre, tamano: 10.5, color: estilo.apagado))
+            var partes: [FrameworkElement] = [elegirColor(clave, L("Elegir el color de «\(titulo)»"), color, tema: tema.id), nombres]
+            if let aviso = avisos[clave] { partes.append(iconoAviso(aviso)) }
+            if capa[clave] != nil { partes.append(volverAlColor(clave, tema: tema.id)) }
+            let celda = enLinea(partes, separacion: 6)
+            celda.width = 210
+            linea.append(celda)
+            if linea.count == 3 { filas.append(enLinea(linea, separacion: 6)); linea = [] }
+        }
+        if !linea.isEmpty { filas.append(enLinea(linea, separacion: 6)) }
+        filas.append(EstiloMac.letra(L("Colores ANSI del terminal"), tamano: 11.5, peso: 700, color: estilo.acento2))
         for inicio in [0, 8] {
             filas.append(enLinea((inicio..<inicio + 8).map { i in
-                elegirColor("ansi\(i)", "\(i)", tema.ansi[i], tema: tema.id)
-            }, separacion: 4))
+                let clave = "ansi\(i)"
+                let color = tema.ansi[i]
+                let celda = StackPanel()
+                celda.orientation = .vertical
+                celda.spacing = 2
+                celda.width = 46
+                celda.children.append(elegirColor(clave, L("ANSI \(String(i)): \(color.nombre)"), color, tema: tema.id))
+                var pie: [FrameworkElement] = [EstiloMac.letra("\(i)", tamano: 10.5, peso: capa[clave] != nil ? 700 : 400,
+                                                               color: estilo.apagado)]
+                if let aviso = avisos[clave] { pie.append(iconoAviso(aviso)) }
+                if capa[clave] != nil { pie.append(volverAlColor(clave, tema: tema.id)) }
+                celda.children.append(enLinea(pie, separacion: 2))
+                return celda
+            }, separacion: 6))
         }
-        if !ThemeOverrides.contrastWarnings(tema).isEmpty {
-            filas.append(nota(L("Algunos colores se leen mal sobre el fondo (⚠). Puedes dejarlos así.")))
+        if !avisos.isEmpty {
+            let aviso = EstiloMac.letra(L("Algunos colores se leen mal sobre el fondo (⚠). Puedes dejarlos así."), tamano: 11,
+                                        color: estilo.aviso)
+            aviso.textWrapping = .wrap
+            filas.append(aviso)
         }
         let restaurar = boton(L("Restablecer todo"), id: "Temas_Restablecer") { [weak self] in
-            self?.cambiar { $0.coloresTema[tema.id] = nil }
+            self?.onConfirmar?(L("¿Volver a los colores del tema «\(tema.name)»?"), L("Se quitan todos sus colores a medida."),
+                               L("Restablecer todo")) { [weak self] in self?.cambiar { $0.coloresTema[tema.id] = nil } }
         }
-        restaurar.isEnabled = !cambios.isEmpty
-        filas.append(restaurar)
-        apartado(L("Personalizar colores (tema «\(tema.name)»)"), filas,
-                 pie: L("Sólo cambian este tema y no tocan su archivo .tema: los demás temas siguen igual."), en: f)
+        restaurar.isEnabled = !capa.isEmpty
+        filas.append(enLinea([
+            restaurar,
+            boton(L("Guardar como tema nuevo…"), id: "Temas_GuardarNuevo") { [weak self] in self?.guardarTemaNuevo(tema) },
+            boton(L("Exportar .tema…"), id: "Temas_Exportar") { [weak self] in self?.exportarTema(tema) },
+        ]))
+        let titulo = L("Personalizar colores (tema «\(tema.name)»)") + (capa.isEmpty ? "" : " · " + L("personalizado"))
+        apartado(titulo, filas, pie: L("Sólo cambian este tema y no tocan su archivo .tema: los demás temas siguen igual."), en: f)
     }
 
-    private func elegirColor(_ clave: String, _ nombre: String, _ actual: RGB, tema: String) -> Button {
+    /// ⚠ con el contraste en la ayuda (como el Mac).
+    private func iconoAviso(_ aviso: ThemeOverrides.ContrastWarning) -> TextBlock {
+        let texto = L("Se lee mal: contraste \(String(format: "%.1f", aviso.ratio)):1 (mínimo \(String(format: "%.1f", aviso.minimum)):1)")
+        let icono = EstiloMac.icono(Glifo.aviso, tamano: 11, color: estilo.aviso)
+        ToolTipService.setToolTip(icono, texto)
+        AutomationProperties.setName(icono, texto)
+        return icono
+    }
+
+    /// ↶ «Volver al color del tema» de un color a medida.
+    private func volverAlColor(_ clave: String, tema: String) -> Button {
+        botonDeshacer { [weak self] in
+            self?.cambiar {
+                var capa = ThemeOverrides($0.coloresTema[tema] ?? [:])
+                capa[clave] = nil
+                $0.coloresTema[tema] = capa.stored
+            }
+        }
+    }
+
+    /// (Segoe: «Deshacer»; aquí y no en `Glifo`, que tocan otros cambios)
+    static let glifoDeshacer = "\u{E7A7}"
+
+    /// El tema con sus colores a medida, como uno nuevo entre los importados; y se pasa a él (como el Mac).
+    private func guardarTemaNuevo(_ tema: Theme) {
+        let biblioteca = TemasTerminal.biblioteca()
+        let carpeta = AppPaths.tilde(biblioteca.importDirectory.path)
+        onPedirTexto?(L("Guardar como tema nuevo"), L("Con los colores de ahora. Se guarda en \(carpeta)."),
+                      L("\(tema.name) a medida"), L("Guardar")) { [weak self] nombre in
+            guard let self else { return }
+            do {
+                let nuevo = try biblioteca.saveNew(tema, name: nombre)
+                mensajeTema = L("✓ Tema «\(nuevo.name)» guardado en \(carpeta)")
+                cambiar { $0.temaAuto = false; $0.temaTerminal = nuevo.id }
+            } catch {
+                ErrorLog.warning("temas", "guardar como tema nuevo: \(error.localizedDescription)")
+                mensajeTema = "✗ " + error.localizedDescription
+            }
+        }
+    }
+
+    /// El tema con sus colores a medida, a un .tema donde digas (con otro id: al importarlo no sustituye al de la app).
+    private func exportarTema(_ tema: Theme) {
+        guard let destino = onElegirDestino?("\(tema.id)-a-medida.tema") else { return }
+        do {
+            try SafeFile.write(tema.temaText, to: destino)
+            mensajeTema = L("✓ Tema exportado a \(AppPaths.tilde(destino.path))")
+        } catch {
+            ErrorLog.error("temas", "exportar \(destino.lastPathComponent): \(error.localizedDescription)")
+            mensajeTema = "✗ " + error.localizedDescription
+        }
+        construirSeccion()
+    }
+
+    /// La muestra del color, que abre el selector (`ayuda`: lo que dice al pasar el ratón y al lector de pantalla).
+    private func elegirColor(_ clave: String, _ ayuda: String, _ actual: RGB, tema: String) -> Button {
         let muestra = Button()
         vestir(muestra)
         muestra.background = EstiloMac.pincel(actual.opaque)
-        muestra.content = EstiloMac.letra(clave.hasPrefix("ansi") ? nombre : actual.description,
-                                        tamano: 11, peso: 600, color: EstiloMac.pincel(actual.readable))
-        let ayuda = L("Elegir el color de «\(nombre)»")
+        muestra.width = clave.hasPrefix("ansi") ? 40 : 30
+        muestra.height = 22
         AutomationProperties.setName(muestra, ayuda)
         ToolTipService.setToolTip(muestra, ayuda)
         muestra.click.addHandler { [weak self] _, _ in
@@ -825,7 +955,7 @@ final class PanelAjustes {
                 self.cambiar {
                     var capa = ThemeOverrides($0.coloresTema[tema] ?? [:])
                     capa[clave] = nuevo
-                    $0.coloresTema[tema] = capa.dictionary
+                    $0.coloresTema[tema] = capa.stored
                 }
             }
         }
@@ -901,9 +1031,11 @@ final class PanelAjustes {
         vista.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
     }
 
-    /// Una tarjeta de la galería (`ThemeGallery`): muestra con sus colores arriba y el pie del color de la pestaña.
-    private func tarjetaTema(_ original: Theme) -> Button {
-        let t = original.solid
+    /// Una tarjeta de la galería (`ThemeGallery`): muestra con sus colores (a medida, si los tiene) arriba y el pie del
+    /// color de la pestaña con su etiqueta («importado», «local», «personalizado»); clic derecho: usar o quitar.
+    private func tarjetaTema(_ original: Theme, origen: ThemeLibrary.Source) -> Button {
+        let capa = settings.coloresTema[original.id].map { ThemeOverrides($0) }
+        let t = ThemeOverrides.effective(original, capa, solid: true)
         let activo = original.id == settings.idTemaActual
         func p(_ c: RGB, _ a: Double = 1) -> SolidColorBrush { EstiloMac.pincel(c, alfa: a) }
 
@@ -933,7 +1065,8 @@ final class PanelAjustes {
         let textos = StackPanel()
         textos.orientation = .vertical
         textos.children.append(EstiloMac.letra(original.name, tamano: 12, peso: 700, color: p(t.onTab)))
-        textos.children.append(EstiloMac.letra(original.fonts.first ?? original.group, tamano: 10, color: p(t.onTab, 0.75)))
+        let etiqueta = origen.badge(custom: capa?.isEmpty == false) ?? original.fonts.first ?? original.group
+        textos.children.append(EstiloMac.letra(etiqueta, tamano: 10, color: p(t.onTab, 0.75)))
         Grid.setColumn(textos, Int32(0))
         pie.children.append(textos)
         if activo {
@@ -968,7 +1101,7 @@ final class PanelAjustes {
         if !original.summary.isEmpty { ToolTipService.setToolTip(b, original.summary) }
         AutomationProperties.setAutomationId(b, "Tema_\(original.id)")
         AutomationProperties.setName(b, original.name)
-        b.pointerEntered.addHandler { [weak self] _, _ in self?.pintarVista(original) }
+        b.pointerEntered.addHandler { [weak self] _, _ in self?.pintarVista(t) }
         b.pointerExited.addHandler { [weak self] _, _ in
             guard let self else { return }
             self.pintarVista(self.settings.temaPersonalizado() ?? self.estilo.tema)
@@ -976,6 +1109,19 @@ final class PanelAjustes {
         b.click.addHandler { [weak self] _, _ in
             self?.cambiar { $0.temaAuto = false; $0.temaTerminal = original.id }
         }
+        // no verificado en Windows
+        let menu = MenuFlyout()
+        let usar = MenuFlyoutItem()
+        usar.text = L("Usar «\(original.name)»")
+        usar.click.addHandler { [weak self] _, _ in self?.cambiar { $0.temaAuto = false; $0.temaTerminal = original.id } }
+        menu.items.append(usar)
+        if origen == .imported {
+            let quitar = MenuFlyoutItem()
+            quitar.text = L("Quitar (importado)")
+            quitar.click.addHandler { [weak self] _, _ in self?.quitarTema(original.id) }
+            menu.items.append(quitar)
+        }
+        b.contextFlyout = menu
         return b
     }
 
@@ -1005,8 +1151,10 @@ final class PanelAjustes {
             interruptor(L("Autom\u{00E1}tico: el del tema (\(automatico) pt)"), settings.tamanoAuto, id: "Ajustes_TamanoAuto") {
                 $0.tamanoAuto = $1
             },
-            deslizador(L("Interlineado"), rango: 1...1.5, paso: 0.05, valor: settings.interlineado, id: "Ajustes_Interlineado",
-                       formato: { String(format: "%.2f", $0) }) { $0.interlineado = $1 },
+            deslizador(L("Interlineado"), rango: TerminalFont.lineSpacings, paso: 0.05, valor: settings.interlineado,
+                       id: "Ajustes_Interlineado", formato: { String(format: "%.2f", $0) }) {
+                $0.interlineado = TerminalFont.lineSpacing($1)
+            },
             caja,
         ], en: f)
         let fuentes = ["Segoe UI Variable", "Segoe UI", "Arial", "Tahoma", "Verdana"] + AjustesTerminal.fuentes
@@ -1016,10 +1164,33 @@ final class PanelAjustes {
             fila(L("Fuente"), selector(opciones, settings.fuenteInterfaz) { $0.fuenteInterfaz = $1 },
                  id: "Ajustes_FuenteInterfaz"),
         ], en: f)
+        // (como el Mac: las que recomiendan los temas, cada una con su letra, para el terminal o la interfaz)
+        // no verificado en Windows
+        let catalogo: [FrameworkElement] = Theme.fontCatalog(TemasTerminal.disponibles()).map { fuente in
+            let nombre = texto(fuente, tamano: 13)
+            nombre.fontFamily = FontFamily(fuente)
+            nombre.width = 220
+            var partes: [FrameworkElement] = [nombre]
+            if fuente == tema.fonts.first { partes.append(nota(L("oficial de \(tema.name)"))) }
+            let terminal = boton(L("Terminal"), id: "Fuentes_Terminal_\(fuente)") { [weak self] in
+                self?.cambiar { $0.fuente = fuente }
+                self?.construirSeccion()
+            }
+            terminal.isEnabled = settings.fuente != fuente
+            let interfaz = boton(L("Interfaz"), id: "Fuentes_Interfaz_\(fuente)") { [weak self] in
+                self?.cambiar { $0.fuenteInterfaz = fuente }
+                self?.construirSeccion()
+            }
+            interfaz.isEnabled = settings.fuenteInterfaz != fuente
+            return enLinea(partes + [terminal, interfaz], separacion: 6)
+        }
+        apartado(L("Fuentes de los temas"), catalogo, pie: L("Si una no está instalada, Windows usa otra parecida."), en: f)
     }
 
     // MARK: - Resaltado
 
+    /// Como `HighlightSettings` del Mac: encendido, de dónde salen las reglas, la vista previa, los colores con nombre y
+    /// la lista de reglas (las tres últimas, en PanelReglasResaltado.swift).
     private func seccionResaltado(_ f: StackPanel) {
         let ruta = rutaResaltado?() ?? "—"
         let cfg = reglasDeVistaPrevia?() ?? HighlightConfig()
@@ -1027,17 +1198,16 @@ final class PanelAjustes {
             self?.onCustomizeHighlight?()
         }
         ToolTipService.setToolTip(abrirEnEditor, L("Crea una copia personalizada (si no la hay) y la abre en tu editor de texto"))
-        let origenes = [("auto", L("Automático")), ("netdeck", L("Reglas incluidas (chromaterm.yml)")),
-                        ("app", L("Las de la app")), ("custom", L("Personalizadas"))]
         var opciones: [FrameworkElement] = [
             interruptor(L("Resaltar la salida de los equipos"), settings.resaltado, id: "Ajustes_Resaltado") {
                 $0.resaltado = $1
             },
-            fila(L("Reglas"), selector(origenes, settings.origenResaltado) { $0.origenResaltado = $1 }),
+            fila(L("Reglas"), selector(HighlightSource.allCases.map { ($0.rawValue, $0.label) }, settings.origenResaltado) {
+                $0.origenResaltado = $1
+            }),
             interruptor(L("Con los colores del tema"), settings.coloresResaltadoDelTema,
                         id: "Resaltado_ColoresDelTema") { $0.coloresResaltadoDelTema = $1 },
             fila(ruta, enLinea([
-                boton(L("Editar las reglas…"), id: "Ajustes_Reglas") { [weak self] in self?.onHighlight?() },
                 abrirEnEditor,
                 boton(L("Recargar"), id: "Ajustes_RecargarResaltado") { [weak self] in self?.onReloadHighlight?() },
             ], separacion: 6)),
@@ -1047,81 +1217,23 @@ final class PanelAjustes {
                  pie: L("Mismo formato que ChromaTerm (description, regex, color «f.cyan bold», exclusive). ")
                     + L("No toca los colores que ya pone el equipo ni las pantallas completas (vi, less, top)."), en: f)
 
+        let tema = settings.temaPersonalizado() ?? estilo.tema
         let muestra = TextBlock()
         muestra.fontFamily = FontFamily(settings.fuente)
         muestra.fontSize = Double(settings.tamano)
         muestra.isTextSelectionEnabled = true
         muestra.textWrapping = .wrap
-        let tema = settings.temaPersonalizado() ?? estilo.tema
         muestra.foreground = EstiloMac.pincel(tema.text)
-        let h = Highlighter(rules: cfg.rules, palette: cfg.palette)
-        let ejemplo = """
-            admin@core-01> show interfaces terse | match "xe-|ae"
-            xe-0/0/0   up   up     inet 192.0.2.1/30
-            xe-0/0/1   up   down
-            ae0        up   up     inet 192.0.2.5/30   2001:db8::1/64
-            core-01#show ip bgp summary
-            192.0.2.2   4  65001   1234   1200   Established
-            Rx power: -27.80 dBm   Tx power: -2.10 dBm
-            CRC errors 15, input errors 3, 0 drops
-            2026-10-13 14:51:02 %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down
-            tu.usuario@bastion:~$ ping -c1 192.0.2.1
-            64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=1.23 ms --- 0% packet loss
-            A:admin@PE-MAD-01# show port 1/1/c1/1
-            Admin State       : Up                Oper State        : Down
-            12 2026/10/17 10:12:01 CEST MAJOR: PORT #2004 Base Port 1/1/c1/1 lag-10 · CLEARED
-            """
-        func incluir(_ texto: Substring, _ estilo: HighlightStyle? = nil) {
-            guard !texto.isEmpty else { return }
-            let run = Run()
-            run.text = String(texto)
-            if let color = estilo?.foreground.flatMap({ cfg.palette[$0] ?? RGB(hex: $0) }) {
-                run.foreground = EstiloMac.pincel(color)
-            }
-            if estilo?.bold == true { run.fontWeight = FontWeight(weight: 700) }
-            if estilo?.italic == true { run.fontStyle = .init(rawValue: 2) }
-            if estilo?.underline == true { run.textDecorations = .init(rawValue: 1) }
-            muestra.inlines.append(run)
-        }
-        for linea in ejemplo.components(separatedBy: "\n") {
-            var cursor = linea.startIndex
-            for (rango, estilo) in settings.resaltado ? h.styledRuns(linea) : [] {
-                incluir(linea[cursor..<rango.lowerBound])
-                incluir(linea[rango], estilo)
-                cursor = rango.upperBound
-            }
-            incluir(linea[cursor...])
-            incluir("\n"[...])
-        }
+        MuestraResaltado.pintar(muestra, HighlightSample.text,
+                                con: settings.resaltado ? Highlighter(rules: cfg.rules, palette: cfg.palette) : nil, paleta: cfg.palette)
         let fondo = Border()
         fondo.background = EstiloMac.pincel(tema.solid.background)
         fondo.padding = Thickness(left: 12, top: 12, right: 12, bottom: 12)
         fondo.child = muestra
         apartado(L("Vista previa"), [fondo], en: f)
 
-        var colores: [FrameworkElement] = []
-        for nombre in HighlightStyle.colorNames {
-            let color = cfg.palette[nombre] ?? tema.text
-            let swatch = Button()
-            vestir(swatch)
-            swatch.background = EstiloMac.pincel(color.opaque)
-            swatch.content = EstiloMac.letra(color.description, tamano: 11, color: EstiloMac.pincel(color.readable))
-            AutomationProperties.setName(swatch, L("Elegir el color de «f.\(nombre)»"))
-            swatch.click.addHandler { [weak self] _, _ in
-                guard let self else { return }
-                onTemaElegirColor?(color) { nuevo in
-                    guard let nuevo else { return }
-                    self.cambiar { $0.coloresResaltado[tema.id, default: [:]][nombre] = nuevo.description }
-                }
-            }
-            colores.append(fila("f.\(nombre)", swatch))
-        }
-        let restablecer = boton(L("Volver a los del tema"), id: "Resaltado_Restablecer") { [weak self] in
-            self?.cambiar { $0.coloresResaltado[tema.id] = nil }
-        }
-        restablecer.isEnabled = !(settings.coloresResaltado[tema.id] ?? [:]).isEmpty
-        colores.append(restablecer)
-        apartado(L("Colores del resaltado (tema «\(tema.name)»)"), colores, en: f)
+        apartadoColoresResaltado(f, tema: tema, paleta: cfg.palette)
+        apartadoReglas(f)
     }
 
     // MARK: - Botones

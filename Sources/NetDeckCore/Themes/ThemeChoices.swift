@@ -47,6 +47,16 @@ extension ThemeLibrary {
         }
     }
 
+    /// «Importar .tema…» de un archivo: lo que se dice de él («Tema «…» importado» o el archivo y el error).
+    public func importReport(_ file: URL) -> String {
+        do {
+            let t = try importTheme(file: file)
+            return L("Tema «\(t.name)» importado")
+        } catch {
+            return "\(file.lastPathComponent): \(error.localizedDescription)"
+        }
+    }
+
     /// La cabecera de un grupo de la galería: su nombre traducido, en mayúsculas («OTROS» para «»).
     public static func groupTitle(_ g: String) -> String { g.isEmpty ? L("OTROS") : L(nombre: g).uppercased() }
 }
