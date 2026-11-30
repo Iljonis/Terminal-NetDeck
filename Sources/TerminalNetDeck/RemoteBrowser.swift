@@ -28,6 +28,8 @@ final class RemoteBrowser {
     private(set) var children: [String: [RemoteEntry]] = [:]
     private(set) var loading: Set<String> = []
     var selection: Set<String> = []
+    /// La última fila pulsada (de ahí sale el rango con ⇧; la regla, `RemoteSelection` del núcleo).
+    @ObservationIgnored var anchor: String?
     var filter = ""
     var showHidden = false
     var sortKey = SortKey.name
@@ -62,7 +64,7 @@ final class RemoteBrowser {
     func retarget(_ m: AppModel) { model = m }
 
     var isFTP: Bool { route.transport == .ftp }
-    var user: String { route.target.user ?? model?.sessions.profile(named: route.sessionName ?? "")?.effectiveUser ?? AppPaths.userName }
+    var user: String { model.map { FTPLogin.user(route, sessions: $0.sessions) } ?? route.target.user ?? AppPaths.userName }
     var label: String { "\(route.transport.label) \(user)@\(route.target.host)" }
 
     // MARK: conexión
@@ -167,22 +169,15 @@ final class RemoteBrowser {
         state = .connecting
         message = nil
         let r = route, user = user, label = label
-        let request = PasswordRequest(line: "", account: "\(user)@\(r.target.host)")
-        // FTP va sin cifrar: sólo la de usuario@equipo o la «# @clave» de esta sesión; nunca la por defecto (cuenta
-        // AD) ni la de un salto, que acabarían viajando en claro.
-        let own = model.sessions.profile(named: r.sessionName ?? "")?.namedCredential.map(CredentialRef.named)
-        let candidates = model.sessions.credentialCandidates(for: request, route: r, defaultCredential: nil, trustAccount: true)
-            .filter { $0.ref == .device(user, r.target.host) || ($0.ref == own && $0.origin == .sessionNamed) }
+        // (FTP va sin cifrar: qué contraseñas valen lo decide el núcleo, igual que en Windows)
+        let candidates = FTPLogin.candidates(r, user: user, sessions: model.sessions)
         let store = model.store, ledger = model.ledger, policy = model.policy, auto = model.settings.sessionAutoPassword
         connectTask = Task {
             var ref: CredentialRef?
             var password = typed
-            if password == nil, auto {
-                // (Llavero fuera del hilo principal)
-                let have = await store.availableInBackground(candidates)
-                // (las de la sesión no se bloquean: un rechazo te la pide a ti, sin reintentarla sola)
-                if case .inject(let c) = policy.decide(request, commandUser: nil, candidates: have, isBlocked: { _ in false }),
-                   let pw = await store.passwordInBackground(for: c) { (ref, password) = (c, pw) }
+            if password == nil, auto,
+               let found = await FTPLogin.saved(candidates, user: user, host: r.target.host, store: store, policy: policy) {
+                (ref, password) = (found.ref, found.password)
             }
             guard !Task.isCancelled, self.connectionGeneration == generation else { return }    // («Cancelar» mientras se leía)
             guard let password else { self.state = .needsPassword(nil); return }
@@ -219,8 +214,7 @@ final class RemoteBrowser {
 
     /// Dónde guardar la contraseña FTP que se escribe: la con nombre de la sesión o la de usuario@equipo.
     var saveTarget: CredentialRef {
-        if let n = model?.sessions.profile(named: route.sessionName ?? "")?.namedCredential { return .named(n) }
-        return .device(user, route.target.host)
+        model.map { FTPLogin.saveTarget(route, user: user, sessions: $0.sessions) } ?? .device(user, route.target.host)
     }
 
     private func connected(_ fs: any RemoteFileSystem, generation: UInt64) async throws {
@@ -351,18 +345,7 @@ final class RemoteBrowser {
     }
 
     /// Filas del árbol: (entrada, nivel), en orden, con el filtro y lo oculto.
-    var rows: [(entry: RemoteEntry, depth: Int)] {
-        let listing = listing
-        var out: [(RemoteEntry, Int)] = []
-        func add(_ list: [RemoteEntry], _ depth: Int) {
-            for e in listing.rows(list) {
-                out.append((e, depth))
-                if e.isDirectory, expanded.contains(e.path), let c = children[e.path] { add(c, depth + 1) }
-            }
-        }
-        add(entries, 0)
-        return out
-    }
+    var rows: [(entry: RemoteEntry, depth: Int)] { listing.tree(entries, expanded: expanded, children: children) }
 
     func sort(by k: SortKey) {
         var l = listing
@@ -513,21 +496,16 @@ final class MD5Check {
 // MARK: - transferencias
 
 /// Una copia en curso (o acabada): de un servidor a otro (en memoria), del servidor al Mac o del Mac al servidor.
+/// Lo que cuenta y su texto, del núcleo (`TransferStatus`: lo mismo en Windows).
 @MainActor @Observable
 final class TransferJob: Identifiable {
-    enum State: Equatable { case queued, running, done, failed(String), cancelled }
+    typealias State = TransferState
 
     let id = UUID()
     let title: String
     let from: String
     let to: String
-    var state = State.queued
-    var done: Int64 = 0
-    var total: Int64?
-    var files = 0
-    /// Archivos cuyo MD5 se ha comprobado en el destino.
-    var verified = 0
-    var started = Date()
+    var status = TransferStatus()
     @ObservationIgnored var task: Task<Void, Never>?
 
     init(title: String, from: String, to: String) {
@@ -536,19 +514,22 @@ final class TransferJob: Identifiable {
         self.to = to
     }
 
-    var fraction: Double? { total.map { $0 > 0 ? min(1, Double(done) / Double($0)) : 1 } }
-    var finished: Bool { if case .running = state { false } else if case .queued = state { false } else { true } }
-
-    /// Bytes por segundo (para «12,3 MB/s»).
-    var speed: Double { let s = Date().timeIntervalSince(started); return s > 0.5 ? Double(done) / s : 0 }
+    var state: State {
+        get { status.state }
+        set { status.state = newValue }
+    }
+    var done: Int64 { status.done }
+    var files: Int { status.files }
+    var fraction: Double? { status.fraction }
+    var finished: Bool { status.finished }
 
     func cancel() { task?.cancel() }
 
-    /// Un archivo más copiado (el progreso, a su tamaño: no retrocede si llega tarde un aviso anterior).
-    func finishedFile(base: Int64, size: Int64?, verified: Bool) {
-        files += 1
-        if verified { self.verified += 1 }
-        done = max(done, base + (size ?? 0))
+    /// Lo que cuenta la copia, llevado al hilo principal.
+    nonisolated var report: TransferReport {
+        TransferReport(planned: { n in await MainActor.run { self.status.total = n } },
+                       copied: { n in Task { @MainActor in self.status.done = max(self.status.done, n) } },
+                       fileDone: { n, verified in await MainActor.run { self.status.finishedFile(upTo: n, verified: verified) } })
     }
 }
 
@@ -572,7 +553,8 @@ nonisolated private final class ShowCopied: @unchecked Sendable {
     }
 }
 
-/// Las copias de todas las pestañas (se ven en la parte de abajo de cualquier explorador).
+/// Las copias de todas las pestañas (se ven en la parte de abajo de cualquier explorador). Copiar y contar lo hace el
+/// núcleo (`TransferRun`, el mismo que en Windows); aquí se lanzan, se cancelan y se guardan.
 @MainActor @Observable
 final class TransferCenter {
     private(set) var jobs: [TransferJob] = []
@@ -594,26 +576,9 @@ final class TransferCenter {
         let verify = verify()
         let shown = ShowCopied { [weak self] in self?.showCopied?(dst, dir) }   // (aquí: la copia no retiene `self`)
         run(job, destination: (dst, dir)) { job in
-            let items = try await Self.plan(entries, in: src)
-            await MainActor.run { job.total = items.compactMap(\.size).reduce(0, +) }
-            let origin = SourceGuard.remote(src, to: dst)                       // (el origen, de sólo lectura)
-            for it in items {
-                try Task.checkCancellation()
-                guard RemoteOps.isSafeRelative(it.relative) else { continue }  // (nombres del origen que saldrían de `dir`)
-                let target = RemotePath.join(dir, it.relative)
-                if it.isDirectory {
-                    try? await dst.makeDirectory(target)                       // (si ya existe, se sigue)
-                    continue
-                }
-                try await origin.check(source: it.source, target: target)
-                let base = await MainActor.run { job.done }
-                try await Self.copy(from: { try await src.openRead(it.source) },
-                                    to: { try await AtomicRemoteWriter.open(dst, target, verify: verify) }) { n in
-                    Task { @MainActor in job.done = max(job.done, base + n) }
-                }
-                await MainActor.run { job.finishedFile(base: base, size: it.size, verified: verify) }
-                await shown.tick()
-            }
+            var report = job.report
+            report.between = { await shown.tick() }
+            try await TransferRun.bridge(entries, from: src, to: dst, dir: dir, verify: verify, report: report)
         }
     }
 
@@ -623,28 +588,7 @@ final class TransferCenter {
                               from: src.label, to: AppPaths.tilde(folder.path))
         let verify = verify()
         run(job, destination: nil) { job in
-            let items = try await Self.plan(entries, in: src)
-            await MainActor.run { job.total = items.compactMap(\.size).reduce(0, +) }
-            var roots: [String: URL] = [:]                                     // (raíz pedida → nombre libre en el Mac)
-            for it in items {
-                try Task.checkCancellation()
-                let parts = it.relative.split(separator: "/").map(String.init)
-                guard let first = parts.first, parts.allSatisfy(RemotePath.isValidName) else { continue }
-                let root = roots[first] ?? Self.freeName(folder.appendingPathComponent(first))
-                roots[first] = root
-                let url = parts.dropFirst().reduce(root) { $0.appendingPathComponent($1) }
-                if it.isDirectory {
-                    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true,
-                                                            attributes: [.posixPermissions: 0o700])
-                    continue
-                }
-                let base = await MainActor.run { job.done }
-                try await Self.copy(from: { try await src.openRead(it.source) },
-                                    to: { try LocalFileWriter(url: url, verify: verify) }) { n in
-                    Task { @MainActor in job.done = max(job.done, base + n) }
-                }
-                await MainActor.run { job.finishedFile(base: base, size: it.size, verified: verify) }
-            }
+            try await TransferRun.download(entries, from: src, to: folder, verify: verify, report: job.report)
         }
     }
 
@@ -655,41 +599,19 @@ final class TransferCenter {
         let verify = verify()
         let shown = ShowCopied { [weak self] in self?.showCopied?(dst, dir) }
         run(job, destination: (dst, dir)) { job in
-            let items = try Self.localPlan(urls)
-            await MainActor.run { job.total = items.compactMap(\.size).reduce(0, +) }
-            let origin = SourceGuard.local(to: dst)                             // (SFTP al propio Mac: misma carpeta)
-            for it in items {
-                try Task.checkCancellation()
-                guard RemoteOps.isSafeRelative(it.relative) else { continue }
-                let target = RemotePath.join(dir, it.relative)
-                if it.isDirectory { try? await dst.makeDirectory(target); continue }
-                try await origin.check(source: it.source, target: target)
-                let base = await MainActor.run { job.done }
-                try await Self.copy(from: { try LocalFileReader(url: URL(fileURLWithPath: it.source)) },
-                                    to: { try await AtomicRemoteWriter.open(dst, target, verify: verify) }) { n in
-                    Task { @MainActor in job.done = max(job.done, base + n) }
-                }
-                await MainActor.run { job.finishedFile(base: base, size: it.size, verified: verify) }
-                await shown.tick()
-            }
+            var report = job.report
+            report.between = { await shown.tick() }
+            try await TransferRun.upload(urls, to: dst, dir: dir, verify: verify, report: report)
         }
     }
 
-    /// `@concurrent`: la copia (planes, lecturas locales, MD5) fuera del hilo principal; sin él, con
-    /// `NonisolatedNonsendingByDefault` correría en el actor de quien la lanza (aquí, el principal).
     private func run(_ job: TransferJob, destination: (fs: any RemoteFileSystem, dir: String)?,
-                     _ body: @escaping @Sendable @concurrent (TransferJob) async throws -> Void) {
+                     _ body: @escaping @Sendable (TransferJob) async throws -> Void) {
         jobs.insert(job, at: 0)
-        // (como mucho 30: fuera las acabadas más antiguas; sin leer `jobs` mientras se cambia)
-        var extra = jobs.count - 30
-        if extra > 0 {
-            let old = jobs.reversed().filter { $0.finished }.prefix(extra).map(\.id)
-            extra = 0
-            jobs.removeAll { old.contains($0.id) }
-        }
+        TransferQueue.trim(&jobs) { $0.finished }      // (como mucho 30: fuera las acabadas más antiguas)
         DebugLog.log("transferencia", "«\(job.title)»: \(job.from) → \(job.to)")
         job.state = .running
-        job.started = Date()
+        job.status.started = Date()
         job.task = Task {
             do {
                 try await body(job)
@@ -701,68 +623,5 @@ final class TransferCenter {
             }
             if let d = destination { showCopied?(d.fs, d.dir) }
         }
-    }
-
-    /// Abre origen y destino; si el destino no se puede abrir, el origen se cierra (no deja conexiones colgadas).
-    nonisolated private static func copy(from open: @Sendable () async throws -> any RemoteReader,
-                                         to create: @Sendable () async throws -> any RemoteWriter,
-                                         progress: @escaping @Sendable (Int64) -> Void) async throws {
-        let reader = try await open()
-        let writer: any RemoteWriter
-        do { writer = try await create() } catch {
-            await reader.close()
-            throw error
-        }
-        try await Transfer.copy(from: reader, to: writer, progress: progress)
-    }
-
-    nonisolated private static func plan(_ entries: [RemoteEntry], in fs: any RemoteFileSystem) async throws -> [TransferItem] {
-        var out: [TransferItem] = []
-        for e in entries {
-            var items = try await RemoteOps.plan(fs, e)
-            if !e.isDirectory, items.first?.size == nil, let n = await fs.size(of: e.path) { items[0].size = n }
-            out += items
-        }
-        return out
-    }
-
-    /// Lo que cuelga de unas rutas del Mac (sin seguir enlaces).
-    nonisolated static func localPlan(_ urls: [URL]) throws -> [TransferItem] {
-        var out: [TransferItem] = []
-        let fm = FileManager.default
-        for u in urls {
-            let name = u.lastPathComponent
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: u.path, isDirectory: &isDir) else { continue }
-            if !isDir.boolValue {
-                let size = (try? fm.attributesOfItem(atPath: u.path)[.size] as? NSNumber)?.int64Value
-                out.append(TransferItem(source: u.path, relative: name, isDirectory: false, size: size))
-                continue
-            }
-            out.append(TransferItem(source: u.path, relative: name, isDirectory: true))
-            guard let walk = fm.enumerator(at: u, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .isSymbolicLinkKey]) else { continue }
-            for case let f as URL in walk {
-                let v = try? f.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .isSymbolicLinkKey])
-                if v?.isSymbolicLink == true { continue }
-                let rel = name + "/" + f.path.dropFirst(u.path.count + 1)
-                out.append(TransferItem(source: f.path, relative: rel, isDirectory: v?.isDirectory == true,
-                                        size: v?.fileSize.map(Int64.init)))
-                if out.count > RemoteOps.maxItems { throw RemoteError(L("Más de \(RemoteOps.maxItems) archivos: cópialos por partes")) }
-            }
-        }
-        return out
-    }
-
-    /// «informe.txt» → «informe 2.txt» si ya existe en el Mac.
-    nonisolated static func freeName(_ url: URL) -> URL {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: url.path) else { return url }
-        let ext = url.pathExtension, base = url.deletingPathExtension().lastPathComponent
-        let dir = url.deletingLastPathComponent()
-        for i in 2...999 {
-            let u = dir.appendingPathComponent(ext.isEmpty ? "\(base) \(i)" : "\(base) \(i).\(ext)")
-            if !fm.fileExists(atPath: u.path) { return u }
-        }
-        return dir.appendingPathComponent("\(base) \(UUID().uuidString.prefix(6))" + (ext.isEmpty ? "" : ".\(ext)"))
     }
 }
