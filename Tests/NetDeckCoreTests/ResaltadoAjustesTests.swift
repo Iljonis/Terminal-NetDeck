@@ -139,6 +139,21 @@ import Testing
         #expect(ordenada.prefix(3).allSatisfy { $0.contains(" up") } && ordenada.count == 14)
     }
 
+    /// Los fondos de la muestra para Windows: posiciones en UTF-16 del texto mostrado, cuente como cuente los saltos.
+    @Test func fondosDeLaMuestra() throws {
+        let rule = try HighlightRule(description: "up", regex: #"\bup\b"#,
+                                     styles: [0: HighlightStyle(foreground: "green", background: "#000000")])
+        let h = Highlighter(rules: [rule], palette: [:])
+        let spans = HighlightSample.spans("é up\nb up", with: h, palette: [:])
+        let negro = RGB(0, 0, 0)
+        #expect(HighlightSample.backgrounds(spans, in: "é up\nb up").map { [$0.start, $0.length] } == [[2, 2], [7, 2]])
+        #expect(HighlightSample.backgrounds(spans, in: "é up\r\nb up").map { [$0.start, $0.length] } == [[2, 2], [8, 2]])
+        #expect(HighlightSample.backgrounds(spans, in: "é up\nb up").allSatisfy { $0.color == negro })
+        #expect(HighlightSample.backgrounds(spans, in: "").isEmpty)                       // (nada que buscar: sin fondos)
+        #expect(HighlightSample.backgrounds(HighlightSample.spans(HighlightSample.text, with: nil, palette: [:]),
+                                            in: HighlightSample.text).isEmpty)
+    }
+
     /// Temas: color por clave, lo que se guarda, la opacidad del deslizador y los avisos por clave.
     @Test func coloresDelTema() {
         let th = ThemeOverridesTests.glass

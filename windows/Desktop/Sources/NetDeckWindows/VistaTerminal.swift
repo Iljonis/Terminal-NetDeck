@@ -98,8 +98,10 @@ final class VistaTerminal {
         (fuenteActual, tamanoActual, interlineadoActual) = (familia, tamano, interlineado)
         // macOS trae estas familias cerradas de serie; en Windows se conservan como opción del tema pero se dibujan
         // con la Cascadia Mono redistribuible incluida en el instalador.
+        // Si falta la elegida, también Cascadia Mono (sin ella, WinUI caía en Segoe UI, que no es monoespaciada; Ajustes
+        // avisa como el Mac: «no está instalada: se usa Cascadia Mono»).
         let familiaWindows = ["Menlo", "Monaco", "SF Mono"].contains(familia) ? "Cascadia Mono" : familia
-        let fuente = FontFamily(familiaWindows)
+        let fuente = FontFamily(familiaWindows == "Cascadia Mono" ? familiaWindows : familiaWindows + ", Cascadia Mono")
         let medidor = TextBlock()
         medidor.fontFamily = fuente
         medidor.fontSize = tamano
