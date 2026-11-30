@@ -26,7 +26,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
    compila en Windows se marca `// no verificado en Windows` hasta que se pruebe allí.
 7. **El PR lo dice.** La plantilla de PR pregunta por la paridad; contéstala.
 
-## Matriz (estado a 2026-11-25, revisada contra el código)
+## Matriz (estado a 2026-11-27, revisada contra el código)
 ✅ igual · 🟡 parcial · ❌ falta en Windows · ⚙️ lógica ya en el núcleo, falta sólo la interfaz de Windows.
 
 | Función | Estado | Nota |
@@ -46,8 +46,9 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Macros: duplicar, subir/bajar, MultiExec | ⚙️ | Operaciones puras por mover a `MacroLibrary` |
 | Túneles: saltos y duplicar | ⚙️ | `Tunnel.jump` existe; falta la interfaz |
 | SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | ❌ | Modelo por extraer (`RemoteListing`, `TransferCenter`) |
-| Editor de resaltado con vista previa | 🟡 | Windows edita el YAML; validación y recuento por extraer |
-| Temas: 51 y importar `.tema` | ✅ | Falta exportar `.tema` ⚙️ |
+| Resaltado: reglas (encender, editar, duplicar, ordenar, borrar, nuevas y restaurar las de serie), editor con vista previa, colores con nombre | 🟡→✅ | Lógica única en `HighlightStore` (`HighlightRuleBook`, `HighlightSample`…); Windows sin compilar (2026-11-27). Falta en Windows el fondo de un trozo en las vistas previas (`Run` no tiene fondo) |
+| Temas: 85, importar varios `.tema`, galería con etiquetas y menú, personalizar colores, guardar como tema nuevo, exportar `.tema` | 🟡→✅ | `ThemeChoices` + `ThemeOverrides`; Windows sin compilar (2026-11-27) |
+| Fuentes: catálogo de los temas e interlineado | 🟡 | Windows no sabe si una fuente está instalada ni la instala |
 | Asistente de primer arranque (7 pasos) | 🟡 | Falta la vista previa al pasar el ratón |
 | Credenciales, listas, vista dividida, MultiExec en vivo | ✅ | |
 | Accesibilidad | 🟡 | Windows no detecta el alto contraste del sistema |
@@ -56,5 +57,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 ## Distinto a propósito
 - Reutilizar la conexión al salto (`ControlMaster`/`JumpSharing`): el OpenSSH de Windows no lo admite.
 - Firma y actualizaciones: `codesign`/`.dmg` frente a Authenticode/MSI.
+- Opacidad del fondo de los temas de cristal («Personalizar colores»): Windows pinta siempre opaco (`EstiloMac` usa `Theme.solid` y la
+  ventana va sin `systemBackdrop`), así que no se ofrece.
 - Credenciales: Llavero (`/usr/bin/security`) frente al Administrador de credenciales.
 - «Nueva ventana» en Windows lanza otro proceso (deuda: no comparten estado; ver la matriz).
