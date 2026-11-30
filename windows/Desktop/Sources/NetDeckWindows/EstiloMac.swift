@@ -85,29 +85,23 @@ struct EstiloMac {
         h.pintar(color, aros: NeonGlow.rings(radius: halo(radio), opacity: encendido ? opacidad : 0), esquinas: esquinas)
     }
 
-    /// Punto de estado o de grabación (un círculo de `diametro`) con su halo detrás: degradado radial `NeonGlow.dotStops`.
+    /// Punto de estado o de grabación (un círculo de `diametro`) con su halo detrás: aros concéntricos `NeonGlow.rings`,
+    /// como los demás halos. (Con RadialGradientBrush, de Microsoft.UI.Xaml.Controls, la app se cerraba al arrancar con el
+    /// runtime incluido: 0xC0000005 en esa DLL, run 46377875076 del CI.)
     func punto(_ color: Color, diametro: Double, opacidad: Double, radio: Double) -> Grid {
         let caja = Grid()
         caja.width = diametro
         caja.height = diametro
         caja.verticalAlignment = .center
         caja.isHitTestVisible = false
-        let paradas = NeonGlow.dotStops(diameter: diametro, radius: halo(radio), opacity: opacidad)
-        if !paradas.isEmpty {
-            let lado = diametro + 2 * NeonGlow.extent(halo(radio))
+        for aro in NeonGlow.rings(radius: halo(radio), opacity: opacidad) {
+            let fuera = aro.inner + aro.width                   // (de la orilla del punto hacia fuera)
             let luz = Ellipse()
-            luz.width = lado
-            luz.height = lado
-            let m = -(lado - diametro) / 2                  // (fuera de la caja: no la agranda)
-            luz.margin = Thickness(left: m, top: m, right: m, bottom: m)
-            let pincel = RadialGradientBrush()
-            pincel.mappingMode = .relativeToBoundingBox
-            pincel.center = Point(x: 0.5, y: 0.5)
-            pincel.gradientOrigin = pincel.center
-            pincel.radiusX = 0.5
-            pincel.radiusY = 0.5
-            for p in paradas { pincel.gradientStops.append(Self.parada(color, p)) }
-            luz.fill = pincel
+            luz.width = diametro + 2 * fuera
+            luz.height = diametro + 2 * fuera
+            luz.margin = Thickness(left: -fuera, top: -fuera, right: -fuera, bottom: -fuera)   // (no agranda la caja)
+            luz.stroke = SolidColorBrush(Self.conAlfa(color, aro.alpha))
+            luz.strokeThickness = aro.width
             caja.children.append(luz)
         }
         let disco = Ellipse()
