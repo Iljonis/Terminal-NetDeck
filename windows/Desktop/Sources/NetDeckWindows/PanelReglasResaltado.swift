@@ -9,11 +9,14 @@ import WinUI
 // no verificado en Windows
 
 /// La muestra del resaltado en un `TextBlock` (`HighlightSample.spans`): Ajustes, el asistente y el editor de reglas.
-/// El fondo de un trozo no se pinta (`Run` no tiene fondo); en el terminal, sí.
+/// Un `Run` no tiene fondo: el de cada trozo va en un `TextHighlighter` (no verificado en Windows), en las posiciones
+/// que da `HighlightSample.backgrounds` sobre el texto que arma el propio bloque.
 enum MuestraResaltado {
     static func pintar(_ bloque: TextBlock, _ texto: String, con h: Highlighter?, paleta: [String: RGB]) {
         bloque.inlines.clear()
-        for trozo in HighlightSample.spans(texto, with: h, palette: paleta) {
+        bloque.textHighlighters.clear()
+        let trozos = HighlightSample.spans(texto, with: h, palette: paleta)
+        for trozo in trozos {
             let run = Run()
             run.text = trozo.text
             if let c = trozo.foreground { run.foreground = EstiloMac.pincel(c) }
@@ -21,6 +24,12 @@ enum MuestraResaltado {
             if trozo.italic { run.fontStyle = .init(rawValue: 2) }
             if trozo.underline { run.textDecorations = .init(rawValue: 1) }
             bloque.inlines.append(run)
+        }
+        for fondo in HighlightSample.backgrounds(trozos, in: bloque.text) {
+            let marca = TextHighlighter()
+            marca.background = EstiloMac.pincel(fondo.color)
+            marca.ranges.append(WinUI.TextRange(startIndex: Int32(fondo.start), length: Int32(fondo.length)))
+            bloque.textHighlighters.append(marca)
         }
     }
 

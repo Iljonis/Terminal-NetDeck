@@ -162,7 +162,8 @@ final class NetDeckWindows: SwiftApplication {
     private let pieLateral = Grid()
     private let origenSesiones = TextBlock()
     private var sesionLateral: String?
-    private var botonesSesion: [(String, Button)] = []
+    /// Las filas de sesión de la barra lateral: su botón y la barra de 2 px que marca la elegida.
+    private var botonesSesion: [(String, Button, Grid)] = []
     private static let clavesSeccionesLaterales = ["\t★", "\t↻"]
     private let barraEstadoBorde = Border()
     private let temaEtiqueta = TextBlock()
@@ -180,6 +181,10 @@ final class NetDeckWindows: SwiftApplication {
     /// El halo de la línea de la barra de estado (`NeonLine` del Mac), los de las pestañas (que siguen vivos para
     /// rehacer el chaflán al cambiar de tamaño) y los de los paneles de la vista dividida.
     private let haloEstado = Border()
+    /// Los de los separadores (`NeonLine(color: t.panel)` del Mac): barra lateral, su pie y la barra de botones.
+    private let haloLado = Border()
+    private let haloPie = Border()
+    private let haloBotones = Border()
     private var halosPestanas: [Halo] = []
     private var halosPaneles: [Halo] = []
     private var halosBotones: [Halo] = []
@@ -361,9 +366,11 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRow(haloBuscar.vista, Int32(0))
         Grid.setRow(sideScroll, Int32(1))
         Grid.setRow(pieBorde, Int32(2))
+        Grid.setRow(haloPie, Int32(2))
         sideColumn.children.append(haloBuscar.vista)
         sideColumn.children.append(sideScroll)
         sideColumn.children.append(pieBorde)
+        sideColumn.children.append(haloPie)
         ladoBorde.child = sideColumn
         ladoBorde.borderThickness = Thickness(left: 0, top: 0, right: 1, bottom: 0)
         Grid.setColumn(ladoBorde, Int32(0))
@@ -436,6 +443,7 @@ final class NetDeckWindows: SwiftApplication {
         marco.children.append(root)
         marco.children.append(barraEstadoBorde)
         marco.children.append(haloEstado)
+        marco.children.append(haloBotones)
 
         // Capa de ventanas emergentes: el terminal sigue detrás (oscurecido); se cierra con la ✕ o con Esc, no al
         // pulsar fuera, para no perder lo escrito en un formulario.
@@ -839,6 +847,8 @@ final class NetDeckWindows: SwiftApplication {
         ajustes.onClose = { [weak self] in self?.hideAjustes() }
 
         root.children.append(layout)
+        Grid.setColumn(haloLado, Int32(0))
+        root.children.append(haloLado)                        // (encima del área principal, en la que entra su halo)
         // Atajos: en la fase de tunel (previewKeyDown), antes de que el terminal reciba la tecla.
         marco.previewKeyDown.addHandler { [weak self] _, args in
             guard let self, let args else { return }
@@ -916,7 +926,6 @@ final class NetDeckWindows: SwiftApplication {
         bordeSuperior.background = e.barra
         bordeSuperior.borderBrush = e.pestana
         barraBotonesFondo.background = e.barra
-        barraBotonesFondo.borderBrush = e.panel(alfa: 0.6)
         ladoBorde.background = e.barra
         zonaSFTPLateral.background = e.barra
         zonaSFTPLateral.borderBrush = e.linea
@@ -925,8 +934,8 @@ final class NetDeckWindows: SwiftApplication {
         iconoEsperaSFTP.foreground = e.acento2
         explorador.aplicarEstilo()
         for panel in panelesSFTP.values { panel.explorador.aplicarEstilo() }
-        ladoBorde.borderBrush = e.linea
-        pieBorde.borderBrush = e.linea
+        e.separador(ladoBorde, banda: haloLado, orilla: .derecha)
+        e.separador(pieBorde, banda: haloPie, orilla: .arriba)
         buscarSesion.background = e.panel(alfa: 0.6)
         barraEstadoBorde.background = e.barra
         // (`NeonLine` del Mac: la línea al 35 % y su halo al 60 %, radio 3)
@@ -1308,6 +1317,7 @@ final class NetDeckWindows: SwiftApplication {
     private func mostrarLateral(_ visible: Bool) {
         colLateral.width = GridLength(value: visible ? 268 : 0, gridUnitType: .pixel)
         ladoBorde.visibility = visible ? .visible : .collapsed
+        haloLado.visibility = visible && estilo.brilla ? .visible : .collapsed
     }
 
     private func arrancarReloj() {
@@ -1548,7 +1558,7 @@ final class NetDeckWindows: SwiftApplication {
         }
     }
 
-    private func makeSidebarRow(_ perfil: SessionProfile, profundidad: Int = 0) -> Button {
+    private func makeSidebarRow(_ perfil: SessionProfile, profundidad: Int = 0) -> Grid {
         let e = estilo
         let abierto = terminals.contains { !$0.closed && $0.route.sessionName == perfil.name }
         let elegido = (sesionLateral ?? selected?.route.sessionName) == perfil.name
@@ -1577,15 +1587,14 @@ final class NetDeckWindows: SwiftApplication {
         btn.content = fila
         btn.height = 26
         btn.padding = Thickness(left: 10 + 14 * Double(profundidad), top: 0, right: 8, bottom: 0)
-        if elegido {
-            btn.background = e.acento(alfa: 0.2)
-            btn.borderBrush = e.acento
-            btn.borderThickness = Thickness(left: 2, top: 0, right: 0, bottom: 0)
-        }
+        // (la elegida, como el Mac: el acento al 20 % y la barra de 2 px a la izquierda con su halo)
+        let (vista, barra) = e.conBarra(btn)
+        if elegido { btn.background = e.acento(alfa: 0.2) }
+        barra.visibility = elegido ? .visible : .collapsed
         ToolTipService.setToolTip(btn, "\(perfil.displayName) \u{00B7} \(subtitulo(perfil))")
         AutomationProperties.setAutomationId(btn, "Sesion_\(perfil.name)")
         AutomationProperties.setName(btn, perfil.displayName)
-        botonesSesion.append((perfil.name, btn))
+        botonesSesion.append((perfil.name, btn, barra))
         btn.click.addHandler { [weak self] _, _ in self?.seleccionarFilaSesion(perfil.name) }
         btn.doubleTapped.addHandler { [weak self] _, args in
             args?.handled = true
@@ -1628,16 +1637,15 @@ final class NetDeckWindows: SwiftApplication {
             accionMenu(menu, L("Explorador SFTP")) { [weak self] in self?.openSFTPProfile(perfil) }
         }
         btn.contextFlyout = menu
-        return btn
+        return vista
     }
 
     private func seleccionarFilaSesion(_ nombre: String) {
         sesionLateral = nombre
-        for (sesion, boton) in botonesSesion {
+        for (sesion, boton, barra) in botonesSesion {
             let activa = sesion == nombre
             boton.background = activa ? estilo.acento(alfa: 0.2) : estilo.transparente
-            boton.borderBrush = activa ? estilo.acento : estilo.transparente
-            boton.borderThickness = Thickness(left: activa ? 2 : 0, top: 0, right: 0, bottom: 0)
+            barra.visibility = activa ? .visible : .collapsed
         }
     }
 
@@ -2300,14 +2308,14 @@ final class NetDeckWindows: SwiftApplication {
                 guard let self, let tab, !tab.closed else { return }
                 do {
                     guard let password = try KeychainStore().password(for: ref) else {
-                        self.estado = L("🔑 «%@» no está en el Llavero").replacingOccurrences(of: "%@", with: credName)
+                        self.estado = L("🔑 «\(credName)» no está en el Llavero")
                         return
                     }
                     self.showPanel(nil)
                     tab.write(password + "\r")
                     self.estado = L("Contraseña enviada")
                 } catch {
-                    self.estado = L("Llavero: %@").replacingOccurrences(of: "%@", with: error.localizedDescription)
+                    self.estado = L("Llavero: \(error.localizedDescription)")
                 }
             }
             return
@@ -2333,21 +2341,21 @@ final class NetDeckWindows: SwiftApplication {
                 guard let self, let tab, !tab.closed else { return }
                 do {
                     guard let password = try KeychainStore().password(for: ref) else {
-                        self.estado = L("🔑 «%@» no está en el Llavero").replacingOccurrences(of: "%@", with: credName)
+                        self.estado = L("🔑 «\(credName)» no está en el Llavero")
                         return
                     }
                     let abort = AbortSwitch()
                     self.automatizacionActiva = ([tab], abort)
                     self.pararAutomatizacion.visibility = .visible
                     self.showPanel(nil)
-                    self.estado = L("Login «%@»").replacingOccurrences(of: "%@", with: bname) + L(" · Esc para cortar")
+                    self.estado = L("Login «\(bname)»") + L(" · Esc para cortar")
                     let io = self.makeTerminalInput(tab)
                     let result = await self.loginSequence(user: user, password: password, io: io, abort: abort)
                     self.automatizacionActiva = nil
                     self.pararAutomatizacion.visibility = .collapsed
                     self.estado = result
                 } catch {
-                    self.estado = L("Llavero: %@").replacingOccurrences(of: "%@", with: error.localizedDescription)
+                    self.estado = L("Llavero: \(error.localizedDescription)")
                 }
             }
             return
@@ -3463,6 +3471,9 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRow(barraBotonesFondo, Int32(a.posicionBotones == "abajo" ? 3 : 1))
         barraBotonesFondo.borderThickness = a.posicionBotones == "abajo"
             ? Thickness(left: 0, top: 1, right: 0, bottom: 0) : Thickness(left: 0, top: 0, right: 0, bottom: 1)
+        Grid.setRow(haloBotones, Int32(a.posicionBotones == "abajo" ? 3 : 1))
+        estilo.separador(barraBotonesFondo, banda: haloBotones, orilla: a.posicionBotones == "abajo" ? .arriba : .abajo)
+        if a.posicionBotones == "oculta" { haloBotones.visibility = .collapsed }
         if botonesPorGruposAplicado != a.botonesPorGrupos {
             botonesPorGruposAplicado = a.botonesPorGrupos
             construirBarraBotones()

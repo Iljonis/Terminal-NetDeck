@@ -1127,8 +1127,14 @@ final class PanelAjustes {
 
     // MARK: - Fuentes
 
+    /// Las fuentes de este Windows (registro y carpeta Fonts de la app), leídas una vez por sesión.
+    private static let fuentesInstaladas = InstalledFonts.windows(appFonts: Arranque.carpetaFuentes)
+
     private func seccionFuentes(_ f: StackPanel) {
         let tema = settings.temaPersonalizado() ?? estilo.tema
+        // (como el Mac: las que no están, marcadas, y si falta la elegida, el aviso de la que se usa en su lugar)
+        let instaladas = Self.fuentesInstaladas
+        let falta = { (fuente: String) in instaladas.readSystem && !instaladas.contains(fuente) }
         let automatico = min(AjustesTerminal.tamanos.upperBound, max(AjustesTerminal.tamanos.lowerBound, tema.size - 1))
         let muestra = TextBlock()
         muestra.text = "core-01(config)# interface xe-0/0/1\nadmin@core-01> show bgp summary | match Estab"
@@ -1139,9 +1145,14 @@ final class PanelAjustes {
         caja.child = muestra
         caja.background = EstiloMac.pincel(tema.solid.background)
         caja.padding = Thickness(left: 10, top: 10, right: 10, bottom: 10)
+        let suplente = "Cascadia Mono"                         // (la que pone VistaTerminal si falta la elegida)
+        let aviso = nota("⚠ " + L("«\(settings.fuente)» no está instalada: se usa \(suplente)"))
+        aviso.visibility = falta(settings.fuente) ? .visible : .collapsed
         apartado(L("Terminal"), [
-            fila(L("Fuente"), selector(AjustesTerminal.fuentes.map { ($0, $0) }, settings.fuente) { $0.fuente = $1 },
+            fila(L("Fuente"), selector(AjustesTerminal.fuentes.map { ($0, falta($0) ? L("\($0) (no instalada)") : $0) },
+                                       settings.fuente) { $0.fuente = $1 },
                  id: "Ajustes_Fuente"),
+            aviso,
             deslizador(L("Tama\u{00F1}o"), rango: Double(AjustesTerminal.tamanos.lowerBound)...Double(AjustesTerminal.tamanos.upperBound),
                        paso: 1, valor: Double(settings.tamano), id: "Ajustes_Tamano",
                        formato: { L("\(Int($0.rounded())) pt") }) {

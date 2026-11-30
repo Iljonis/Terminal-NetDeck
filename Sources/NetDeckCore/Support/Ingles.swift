@@ -2802,5 +2802,32 @@ enum Ingles {
             "The local terminal also opens with Ctrl+Shift+T or the terminal button in the bar.",
         // (explorador de Windows: copias, selección múltiple y contraseña FTP)
         "%@ elementos borrados": "%@ items deleted",
+
+
+        // Windows · textos propios de la app de Windows que no tenían inglés (asistente de inicio y pegado seguro)
+        "En unos pasos eliges el tema, las fuentes, cómo se tratan las contraseñas y el resaltado de la salida. Todo se aplica al momento y se puede cambiar después en Ajustes.":
+            "In a few steps you choose the theme, the fonts, how passwords are handled and output highlighting. Everything applies at once and can be changed later in Settings.",
+        "Haz clic en uno para usarlo: toda la app lo adopta al momento. Puedes cambiarlo cuando quieras en Ajustes.":
+            "Click one to use it: the whole app switches to it at once. You can change it any time in Settings.",
+        "La del terminal y la de la interfaz. Se pueden cambiar cuando quieras en Ajustes → Fuentes.":
+            "The terminal font and the interface font. You can change them any time in Settings → Fonts.",
+        "Recomendadas por tus temas": "Recommended by your themes",
+        "Siempre en el llavero de la app. Se pueden cambiar cuando quieras en Ajustes → Contraseñas.":
+            "Always in the app's keychain. You can change them any time in Settings → Passwords.",
+        "Al abrir SSH o SFTP usa solo la contraseña asignada a esa sesión y a cada salto. Si falta, te la pide; Telnet se inicia a mano. Si no vale, te la pide a ti (no se bloquea).":
+            "When opening SSH or SFTP, only the password assigned to that session and each jump host is used. If missing, you are asked; Telnet starts manually. If it is wrong, you are asked (nothing gets locked).",
+        "Equipos (ssh / telnet desde una sesión)": "Devices (ssh / telnet from a session)",
+        "Colores en la salida de los equipos, como ChromaTerm: interfaces, IPs, estados, dBm, errores, prompts…":
+            "Colors in device output, like ChromaTerm: interfaces, IPs, states, dBm, errors, prompts…",
+        "sesión automática": "automatic for sessions",
+        "sesión a mano": "manual for sessions",
+        "equipos": "devices",
+        "sí": "yes",
+        "no": "no",
+        "Todo se ha aplicado ya. Haz clic en tu sesión para conectar.":
+            "Everything has been applied. Click your session to connect.",
+        "En «%@», línea a línea.": "In “%@”, line by line.",
+        "En «%@». Las marcadas con ⚠ son órdenes peligrosas: revísalas antes de continuar.":
+            "In “%@”. Lines marked ⚠ are dangerous commands: review them before continuing.",
 ]
 }

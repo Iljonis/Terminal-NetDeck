@@ -110,21 +110,92 @@ struct EstiloMac {
         return caja
     }
 
-    /// El halo de una línea fina de neón (`NeonLine` del Mac: la barra de estado) en `banda`, una franja que se pone
-    /// encima de la línea, centrada en ella (arriba del todo de su celda) y sin recibir el ratón. Sin brillo, oculta.
-    func lineaNeon(_ banda: Border, color: Color, opacidad: Double = 0.6, radio: Double = 3, grosor: Double = 1) {
+    /// En qué borde de su celda va una línea fina de neón (la banda de su halo se centra en ella).
+    enum Orilla { case arriba, abajo, izquierda, derecha }
+
+    /// El halo de una línea fina de neón (`NeonLine` del Mac: barra de estado, separadores, barra de la fila elegida) en
+    /// `banda`, una franja que se pone encima de la línea, centrada en ella (en la `orilla` de su celda) y sin recibir el
+    /// ratón. Sin brillo, oculta.
+    func lineaNeon(_ banda: Border, color: Color, opacidad: Double = 0.6, radio: Double = 3, grosor: Double = 1,
+                   orilla: Orilla = .arriba) {
         let paradas = NeonGlow.lineStops(width: grosor, radius: halo(radio), opacity: opacidad)
         let alcance = NeonGlow.extent(halo(radio))
         banda.isHitTestVisible = false
-        banda.verticalAlignment = .top
         banda.visibility = paradas.isEmpty ? .collapsed : .visible
-        banda.height = grosor + 2 * alcance
-        banda.margin = Thickness(left: 0, top: -alcance, right: 0, bottom: 0)
         let pincel = LinearGradientBrush()
-        pincel.startPoint = Point(x: 0.5, y: 0)
-        pincel.endPoint = Point(x: 0.5, y: 1)
+        switch orilla {
+        case .arriba, .abajo:
+            banda.verticalAlignment = orilla == .arriba ? .top : .bottom
+            banda.height = grosor + 2 * alcance
+            banda.margin = Thickness(left: 0, top: orilla == .arriba ? -alcance : 0, right: 0, bottom: orilla == .abajo ? -alcance : 0)
+            pincel.startPoint = Point(x: 0.5, y: 0)
+            pincel.endPoint = Point(x: 0.5, y: 1)
+        case .izquierda, .derecha:
+            banda.horizontalAlignment = orilla == .izquierda ? .left : .right
+            banda.width = grosor + 2 * alcance
+            banda.margin = Thickness(left: orilla == .izquierda ? -alcance : 0, top: 0, right: orilla == .derecha ? -alcance : 0, bottom: 0)
+            pincel.startPoint = Point(x: 0, y: 0.5)
+            pincel.endPoint = Point(x: 1, y: 0.5)
+        }
         for p in paradas { pincel.gradientStops.append(Self.parada(color, p)) }
         banda.background = pincel
+    }
+
+    /// Un separador (`NeonLine(color: t.panel)` del Mac): la línea, el borde de 1 px de su celda, con el panel al 35 %,
+    /// y su halo al 60 %, radio 3, en `banda`.
+    func separador(_ borde: Border, banda: Border, orilla: Orilla) {
+        borde.borderBrush = panel(alfa: 0.35)
+        lineaNeon(banda, color: panel.color, orilla: orilla)
+    }
+
+    /// La barra de 2 px del borde izquierdo de una fila (la sesión elegida de la barra lateral, la opción con el ratón
+    /// en un menú), con su halo (acento entero, radio 3, como el Mac). `fila` es el botón, que queda dentro de la rejilla
+    /// que se devuelve (la que se pone en su lugar); la barra se enciende con su `visibility`.
+    func conBarra(_ fila: Button) -> (vista: Grid, barra: Grid) {
+        let vista = Grid()
+        let barra = Grid()
+        barra.isHitTestVisible = false
+        barra.horizontalAlignment = .left
+        let banda = Border()
+        lineaNeon(banda, color: acento.color, opacidad: 1, grosor: 2, orilla: .izquierda)
+        let linea = Border()
+        linea.width = 2
+        linea.horizontalAlignment = .left
+        linea.background = acento
+        barra.children.append(banda)
+        barra.children.append(linea)
+        barra.visibility = .collapsed
+        vista.children.append(fila)
+        vista.children.append(barra)
+        return (vista, barra)
+    }
+
+    /// La raya de 2 px de arriba de los menús del Mac (acento al 80 %, sólo en los temas que brillan): el primer hijo de
+    /// `panel`, que cubre su relleno de `relleno` px (las filas quedan donde estaban).
+    func rayaMenu(_ panel: StackPanel, relleno: Double = 6) {
+        guard brilla else { return }
+        let raya = Border()
+        raya.height = 2
+        raya.background = acento(alfa: 0.8)
+        raya.isHitTestVisible = false
+        raya.margin = Thickness(left: -relleno, top: -relleno, right: -relleno, bottom: relleno - 2 - panel.spacing)
+        panel.children.append(raya)
+    }
+
+    /// Una opción de menú con la barra de su borde izquierdo al pasar el ratón, como el Mac (sólo en los temas que
+    /// brillan) y el acento al 14 % de fondo. Devuelve lo que se pone en el menú.
+    func filaMenu(_ boton: Button) -> Grid {
+        let (vista, barra) = conBarra(boton)
+        let normal = transparente, resaltado = acento(alfa: 0.14), conBarra = brilla
+        boton.pointerEntered.addHandler { [weak barra] origen, _ in   // (con `origen`: el botón no se retiene a sí mismo)
+            (origen as? Button)?.background = resaltado
+            if conBarra { barra?.visibility = .visible }
+        }
+        boton.pointerExited.addHandler { [weak barra] origen, _ in
+            (origen as? Button)?.background = normal
+            barra?.visibility = .collapsed
+        }
+        return vista
     }
 
     static func conAlfa(_ c: Color, _ alfa: Double) -> Color {

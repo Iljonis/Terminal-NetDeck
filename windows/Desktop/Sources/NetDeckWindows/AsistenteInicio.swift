@@ -435,7 +435,7 @@ final class AsistenteInicio {
             guard let modo = PasswordAutomation.Mode(rawValue: valor) else { return }
             self?.aplicar { $0.modoClaveEquipo = modo }
         })
-        contenido.children.append(small(L("Nunca la de otro usuario: con «ssh root@…» o «Username: pepe», solo una guardada de ese usuario.")))
+        contenido.children.append(small(L("Nunca la de otro usuario: con «ssh root@…» o «Username: pepe», sólo una guardada de ese usuario.")))
     }
 
     private func buildResaltado() {
