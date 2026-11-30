@@ -386,6 +386,14 @@ final class ExploradorSFTP: @unchecked Sendable {
         return false
     }
 
+    /// Ya conectado (o conectando) a ese servidor: al volver a abrir el explorador se reutiliza, sin reconectar ni pedir
+    /// otra vez la contraseña (como el panel del Mac al ocultarlo y mostrarlo).
+    func sigueCon(_ label: String, ftp: Bool) -> Bool {
+        guard etiqueta == label, esFTP == ftp else { return false }
+        if case .conectando = estado { return true }
+        return conectado
+    }
+
     /// `registrar`: cuenta para «Atrás» (no al ir atrás o adelante, ni al actualizar).
     private func navigate(_ path: String, registrar: Bool = true) {
         guard edicion == nil, let fs else { return }

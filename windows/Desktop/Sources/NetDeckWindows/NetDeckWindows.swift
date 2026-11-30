@@ -1812,12 +1812,9 @@ final class NetDeckWindows: SwiftApplication {
         tarjeta.cornerRadius = EstiloMac.radio(sonAjustes ? 14 : 12)
         cerrarTarjeta.visibility = sonAjustes ? .collapsed : .visible
         if sonAjustes { ajustes.ajustarAlto(capaEmergente.actualHeight - 60) }
-        // (el explorador ya no tiene «Cerrar» propio: al cerrar su tarjeta, o al cambiarla por otra, se desconecta)
-        if panel === explorador.view {
-            explorador.ajustarAlto(capaEmergente.actualHeight - 60)
-        } else if explorador.view.visibility == .visible {
-            explorador.disconnect()
-        }
+        // (cerrar la tarjeta del explorador sólo lo oculta, como «Ocultar» en el Mac, FileZilla o WinSCP: la conexión sigue
+        // y al volver al mismo servidor se reutiliza; se cierra al conectar a otro o al salir de la app)
+        if panel === explorador.view { explorador.ajustarAlto(capaEmergente.actualHeight - 60) }
         editor.view.visibility = panel === editor.view ? .visible : .collapsed
         listas.view.visibility = panel === listas.view ? .visible : .collapsed
         ajustes.view.visibility = panel === ajustes.view ? .visible : .collapsed
@@ -3761,7 +3758,9 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Abre el explorador SFTP (ssh con el subsistema sftp) en el area principal.
     private func openSFTP(_ route: ConnectionRoute) {
-        guard conectarExplorador(explorador, ruta: route) else { return }
+        if !explorador.sigueCon(route.title, ftp: false) {
+            guard conectarExplorador(explorador, ruta: route) else { return }
+        }
         showPanel(explorador.view)
     }
 
@@ -3786,6 +3785,10 @@ final class NetDeckWindows: SwiftApplication {
                 return nil
             }
             estado = ""
+            if explorador.sigueCon(route.title, ftp: true) {                    // (ya conectado: sin pedir la contraseña)
+                showPanel(explorador.view)
+                return nil
+            }
             accesoFTP.show(route)
             showPanel(accesoFTP.view)
             return nil
