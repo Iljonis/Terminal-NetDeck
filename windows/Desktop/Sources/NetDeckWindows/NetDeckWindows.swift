@@ -94,7 +94,6 @@ final class NetDeckWindows: SwiftApplication {
     }
     private var panelesSFTP: [ObjectIdentifier: ExploradorLateral] = [:]
     private lazy var ajustesSFTP = SFTPPanelStore()
-    private let accesoFTP = PanelAccesoFTP()
     private let botones = PanelBotones()
     private let confirmarBoton = PanelTexto(idPrefix: "Botones_Confirmar")
     private var archivoBotones = ButtonFile()
@@ -528,18 +527,15 @@ final class NetDeckWindows: SwiftApplication {
             trasSelectorColor = nil
             volver()
         }
-        Grid.setRow(accesoFTP.view, Int32(2))
-        contenidoTarjeta.children.append(accesoFTP.view)
-        accesoFTP.onCancel = { [weak self] in self?.showPanel(nil) }
-        accesoFTP.onConnect = { [weak self] route, user, password in
-            guard let self else { return }
-            self.explorador.connectFTP(route: route, user: user, password: password)
-            self.showPanel(self.explorador.view)
-        }
         Grid.setRow(explorador.view, Int32(2))
         contenidoTarjeta.children.append(explorador.view)
         explorador.onClose = { [weak self] in self?.showPanel(nil) }
         explorador.enqueue = { [weak self] action in
+            _ = try? self?.window?.dispatcherQueue?.tryEnqueue { action() }
+        }
+        explorador.ledger = ledgerClaves
+        // (las copias de todos los exploradores, en el hilo de la ventana como lo demás)
+        ColaTransferencias.compartida.enqueue = { [weak self] action in
             _ = try? self?.window?.dispatcherQueue?.tryEnqueue { action() }
         }
         Grid.setRow(tuneles.view, Int32(2))
@@ -1826,8 +1822,6 @@ final class NetDeckWindows: SwiftApplication {
         multi.view.visibility = panel === multi.view ? .visible : .collapsed
         confirmarMulti.view.visibility = panel === confirmarMulti.view ? .visible : .collapsed
         if panel !== confirmarMulti.view { confirmarMulti.onConfirm = nil }
-        accesoFTP.view.visibility = panel === accesoFTP.view ? .visible : .collapsed
-        if panel !== accesoFTP.view { accesoFTP.clear() }
         explorador.view.visibility = panel === explorador.view ? .visible : .collapsed
         tuneles.view.visibility = panel === tuneles.view ? .visible : .collapsed
         asistente.view.visibility = panel === asistente.view ? .visible : .collapsed
@@ -3653,6 +3647,7 @@ final class NetDeckWindows: SwiftApplication {
         do {
             let panel = ExploradorLateral(try SFTPPanel.route(for: tab.route))
             panel.explorador.enqueue = { [weak self] accion in self?.onUI { _ in accion() } }
+            panel.explorador.ledger = ledgerClaves
             panel.explorador.onClose = { [weak self, weak tab] in
                 if let tab { self?.alternarLateralSFTP(tab, cerrarConexion: true) }
             }
@@ -3789,8 +3784,15 @@ final class NetDeckWindows: SwiftApplication {
                 showPanel(explorador.view)
                 return nil
             }
-            accesoFTP.show(route)
-            showPanel(accesoFTP.view)
+            // (como el Mac: la guardada que valga o, si no, la contraseña dentro del explorador; `FTPLogin` decide cuáles)
+            let acceso = MainActor.assumeIsolated {
+                let user = FTPLogin.user(route, sessions: sessions)
+                return ExploradorSFTP.AccesoFTP(route: route, user: user,
+                                                guardarEn: FTPLogin.saveTarget(route, user: user, sessions: sessions),
+                                                candidatas: FTPLogin.candidates(route, user: user, sessions: sessions))
+            }
+            explorador.connectFTP(acceso, automatica: settings.contrasenaAutomatica && !isDemo, guardable: !isDemo)
+            showPanel(explorador.view)
             return nil
         }
         do {

@@ -46,6 +46,20 @@ public struct RemoteListing: Sendable, Equatable {
     /// Las filas de una carpeta (sin árbol): ordenadas y sin lo que no se ve.
     public func rows(_ list: [RemoteEntry]) -> [RemoteEntry] { sorted(list).filter(isVisible) }
 
+    /// Las filas del árbol (entrada y nivel), en orden: debajo de cada carpeta desplegada, lo que ya se ha leído de ella.
+    public func tree(_ list: [RemoteEntry], expanded: Set<String>,
+                     children: [String: [RemoteEntry]]) -> [(entry: RemoteEntry, depth: Int)] {
+        var out: [(entry: RemoteEntry, depth: Int)] = []
+        func add(_ list: [RemoteEntry], _ depth: Int) {
+            for e in rows(list) {
+                out.append((e, depth))
+                if e.isDirectory, expanded.contains(e.path), let c = children[e.path] { add(c, depth + 1) }
+            }
+        }
+        add(list, 0)
+        return out
+    }
+
     /// Clic en la cabecera: la misma columna da la vuelta al orden; otra empieza de menor a mayor.
     public mutating func sort(by k: SortKey) {
         if sortKey == k { ascending.toggle() } else { sortKey = k; ascending = true }

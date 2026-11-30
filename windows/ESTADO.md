@@ -1,3 +1,31 @@
+## 2026-11-30 · Mac · Explorador de Windows: transferencias, selección múltiple, árbol y contraseña FTP (sin compilar en Windows)
+
+- **Núcleo (con tests en `TransferRunTests.swift`):** lo que hacía la app del Mac sale a `Sources/NetDeckCore/Remote/TransferRun.swift`
+  y `FTPLogin.swift`: `TransferRun.bridge/download/upload` (las copias y su plan), `TransferReport` (cómo avisan del progreso a cada
+  interfaz), `TransferStatus` (estado, barra y texto de la fila: «en cola», «✓ … archivos · MD5 ✓», «cancelada»…), `TransferQueue.trim`
+  (tope de 30), `RemoteSelection` (clic, Ctrl/⌘, Mayús desde la última pulsada), `RemoteListing.tree` y `FTPLogin` (qué contraseña
+  guardada vale para FTP: la de usuario@equipo o la con nombre de la sesión, nunca la por defecto ni la de un salto). El Mac los usa sin
+  cambiar lo que hace (el rango con ⇧ sale ahora de la última fila pulsada, no de una cualquiera de las elegidas).
+- **Arreglo:** `localPlan` sacaba la ruta relativa quitando el principio de la ruta; si el recorrido daba otra forma de la misma carpeta
+  (`/var` y `/private/var`, o la unidad en Windows) subía a carpetas inventadas («conf/E9/conf/uno.cfg»). Ahora va por niveles.
+- **Windows:** `ColaTransferencias.swift` (la cola de todos los exploradores, por el `DispatcherQueue`, sin `MainActor`; clave
+  `verifyTransfers` como el Mac) y `PanelTransferencias.swift` (cabecera «TRANSFERENCIAS», «Comprobar MD5», «Quitar las acabadas», filas
+  con barra de 4 px hecha con `Grid` de dos columnas proporcionales y `Border`, sin controles de Microsoft.UI.Xaml.Controls.dll). En
+  `ExploradorSFTP.swift`: selección con Ctrl/Mayús (`GetKeyState`), «N elegidos» en `acento` y «⇅ TRANSFERENCIAS a/b» en el pie
+  (enseña u oculta el panel), descargar (también carpetas, a Descargas) y borrar (un solo aviso, `RemoteOps.removeRecursively` con
+  tope) sobre todo lo elegido, subir varios archivos con el selector (`abrirVarios`), carpetas desplegables con ▸ (se releen al
+  actualizar). `TarjetaClaveFTP.swift`: la tarjeta de la contraseña FTP dentro del explorador (440, `barra`, borde de `acento` al 40 %,
+  llave en `aviso`, aviso de que no va cifrado, «Guardarla en el Llavero como «…»», «Conectar»); antes se prueba la guardada que valga.
+  Se borra `PanelAccesoFTP.swift` (ya no se escribe el usuario: como en el Mac, el de la ruta, el de la sesión o el de Windows).
+  En la demo ni se prueban ni se guardan contraseñas.
+- **APIs comprobadas en los bindings de swift-winui 0.1.1** (no usadas antes aquí): `Grid.padding`, `PasswordBox.passwordChanged` y
+  `placeholderText`, `TappedRoutedEventArgs.handled`, `DoubleTappedRoutedEventArgs.handled`, `ToolTipService.setToolTip(_, nil)`.
+- **Sin verificar:** no compilado en Windows ni visto en pantalla. Dudas: que el clic en ▸ no elija la fila (`handled`), el ancho de la
+  barra con columnas de 0 estrellas y que `inlines` del pie se vacíe bien al pasar de «N elementos» a un aviso.
+- **Pendiente:** arrastrar y soltar (desde el Explorador de Windows y mover filas), «Enviar a…», elegir carpeta al descargar, el panel
+  del MD5 con «Comparar»; tras borrar, renombrar o crear carpeta se pliega el árbol (el Mac lo conserva). `ExploradorSFTP.swift` sigue
+  pasando del tope de SwiftLint (1156 líneas; ya pasaba con 1005).
+
 ## 2026-11-27 · Mac · Nombres de sesión con espacios en las dos apps (sin compilar en Windows)
 
 - **Causa:** el nombre de la sesión era el alias del `Host` del ssh_config y ssh separa los patrones de `Host` por espacios

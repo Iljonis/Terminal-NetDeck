@@ -3,12 +3,6 @@ import Foundation
 /// Lo local del explorador SFTP/FTP en Windows: dónde y con qué nombre se guarda lo que se baja, y cómo se cuentan los
 /// bytes en pantalla. (El Mac elige la carpeta con su panel y usa `ByteCountFormatter`.)
 enum ArchivosExplorador {
-    /// «Subiendo «a.txt» 40 % (1.2 MB / 3.0 MB)».
-    static func progress(_ what: String, _ sent: Int64, _ total: Int64) -> String {
-        total > 0 ? "\(what) \(min(100, sent * 100 / total)) % (\(human(sent)) / \(human(total)))"
-                  : "\(what) \(human(sent))"
-    }
-
     static func human(_ bytes: Int64) -> String {
         var value = Double(bytes)
         for unit in ["B", "KB", "MB", "GB"] {
