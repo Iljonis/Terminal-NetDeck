@@ -26,7 +26,7 @@ extension AppModel {
         var o = themes.overrides[id] ?? ThemeOverrides()
         change(&o)
         themes.overrides[id] = o.isEmpty ? nil : o
-        settings.themeOverrides[id] = o.isEmpty ? nil : o.dictionary
+        settings.themeOverrides[id] = o.stored
         applyAppearance()                       // (barra, pestañas, menús y terminal a la vez)
     }
 
@@ -76,23 +76,18 @@ struct ThemeColorsEditor: View {
     @Binding var expanded: Bool
     @Stored private var message = ""
 
-    private static var labels: [String: String] { [
-        "fondo": L("Fondo"), "texto": L("Texto"), "acento": L("Acento"), "acento2": L("Acento 2"),
-        "pestaña": L("Pestaña activa"), "selección": L("Selección"), "cursor": L("Cursor"),
-    ] }
-
     var body: some View {
         let th = model.themes.current
         let mine = model.themes.overrides[th.id] ?? ThemeOverrides()
-        let warnings = Dictionary(ThemeOverrides.contrastWarnings(th).map { ($0.key, $0) }) { a, _ in a }
+        let warnings = ThemeOverrides.warningsByKey(th)
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 12) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12, alignment: .leading)],
                           alignment: .leading, spacing: 8) {
                     ForEach(ThemeOverrides.colorKeys, id: \.self) { k in
                         // (el fondo avisa con el texto: es la misma pareja)
-                        row(k, title: Self.labels[k] ?? k, color: color(k, th), custom: mine[k] != nil,
-                            warning: warnings[k == "fondo" ? "texto" : k])
+                        row(k, title: ThemeOverrides.labels[k] ?? k, color: ThemeOverrides.color(k, in: th), custom: mine[k] != nil,
+                            warning: warnings[k])
                     }
                 }
                 if model.themes.customized.isTranslucent { opacity(mine) }
@@ -124,18 +119,6 @@ struct ThemeColorsEditor: View {
             }
         }
         .font(t.ui(12))
-    }
-
-    private func color(_ k: String, _ th: Theme) -> RGB {
-        switch k {
-        case "fondo": th.background.opaque
-        case "texto": th.text
-        case "acento": th.accent
-        case "acento2": th.accent2
-        case "pestaña": th.tab
-        case "selección": th.selection
-        default: th.cursor
-        }
     }
 
     /// Selector, nombre, el nombre real del color, el aviso de contraste y «Restablecer».
@@ -195,14 +178,15 @@ struct ThemeColorsEditor: View {
     /// Opacidad del fondo (cristal). Con «Reducir transparencia» del Mac no se nota: va opaco.
     private func opacity(_ mine: ThemeOverrides) -> some View {
         let id = model.themes.current.id
-        let base = model.themes.all.first { $0.theme.id == id }?.theme.background.a ?? 1
+        let base = model.themes.all.first { $0.theme.id == id }?.theme
+        let value = base.map(mine.opacity(base:)) ?? mine.opacity ?? 1
         return HStack(spacing: 8) {
             Text(L("Opacidad del fondo"))
-            Slider(value: Binding(get: { mine.opacity ?? base }, set: { model.setThemeOpacity($0) }),
+            Slider(value: Binding(get: { value }, set: { model.setThemeOpacity($0) }),
                    in: ThemeOverrides.opacityRange)
                 .frame(maxWidth: 220)
                 .accessibilityLabel(L("Opacidad del fondo"))
-            Text((mine.opacity ?? base).formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
+            Text(value.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
             if mine.opacity != nil {
                 Button { model.setThemeOpacity(nil) } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(.borderless)

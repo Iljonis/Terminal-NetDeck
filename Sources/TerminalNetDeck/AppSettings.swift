@@ -45,20 +45,21 @@ final class AppSettings {
     var screenFilterOn: Bool { didSet { d.set(screenFilterOn, forKey: "screenFilterOn") } }
     var screenFilterIntensity: Double { didSet { d.set(screenFilterIntensity, forKey: "screenFilterIntensity") } }
 
-    enum HighlightSource: String, CaseIterable { case auto, netdeck, app, custom }
+    /// (en el núcleo: los mismos valores en Windows)
+    typealias HighlightSource = NetDeckCore.HighlightSource
     /// Resaltado tipo ChromaTerm de la salida.
     var highlightEnabled: Bool { didSet { d.set(highlightEnabled, forKey: "highlightEnabled") } }
-    var highlightSource: HighlightSource { didSet { d.set(highlightSource.rawValue, forKey: "highlightSource") } }
+    var highlightSource: HighlightSource { didSet { d.set(highlightSource.rawValue, forKey: HighlightSource.key) } }
     /// Colores del tema (true) o la paleta del propio archivo de reglas.
-    var highlightThemeColors: Bool { didSet { d.set(highlightThemeColors, forKey: "highlightThemeColors") } }
+    var highlightThemeColors: Bool { didSet { d.set(highlightThemeColors, forKey: HighlightKeys.themeColors) } }
     /// Reglas apagadas (por su descripción).
-    var highlightDisabled: Set<String> { didSet { d.set(Array(highlightDisabled), forKey: "highlightDisabled") } }
+    var highlightDisabled: Set<String> { didSet { d.set(Array(highlightDisabled), forKey: HighlightKeys.disabled) } }
     /// Colores del resaltado elegidos a mano, por tema (id del tema → nombre del color → «#rrggbb»): sólo el texto que
     /// colorea el resaltado; la interfaz sigue con los del tema. Por tema: un verde que se lee en uno oscuro no se lee
     /// en uno claro.
-    var highlightColors: [String: [String: String]] { didSet { d.set(highlightColors, forKey: "highlightColors") } }
+    var highlightColors: [String: [String: String]] { didSet { d.set(highlightColors, forKey: HighlightKeys.colors) } }
     /// Reglas de serie que se han quitado o renombrado de las propias: «Añadir las nuevas de serie» ya no las ofrece.
-    var highlightDismissed: Set<String> { didSet { d.set(Array(highlightDismissed), forKey: "highlightDismissed") } }
+    var highlightDismissed: Set<String> { didSet { d.set(Array(highlightDismissed), forKey: HighlightKeys.dismissed) } }
     /// Barra de botones (como barra.conf de NetDeck): arriba, abajo u oculta; con categorías (☰ Grupo) o todos en fila.
     var buttonBar: String { didSet { d.set(buttonBar, forKey: "buttonBar") } }
     var buttonBarGrouped: Bool { didSet { d.set(buttonBarGrouped, forKey: "buttonBarGrouped") } }
@@ -184,11 +185,11 @@ final class AppSettings {
         screenFilterIntensity = d.object(forKey: "screenFilterIntensity") == nil ? ScreenFilter.defaultIntensity
             : ScreenFilter.intensity(d.double(forKey: "screenFilterIntensity"))
         highlightEnabled = d.object(forKey: "highlightEnabled") as? Bool ?? true
-        highlightSource = HighlightSource(rawValue: d.string(forKey: "highlightSource") ?? "") ?? .auto
-        highlightThemeColors = d.object(forKey: "highlightThemeColors") as? Bool ?? true
-        highlightDisabled = Set(d.stringArray(forKey: "highlightDisabled") ?? [])
-        highlightColors = d.dictionary(forKey: "highlightColors") as? [String: [String: String]] ?? [:]
-        highlightDismissed = Set(d.stringArray(forKey: "highlightDismissed") ?? [])
+        highlightSource = HighlightSource(rawValue: d.string(forKey: HighlightSource.key) ?? "") ?? .auto
+        highlightThemeColors = d.object(forKey: HighlightKeys.themeColors) as? Bool ?? true
+        highlightDisabled = Set(d.stringArray(forKey: HighlightKeys.disabled) ?? [])
+        highlightColors = d.dictionary(forKey: HighlightKeys.colors) as? [String: [String: String]] ?? [:]
+        highlightDismissed = Set(d.stringArray(forKey: HighlightKeys.dismissed) ?? [])
         debugLog = d.object(forKey: "debugLog") as? Bool ?? true
         logEnabled = d.object(forKey: "logEnabled") as? Bool ?? true
         let barra = AppPaths.readConf(AppPaths.netdeck.appendingPathComponent("barra.conf"))

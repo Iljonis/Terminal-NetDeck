@@ -561,22 +561,7 @@ struct HighlightPreview: View {
     @Environment(\.theme) private var t
     var enabled = true
 
-    static let sample = """
-        admin@core-01> show interfaces terse | match "xe-|ae"
-        xe-0/0/0   up   up     inet 192.0.2.1/30
-        xe-0/0/1   up   down
-        ae0        up   up     inet 192.0.2.5/30   2001:db8::1/64
-        core-01#show ip bgp summary
-        192.0.2.2   4  65001   1234   1200   Established
-        Rx power: -27.80 dBm   Tx power: -2.10 dBm
-        CRC errors 15, input errors 3, 0 drops
-        2026-10-13 14:51:02 %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down
-        tu.usuario@bastion:~$ ping -c1 192.0.2.1
-        64 bytes from 192.0.2.1: icmp_seq=1 ttl=64 time=1.23 ms --- 0% packet loss
-        A:admin@PE-MAD-01# show port 1/1/c1/1
-        Admin State       : Up                Oper State        : Down
-        12 2026/10/17 10:12:01 CEST MAJOR: PORT #2004 Base Port 1/1/c1/1 lag-10 · CLEARED
-        """
+    static var sample: String { HighlightSample.text }
 
     var body: some View {
         Text(attributed)
@@ -591,27 +576,21 @@ struct HighlightPreview: View {
     private var attributed: AttributedString {
         let cfg = model.highlightConfig
         let palette = model.highlightPalette(for: t)
-        let h = Highlighter(rules: cfg.rules.filter { !model.settings.highlightDisabled.contains($0.description) }, palette: palette)
+        let h = Highlighter(rules: cfg.enabledRules(disabled: model.settings.highlightDisabled), palette: palette)
         return Self.render(Self.sample, with: enabled ? h : nil, palette: palette, theme: t)
     }
 
     /// Texto (varias líneas) coloreado con `h` (nil = sin resaltar). También para la vista previa del editor de reglas.
     static func render(_ text: String, with h: Highlighter?, palette: [String: RGB], theme t: Theme) -> AttributedString {
         var out = AttributedString()
-        let lines = text.components(separatedBy: "\n")
-        for (n, line) in lines.enumerated() {
-            var a = AttributedString(line + (n < lines.count - 1 ? "\n" : ""))
-            a.foregroundColor = SwiftUI.Color(t.text)
-            for (r, st) in h?.styledRuns(line) ?? [] {
-                guard let lo = AttributedString.Index(r.lowerBound, within: a),
-                      let hi = AttributedString.Index(r.upperBound, within: a) else { continue }
-                if let f = st.foreground.flatMap({ palette[$0] ?? RGB(hex: $0) }) { a[lo..<hi].foregroundColor = SwiftUI.Color(f) }
-                if let b = st.background.flatMap({ palette[$0] ?? RGB(hex: $0) }) { a[lo..<hi].backgroundColor = SwiftUI.Color(b) }
-                if st.underline { a[lo..<hi].underlineStyle = .single }
-                if st.bold || st.italic {
-                    a[lo..<hi].inlinePresentationIntent = st.bold && st.italic ? [.stronglyEmphasized, .emphasized]
-                        : st.bold ? .stronglyEmphasized : .emphasized
-                }
+        for span in HighlightSample.spans(text, with: h, palette: palette) {
+            var a = AttributedString(span.text)
+            a.foregroundColor = SwiftUI.Color(span.foreground ?? t.text)
+            if let b = span.background { a.backgroundColor = SwiftUI.Color(b) }
+            if span.underline { a.underlineStyle = .single }
+            if span.bold || span.italic {
+                a.inlinePresentationIntent = span.bold && span.italic ? [.stronglyEmphasized, .emphasized]
+                    : span.bold ? .stronglyEmphasized : .emphasized
             }
             out += a
         }

@@ -86,6 +86,25 @@
   de contraseña FTP; descargar pide carpeta en el Mac y aquí va a Descargas.
 - **Sin verificar:** no compilado en Windows; sin demo en el Mac (sólo cambia la lógica interna del explorador del Mac). `./test.sh` en verde.
 
+## 2026-11-27 · Mac · Temas y resaltado como en el Mac (sin compilar en Windows)
+
+- **Por qué:** el autor quiere los temas y el resaltado «exactamente igual que el Mac, 100 % personalizable». Antes Windows editaba el YAML
+  de las reglas a mano, no apagaba reglas y tenía su propia copia de qué archivo de reglas toca y de su paleta.
+- **Núcleo primero** (`Highlight/HighlightStore.swift`, `Themes/ThemeChoices.swift`, con `ResaltadoAjustesTests`): `HighlightFiles`,
+  `HighlightSource`, `HighlightKeys`, `HighlightConfig.palette(for:themeColors:custom:)`/`enabledRules(disabled:)`, `HighlightRuleBook`
+  (guardar, añadir las de serie, restaurar), las operaciones de la lista (`duplicating`, `moving`, `removing`, `replacing`), las del editor y
+  `HighlightSample` (muestra y trozos). Temas: color, etiqueta y avisos por clave, `stored`, galería por grupos, etiquetas de las tarjetas,
+  catálogo de fuentes, `Theme.chosenID` e `importReport`. El Mac las llama sin cambiar lo que hace.
+- **Windows:** reglas apagadas y quitadas con las claves del Mac (`highlightDisabled`, `highlightDismissed`) en el terminal y las vistas
+  previas; el encendido pasa a `highlightEnabled` (lee `ndResaltadoTerminal` si aún no está). Lista de reglas y editor de una regla
+  (`PanelReglasResaltado.swift`) en lugar de «Editar las reglas…»; colores del resaltado con su nombre sobre el fondo; «Personalizar
+  colores» con nombres, avisos, ↶ por color, «Restablecer todo» con confirmación, «Guardar como tema nuevo…» y «Exportar .tema…»; galería
+  con colores a medida, etiquetas y menú «Usar»/«Quitar (importado)»; importar varios .tema sin cambiar de tema; interlineado de 0,9 a 1,5 y
+  «Fuentes de los temas». Confirmaciones y preguntas, con `PanelTexto` (`reglas`); `SelectorArchivos.abrirVarios` y `guardar` son nuevos.
+- **Falta:** el fondo de un trozo en las vistas previas (`Run` no tiene fondo), saber si una fuente está instalada, «Trazo fino» y el efecto CRT
+  de la portada. La opacidad del fondo no se ofrece: Windows pinta siempre opaco (ver `docs/agentes/paridad.md`).
+- **Sin verificar:** no compilado en Windows ni probado en la demo del Mac.
+
 ## 2026-11-27 · Mac · Categorías de botones en Windows y versión 1.1.1 (sin compilar en Windows)
 
 - **Categorías de botones** (pedido por el autor; el Mac ya las tenía): en `PanelBotones.swift`, un desplegable «Categoría» con «Nueva

@@ -805,6 +805,8 @@ enum Ingles {
             "Theme fonts",
         "Se instalan mediante Homebrew (brew install --cask font-…).":
             "Installed via Homebrew (brew install --cask font-…).",
+        "Si una no está instalada, Windows usa otra parecida.":
+            "If one isn’t installed, Windows uses a similar one.",
         "Instalando «%@»…":
             "Installing “%@”…",
         "«%@» instalada ✓":
@@ -2481,10 +2483,6 @@ enum Ingles {
         // 1.0.0 · fuentes
         "Automático: el del tema (%@ pt)": "Automatic: the theme’s (%@ pt)",
         "Interlineado": "Line spacing",
-        "El archivo de resaltado necesita una sección rules": "The highlight file needs a rules section",
-        "Reglas de resaltado guardadas": "Highlight rules saved",
-        "Reglas en formato ChromaTerm YAML": "Rules in ChromaTerm YAML format",
-        "Editar reglas de resaltado": "Edit highlight rules",
         "Activar resaltado": "Enable highlighting",
         "Editar": "Edit",
         "Devolver pestaña": "Return tab",
@@ -2740,7 +2738,6 @@ enum Ingles {
         "Mostrar la barra de botones": "Show the button bar",
         "Muestra": "Sample",
         "Nueva sesi\u{00F3}n en este grupo": "New session in this group",
-        "Otros": "Others",
         "Pulsa un tema y se aplica al momento a toda la app: barras, pesta\u{00F1}as, barra lateral y terminal.": "Click a theme and it applies at once to the whole app: bars, tabs, sidebar and terminal.",
         "Reconectar (Ctrl+May\u{00FA}s+R)": "Reconnect (Ctrl+Shift+R)",
         "Renombrar la pesta\u{00F1}a": "Rename the tab",

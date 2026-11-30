@@ -57,6 +57,10 @@ final class NetDeckWindows: SwiftApplication {
     private let ajustes = PanelAjustes()
     private let selectorColor = PanelSelectorColor()
     private let reglas = PanelTexto(idPrefix: "Resaltado")
+    /// El editor de una regla del resaltado (Ajustes → Resaltado → «Nueva regla…» o ✎).
+    private let reglaResaltado = PanelReglaResaltado()
+    /// Adónde se vuelve al cerrar el selector de color (nil = a Ajustes).
+    private var trasSelectorColor: (() -> Void)?
     private var resaltadoDemo: String?
     private var highlightConfig: HighlightConfig?
     private var screenLook: ScreenLook?
@@ -518,7 +522,12 @@ final class NetDeckWindows: SwiftApplication {
         contenidoTarjeta.children.append(ajustes.view)
         Grid.setRow(selectorColor.view, Int32(2))
         contenidoTarjeta.children.append(selectorColor.view)
-        selectorColor.onClose = { [weak self] in self?.showAjustes() }
+        selectorColor.onClose = { [weak self] in
+            guard let self else { return }
+            guard let volver = trasSelectorColor else { showAjustes(); return }
+            trasSelectorColor = nil
+            volver()
+        }
         Grid.setRow(accesoFTP.view, Int32(2))
         contenidoTarjeta.children.append(accesoFTP.view)
         accesoFTP.onCancel = { [weak self] in self?.showPanel(nil) }
@@ -731,18 +740,53 @@ final class NetDeckWindows: SwiftApplication {
             self.showPanel(nil)
             self.estado = L("Importadas \(nuevas.count) sesiones")
         }
-        reglas.onConfirm = { [weak self] in self?.saveHighlightRules($0) }
+        // (`reglas`: las confirmaciones y preguntas de Ajustes, como `ThemedAlert` del Mac; «Cancelar» vuelve a Ajustes)
         reglas.onCancel = { [weak self] in self?.showAjustes() }
         ajustes.onTemaElegirColor = { [weak self] actual, terminar in
             guard let self else { terminar(nil); return }
-            self.selectorColor.mostrar(actual, estilo: self.estilo, terminar: terminar)
-            self.showPanel(self.selectorColor.view)
+            self.elegirColor(actual, terminar: terminar)
         }
-        ajustes.onTemaImportar = {
-            guard let owner = GetActiveWindow(),
-                  let archivo = try SelectorArchivos.abrir(titulo: L("Importar .tema…"), tipo: L("Temas (.tema)"),
-                                                            patron: "*.tema", owner: owner) else { return nil }
-            return try TemasTerminal.biblioteca().importTheme(file: archivo)
+        ajustes.onElegirTemas = {
+            guard let owner = GetActiveWindow() else { return [] }
+            return try SelectorArchivos.abrirVarios(titulo: L("Importar .tema…"), tipo: L("Temas (.tema)"),
+                                                    patron: "*.tema", owner: owner)
+        }
+        ajustes.onElegirDestino = { nombre in
+            guard let owner = GetActiveWindow() else { return nil }
+            return SelectorArchivos.guardar(titulo: L("Exportar .tema…"), tipo: L("Temas (.tema)"), patron: "*.tema",
+                                            nombre: nombre, owner: owner)
+        }
+        ajustes.onConfirmar = { [weak self] titulo, explicacion, boton, accion in
+            guard let self else { return }
+            reglas.show(title: titulo, hint: explicacion, text: "", editable: false, confirmTitle: boton, destructivo: true)
+            reglas.onConfirm = { [weak self] _ in
+                accion()
+                self?.showAjustes()
+            }
+            showPanel(reglas.view)
+        }
+        ajustes.onPedirTexto = { [weak self] titulo, explicacion, inicial, boton, accion in
+            guard let self else { return }
+            reglas.show(title: titulo, hint: explicacion, text: inicial, editable: true, confirmTitle: boton, unaLinea: true)
+            reglas.onConfirm = { [weak self] texto in
+                accion(texto)
+                self?.showAjustes()
+            }
+            showPanel(reglas.view)
+        }
+        ajustes.libroResaltado = { [weak self] in self?.libroResaltado() }
+        ajustes.onGuardarReglas = { [weak self] in self?.guardarResaltado($0) }
+        ajustes.onRestaurarReglas = { [weak self] in self?.restaurarResaltado() }
+        ajustes.onEditarRegla = { [weak self] in self?.editarRegla($0, $1) }
+        Grid.setRow(reglaResaltado.view, Int32(2))
+        contenidoTarjeta.children.append(reglaResaltado.view)
+        reglaResaltado.onCancel = { [weak self] in self?.showAjustes() }
+        reglaResaltado.onElegirColor = { [weak self] actual, terminar in
+            guard let self else { terminar(nil); return }
+            self.elegirColor(actual, volver: { [weak self] in
+                guard let self else { return }
+                self.showPanel(self.reglaResaltado.view)
+            }, terminar: terminar)
         }
         ajustes.onElegirCarpetaRegistro = {
             guard let owner = GetActiveWindow() else { return nil }
@@ -759,7 +803,6 @@ final class NetDeckWindows: SwiftApplication {
                 })
             }
         }
-        ajustes.onHighlight = { [weak self] in self?.showHighlightRules() }
         ajustes.onCheckUpdates = { [weak self] in self?.checkUpdates() }
         ajustes.credencialesConNombre = { [weak self] in self?.nombresCredenciales() ?? [] }
         ajustes.onManagePasswords = { [weak self] in self?.showLlavero(volverAAjustes: true) }
@@ -1779,6 +1822,7 @@ final class NetDeckWindows: SwiftApplication {
         listas.view.visibility = panel === listas.view ? .visible : .collapsed
         ajustes.view.visibility = panel === ajustes.view ? .visible : .collapsed
         selectorColor.view.visibility = panel === selectorColor.view ? .visible : .collapsed
+        reglaResaltado.view.visibility = panel === reglaResaltado.view ? .visible : .collapsed
         reglas.view.visibility = panel === reglas.view ? .visible : .collapsed
         pegado.view.visibility = panel === pegado.view ? .visible : .collapsed
         if panel !== pegado.view { pendingPaste = nil }
@@ -3073,20 +3117,21 @@ final class NetDeckWindows: SwiftApplication {
 
     // MARK: - ajustes
 
-    private var highlightURL: URL { AppPaths.support.appendingPathComponent("resaltado.yml") }
-
-    private func urlReglasActivas() -> URL {
-        let netdeck = AppPaths.netdeck.appendingPathComponent("chromaterm.yml")
+    /// Los archivos de reglas (`HighlightFiles`): el personalizado, el de NetDeck y el que va junto al exe.
+    private var archivosResaltado: HighlightFiles {
         let exe = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-        let app = exe.appendingPathComponent("Resaltado/netdeck.yml")
-        switch settings.origenResaltado {
-        case "custom": return highlightURL
-        case "netdeck": return netdeck
-        case "app": return app
-        default:
-            if isDemo, resaltadoDemo != nil { return highlightURL }
-            return [highlightURL, netdeck].first { FileManager.default.fileExists(atPath: $0.path) } ?? app
-        }
+        return HighlightFiles(app: exe.appendingPathComponent("Resaltado/netdeck.yml"))
+    }
+
+    private var highlightURL: URL { archivosResaltado.custom }
+
+    /// El archivo que toca (en la demo, el personalizado está en memoria si se ha cambiado).
+    private func urlReglasActivas() -> URL {
+        let archivos = archivosResaltado
+        let origen = HighlightSource(rawValue: settings.origenResaltado) ?? .auto
+        let enMemoria = isDemo && resaltadoDemo != nil
+        return archivos.url(origen) { ($0 == archivos.custom && enMemoria) || FileManager.default.fileExists(atPath: $0.path) }
+            ?? archivos.custom
     }
 
     private func highlightText() throws -> String {
@@ -3095,12 +3140,78 @@ final class NetDeckWindows: SwiftApplication {
         return try SafeFile.read(archivo) ?? "rules:\n"
     }
 
+    /// Las reglas encendidas con los colores del tema `tema` (`HighlightConfig.palette(for:themeColors:custom:)`).
     private func configResaltado(para tema: Theme) -> HighlightConfig {
         var cfg = highlightConfig ?? HighlightConfig()
-        let base = settings.coloresResaltadoDelTema ? tema.highlightPalette : tema.highlightPalette.merging(cfg.palette) { $1 }
-        let personalizados = (settings.coloresResaltado[tema.id] ?? [:]).compactMapValues(RGB.init(hex:))
-        cfg.palette = base.merging(personalizados) { $1 }
+        cfg.palette = cfg.palette(for: tema, themeColors: settings.coloresResaltadoDelTema, custom: settings.coloresResaltado[tema.id])
+        cfg.rules = cfg.enabledRules(disabled: settings.reglasApagadas)
         return cfg
+    }
+
+    /// Las de serie, leídas una vez (nil si no se pueden leer).
+    private lazy var reglasDeSerie: [HighlightRule]? =
+        archivosResaltado.app.flatMap { try? HighlightConfig(contentsOf: $0) }?.rules
+
+    /// Todas las reglas (también las apagadas), las de serie y lo que guarda Ajustes de ellas.
+    private func libroResaltado() -> HighlightRuleBook {
+        HighlightRuleBook(config: highlightConfig ?? HighlightConfig(), bundled: reglasDeSerie,
+                          usingBundled: archivosResaltado.isApp(urlReglasActivas()),
+                          disabled: settings.reglasApagadas, dismissed: settings.reglasDescartadas)
+    }
+
+    /// Escribe un cambio de Ajustes → Resaltado al archivo personalizado (con copia `.anterior`; en la demo, en
+    /// memoria) y sus listas; a partir de ahí se usan esas reglas. nil = bien; si no, el error.
+    private func guardarResaltado(_ edit: HighlightRuleEdit) -> String? {
+        var cambios = settings
+        cambios.reglasDescartadas = edit.dismissed
+        do {
+            if isDemo { resaltadoDemo = edit.yaml } else {
+                _ = AppPaths.ensure(highlightURL.deletingLastPathComponent())
+                try SafeFile.backup(highlightURL)
+                try SafeFile.write(edit.yaml, to: highlightURL)
+            }
+        } catch {
+            ErrorLog.error("resaltado", "no se han podido guardar las reglas: \(error.localizedDescription)")
+            saveAjustes(cambios)
+            return error.localizedDescription
+        }
+        cambios.reglasApagadas = edit.disabled
+        cambios.origenResaltado = HighlightSource.custom.rawValue
+        saveAjustes(cambios)
+        return nil
+    }
+
+    /// «Restaurar las de serie»: el archivo personalizado vuelve a ser el de la app y todas las reglas, encendidas.
+    private func restaurarResaltado() -> String? {
+        guard let app = archivosResaltado.app, let texto = try? SafeFile.read(app) else {
+            ErrorLog.error("resaltado", "no encuentro las reglas de la app (Resaltado/netdeck.yml)")
+            return HighlightRuleError.noBundled.localizedDescription
+        }
+        return guardarResaltado(HighlightRuleBook.restoring(texto))
+    }
+
+    /// El editor de una regla (`indice` nil = nueva), con la lista de ahora y los colores del tema actual.
+    // no verificado en Windows
+    private func editarRegla(_ indice: Int?, _ regla: HighlightRule?) {
+        let tema = temaGlobal ?? estilo.tema
+        let reglasAhora = libroResaltado().config.rules
+        reglaResaltado.onSave = { [weak self] nueva in
+            guard let self else { return }
+            let (lista, renombradas) = reglasAhora.replacing(at: indice, with: nueva)
+            showAjustes()
+            ajustes.guardarReglas(lista, renamed: renombradas, ok: L("✓ Regla «\(nueva.description)» guardada"))
+        }
+        reglaResaltado.show(regla: regla, ocupadas: reglasAhora.takenDescriptions(except: regla),
+                            paleta: configResaltado(para: tema).palette, tema: tema, fuente: settings.fuente,
+                            tamano: Double(settings.tamano), estilo: estilo)
+        showPanel(reglaResaltado.view)
+    }
+
+    /// El selector de color de NetDeck; al cerrarlo se vuelve a `volver` (a Ajustes, si no se dice).
+    private func elegirColor(_ actual: RGB, volver: (() -> Void)? = nil, terminar: @escaping (RGB?) -> Void) {
+        trasSelectorColor = volver
+        selectorColor.mostrar(actual, estilo: estilo, terminar: terminar)
+        showPanel(selectorColor.view)
     }
 
     private func aplicarResaltado(_ tab: PestanaTerminal) {
@@ -3132,45 +3243,10 @@ final class NetDeckWindows: SwiftApplication {
             }
         }
         var cambios = settings
-        cambios.origenResaltado = "custom"
+        cambios.origenResaltado = HighlightSource.custom.rawValue
         saveAjustes(cambios)
         reloadHighlight()
         abrirRuta(destino)
-    }
-
-    private func showHighlightRules() {
-        do {
-            reglas.show(title: L("Editar reglas de resaltado"), hint: L("Reglas en formato ChromaTerm YAML"),
-                        text: try highlightText(), editable: true, confirmTitle: L("Guardar"))
-            showPanel(reglas.view)
-        } catch {
-            estado = error.localizedDescription
-        }
-    }
-
-    private func saveHighlightRules(_ text: String) {
-        do {
-            let source = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-            guard source.split(whereSeparator: \.isNewline).contains(where: { $0.trimmingCharacters(in: .whitespaces) == "rules:" }) else {
-                throw RemoteError(L("El archivo de resaltado necesita una sección rules"))
-            }
-            let parsed = try HighlightConfig(text: source)
-            if let problem = parsed.problems.first { throw RemoteError(problem) }
-            if isDemo { resaltadoDemo = source } else {
-                _ = AppPaths.ensure(highlightURL.deletingLastPathComponent())
-                try SafeFile.backup(highlightURL)
-                try SafeFile.write(source, to: highlightURL)
-            }
-            settings.resaltado = true
-            settings.origenResaltado = "custom"
-            if !isDemo { settings.guardar() }
-            reloadHighlight()
-            render()
-            showAjustes()
-            estado = L("Reglas de resaltado guardadas")
-        } catch {
-            estado = L("No se puede guardar: \(error.localizedDescription)")
-        }
     }
 
     private func showGestorSesiones() {
@@ -3352,6 +3428,7 @@ final class NetDeckWindows: SwiftApplication {
             || new.coloresTema != settings.coloresTema || new.fuenteInterfaz != settings.fuenteInterfaz
         let otroResaltado = new.origenResaltado != settings.origenResaltado || new.resaltado != settings.resaltado
             || new.coloresResaltadoDelTema != settings.coloresResaltadoDelTema || new.coloresResaltado != settings.coloresResaltado
+            || new.reglasApagadas != settings.reglasApagadas || new.reglasDescartadas != settings.reglasDescartadas
         let otroInicio = new.sesionInicio != settings.sesionInicio
         if new.divisionApilada != settings.divisionApilada, modoDivision == .side2 || modoDivision == .stack2 {
             modoDivision = new.divisionApilada ? .stack2 : .side2

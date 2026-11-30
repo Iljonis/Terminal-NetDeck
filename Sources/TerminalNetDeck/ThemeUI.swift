@@ -181,13 +181,9 @@ final class ThemeStore {
     func select(_ id: String) { chosen = all.first { $0.theme.id == id }?.theme ?? .builtIn }
 
     func importTheme(file: URL) -> String {
-        do {
-            let t = try library.importTheme(file: file)
-            refresh()
-            return L("Tema «\(t.name)» importado")
-        } catch {
-            return "\(file.lastPathComponent): \(error.localizedDescription)"
-        }
+        let report = library.importReport(file)
+        refresh()
+        return report
     }
 
     func remove(_ id: String) {
