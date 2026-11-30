@@ -26,7 +26,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
    compila en Windows se marca `// no verificado en Windows` hasta que se pruebe allí.
 7. **El PR lo dice.** La plantilla de PR pregunta por la paridad; contéstala.
 
-## Matriz (estado a 2026-11-27, revisada contra el código)
+## Matriz (estado a 2026-11-30, revisada contra el código)
 ✅ igual · 🟡 parcial · ❌ falta en Windows · ⚙️ lógica ya en el núcleo, falta sólo la interfaz de Windows.
 
 | Función | Estado | Nota |
@@ -45,7 +45,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Importar y exportar `botones.txt` | ⚙️ | `ButtonFile.merge` |
 | Macros: duplicar, subir/bajar, MultiExec | ⚙️→✅ | `MacroLibrary.duplicate/blankMacro/recordedMacro/problem(saving:)/saving`, `Macro.moveStep`, `MacroStep.blank/parseSeconds` y la ayuda (`Macro.editorHelp`, `Kind.title/help`) en el núcleo; en Windows, el editor de dos columnas como el Mac (2026-11-27, sin compilar al escribirlo) |
 | Túneles: saltos y duplicar | ⚙️ | `Tunnel.jump` existe; falta la interfaz |
-| SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | 🟡 | Aspecto, filtro, ocultos, orden y atrás/adelante ya en las dos (`RemoteListing`, `RemoteHistory`; Windows sin compilar). Faltan selección múltiple, arrastrar y soltar, cola, «Enviar a…» y `verifyTransfers` (`TransferCenter` por extraer) |
+| SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | 🟡 | Aspecto, filtro, ocultos, orden y atrás/adelante ya en las dos (`RemoteListing`, `RemoteHistory`; Windows sin compilar). Desde el 2026-11-30, también en las dos (Windows sin compilar): cola de copias con su panel y «Comprobar MD5» (`TransferRun`, `TransferStatus`, `TransferQueue`), selección con Ctrl/Mayús (`RemoteSelection`), árbol desplegable (`RemoteListing.tree`) y la contraseña FTP dentro del explorador (`FTPLogin`). Faltan en Windows arrastrar y soltar (subir desde el Explorador y mover filas), «Enviar a…» (servidor a servidor), elegir la carpeta al descargar (va a Descargas) y el panel del MD5 con «Comparar» |
 | Resaltado: reglas (encender, editar, duplicar, ordenar, borrar, nuevas y restaurar las de serie), editor con vista previa, colores con nombre | 🟡→✅ | Lógica única en `HighlightStore` (`HighlightRuleBook`, `HighlightSample`…); Windows sin compilar (2026-11-27). Falta en Windows el fondo de un trozo en las vistas previas (`Run` no tiene fondo) |
 | Temas: 85, importar varios `.tema`, galería con etiquetas y menú, personalizar colores, guardar como tema nuevo, exportar `.tema` | 🟡→✅ | `ThemeChoices` + `ThemeOverrides`; Windows sin compilar (2026-11-27) |
 | Fuentes: catálogo de los temas e interlineado | 🟡 | Windows no sabe si una fuente está instalada ni la instala |
