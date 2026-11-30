@@ -44,6 +44,7 @@ final class MenuNuevo {
         menu.children.clear()
         submenu.children.clear()
         submenu.visibility = .collapsed
+        estilo.rayaMenu(menu)
         carpeta = nil
 
         menu.children.append(fila(L("Conectar / Salto…"), Glifo.conectar, tecla: L("Ctrl+Mayús+K"), accion: conectar))
@@ -86,11 +87,10 @@ final class MenuNuevo {
                     self?.mostrarGrupo(f.path, nombre: f.name, sesiones: sesiones, favoritas: conjunto,
                                        abrir: abrir, abrirGrupo: abrirGrupo)
                 }
-                let boton = fila(L(nombre: f.name), Glifo.carpeta, tecla: "\(f.count) ›", sangria: f.depth,
-                                 cerrar: false) { mostrar() }
-                AutomationProperties.setName(boton, L(nombre: f.name))
-                boton.pointerEntered.addHandler { _, _ in mostrar() }
-                filas.children.append(boton)
+                let opcion = fila(L(nombre: f.name), Glifo.carpeta, tecla: "\(f.count) ›", sangria: f.depth,
+                                  cerrar: false) { mostrar() }
+                opcion.pointerEntered.addHandler { _, _ in mostrar() }
+                filas.children.append(opcion)
             }
             menu.children.append(scroll(filas, alto: min(Double(carpetas.count), 9.5) * 27))
         }
@@ -101,6 +101,7 @@ final class MenuNuevo {
         guard carpeta != path else { return }
         carpeta = path
         submenu.children.clear()
+        estilo.rayaMenu(submenu)
         submenu.children.append(titulo(L(nombre: nombre)))
         let todas = fila(L("Abrir todas"), Glifo.dividir, tecla: "\(sesiones.count)") { abrirGrupo(path, sesiones) }
         ToolTipService.setToolTip(todas, L("Abrir las \(sesiones.count) (si son varias, en la vista dividida)"))
@@ -156,7 +157,7 @@ final class MenuNuevo {
     }
 
     private func fila(_ texto: String, _ glifo: String, tecla: String? = nil, aviso: Bool = false, sangria: Int = 0,
-                      cerrar: Bool = true, accion: @escaping () -> Void) -> Button {
+                      cerrar: Bool = true, accion: @escaping () -> Void) -> Grid {
         let boton = Button()
         estilo.plano(boton)
         boton.height = 26
@@ -181,14 +182,11 @@ final class MenuNuevo {
             fila.children.append(etiqueta)
         }
         boton.content = fila
-        let normal = estilo.transparente
-        let resaltado = estilo.acento(alfa: 0.14)
-        boton.pointerEntered.addHandler { origen, _ in (origen as? Button)?.background = resaltado }
-        boton.pointerExited.addHandler { origen, _ in (origen as? Button)?.background = normal }
+        AutomationProperties.setName(boton, texto)
         boton.click.addHandler { [weak self] _, _ in
             if cerrar { try? self?.flyout.hide() }
             accion()
         }
-        return boton
+        return estilo.filaMenu(boton)
     }
 }
