@@ -342,11 +342,7 @@ struct FontSettings: View {
     }
 
     /// Todas las fuentes que recomiendan los temas (instalados y del catálogo).
-    private var catalog: [String] {
-        let all = model.themes.all.map(\.theme)
-        var seen = Set<String>()
-        return all.flatMap(\.fonts).filter { seen.insert($0).inserted }.sorted()
-    }
+    private var catalog: [String] { Theme.fontCatalog(model.themes.all.map(\.theme)) }
 
     private func install(_ f: String) {
         installing = f
@@ -374,10 +370,7 @@ struct HighlightSettings: View {
             Section {
                 Toggle(L("Resaltar la salida de los equipos"), isOn: $s.highlightEnabled)
                 ThemedPicker(L("Reglas"), selection: $s.highlightSource) { o in
-                    o.append((AppSettings.HighlightSource.auto, L("Automático")))
-                    o.append((AppSettings.HighlightSource.netdeck, L("Reglas incluidas (chromaterm.yml)")))
-                    o.append((AppSettings.HighlightSource.app, L("Las de la app")))
-                    o.append((AppSettings.HighlightSource.custom, L("Personalizadas")))
+                    for x in AppSettings.HighlightSource.allCases { o.append((x, x.label)) }
                 }
                 Toggle(L("Con los colores del tema"), isOn: $s.highlightThemeColors)
                 HStack {
@@ -581,7 +574,7 @@ struct GeneralSettings: View {
                 ThemedPicker(L("Sesión de inicio"), selection: $s.startupSession) { o in
                     o.append(("", L("(ninguna)")))
                     if !s.startupSession.isEmpty, model.startupProfile == nil { o.append((s.startupSession, L("\(s.startupSession) (ya no existe)"))) }
-                    for x in model.sessions.profiles.map(\.name) { o.append((x, x)) }
+                    for x in model.sessions.profiles { o.append((x.name, x.displayName)) }
                 }
                 Toggle(L("Abrir una terminal local al arrancar si no hay otras pestañas"), isOn: $s.startupLocalTerminal)
                 Text(L("La sesión de inicio también se marca con clic derecho en la lista y se abre con ⌥⌘K; la terminal local, con ⌘T."))

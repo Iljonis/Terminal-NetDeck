@@ -36,6 +36,21 @@ if ($app.HasExited) {
                 ForEach-Object { Write-Host "--- $($_.FullName):"; Get-Content $_.FullName -Tail 30 | Write-Host }
         }
     }
+    # La pila del fallo: otra vez bajo cdb (Debugging Tools del Windows SDK, si esta) con los simbolos publicos de Microsoft.
+    # Al primer fallo, cdb para y escribe la pila; si en 120 s no ha fallado, se corta.
+    $cdb = @((Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Debuggers\x64\cdb.exe'),
+             (Join-Path $env:ProgramFiles 'Windows Kits\10\Debuggers\x64\cdb.exe')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($cdb) {
+        $env:_NT_SYMBOL_PATH = 'srv*' + (Join-Path $env:TEMP 'simbolos') + '*https://msdl.microsoft.com/download/symbols'
+        $pila = "$salida.cdb.txt"
+        $depurador = Start-Process -FilePath $cdb -ArgumentList '-g', '-G', '-c', '"kb 60; .ecxr; kb 60; q"', "`"$Exe`"" `
+            -WorkingDirectory (Split-Path $Exe) -PassThru -RedirectStandardOutput $pila -RedirectStandardError "$pila.err"
+        if (-not $depurador.WaitForExit(120000)) { Stop-Process -Id $depurador.Id -Force -ErrorAction SilentlyContinue; Write-Host '--- cdb: sin fallo en 120 s' }
+        if (Test-Path $pila) { Write-Host '--- pila del fallo (cdb):'; Get-Content $pila -Tail 140 | Write-Host }
+        Get-Process -Name NetDeckWindows -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    } else {
+        Write-Host '--- cdb no esta en este Windows: sin pila del fallo'
+    }
     throw "NetDeckWindows.exe se ha cerrado a los pocos segundos (codigo $codigo)"
 }
 $app.Refresh()

@@ -64,15 +64,8 @@ struct HighlightRuleList: View {
             }
         }
         .sheet(item: $editing) { target in
-            HighlightRuleEditor(rule: target.rule, taken: Set(rules.map(\.description)).subtracting([target.rule?.description ?? ""])) { new in
-                var list = rules
-                var renamed: [String: String] = [:]
-                if let i = target.index, list.indices.contains(i) {
-                    renamed[list[i].description] = new.description
-                    list[i] = new
-                } else {
-                    list.append(new)
-                }
+            HighlightRuleEditor(rule: target.rule, taken: rules.takenDescriptions(except: target.rule)) { new in
+                let (list, renamed) = rules.replacing(at: target.index, with: new)
                 save(list, renamed: renamed, ok: L("✓ Regla «\(new.description)» guardada"))
             }
             .environment(model)
@@ -93,21 +86,12 @@ struct HighlightRuleList: View {
     }
 
     private func duplicate(_ i: Int) {
-        var list = model.highlightConfig.rules
-        var copy = list[i]
-        let names = Set(list.map(\.description))
-        var n = 2
-        while names.contains("\(copy.description) \(n)") { n += 1 }
-        copy.description = "\(copy.description) \(n)"
-        list.insert(copy, at: i + 1)
+        guard let (list, copy) = model.highlightConfig.rules.duplicating(at: i) else { return }
         save(list, ok: L("✓ Duplicada: «\(copy.description)»"))
     }
 
     private func move(_ i: Int, _ step: Int) {
-        var list = model.highlightConfig.rules
-        let j = i + step
-        guard list.indices.contains(i), list.indices.contains(j) else { return }
-        list.swapAt(i, j)
+        guard let list = model.highlightConfig.rules.moving(at: i, by: step) else { return }
         save(list, ok: "")
     }
 
@@ -117,9 +101,7 @@ struct HighlightRuleList: View {
         Task {
             guard await ThemedAlert.confirm(L("¿Borrar la regla «\(list[i].description)»?"), message: L("Queda una copia del archivo anterior (resaltado.yml.anterior)."), ok: L("Borrar"), destructive: true) else { return }
             // (con lo que haya ahora: si mientras se preguntaba cambió la lista, no se borra otra)
-            var rest = model.highlightConfig.rules
-            guard rest.indices.contains(i), rest[i].description == list[i].description else { return }
-            let gone = rest.remove(at: i)
+            guard let (rest, gone) = model.highlightConfig.rules.removing(at: i, named: list[i].description) else { return }
             save(rest, ok: L("✓ Borrada «\(gone.description)»"))
         }
     }
@@ -152,15 +134,14 @@ struct HighlightRuleEditor: View {
     @Stored private var regex = ""
     @Stored private var exclusive = false
     @Stored private var rows: [StyleRow] = []
-    @Stored private var sample = HighlightPreview.sample
+    @Stored private var sample = HighlightSample.text
     @Stored private var loaded = false
 
     var body: some View {
         let th = model.themes.current
         let problem = HighlightRule.problem(regex: regex)
         let draft = problem == nil ? try? HighlightRule(description: name, regex: regex, styles: styles, exclusive: exclusive) : nil
-        let nameProblem = name.trimmingCharacters(in: .whitespaces).isEmpty ? L("Falta la descripción")
-            : taken.contains(name.trimmingCharacters(in: .whitespaces)) ? L("Ya hay otra regla con esa descripción") : nil
+        let nameProblem = HighlightRule.problem(description: name, taken: taken)
         VStack(spacing: 0) {
             Form {
                 Section {
@@ -181,9 +162,8 @@ struct HighlightRuleEditor: View {
                 Section {
                     ForEach($rows) { $row in styleRow($row, groups: draft?.groupCount ?? 0, palette: palette(th)) }
                     Button(L("Añadir color para un grupo")) {
-                        let used = Set(rows.map(\.group))
-                        let next = (0...max(0, draft?.groupCount ?? 0)).first { !used.contains($0) } ?? 0
-                        rows.append(StyleRow(group: next, style: HighlightStyle(foreground: "cyan")))
+                        let next = HighlightRule.nextFreeGroup(used: Set(rows.map(\.group)), groupCount: draft?.groupCount ?? 0)
+                        rows.append(StyleRow(group: next, style: HighlightRule.newGroupStyle))
                     }
                 } header: { Text(L("Colores")) } footer: {
                     Text(L("Grupo 0 = todo el acierto. Los colores con nombre siguen al tema (si está activado «Con los colores del tema»)."))
@@ -200,7 +180,7 @@ struct HighlightRuleEditor: View {
                         .background(SwiftUI.Color(th.background))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                     if let h {
-                        let n = sample.components(separatedBy: "\n").filter { !h.styledRuns($0).isEmpty }.count
+                        let n = HighlightSample.coloredLines(sample, with: h)
                         Text(L("Colorea \(n) líneas de la muestra")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -224,11 +204,7 @@ struct HighlightRuleEditor: View {
         .onAppear(perform: load)
     }
 
-    private var styles: [Int: HighlightStyle] {
-        var out: [Int: HighlightStyle] = [:]
-        for r in rows where out[r.group] == nil { out[r.group] = r.style }
-        return out
-    }
+    private var styles: [Int: HighlightStyle] { HighlightRule.styles(rows.map { ($0.group, $0.style) }) }
 
     private func palette(_ th: Theme) -> [String: RGB] { model.highlightPalette(for: th) }
 
@@ -236,25 +212,21 @@ struct HighlightRuleEditor: View {
         guard !loaded else { return }
         loaded = true
         guard let rule else {
-            rows = [StyleRow(group: 0, style: HighlightStyle(foreground: "cyan", bold: true))]
+            rows = [StyleRow(group: 0, style: HighlightRule.newRuleStyle)]
             return
         }
         name = rule.description
         regex = rule.source
         exclusive = rule.exclusive
-        rows = rule.styles.keys.sorted().map { StyleRow(group: $0, style: rule.styles[$0]!) }
-        // (la muestra: primero las líneas que ya colorea, para verla al momento)
-        let h = Highlighter(rules: [rule], palette: [:])
-        let lines = HighlightPreview.sample.components(separatedBy: "\n")
-        let hit = lines.filter { !h.styledRuns($0).isEmpty }
-        sample = (hit + lines.filter { !hit.contains($0) }).joined(separator: "\n")
+        rows = rule.styleRows.map { StyleRow(group: $0.group, style: $0.style) }
+        sample = HighlightSample.ordered(for: rule)            // (primero las líneas que ya colorea, para verla al momento)
     }
 
     @ViewBuilder
     private func styleRow(_ row: Binding<StyleRow>, groups: Int, palette: [String: RGB]) -> some View {
         HStack(spacing: 10) {
             ThemedPicker(L("Grupo"), selection: row.group) { o in
-                for g in Array(Set(0...max(groups, row.wrappedValue.group))).sorted() { o.append((g, g == 0 ? L("todo") : "\(g)")) }
+                for g in HighlightRule.groupChoices(groupCount: groups, current: row.wrappedValue.group) { o.append((g.group, g.label)) }
             }
             .frame(width: 120)
             colorPicker(L("Texto"), row.style.foreground, palette: palette)
@@ -285,16 +257,16 @@ struct HighlightRuleEditor: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Image(nsImage: Self.swatch(value.wrappedValue.flatMap { palette[$0] ?? RGB(hex: $0) }))
-                    Text(verbatim: shortName(value.wrappedValue, palette)).font(.caption.monospaced())
+                    Image(nsImage: Self.swatch(HighlightStyle.color(value.wrappedValue, palette: palette)))
+                    Text(verbatim: HighlightStyle.shortName(value.wrappedValue, palette: palette)).font(.caption.monospaced())
                         .lineLimit(1).frame(maxWidth: 80, alignment: .leading)
                 }
             }
             .fixedSize()
-            .help(value.wrappedValue.map { "\(title): \(fullName($0, palette))" } ?? title)
-            .accessibilityLabel(value.wrappedValue.map { "\(title): \(fullName($0, palette))" } ?? title)
+            .help(value.wrappedValue.map { "\(title): \(HighlightStyle.fullName($0, palette: palette))" } ?? title)
+            .accessibilityLabel(value.wrappedValue.map { "\(title): \(HighlightStyle.fullName($0, palette: palette))" } ?? title)
             ColorPicker(title, selection: Binding(
-                get: { SwiftUI.Color(value.wrappedValue.flatMap { palette[$0] ?? RGB(hex: $0) } ?? RGB(128, 128, 128)) },
+                get: { SwiftUI.Color(HighlightStyle.color(value.wrappedValue, palette: palette) ?? RGB(128, 128, 128)) },
                 set: { c in
                     guard let s = NSColor(c).usingColorSpace(.sRGB) else { return }
                     func v(_ x: CGFloat) -> Double { Double(min(max(x, 0), 1) * 255) }     // (P3: fuera de 0…1)
@@ -303,19 +275,6 @@ struct HighlightRuleEditor: View {
                 .labelsHidden()
                 .help(L("\(title): otro color (#rrggbb)"))
         }
-    }
-
-    /// Lo que se ve cerrado: el nombre del color («rosa»), con el hueco si otro da el mismo nombre («cian f.dim»).
-    private func shortName(_ v: String?, _ palette: [String: RGB]) -> String {
-        guard let v else { return "—" }
-        guard let c = palette[v] else { return v }
-        let twice = HighlightStyle.colorNames.filter { palette[$0]?.nombre == c.nombre }.count > 1
-        return twice ? "\(c.nombre) f.\(v)" : c.nombre
-    }
-
-    /// «rosa, f.cyan» o «#ff0000» (para la ayuda y VoiceOver).
-    private func fullName(_ v: String, _ palette: [String: RGB]) -> String {
-        palette[v].map { "\($0.nombre), f.\(v)" } ?? v
     }
 
     /// Muestra de color para los menús (en macOS, los menús sólo pintan imágenes).

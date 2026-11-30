@@ -10,6 +10,31 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-30
+
+### Added
+
+- Repeated buttons: the button editor (Mac and Windows) marks buttons identical to another in their category and
+  offers «Remove repeats»; buttons that only share the name are flagged but kept. Windows refuses to save an
+  identical one.
+- Session names with spaces (Mac and Windows): the name you see is stored as `# @nombre` and the ssh `Host` stays a
+  valid alias. Renaming a saved session keeps its alias, so jumps, favourites, lists and tunnels still find it.
+- Macros: short help with a four-step example and per-step-type tips; «Play here» shows the target tab.
+- Windows: the SFTP/FTP explorer now looks and works like the Mac one (icon toolbar, breadcrumbs, sortable columns,
+  filter, hidden files, connection states, transfers panel with progress and MD5, multi-selection, folder tree, FTP
+  password card). Hiding it no longer disconnects.
+- Windows: macros editor redesigned like the Mac (macro list, one visible row per step, «In MultiExec»).
+- Windows: full theme and highlighting customization (rule list and rule editor with preview, highlight colours,
+  per-colour reset and contrast warnings, «Save as new theme», «Export .tema», gallery badges, several themes at
+  once, installed-font check).
+- Windows: neon glow of the themes and chamfered neon tabs, as on the Mac.
+
+### Fixed
+
+- Uploading a folder could build wrong remote paths when the system gave another form of the same local folder.
+- Windows: missing English for several texts; the terminal falls back to Cascadia Mono (not Segoe UI) when the
+  chosen font is not installed.
+
 ## [1.1.1] - 2026-11-27
 
 ### Added
@@ -243,7 +268,8 @@ Paths shown with `~`, private permissions (0700/0600) for the app's data, and do
 First public release: background update checks (never installs without a click), standard `.dmg` install and
 rejection of names, hosts and users starting with `-`.
 
-[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.0.0...v1.0.1

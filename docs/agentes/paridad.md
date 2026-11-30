@@ -26,7 +26,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
    compila en Windows se marca `// no verificado en Windows` hasta que se pruebe allí.
 7. **El PR lo dice.** La plantilla de PR pregunta por la paridad; contéstala.
 
-## Matriz (estado a 2026-11-25, revisada contra el código)
+## Matriz (estado a 2026-11-30, revisada contra el código)
 ✅ igual · 🟡 parcial · ❌ falta en Windows · ⚙️ lógica ya en el núcleo, falta sólo la interfaz de Windows.
 
 | Función | Estado | Nota |
@@ -38,16 +38,18 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Reabrir pestañas y ventanas, posición de ventana | ❌ | `OpenWindows` y `WindowPlacement` ya en el núcleo ⚙️ |
 | Aviso al cerrar con conexiones abiertas | ❌ | Regla pura por extraer (`CloseGuard`) |
 | Menú contextual del terminal, selección por palabra o línea, reporte de ratón | ❌ | Selección y decisión de clic, por extraer al núcleo |
-| Suavizado de fuente, efecto CRT | ❌ | Ajustes |
+| Efecto CRT en la portada | ❌ | Windows aún no tiene la portada (`Welcome` del Mac); el ajuste llega con ella. El trazo fino, en «Distinto a propósito» |
 | Gestión de grupos (renombrar, quitar, contraseña de grupo, reordenar) | ❌ | `SessionFile.move` ya en el núcleo ⚙️; el resto, por extraer |
 | Exportar sesiones JSON/CSV | ⚙️ | `SessionExport` |
 | Categorías de botones (crear, renombrar o juntar, ordenar, borrar, cambiar la de un botón) | ⚙️→✅ | `ButtonFile.renameGroup/moveGroup/removeGroup/moveButton(toGroup:)`; en Windows, en el panel de botones (1.1.1, sin compilar al escribirlo). Mover botones dentro de la categoría y duplicar, aún sólo en el Mac |
 | Importar y exportar `botones.txt` | ⚙️ | `ButtonFile.merge` |
-| Macros: duplicar, subir/bajar, MultiExec | ⚙️ | Operaciones puras por mover a `MacroLibrary` |
+| Macros: duplicar, subir/bajar, MultiExec | ⚙️→✅ | `MacroLibrary.duplicate/blankMacro/recordedMacro/problem(saving:)/saving`, `Macro.moveStep`, `MacroStep.blank/parseSeconds` y la ayuda (`Macro.editorHelp`, `Kind.title/help`) en el núcleo; en Windows, el editor de dos columnas como el Mac (2026-11-27, sin compilar al escribirlo) |
 | Túneles: saltos y duplicar | ⚙️ | `Tunnel.jump` existe; falta la interfaz |
-| SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | ❌ | Modelo por extraer (`RemoteListing`, `TransferCenter`) |
-| Editor de resaltado con vista previa | 🟡 | Windows edita el YAML; validación y recuento por extraer |
-| Temas: 51 y importar `.tema` | ✅ | Falta exportar `.tema` ⚙️ |
+| SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | 🟡 | Aspecto, filtro, ocultos, orden y atrás/adelante ya en las dos (`RemoteListing`, `RemoteHistory`; Windows sin compilar). Desde el 2026-11-30, también en las dos (Windows sin compilar): cola de copias con su panel y «Comprobar MD5» (`TransferRun`, `TransferStatus`, `TransferQueue`), selección con Ctrl/Mayús (`RemoteSelection`), árbol desplegable (`RemoteListing.tree`) y la contraseña FTP dentro del explorador (`FTPLogin`). Faltan en Windows arrastrar y soltar (subir desde el Explorador y mover filas), «Enviar a…» (servidor a servidor), elegir la carpeta al descargar (va a Descargas) y el panel del MD5 con «Comparar» |
+| Resaltado: reglas (encender, editar, duplicar, ordenar, borrar, nuevas y restaurar las de serie), editor con vista previa, colores con nombre | 🟡→✅ | Lógica única en `HighlightStore` (`HighlightRuleBook`, `HighlightSample`…); Windows sin compilar (2026-11-27). El fondo de un trozo en las vistas previas, con `TextHighlighter` en las posiciones de `HighlightSample.backgrounds` (2026-11-30, sin compilar) |
+| Temas: 85, importar varios `.tema`, galería con etiquetas y menú, personalizar colores, guardar como tema nuevo, exportar `.tema` | 🟡→✅ | `ThemeChoices` + `ThemeOverrides`; Windows sin compilar (2026-11-27) |
+| Fuentes: catálogo de los temas e interlineado | 🟡 | Windows ya sabe si una fuente está (`InstalledFonts`: registro y carpeta Fonts de la app), la marca «(no instalada)» y avisa como el Mac; el terminal cae en Cascadia Mono (2026-11-30, sin compilar). Falta instalarla desde la app (el Mac usa Homebrew) |
+| Halo de neón de los temas y pestañas con chaflán | 🟡 | Regla y caída de la luz una vez en el núcleo (`Theme.glows`, `NeonGlow`); Windows lo pinta con aros y degradados, sin Composition (2026-11-27, sin compilar): pestaña elegida, punto de estado, iconos activos, «VISTA», botones al pasar el ratón, buscador con foco, panel activo, barra de estado y REC; desde el 2026-11-30, el parpadeo de REC, los separadores de la barra lateral, su pie y la barra de botones, la raya de 2 px y la barra al pasar el ratón de los menús propios («+», buscar, ajustes) y la barra con halo de la sesión elegida. Faltan los `MenuFlyout` de WinUI (contextuales: sin raya ni barra, su plantilla no se cambia con lo que ya usa la app), las `NeonLine` de los paneles (macros, túneles, ajustes, editor de sesiones, SFTP), `NeonLabel` (Windows no tiene esas etiquetas: su vista previa de tema es otra) y calibrarlo con capturas de las dos apps |
 | Asistente de primer arranque (7 pasos) | 🟡 | Falta la vista previa al pasar el ratón |
 | Credenciales, listas, vista dividida, MultiExec en vivo | ✅ | |
 | Accesibilidad | 🟡 | Windows no detecta el alto contraste del sistema |
@@ -56,5 +58,9 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 ## Distinto a propósito
 - Reutilizar la conexión al salto (`ControlMaster`/`JumpSharing`): el OpenSSH de Windows no lo admite.
 - Firma y actualizaciones: `codesign`/`.dmg` frente a Authenticode/MSI.
+- Opacidad del fondo de los temas de cristal («Personalizar colores»): Windows pinta siempre opaco (`EstiloMac` usa `Theme.solid` y la
+  ventana va sin `systemBackdrop`), así que no se ofrece.
 - Credenciales: Llavero (`/usr/bin/security`) frente al Administrador de credenciales.
+- «Trazo fino (sin suavizado de la letra)»: WinUI no deja elegir el suavizado de un `TextBlock` (lo decide DirectWrite; no hay
+  ninguna propiedad para ello en los bindings de swift-winui 0.1.1), así que el terminal de Windows no puede cumplirlo y no se ofrece.
 - «Nueva ventana» en Windows lanza otro proceso (deuda: no comparten estado; ver la matriz).

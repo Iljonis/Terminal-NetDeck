@@ -225,8 +225,8 @@ enum Ingles {
             "Invalid jump host: “%@”",
         "Equipo no válido: «%@»":
             "Invalid device: “%@”",
-        "«%@»: el nombre no puede llevar espacios ni * ? !":
-            "“%@”: the name can't contain spaces or * ? !",
+        "«%@»: el alias para ssh no puede llevar espacios ni * ? !":
+            "“%@”: the ssh alias can't contain spaces or * ? !",
         "«%@» está repetida":
             "“%@” is duplicated",
         "«%@»: puerto «%@»":
@@ -647,10 +647,10 @@ enum Ingles {
             "Remove the group (its sessions move to General)",
         "Elige una sesión o crea una nueva":
             "Pick a session or create a new one",
-        "core-01 (sin espacios)":
-            "core-01 (no spaces)",
-        "Sin espacios ni * ? ! (es el nombre que usa ssh)":
-            "No spaces or * ? ! (it's the name ssh uses)",
+        "core-01 o Core 01 Madrid":
+            "core-01 or Core 01 Madrid",
+        "Alias para ssh y saltos: «%@»":
+            "Alias for ssh and jump hosts: “%@”",
         "Descripción":
             "Description",
         "SESIÓN":
@@ -805,6 +805,8 @@ enum Ingles {
             "Theme fonts",
         "Se instalan mediante Homebrew (brew install --cask font-…).":
             "Installed via Homebrew (brew install --cask font-…).",
+        "Si una no está instalada, Windows usa otra parecida.":
+            "If one isn’t installed, Windows uses a similar one.",
         "Instalando «%@»…":
             "Installing “%@”…",
         "«%@» instalada ✓":
@@ -1344,8 +1346,8 @@ enum Ingles {
             "“%@”: serial port “%@”",
         "«%@»: saltos de línea en el grupo o las notas":
             "“%@”: line breaks in the group or the notes",
-        "«%@»: una nota no puede empezar por @grupo ni @clave-grupo":
-            "“%@”: a note can't start with @grupo or @clave-grupo",
+        "«%@»: una nota no puede empezar por @grupo, @clave-grupo ni @nombre":
+            "“%@”: a note can't start with @grupo, @clave-grupo or @nombre",
         "Puerto serie no válido: «%@» (sólo /dev/cu.* o /dev/tty.*)":
             "Invalid serial port: “%@” (only /dev/cu.* or /dev/tty.*)",
         "Puerto serie no válido: «%@» (sólo COMn)":
@@ -1822,6 +1824,8 @@ enum Ingles {
             "“%@”: “%@” can't go in the options (it would open another block)",
         "«%@»: el equipo, el usuario o el salto no pueden empezar por «-»":
             "“%@”: the host, user or jump host can't start with “-”",
+        "«%@»: el nombre no puede empezar por «-»":
+            "“%@”: the name can't start with “-”",
         "Conexión cancelada":
             "Connection cancelled",
         "no contesta en %@ s (¿está bloqueado?)":
@@ -2140,6 +2144,20 @@ enum Ingles {
         "Esperar prompt": "Wait for prompt",
         "Esperar texto": "Wait for text",
         "Pausa": "Pause",
+        "Escribe una orden en la pestaña y pulsa Intro": "Types a command in the tab and presses Enter",
+        "Espera a que el equipo vuelva a su prompt (como mucho «máx.» segundos)":
+            "Waits for the device to return to its prompt (at most “max.” seconds)",
+        "Espera a que salga un texto (expresión regular), como mucho «máx.» segundos":
+            "Waits for a text to appear (regular expression), at most “max.” seconds",
+        "Espera unos segundos sin mirar la salida": "Waits a few seconds without looking at the output",
+        "Una macro repite órdenes en la pestaña activa. Tras cada «Enviar», espera al prompt antes de seguir.":
+            "A macro repeats commands in the active tab. After each “Send”, it waits for the prompt before going on.",
+        "Ejemplo: Enviar «terminal length 0» → Esperar prompt → Enviar «show ip interface brief» → Esperar prompt.":
+            "Example: Send “terminal length 0” → Wait for prompt → Send “show ip interface brief” → Wait for prompt.",
+        "Esperar texto: sigue cuando aparece la expresión regular (p. ej. ^\\[OK\\]), como mucho los segundos de «máx.».":
+            "Wait for text: goes on when the regular expression appears (e.g. ^\\[OK\\]), at most the “max.” seconds.",
+        "● Grabar: escribe las órdenes en la pestaña y pulsa ■ en la barra; vuelves aquí con ellas.":
+            "● Record: type the commands in the tab and press ■ in the bar; you come back here with them.",
         "■ Parar la grabación": "■ Stop recording",
         "● Grabar macro en «%@»": "● Record macro in “%@”",
         "● Grabar macro": "● Record macro",
@@ -2392,7 +2410,6 @@ enum Ingles {
         "no se ha podido leer el Administrador de credenciales: escríbela tú": "Couldn't read Credential Manager: type the password yourself",
         "¿Guardar la %@contraseña de %@ en el Administrador de credenciales?": "Save the %@password for %@ in Credential Manager?",
         "%@%@ no guardada: el Administrador de credenciales no la ha aceptado%@\n": "%@%@ not saved: Credential Manager didn't accept it%@\n",
-        "Una orden por línea": "One command per line",
         "desplegado": "expanded",
         "plegado": "collapsed",
         "desplegado, %@ sesiones": "expanded, %@ sessions",
@@ -2466,10 +2483,6 @@ enum Ingles {
         // 1.0.0 · fuentes
         "Automático: el del tema (%@ pt)": "Automatic: the theme’s (%@ pt)",
         "Interlineado": "Line spacing",
-        "El archivo de resaltado necesita una sección rules": "The highlight file needs a rules section",
-        "Reglas de resaltado guardadas": "Highlight rules saved",
-        "Reglas en formato ChromaTerm YAML": "Rules in ChromaTerm YAML format",
-        "Editar reglas de resaltado": "Edit highlight rules",
         "Activar resaltado": "Enable highlighting",
         "Editar": "Edit",
         "Devolver pestaña": "Return tab",
@@ -2485,7 +2498,6 @@ enum Ingles {
         "Para la grabación antes de enviar órdenes en esa pestaña": "Stop recording before sending commands in that tab",
         "Espera al prompt de la sesión antes de grabar": "Wait for the session prompt before recording",
         "Pasos avanzados conservados": "Advanced steps are preserved",
-        "Calcular MD5": "Calculate MD5",
         "FTP requiere una conexión directa": "FTP requires a direct connection",
         "El archivo remoto cambió. Tu copia se conserva en %@.": "The remote file changed. Your copy is kept at %@.",
         "El texto supera el límite de edición o contiene caracteres NUL": "The text exceeds the editing limit or contains NUL characters",
@@ -2501,9 +2513,6 @@ enum Ingles {
         "Escribe una carpeta absoluta distinta de la de origen": "Enter an absolute folder different from the source",
         "Calculando MD5…": "Calculating MD5…",
         "Carpeta de destino para «%@»": "Destination folder for “%@”",
-        "Mover a otra carpeta": "Move to another folder",
-        "Conectar por FTP": "Connect over FTP",
-        "Explorador FTP": "FTP browser",
         "Espera al prompt de la sesión antes de enviar órdenes": "Wait for the session prompt before sending commands",
         "Ya hay un envío en curso": "Commands are already being sent",
         "El texto supera el límite de pegado de 100 KB": "The text exceeds the 100 KB paste limit",
@@ -2536,7 +2545,7 @@ enum Ingles {
         "instalada": "installed",
         "%@ (se instalará)": "%@ (will be installed)",
         "Editar sesión": "Edit session",
-        "El nombre es obligatorio y no puede llevar espacios ni * ? !": "The name is required and cannot contain spaces or * ? !",
+        "El nombre es obligatorio": "The name is required",
         "No se puede leer el archivo de sesiones: %@": "Can’t read the sessions file: %@",
         "No se puede guardar: %@": "Can’t save: %@",
         "Sesión «%@» guardada": "Session “%@” saved",
@@ -2554,21 +2563,12 @@ enum Ingles {
         "No hay pestañas SSH o Telnet abiertas": "No SSH or Telnet tabs are open",
         "Comando enviado a %@ pestañas": "Command sent to %@ tabs",
         "Subir archivo": "Upload file",
-        "Ruta del archivo local": "Local file path",
-        "Doble clic: abrir carpeta o descargar archivo": "Double-click: open folder or download file",
         "Explorador SFTP": "SFTP explorer",
         "Conectando…": "Connecting…",
-        "No se puede conectar: %@": "Can’t connect: %@",
         "Leyendo…": "Reading…",
         "No se puede leer la carpeta: %@": "Can’t read the folder: %@",
         "Nombre no válido: «%@»": "Invalid name: “%@”",
-        "Descargando «%@»…": "Downloading “%@”…",
-        "Descargando «%@»": "Downloading “%@”",
-        "Descargado en %@": "Downloaded to %@",
-        "No se puede descargar «%@»: %@": "Can’t download “%@”: %@",
-        "Subiendo «%@»": "Uploading “%@”",
         "Subido «%@»": "Uploaded “%@”",
-        "No se puede subir «%@»: %@": "Can’t upload “%@”: %@",
         "Abrir explorador SFTP": "Open SFTP browser",
         "FTP no disponible aún en la versión de Windows": "FTP isn’t available yet in the Windows version",
         "Túneles SSH": "SSH tunnels",
@@ -2614,6 +2614,16 @@ enum Ingles {
         "Terminal NetDeck no ha podido iniciar Windows App Runtime 1.5: %@": "Terminal NetDeck couldn’t start Windows App Runtime 1.5: %@",
         "Terminal NetDeck no ha podido cargar el Windows App Runtime que lleva dentro (código %@).": "Terminal NetDeck couldn’t load its bundled Windows App Runtime (code %@).",
         "Queda una copia en botones.txt.anterior.": "A copy is kept in botones.txt.anterior.",
+        "%@ iguales a otro": "%@ identical to another",
+        "%@ con el mismo nombre que otro": "%@ with the same name as another",
+        "Botones repetidos en su categoría: %@ — %@": "Repeated buttons in their category: %@ — %@",
+        "Repite a otro botón de su categoría": "Repeats another button in its category",
+        "Quitar los repetidos": "Remove repeats",
+        "%@ quitados · pulsa «Guardar»": "%@ removed · press «Save»",
+        "Quita los botones iguales a otro de su categoría (mismo nombre, modo y orden). Los que sólo se llaman igual se quedan.": "Removes buttons identical to another in their category (same name, mode and command). Ones that only share the name stay.",
+        "%@ botones repetidos quitados": "%@ repeated buttons removed",
+        "Ya hay un botón igual en «%@»: «%@»": "There's already an identical button in «%@»: «%@»",
+        "Ojo: ya hay otro «%@» en «%@»": "Note: there's already another «%@» in «%@»",
         "No se puede comprobar: %@": "Can’t check: %@",
         "Actualización disponible: %@": "Update available: %@",
         "Se descargará de github.com, se comprobarán el sha256 y la firma y Windows pedirá permisos de administrador. No se instala nada sin tu clic.": "It will be downloaded from github.com, its sha256 and signature will be checked, and Windows will ask for administrator permission. Nothing is installed without your click.",
@@ -2650,13 +2660,6 @@ enum Ingles {
         "✗ sin prompt de usuario en 30s": "✗ no user prompt in 30 s",
         "✗ sin prompt de contraseña en 30s": "✗ no password prompt in 30 s",
         "✓ login completado": "✓ login completed",
-        "Pasos avanzados →": "Advanced steps →",
-        "← Órdenes simples": "← Simple commands",
-        "Añadir paso": "Add step",
-        "Eliminar paso": "Remove step",
-        "Pausa (s)": "Pause (s)",
-        "Tiempo (s)": "Time (s)",
-        "Orden": "Command",
         "Llavero de Windows": "Windows Credential Store",
         "Gestionar contrase\u{00F1}as\u{2026}": "Manage passwords\u{2026}",
         "Nombre de la credencial": "Credential name",
@@ -2727,7 +2730,6 @@ enum Ingles {
         "Mostrar la barra de botones": "Show the button bar",
         "Muestra": "Sample",
         "Nueva sesi\u{00F3}n en este grupo": "New session in this group",
-        "Otros": "Others",
         "Pulsa un tema y se aplica al momento a toda la app: barras, pesta\u{00F1}as, barra lateral y terminal.": "Click a theme and it applies at once to the whole app: bars, tabs, sidebar and terminal.",
         "Reconectar (Ctrl+May\u{00FA}s+R)": "Reconnect (Ctrl+Shift+R)",
         "Renombrar la pesta\u{00F1}a": "Rename the tab",
@@ -2798,5 +2800,35 @@ enum Ingles {
         "Cerrar pestaña (Ctrl+Mayús+W)": "Close tab (Ctrl+Shift+W)",
         "La terminal local también se abre con Ctrl+Mayús+T o con el botón de terminal de la barra.":
             "The local terminal also opens with Ctrl+Shift+T or the terminal button in the bar.",
+        // (explorador de Windows: copias, selección múltiple y contraseña FTP)
+        "%@ elementos borrados": "%@ items deleted",
+        "Contraseña de %@": "Password for %@",
+
+
+        // Windows · textos propios de la app de Windows que no tenían inglés (asistente de inicio y pegado seguro)
+        "En unos pasos eliges el tema, las fuentes, cómo se tratan las contraseñas y el resaltado de la salida. Todo se aplica al momento y se puede cambiar después en Ajustes.":
+            "In a few steps you choose the theme, the fonts, how passwords are handled and output highlighting. Everything applies at once and can be changed later in Settings.",
+        "Haz clic en uno para usarlo: toda la app lo adopta al momento. Puedes cambiarlo cuando quieras en Ajustes.":
+            "Click one to use it: the whole app switches to it at once. You can change it any time in Settings.",
+        "La del terminal y la de la interfaz. Se pueden cambiar cuando quieras en Ajustes → Fuentes.":
+            "The terminal font and the interface font. You can change them any time in Settings → Fonts.",
+        "Recomendadas por tus temas": "Recommended by your themes",
+        "Siempre en el llavero de la app. Se pueden cambiar cuando quieras en Ajustes → Contraseñas.":
+            "Always in the app's keychain. You can change them any time in Settings → Passwords.",
+        "Al abrir SSH o SFTP usa solo la contraseña asignada a esa sesión y a cada salto. Si falta, te la pide; Telnet se inicia a mano. Si no vale, te la pide a ti (no se bloquea).":
+            "When opening SSH or SFTP, only the password assigned to that session and each jump host is used. If missing, you are asked; Telnet starts manually. If it is wrong, you are asked (nothing gets locked).",
+        "Equipos (ssh / telnet desde una sesión)": "Devices (ssh / telnet from a session)",
+        "Colores en la salida de los equipos, como ChromaTerm: interfaces, IPs, estados, dBm, errores, prompts…":
+            "Colors in device output, like ChromaTerm: interfaces, IPs, states, dBm, errors, prompts…",
+        "sesión automática": "automatic for sessions",
+        "sesión a mano": "manual for sessions",
+        "equipos": "devices",
+        "sí": "yes",
+        "no": "no",
+        "Todo se ha aplicado ya. Haz clic en tu sesión para conectar.":
+            "Everything has been applied. Click your session to connect.",
+        "En «%@», línea a línea.": "In “%@”, line by line.",
+        "En «%@». Las marcadas con ⚠ son órdenes peligrosas: revísalas antes de continuar.":
+            "In “%@”. Lines marked ⚠ are dangerous commands: review them before continuing.",
 ]
 }

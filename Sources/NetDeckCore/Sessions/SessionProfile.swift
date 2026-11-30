@@ -32,8 +32,10 @@ public struct SessionProfile: Identifiable, Hashable, Sendable {
     }
 
     public var id: String { name }
-    /// Alias del «Host».
+    /// Alias del «Host» (lo que guardan saltos, listas, favoritas, recientes, túneles y espacios).
     public var name: String
+    /// «# @nombre …»: el nombre que se ve (con espacios); nil = el alias.
+    public var label: String?
     public var hostName: String?
     public var user: String?
     public var port: Int?
@@ -73,6 +75,18 @@ public struct SessionProfile: Identifiable, Hashable, Sendable {
     }
 
     public var endpoint: Endpoint { Endpoint(user: user, host: hostName ?? name, port: port) }
+
+    /// Lo que se ve en listas, menús y pestañas: el «# @nombre» o, sin él, el alias.
+    public var displayName: String { label ?? name }
+
+    /// ¿Encaja con lo buscado en la lista de sesiones? (nombre, alias, equipo, usuario, descripción, grupo, tipo o
+    /// puerto serie, sin mirar mayúsculas)
+    public func matches(_ query: String) -> Bool {
+        let q = query.trimmed
+        return q.isEmpty || [displayName, name, endpoint.description, user ?? "", summary ?? "", group ?? "",
+                             transport.label, transport.rawValue, serial?.device ?? ""]
+            .contains { $0.localizedCaseInsensitiveContains(q) }
+    }
 
     /// Usuario con el que entra ssh: el de la sesión o, si no dice, el del Mac.
     public var effectiveUser: String { user ?? NSUserName() }

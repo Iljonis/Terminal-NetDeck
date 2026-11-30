@@ -4,6 +4,7 @@ import Foundation
 /// gana, «Include» (relativo a ~/.ssh) y «Match» ignorado. Más las anotaciones de NetDeck en comentarios:
 ///   # @grupo X          las sesiones que vienen detrás van al grupo X (un comentario no cierra el bloque)
 ///   # @clave-grupo X    contraseña con nombre del grupo
+///   # @nombre X         (dentro del bloque) el nombre que se ve, con espacios (el «Host» sigue siendo el alias)
 ///   # @clave X          (dentro del bloque) contraseña con nombre de esa sesión
 ///   # @desc …           (dentro del bloque) descripción
 ///   # @antiguo          (dentro del bloque) algoritmos antiguos
@@ -99,6 +100,7 @@ public struct SSHConfigParser: Sendable {
             namedCredential: note("clave"),
             legacy: note("antiguo") != nil,
             serial: note("serie").flatMap(SerialLine.init(annotation:)))
+        p.label = note("nombre").flatMap { $0.isEmpty || $0 == alias ? nil : $0 }
         p.hasProxyCommand = opt["proxycommand"].map { $0.lowercased() != "none" } ?? false
         for k in TerminalProfile.keys { if let v = note(k) { p.terminal.read(k, v, session: alias) } }
         return p

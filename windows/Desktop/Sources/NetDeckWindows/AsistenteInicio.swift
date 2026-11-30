@@ -1,6 +1,5 @@
 import Foundation
 import NetDeckCore
-import struct UWP.FontWeight
 import class WindowsFoundation.Uri
 import WinUI
 
@@ -436,7 +435,7 @@ final class AsistenteInicio {
             guard let modo = PasswordAutomation.Mode(rawValue: valor) else { return }
             self?.aplicar { $0.modoClaveEquipo = modo }
         })
-        contenido.children.append(small(L("Nunca la de otro usuario: con «ssh root@…» o «Username: pepe», solo una guardada de ese usuario.")))
+        contenido.children.append(small(L("Nunca la de otro usuario: con «ssh root@…» o «Username: pepe», sólo una guardada de ese usuario.")))
     }
 
     private func buildResaltado() {
@@ -467,40 +466,9 @@ final class AsistenteInicio {
         muestra.fontSize = Double(ajustes.tamano)
         muestra.foreground = EstiloMac.pincel(tema.text)
         fondo.background = EstiloMac.pincel(tema.solid.background)
-        muestra.inlines.clear()
-        let h = Highlighter(rules: cfg.rules, palette: cfg.palette)
-        let ejemplo = """
-            admin@core-01> show interfaces terse | match "xe-|ae"
-            xe-0/0/0   up   up     inet 192.0.2.1/30
-            xe-0/0/1   up   down
-            core-01#show ip bgp summary
-            192.0.2.2   4  65001   1234   1200   Established
-            Rx power: -27.80 dBm   Tx power: -2.10 dBm
-            CRC errors 15, input errors 3, 0 drops
-            2026-10-13 14:51:02 %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down
-            """
-        func incluir(_ texto: Substring, _ estilo: HighlightStyle? = nil) {
-            guard !texto.isEmpty else { return }
-            let run = Run()
-            run.text = String(texto)
-            if let color = estilo?.foreground.flatMap({ cfg.palette[$0] ?? RGB(hex: $0) }) {
-                run.foreground = EstiloMac.pincel(color)
-            }
-            if estilo?.bold == true { run.fontWeight = FontWeight(weight: 700) }
-            if estilo?.italic == true { run.fontStyle = .init(rawValue: 2) }
-            if estilo?.underline == true { run.textDecorations = .init(rawValue: 1) }
-            muestra.inlines.append(run)
-        }
-        for linea in ejemplo.components(separatedBy: "\n") {
-            var cursor = linea.startIndex
-            for (rango, estilo) in ajustes.resaltado ? h.styledRuns(linea) : [] {
-                incluir(linea[cursor..<rango.lowerBound])
-                incluir(linea[rango], estilo)
-                cursor = rango.upperBound
-            }
-            incluir(linea[cursor...])
-            incluir("\n"[...])
-        }
+        // (la misma muestra y los mismos trozos que Ajustes y el Mac: `HighlightSample`)
+        MuestraResaltado.pintar(muestra, HighlightSample.text,
+                                con: ajustes.resaltado ? Highlighter(rules: cfg.rules, palette: cfg.palette) : nil, paleta: cfg.palette)
     }
 
     private func buildFirst() {

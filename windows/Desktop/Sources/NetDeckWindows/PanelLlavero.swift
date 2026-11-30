@@ -362,7 +362,7 @@ final class PanelLlavero {
         guard let ref = origen else { return }
         guard pendienteBorrar == ref else {
             pendienteBorrar = ref
-            aviso.text = [L("\u{00BF}Borrar \u{00AB}%@\u{00BB} del Llavero de Windows?").replacingOccurrences(of: "%@", with: ref.account),
+            aviso.text = [L("\u{00BF}Borrar \u{00AB}\(ref.account)\u{00BB} del Llavero de Windows?"),
                           usoDe?(ref), L("Las asignaciones que la usen quedarán sin contraseña guardada."),
                           L("No se puede deshacer.")].compactMap { $0 }.joined(separator: "\n")
             return

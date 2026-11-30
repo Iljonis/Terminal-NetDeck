@@ -12,7 +12,7 @@ or Spanish.
 [![Download for macOS](https://img.shields.io/badge/macOS-Terminal--NetDeck.dmg-ff2e88?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 [![Download for Windows](https://img.shields.io/badge/Windows-Setup.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-Current version: **[v1.1.1](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.1.1)** · macOS 15 or later
+Current version: **[v1.2.0](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.0)** · macOS 15 or later
 (Apple silicon) · Windows 10 (2004) and Windows 11 x64 · open source (MIT)
 
 [![Latest release](https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?label=version&color=ff2e88)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
@@ -60,12 +60,21 @@ scripting language: macros, buttons and device lists cover that ground.
 2. Allow it once (it isn't notarized): `sudo xattr -cr "/Applications/Terminal NetDeck.app"`.
 3. Open it: the setup assistant configures sessions, theme, font, passwords and highlighting.
 
-**On Windows 10/11:** download `Terminal-NetDeck-1.1.1-Setup.exe` from the same
+**On Windows 10/11:** download `Terminal-NetDeck-1.2.0-Setup.exe` from the same
 [page](https://github.com/Iljonis/Terminal-NetDeck/releases/latest) and run it. There's also an `.msi` and a portable
 `.zip` (no install, no administrator rights); all three carry everything they need. Details in [Windows](#windows).
 
 Rather build it? `git clone https://github.com/Iljonis/Terminal-NetDeck.git && cd Terminal-NetDeck && ./install.sh`
 (macOS 15.6+ and Swift 6.2). Full details in [Installation](#installation--first-run-on-macos-15-sequoia).
+
+## New in 1.2.0
+
+- **Repeated buttons:** the editor marks buttons identical to another in their category and removes them with
+  «Remove repeats».
+- **Session names with spaces** («Core 01 Madrid»); renaming a saved session keeps its jumps and favourites working.
+- **Clearer macros:** help with a four-step example and which tab «Play here» targets.
+- **Windows, like the Mac:** SFTP/FTP explorer with transfers, multi-selection and folder tree; macros editor;
+  fully customizable themes and highlighting (rule editor, save and export themes); neon glow.
 
 ## New in 1.1.1
 
@@ -186,7 +195,9 @@ name, the app keeps that entry and tells you. External files are not rewritten; 
 - **Safe paste:** line by line, waiting for the prompt; it stops on CLI errors, pagers, unconfirmed dangerous commands
   (`reload`, `delete`…) or a password prompt.
 - **Device lists:** the same command on many devices behind a jump host, trying the password one device at a time.
-- **Macros:** record, edit and replay commands, wait for the prompt or some text and add pauses.
+- **Macros:** record, edit and replay commands, wait for the prompt or some text and add pauses, in the active
+  tab or in every MultiExec tab. Example: Send “terminal length 0” → Wait for prompt → Send
+  “show ip interface brief” → Wait for prompt.
 - **Button bar** with categories, F1–F12 keys and placeholders like `{{vlan=100}}`. Settings → Buttons **exports**
   them to a `.txt` to hand to a colleague and **imports** theirs (merged with yours without duplicates, or replacing
   them). Passwords never travel: only the name they're saved under in the Keychain.

@@ -104,6 +104,9 @@ public struct Theme: Identifiable, Hashable, Sendable {
     public var uiFonts: [String] = []
     /// «brillo = sí»: el halo de neón también fuera del estilo neón (los Neon Glass, de cristal).
     public var glowing = false
+    /// Con halo de neón: el estilo de NetDeck o «brillo = sí». Sin ajuste propio y también con «Reducir transparencia»
+    /// (`solid` conserva `glowing`). Lo pintan las dos apps (`NeonGlow` en Windows).
+    public var glows: Bool { style == .neon || glowing }
     /// «tinte = #rrggbbaa»: el color del cristal de pestañas y botones (si no, el gris de macOS).
     public var glassTint: RGB?
     /// Los 16 colores ANSI tal cual (si no, salen de los del tema).

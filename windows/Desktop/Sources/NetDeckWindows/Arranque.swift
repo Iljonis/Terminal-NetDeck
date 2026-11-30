@@ -127,11 +127,14 @@ enum Arranque {
         }
     }
 
+    /// La carpeta `Fonts` junto al ejecutable, con las redistribuibles (Ajustes → Fuentes también las cuenta).
+    static var carpetaFuentes: URL {
+        URL(fileURLWithPath: CommandLine.arguments.first ?? "").deletingLastPathComponent().appendingPathComponent("Fonts", isDirectory: true)
+    }
+
     /// Las fuentes redistribuibles se cargan en privado para esta app, sin registrarlas en Windows.
     private static func cargarFuentesIncluidas() {
-        let carpeta = URL(fileURLWithPath: CommandLine.arguments.first ?? "")
-            .deletingLastPathComponent().appendingPathComponent("Fonts", isDirectory: true)
-        guard let archivos = try? FileManager.default.contentsOfDirectory(at: carpeta, includingPropertiesForKeys: nil) else { return }
+        guard let archivos = try? FileManager.default.contentsOfDirectory(at: carpetaFuentes, includingPropertiesForKeys: nil) else { return }
         for archivo in archivos where archivo.pathExtension.lowercased() == "ttf" {
             let ruta = Array(archivo.path.utf16) + [0]
             ruta.withUnsafeBufferPointer { buffer in

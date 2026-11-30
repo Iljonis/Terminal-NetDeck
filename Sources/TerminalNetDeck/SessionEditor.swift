@@ -138,7 +138,7 @@ struct SessionEditor: View {
 
     private func matches(_ s: EditableSession) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return q.isEmpty || [s.name, s.host, s.user, s.summary, s.group, s.kind.label, s.serial.device]
+        return q.isEmpty || [s.name, s.label, s.host, s.user, s.summary, s.group, s.kind.label, s.serial.device]
             .contains { $0.lowercased().contains(q) }
     }
 
@@ -171,7 +171,7 @@ struct SessionEditor: View {
             Image(systemName: s.kind.icon(jump: !s.jump.isEmpty))
                 .font(.system(size: 10)).foregroundStyle(SwiftUI.Color(on ? t.onTab : t.accent2)).frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
-                Text(s.name).font(t.ui(12, .semibold)).lineLimit(1)
+                Text(s.displayName).font(t.ui(12, .semibold)).lineLimit(1)
                 Text(endpoint(s)).font(t.ui(9.5)).opacity(0.7).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -228,7 +228,7 @@ struct SessionEditor: View {
 
     private func form(_ i: Int) -> some View {
         let s = $file.sessions[i]
-        let others = file.sessions.map(\.name).filter { $0 != file.sessions[i].name }
+        let others = file.sessions.filter { $0.name != file.sessions[i].name }
         return Form {
             Section {
                 HStack {
@@ -237,9 +237,22 @@ struct SessionEditor: View {
                         ForEach(file.groups, id: \.self) { g in Button(g) { file.sessions[i].group = g } }
                     } label: { Image(systemName: "chevron.down.circle") }.fixedSize()
                 }
-                LabeledContent(L("Nombre")) { TextField("", text: s.name, prompt: Text(L("core-01 (sin espacios)"))).frame(maxWidth: 380) }
-                if !EditableSession.isValidName(file.sessions[i].name) {
-                    Text(L("Sin espacios ni * ? ! (es el nombre que usa ssh)")).font(.caption).foregroundStyle(SwiftUI.Color(t.bad))
+                LabeledContent(L("Nombre")) {
+                    // (una ya guardada conserva su alias: renombrar sólo cambia lo que se ve)
+                    TextField("", text: Binding(get: { file.sessions[i].displayName },
+                                                set: { v in
+                                                    let id = file.sessions[i].id
+                                                    file.setDisplayName(v, at: i, keepAlias: saved.sessions.contains { $0.id == id })
+                                                }),
+                              prompt: Text(L("core-01 o Core 01 Madrid"))).frame(maxWidth: 380)
+                }
+                if file.sessions[i].name.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text(L("El nombre es obligatorio")).font(.caption).foregroundStyle(SwiftUI.Color(t.bad))
+                } else if !EditableSession.isValidName(file.sessions[i].name) {         // (un alias escrito a mano en el archivo)
+                    Text(L("«\(file.sessions[i].name)»: el alias para ssh no puede llevar espacios ni * ? !"))
+                        .font(.caption).foregroundStyle(SwiftUI.Color(t.bad))
+                } else if !file.sessions[i].label.isEmpty {
+                    Text(L("Alias para ssh y saltos: «\(file.sessions[i].name)»")).font(.caption).foregroundStyle(.secondary)
                 }
                 LabeledContent(L("Descripción")) { TextField("", text: s.summary, prompt: Text("opcional")).frame(maxWidth: 380) }
                 Toggle(L("⏻ Abrir al arrancar (sólo una; ⌥⌘K la abre cuando quieras)"), isOn: Binding(
@@ -261,8 +274,8 @@ struct SessionEditor: View {
                 if k.isNetwork, k != .ftp {
                     ThemedPicker(L("Saltar por"), selection: s.jump) { o in
                         o.append(("", L("Directo")))
-                        if !file.sessions[i].jump.isEmpty, !others.contains(file.sessions[i].jump) { o.append((file.sessions[i].jump, file.sessions[i].jump)) }
-                        for x in others { o.append((x, x)) }
+                        if !file.sessions[i].jump.isEmpty, !others.contains(where: { $0.name == file.sessions[i].jump }) { o.append((file.sessions[i].jump, file.sessions[i].jump)) }
+                        for x in others { o.append((x.name, x.displayName)) }
                     }
                 }
                 if k == .ssh, !file.sessions[i].jump.isEmpty {
@@ -567,7 +580,7 @@ struct SessionEditor: View {
 
     private func delete() {
         guard let i = index else { return }
-        let id = file.sessions[i].id, name = file.sessions[i].name
+        let id = file.sessions[i].id, name = file.sessions[i].displayName
         Task {
             guard await ThemedAlert.confirm(L("¿Borrar la sesión «\(name)»?"), message: L("Se quita al pulsar «Guardar» (queda una copia en ssh_config.anterior). Su contraseña del Llavero no se toca."), ok: L("Borrar"), destructive: true) else { return }
             // (por su id: mientras se preguntaba, la lista pudo cambiar)

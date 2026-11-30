@@ -32,6 +32,80 @@ enum SelectorArchivos {
         return URL(fileURLWithPath: String(decoding: ruta.prefix { $0 != 0 }, as: UTF16.self))
     }
 
+    /// Varios archivos a la vez («Importar .tema…» del Mac). Con uno, el búfer trae su ruta; con varios, la carpeta y
+    /// detrás cada nombre, separados por un 0 y con dos al final.
+    // no verificado en Windows
+    static func abrirVarios(titulo: String, tipo: String, patron: String, owner: HWND) throws -> [URL] {
+        var dialogo = OPENFILENAMEW()
+        dialogo.lStructSize = DWORD(MemoryLayout<OPENFILENAMEW>.size)
+        dialogo.hwndOwner = owner
+        dialogo.nFilterIndex = 1
+        dialogo.Flags = DWORD(OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_ALLOWMULTISELECT)
+        var ruta = [WCHAR](repeating: 0, count: 65536)
+        let filtro = Array("\(tipo)\0\(patron)\0".utf16) + [0]
+        let nombre = Array(titulo.utf16) + [0]
+        let elegido = ruta.withUnsafeMutableBufferPointer { buffer in
+            filtro.withUnsafeBufferPointer { filtro in
+                nombre.withUnsafeBufferPointer { nombre in
+                    dialogo.lpstrFile = buffer.baseAddress
+                    dialogo.nMaxFile = DWORD(buffer.count)
+                    dialogo.lpstrFilter = filtro.baseAddress
+                    dialogo.lpstrTitle = nombre.baseAddress
+                    return GetOpenFileNameW(&dialogo)
+                }
+            }
+        }
+        guard elegido else {
+            let error = CommDlgExtendedError()
+            if error != 0 { throw RemoteError(L("No se puede abrir el selector de archivos (Windows: \(error))")) }
+            return []
+        }
+        // (hasta el primer 0 doble: «carpeta\0a.tema\0b.tema\0\0» o «C:\…\a.tema\0\0»)
+        var trozos: [String] = []
+        var actual: [WCHAR] = []
+        for c in ruta {
+            if c != 0 { actual.append(c); continue }
+            if actual.isEmpty { break }
+            trozos.append(String(decoding: actual, as: UTF16.self))
+            actual = []
+        }
+        guard let primero = trozos.first else { return [] }
+        if trozos.count == 1 { return [URL(fileURLWithPath: primero)] }
+        let carpeta = URL(fileURLWithPath: primero, isDirectory: true)
+        return trozos.dropFirst().map { carpeta.appendingPathComponent($0) }
+    }
+
+    /// «Guardar como» con un nombre propuesto («Exportar .tema…»); nil si se cancela. Si ya existe, Windows pregunta.
+    // no verificado en Windows
+    static func guardar(titulo: String, tipo: String, patron: String, nombre propuesto: String, owner: HWND) -> URL? {
+        var dialogo = OPENFILENAMEW()
+        dialogo.lStructSize = DWORD(MemoryLayout<OPENFILENAMEW>.size)
+        dialogo.hwndOwner = owner
+        dialogo.nFilterIndex = 1
+        dialogo.Flags = DWORD(OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR)
+        var ruta = [WCHAR](repeating: 0, count: 32768)
+        for (i, c) in propuesto.utf16.prefix(ruta.count - 1).enumerated() { ruta[i] = c }
+        let filtro = Array("\(tipo)\0\(patron)\0".utf16) + [0]
+        let nombre = Array(titulo.utf16) + [0]
+        let defecto = Array((patron.components(separatedBy: ".").last ?? "").utf16) + [0]
+        let elegido = ruta.withUnsafeMutableBufferPointer { buffer in
+            filtro.withUnsafeBufferPointer { filtro in
+                nombre.withUnsafeBufferPointer { nombre in
+                    defecto.withUnsafeBufferPointer { ext in
+                        dialogo.lpstrFile = buffer.baseAddress
+                        dialogo.nMaxFile = DWORD(buffer.count)
+                        dialogo.lpstrFilter = filtro.baseAddress
+                        dialogo.lpstrTitle = nombre.baseAddress
+                        dialogo.lpstrDefExt = ext.baseAddress
+                        return GetSaveFileNameW(&dialogo)
+                    }
+                }
+            }
+        }
+        guard elegido else { return nil }
+        return URL(fileURLWithPath: String(decoding: ruta.prefix { $0 != 0 }, as: UTF16.self))
+    }
+
     static func carpeta(titulo: String, owner: HWND) -> URL? {
         var dialogo = BROWSEINFOW()
         dialogo.hwndOwner = owner

@@ -84,11 +84,11 @@ El cuerpo del PR tenía errores: los modos de botón son los MISMOS que en el Ma
 `SessionExport`, `OpenWindows`, `GroupTree`, `JumpBatchRunner`, `MacroLibrary`, `TunnelLibrary` ya están en NetDeckCore: sólo falta la interfaz. Las ~15 claves sin inglés son 15 de 664.
 Falta de verdad (interfaz, B): menú contextual del terminal (clic derecho), selección por palabra/línea, reporte de ratón (vim/tmux/mc), reabrir pestañas y ventanas, posición de ventana, aviso al cerrar con conexiones,
 atajo cerrar ventana, pantalla de bienvenida y aviso de salida nueva, suavizado de fuente, gestión de grupos (renombrar, quitar, contraseña de grupo, subir/bajar), exportar sesiones JSON/CSV, importar/exportar botones.txt,
-exportar `.tema`, duplicar túnel/macro y subir/bajar pasos, SFTP (selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers`), editor de resaltado con vista previa, efecto CRT, ruta del ssh_config editable,
+exportar `.tema`, duplicar túnel (macros: duplicar, subir/bajar pasos y «En MultiExec», hechos el 2026-11-27 sin compilar), SFTP (arrastrar y soltar, «Enviar a…», elegir carpeta al descargar, panel del MD5; selección múltiple, cola, `verifyTransfers`, árbol y contraseña FTP hechos el 2026-11-30 sin compilar), editor de resaltado con vista previa, efecto CRT, ruta del ssh_config editable,
 detección de alto contraste de Windows (el Mac usa `Theme.solid`), Jump List. «Nueva ventana» lanza otro proceso: no comparten estado ni `moveTab` y escriben a la vez los mismos archivos (a verificar).
 Ocho extracciones baratas a NetDeckCore con tests en el Mac (hacerlas primero, luego la interfaz): `MacroReport/PasteReport.summary`, operaciones de grupo en `SessionFile` (renameGroup/removeGroup/setGroupCredential),
 `ButtonImport`, `ButtonPlan.make` (Windows hoy escribe la contraseña a mano en `.pass`/`.login` en vez de `InputScript.login` y la política de `CredentialLedger`), `TabStrip<ID>`, `HighlightSetup`, `OpenTabsStore` + `CloseGuard`,
-`Macro.copy`/`Tunnel.copy`/`MacroSteps.move`. Luego: `RemoteListing`, `TransferJob/TransferCenter`, `SavedList.jumpList`. Cada una deja el Mac igual y exige `./test.sh` + demo allí.
+`Tunnel.copy` (`MacroLibrary.duplicate` y `Macro.moveStep`, ya hechos). Luego: `RemoteListing`, `TransferJob/TransferCenter`, `SavedList.jumpList`. Cada una deja el Mac igual y exige `./test.sh` + demo allí.
 
 ### F. Antes de fusionar a main
 - Pasada completa en el Mac (`./test.sh` + `tools/verificar_demo.sh`): `./test.sh` ya está en verde con estos cambios; falta la demo (la hace el autor).

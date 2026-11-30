@@ -8,7 +8,9 @@ public enum SessionExport {
 
     struct Entry: Codable {
         var grupo: String
+        /// El nombre que se ve; `alias`, el «Host» si es otro (los «salto» lo nombran a él).
         var nombre: String
+        var alias: String?
         var tipo: String
         var descripcion: String?
         var equipo: String?
@@ -41,7 +43,8 @@ public enum SessionExport {
     public static func json(_ sessions: [EditableSession]) -> Data {
         func opt(_ s: String) -> String? { s.isEmpty ? nil : s }
         let doc = Document(formato: format, version: 1, sesiones: sessions.map { s in
-            Entry(grupo: s.group, nombre: s.name, tipo: s.kind.annotation, descripcion: opt(s.summary), equipo: opt(s.host),
+            Entry(grupo: s.group, nombre: s.displayName, alias: s.savedLabel == nil ? nil : s.name,
+                  tipo: s.kind.annotation, descripcion: opt(s.summary), equipo: opt(s.host),
                   usuario: opt(s.user), puerto: opt(s.port), salto: opt(s.jump), clave: opt(s.credential),
                   claveFile: opt(s.keyFile), antiguo: s.legacy ? true : nil,
                   serie: s.kind == .serial ? s.serial.annotation : nil,
@@ -71,7 +74,7 @@ public enum SessionExport {
         return doc.sesiones.map { e in
             var f = SessionImporter.Found(group: e.grupo, original: e.nombre, host: e.equipo ?? "", user: e.usuario ?? "",
                                           port: e.puerto.flatMap { $0.isEmpty ? nil : $0 } ?? "22", jump: e.salto ?? "",
-                                          ref: e.nombre, summary: e.descripcion ?? "")
+                                          ref: e.alias ?? e.nombre, summary: e.descripcion ?? "")
             f.kind = SessionProfile.Transport(annotation: e.tipo) ?? .ssh
             f.keyFile = e.claveFile ?? ""
             f.legacy = e.antiguo ?? false

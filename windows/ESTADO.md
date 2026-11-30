@@ -1,3 +1,159 @@
+## 2026-11-30 · Mac · Explorador de Windows: transferencias, selección múltiple, árbol y contraseña FTP (sin compilar en Windows)
+
+- **Núcleo (con tests en `TransferRunTests.swift`):** lo que hacía la app del Mac sale a `Sources/NetDeckCore/Remote/TransferRun.swift`
+  y `FTPLogin.swift`: `TransferRun.bridge/download/upload` (las copias y su plan), `TransferReport` (cómo avisan del progreso a cada
+  interfaz), `TransferStatus` (estado, barra y texto de la fila: «en cola», «✓ … archivos · MD5 ✓», «cancelada»…), `TransferQueue.trim`
+  (tope de 30), `RemoteSelection` (clic, Ctrl/⌘, Mayús desde la última pulsada), `RemoteListing.tree` y `FTPLogin` (qué contraseña
+  guardada vale para FTP: la de usuario@equipo o la con nombre de la sesión, nunca la por defecto ni la de un salto). El Mac los usa sin
+  cambiar lo que hace (el rango con ⇧ sale ahora de la última fila pulsada, no de una cualquiera de las elegidas).
+- **Arreglo:** `localPlan` sacaba la ruta relativa quitando el principio de la ruta; si el recorrido daba otra forma de la misma carpeta
+  (`/var` y `/private/var`, o la unidad en Windows) subía a carpetas inventadas («conf/E9/conf/uno.cfg»). Ahora va por niveles.
+- **Windows:** `ColaTransferencias.swift` (la cola de todos los exploradores, por el `DispatcherQueue`, sin `MainActor`; clave
+  `verifyTransfers` como el Mac) y `PanelTransferencias.swift` (cabecera «TRANSFERENCIAS», «Comprobar MD5», «Quitar las acabadas», filas
+  con barra de 4 px hecha con `Grid` de dos columnas proporcionales y `Border`, sin controles de Microsoft.UI.Xaml.Controls.dll). En
+  `ExploradorSFTP.swift`: selección con Ctrl/Mayús (`GetKeyState`), «N elegidos» en `acento` y «⇅ TRANSFERENCIAS a/b» en el pie
+  (enseña u oculta el panel), descargar (también carpetas, a Descargas) y borrar (un solo aviso, `RemoteOps.removeRecursively` con
+  tope) sobre todo lo elegido, subir varios archivos con el selector (`abrirVarios`), carpetas desplegables con ▸ (se releen al
+  actualizar). `TarjetaClaveFTP.swift`: la tarjeta de la contraseña FTP dentro del explorador (440, `barra`, borde de `acento` al 40 %,
+  llave en `aviso`, aviso de que no va cifrado, «Guardarla en el Llavero como «…»», «Conectar»); antes se prueba la guardada que valga.
+  Se borra `PanelAccesoFTP.swift` (ya no se escribe el usuario: como en el Mac, el de la ruta, el de la sesión o el de Windows).
+  En la demo ni se prueban ni se guardan contraseñas.
+- **APIs comprobadas en los bindings de swift-winui 0.1.1** (no usadas antes aquí): `Grid.padding`, `PasswordBox.passwordChanged` y
+  `placeholderText`, `TappedRoutedEventArgs.handled`, `DoubleTappedRoutedEventArgs.handled`, `ToolTipService.setToolTip(_, nil)`.
+- **Sin verificar:** no compilado en Windows ni visto en pantalla. Dudas: que el clic en ▸ no elija la fila (`handled`), el ancho de la
+  barra con columnas de 0 estrellas y que `inlines` del pie se vacíe bien al pasar de «N elementos» a un aviso.
+- **Pendiente:** arrastrar y soltar (desde el Explorador de Windows y mover filas), «Enviar a…», elegir carpeta al descargar, el panel
+  del MD5 con «Comparar»; tras borrar, renombrar o crear carpeta se pliega el árbol (el Mac lo conserva). `ExploradorSFTP.swift` sigue
+  pasando del tope de SwiftLint (1156 líneas; ya pasaba con 1005).
+
+## 2026-11-30 · Mac · Pulido de paridad: neón, Ajustes e inglés de Windows (sin compilar en Windows)
+
+- **Inglés:** `IdiomaTests.todoElCodigoEstaTraducido` lee también `windows/Desktop/Sources` (con los `\u{…}` de ese código como su
+  carácter) y exige más de 300 claves de allí: antes ningún test veía los textos de Windows y 17 salían en castellano (asistente de
+  inicio, pegado seguro). Las `L("…%@…").replacingOccurrences` (Llavero, Login) pasan a interpolación: su clave llevaba «%%@».
+- **Neón (`EstiloMac`):** `lineaNeon` con cuatro orillas; `separador` (la `NeonLine` del panel: línea al 35 %, halo al 60 %, r3) en
+  la barra lateral, su pie y la barra de botones; `conBarra` (barra de 2 px con halo, acento, r3) en la sesión elegida y, al pasar el
+  ratón y sólo si el tema brilla, en las opciones de `MenuLista` y `MenuNuevo`, que llevan también la raya de 2 px (`rayaMenu`, acento
+  al 80 %); el ● de REC parpadea cada segundo (`VistaTerminal.parpadear`).
+- **Ajustes:** fondo de los trozos en las muestras del resaltado con `TextHighlighter` (posiciones de `HighlightSample.backgrounds`,
+  núcleo con tests); `InstalledFonts` (núcleo con tests; en Windows, el registro de HKLM/HKCU y la carpeta Fonts de la app) para
+  marcar «(no instalada)» y avisar «… no está instalada: se usa Cascadia Mono»; el terminal cae en Cascadia Mono si falta la elegida.
+- **Distinto a propósito / pendiente:** «Trazo fino» (WinUI no deja elegir el suavizado); «Efecto CRT» espera a que Windows tenga la
+  portada; `NeonLabel` no tiene equivalente; los `MenuFlyout` nativos quedan sin raya ni barra.
+- **APIs:** `TextBlock.textHighlighters`, `TextHighlighter` (`background`, `ranges`), `WinUI.TextRange`, `StackPanel.spacing` y
+  `UIElement.dispatcherQueue` + `opacity`, comprobadas en los bindings de swift-winui 0.1.1 (73d5d19); `RegOpenKeyExW`/`RegEnumValueW`,
+  como en `SerialLine`. Nada de Microsoft.UI.Xaml.Controls.dll nuevo.
+- **Sin verificar:** no compilado en Windows ni visto en pantalla. Dudas: que `TextBlock.text` devuelva el texto de los `Run` (si no,
+  no sale ningún fondo, sin romper nada), que los halos con márgenes negativos no se recorten (el de la fila elegida, en el borde del
+  `ScrollViewer`) y que la raya de los menús quede pegada arriba (va dentro del relleno propio del `FlyoutPresenter`).
+
+## 2026-11-27 · Mac · Nombres de sesión con espacios en las dos apps (sin compilar en Windows)
+
+- **Causa:** el nombre de la sesión era el alias del `Host` del ssh_config y ssh separa los patrones de `Host` por espacios
+  (`Host Core 01` son dos equipos) y trata `* ? !` como comodines. Por eso `EditableSession.isValidName` (`SessionFile.swift`) los
+  rechazaba, y con él `SessionFile.problems`, el editor del Mac y `saveSession` de Windows.
+- **Arreglo en el núcleo:** el nombre que se ve va en `# @nombre Core 01 Madrid` y el `Host` sigue siendo un alias válido
+  (`Core-01-Madrid`, con `SessionImporter.validName` y sin repetir otro). `EditableSession.setDisplayName`/`SessionFile.setDisplayName`,
+  `displayName` en `EditableSession` y `SessionProfile`, `SessionProfile.matches` (buscar) y `SessionManager.profile(typed:)` (conexión
+  rápida). Las pestañas muestran el nombre (`route.title`); saltos, listas, favoritas, recientes, túneles y espacios siguen guardando el
+  alias. Un nombre sin espacios sigue siendo el alias, como antes, y los archivos sin `# @nombre` no cambian. Al importar de MobaXterm,
+  SecureCRT, PuTTY… se conserva el nombre original; el JSON exportado lleva `alias` para que los saltos se resuelvan.
+- **Windows:** `EditorSesion.swift` (campo «Nombre» con el nombre, alias en el tooltip, sin repetir los de las demás), `saveSession`
+  (sólo pide que no esté vacío), lista lateral, buscador, conexión rápida, duplicar y `MenuNuevo.swift` con `displayName`.
+- **Sin verificar:** no compilado en Windows (sólo APIs ya usadas en esa carpeta: `placeholderText`, `ToolTipService.setToolTip`). El
+  resto de nombres (grupos, listas, túneles, macros, credenciales con nombre, espacios, botones y categorías) ya admitían espacios.
+- **Renombrar (decidido por el autor el 27-11): alias fijo.** Una sesión ya guardada sólo cambia el nombre que se ve (`# @nombre`); su
+  `Host` se queda, así que saltos, favoritas, listas, túneles y espacios la siguen encontrando. Una nueva saca el alias del nombre.
+  `setDisplayName(_:taken:keepAlias:)`; en el Mac, `keepAlias` si está en `saved`; en Windows, si hay `original`. Test
+  `renombrarUnaGuardadaNoCambiaSuAlias`.
+
+## 2026-11-27 · Mac · Halo de neón de los temas, como en el Mac (sin compilar en Windows)
+
+- **Por qué:** en el Mac, 81 de los 85 temas (todos menos Liquid Glass y Windows 11, con sus claros) brillan con `.shadow(color:radius:)`;
+  Windows no pintaba ningún halo y las pestañas de neón no tenían el chaflán. WinUI no tiene sombras de color sin Composition
+  (`ElementCompositionPreview` y Win2D no están en swift-winui 0.1.1), así que se imita sin ella («vía B»).
+- **Núcleo:** `Theme.glows` (neón o «brillo = sí»; antes sólo en la app del Mac, que ahora lo usa de aquí sin cambiar nada) y `NeonGlow`
+  (`Themes/NeonGlow.swift`): aros concéntricos, degradado de un punto y de una línea fina, con tests (`NeonGlowTests`). Supuesto por
+  calibrar: la sombra de radio r es una gaussiana de sigma r/2 que se apaga a 2r.
+- **Windows (`EstiloMac.swift`):** `brilla`, `halo(_:)`, `halo(para:color:opacidad:radio:esquinas:encendido:)`, `punto(…)`, `lineaNeon(…)`,
+  `formaPestana(…)` y la clase `Halo` (bordes de 1 px o más con márgenes negativos, detrás del elemento y sin recibir el ratón). Con los
+  valores del Mac: pestaña elegida (color de pestaña 0,6, r8), punto de estado (`Ellipse` de 7 con degradado radial, 0,8, r3), iconos
+  activos (tinte o acento 0,6, r6), chip «VISTA» (acento 0,6, r8), botones de órdenes al pasar el ratón (su color 0,5, r5), buscador con
+  foco (acento 0,35, r5), panel activo de la vista dividida (color del borde 0,35, r6), barra de estado (línea al 35 % y halo de
+  `LinearGradientBrush` 0,6, r3) y el punto de REC (`mal` entero, r4).
+- **Chaflán:** en neón, las pestañas y el chip «VISTA» se dibujan con un `Path` de esquina cortada (9 px, como `ChamferShape`) que se rehace
+  al cambiar de tamaño; el botón queda transparente. Los demás estilos: esquinas de 10 (cristal) o 6 (fluent), antes 10 siempre.
+- **APIs:** `RadialGradientBrush`, `GradientStop`, `Path`, `PathGeometry`, `PathFigure`, `LineSegment`, `Grid.setRowSpan`, `pointerEntered/
+  Exited` y `gotFocus` ya se usaban aquí; `LinearGradientBrush` (`startPoint`, `endPoint`, `gradientStops`), `Ellipse`, `Shape.stroke/
+  strokeThickness`, `StackPanel.padding`, `UIElement.lostFocus` y `UIElementCollection.insertAt`, comprobadas en los bindings de
+  swift-winui 0.1.1 (73d5d19).
+- **Sin verificar:** no compilado en Windows ni visto en pantalla. Dudas: que `Border` y `Grid` no recorten lo que sale por márgenes
+  negativos (el halo del panel activo va dentro de su `Border`) y la intensidad (calibrar con capturas). Pendiente: parpadeo de REC,
+  separadores (`NeonLine` del panel), raya de 2 px de los menús, fila elegida de la barra lateral y `NeonLabel`.
+
+## 2026-11-27 · Mac · Editor de macros de Windows como el del Mac (sin compilar en Windows)
+
+- **Por qué:** los usuarios no entendían el panel de Macros de Windows (una sola columna con la biblioteca en un desplegable, un modo
+  «simple» que añadía «Esperar prompt» sin decirlo y los pasos escondidos en otro desplegable).
+- **`PanelMacros.swift` rehecho** como la hoja del Mac: a la izquierda la lista (nombre y «N órdenes», la elegida resaltada,
+  «MACROS» y «● sin guardar») con +, Duplicar, Borrar… y ● Grabar; a la derecha Nombre, «Confirmar antes de reproducir», una fila por
+  paso (`FilaPasoMacro.swift`: número, tipo con su cabecera, orden o regex con los mismos ejemplos que el Mac, «máx.»/«dura» N s y
+  ↑ ↓ −; en rojo si no vale), «Añadir:» con un botón por tipo, la ayuda corta, el ✗/⚠ en vivo y la nota «Se para si…». Pie: Cerrar,
+  Guardar, la pestaña de destino, «Reproducir aquí» (el borrador, aunque no esté guardado) y «En MultiExec». Sin modo simple/avanzado.
+- **Arreglos:** los segundos aceptan coma («1,5») y, si no son un número, el paso muestra su problema (antes, 20 s sin avisar); grabar
+  sin pestaña ssh/telnet avisa («✗ Para grabar una macro, abre antes una pestaña de terminal»); lo grabado lleva nombre libre
+  («macro 2»…); tras guardar, la guardada sigue elegida; ya no se pierden cambios al alternar modos ni se ve el texto de otra macro.
+  Con cambios sin guardar, cambiar de macro, crear, duplicar o grabar pregunta antes (`macroConfirm`, «Descartar»); cerrar el panel
+  los conserva hasta volver a abrirlo.
+- **«En MultiExec»:** `automatizacionActiva` reserva ahora varias pestañas (`reservada(_:)`) y `startAutomation(on: [tabs])` reparte la
+  macro con `MultiExecGroup.run` a las que aceptan lo repartido; Esc en cualquiera o ■ las para todas.
+- **Núcleo (con tests, `MacroEditorTests`):** `MacroStep.blank/parseSeconds/secondsText`, `Kind.title/help`, `Macro.moveStep`,
+  `Macro.editorHelp`, `MacroLibrary.blankMacro/recordedMacro/duplicate/problem(saving:)/saving`. El Mac los usa (mismo comportamiento)
+  y gana la ayuda corta, la ayuda de cada botón «Añadir:» y la pestaña de destino junto a «Reproducir aquí».
+- **Sin verificar:** no compilado en Windows (lo compila el CI); APIs de WinUI sólo las ya usadas en el proyecto. `./test.sh` en verde en
+  el Mac; falta la demo en el Mac antes de fusionar.
+
+## 2026-11-27 · Mac · Explorador SFTP/FTP de Windows como el del Mac (sin compilar en Windows)
+
+- **Por qué:** el explorador de Windows era una lista con emojis, un título de 20 y botones de texto («⬆ Arriba», «Actualizar»,
+  «+ Carpeta», «Cerrar»); el del Mac, una barra de iconos, migas, columnas y pie. Paridad visual pedida por el autor.
+- **Núcleo (con tests, `RemoteListingTests`):** `RemoteListing` (ocultos fuera por defecto, filtro, orden por columna, icono por tipo y
+  extensión, bytes del pie) y `RemoteHistory` (atrás y adelante). El Mac (`RemoteBrowser`, `RemoteBrowserView`) los usa ya; su
+  comportamiento no cambia.
+- **Windows:** `ExploradorSFTP.swift` reescrito en su parte visible y `PiezasExplorador.swift` (lo que sólo pinta) con las medidas del Mac:
+  barra de iconos 30×26 (atrás, adelante, arriba, inicio, actualizar | carpeta nueva, subir, descargar, renombrar, editar, borrar en `mal`;
+  «Filtrar» de 200 y el ojo de los ocultos con `marcarIcono`); ruta de 32 con candado `bien` (SFTP) o disco `aviso` (FTP), migas en mono
+  12 (la última en negrita y `acento`), «Escribir la ruta» y «Copiar la ruta»; cabecera de 24 que ordena; filas de 24 con cebra, elegida
+  con raya de 2 y glifos por tipo; menú de fila (Abrir/Descargar, Renombrar…, Mover a…, Copiar la ruta, Calcular / ver MD5…, Editar…,
+  Borrar…) y del hueco; pie de 24 con «N elementos · tamaño», la conexión y los errores en `mal`; «Conectando a …» con «Cancelar» y
+  «No se ha podido conectar» con el motivo y «Reintentar». El lateral va `compacto` (menos columnas y botones, «⋯» y «Ocultar») y su
+  espera, con icono, «Conectar ya» y «Ocultar». Subir abre el selector (fuera el campo de ruta local). `ArchivosExplorador.swift`: nombres
+  locales y tamaños. `NetDeckWindows.swift`: tema, alto de la tarjeta y desconexión al cerrarla (ya no hay «Cerrar» propio).
+- **APIs de WinUI nuevas en la app** (comprobadas en los enlaces de swift-winui 0.1.1, no compiladas): `ProgressRing.isActive`,
+  `MenuFlyoutSeparator`, `UIElement.tapped`, `Grid.setColumnSpan`.
+- **Pendiente:** panel de transferencias, selección múltiple, arrastrar y soltar, árbol desplegable, «Enviar a» otro servidor, la tarjeta
+  de contraseña FTP; descargar pide carpeta en el Mac y aquí va a Descargas.
+- **Sin verificar:** no compilado en Windows; sin demo en el Mac (sólo cambia la lógica interna del explorador del Mac). `./test.sh` en verde.
+
+## 2026-11-27 · Mac · Temas y resaltado como en el Mac (sin compilar en Windows)
+
+- **Por qué:** el autor quiere los temas y el resaltado «exactamente igual que el Mac, 100 % personalizable». Antes Windows editaba el YAML
+  de las reglas a mano, no apagaba reglas y tenía su propia copia de qué archivo de reglas toca y de su paleta.
+- **Núcleo primero** (`Highlight/HighlightStore.swift`, `Themes/ThemeChoices.swift`, con `ResaltadoAjustesTests`): `HighlightFiles`,
+  `HighlightSource`, `HighlightKeys`, `HighlightConfig.palette(for:themeColors:custom:)`/`enabledRules(disabled:)`, `HighlightRuleBook`
+  (guardar, añadir las de serie, restaurar), las operaciones de la lista (`duplicating`, `moving`, `removing`, `replacing`), las del editor y
+  `HighlightSample` (muestra y trozos). Temas: color, etiqueta y avisos por clave, `stored`, galería por grupos, etiquetas de las tarjetas,
+  catálogo de fuentes, `Theme.chosenID` e `importReport`. El Mac las llama sin cambiar lo que hace.
+- **Windows:** reglas apagadas y quitadas con las claves del Mac (`highlightDisabled`, `highlightDismissed`) en el terminal y las vistas
+  previas; el encendido pasa a `highlightEnabled` (lee `ndResaltadoTerminal` si aún no está). Lista de reglas y editor de una regla
+  (`PanelReglasResaltado.swift`) en lugar de «Editar las reglas…»; colores del resaltado con su nombre sobre el fondo; «Personalizar
+  colores» con nombres, avisos, ↶ por color, «Restablecer todo» con confirmación, «Guardar como tema nuevo…» y «Exportar .tema…»; galería
+  con colores a medida, etiquetas y menú «Usar»/«Quitar (importado)»; importar varios .tema sin cambiar de tema; interlineado de 0,9 a 1,5 y
+  «Fuentes de los temas». Confirmaciones y preguntas, con `PanelTexto` (`reglas`); `SelectorArchivos.abrirVarios` y `guardar` son nuevos.
+- **Falta:** el fondo de un trozo en las vistas previas (`Run` no tiene fondo), saber si una fuente está instalada, «Trazo fino» y el efecto CRT
+  de la portada. La opacidad del fondo no se ofrece: Windows pinta siempre opaco (ver `docs/agentes/paridad.md`).
+- **Sin verificar:** no compilado en Windows ni probado en la demo del Mac.
+
 ## 2026-11-27 · Mac · Categorías de botones en Windows y versión 1.1.1 (sin compilar en Windows)
 
 - **Categorías de botones** (pedido por el autor; el Mac ya las tenía): en `PanelBotones.swift`, un desplegable «Categoría» con «Nueva

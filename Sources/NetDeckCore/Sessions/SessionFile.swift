@@ -4,7 +4,10 @@ import Foundation
 public struct EditableSession: Hashable, Sendable, Identifiable {
     public var id = UUID()
     public var group: String
+    /// Alias del «Host» (el que usan ssh, los saltos, las listas, las favoritas y los espacios).
     public var name: String
+    /// «# @nombre …»: el nombre que se ve, con espacios o acentos; vacío = el alias.
+    public var label = ""
     public var summary = ""
     public var host = ""
     public var user = ""
@@ -65,7 +68,8 @@ public struct EditableSession: Hashable, Sendable, Identifiable {
     }
 
     public static func == (a: Self, b: Self) -> Bool {
-        (a.group, a.name, a.summary, a.host, a.user, a.port) == (b.group, b.name, b.summary, b.host, b.user, b.port)
+        (a.group, a.name, a.label, a.summary, a.host, a.user) == (b.group, b.name, b.label, b.summary, b.host, b.user)
+            && a.port == b.port
             && (a.jump, a.keyFile, a.legacy, a.credential, a.kind, a.extra) == (b.jump, b.keyFile, b.legacy, b.credential, b.kind, b.extra)
             && (a.serial, a.notes, a.terminal) == (b.serial, b.notes, b.terminal)
     }
@@ -76,11 +80,43 @@ public struct EditableSession: Hashable, Sendable, Identifiable {
     public static func isValidName(_ n: String) -> Bool { Self.nameRule.matches(n) }
     private static let nameRule = Pattern(#"^[A-Za-z0-9_][A-Za-z0-9_.@:+-]*$"#, ignoreCase: false)
 
-    /// Una copia con otro nombre (y otro id: es otra sesión).
+    /// Lo que se ve: el «# @nombre» o, sin él, el alias.
+    public var displayName: String { label.isEmpty ? name : label }
+
+    /// El nombre escrito en el editor. Si vale como alias (sin espacios ni * ? !) es el «Host», como siempre; si no,
+    /// va tal cual a «# @nombre» y el alias sale de él («Core 01 Madrid» → «Core-01-Madrid»), sin repetir uno de
+    /// `taken` (en minúsculas). Sin trim: así se puede escribir un espacio al final (al guardar no cuenta).
+    /// `keepAlias` (una sesión ya guardada, decidido por el autor): renombrar sólo cambia lo que se ve y el alias se
+    /// queda; así lo que la nombra (saltos -J, favoritas, listas, túneles, espacios) sigue encontrándola.
+    public mutating func setDisplayName(_ typed: String, taken: Set<String> = [], keepAlias: Bool = false) {
+        if keepAlias, !name.trimmed.isEmpty {
+            label = typed.trimmed == name ? "" : typed
+            return
+        }
+        if typed.trimmed.isEmpty || Self.isValidName(typed) { name = typed; label = ""; return }
+        label = typed
+        name = Self.unique(SessionImporter.validName(typed), taken: taken)
+    }
+
+    /// «core-01», «core-01-2», «core-01-3»… el primero que no está en `taken` (en minúsculas).
+    static func unique(_ base: String, taken: Set<String>) -> String {
+        var n = base, k = 2
+        while taken.contains(n.lowercased()) { n = "\(base)-\(k)"; k += 1 }
+        return n
+    }
+
+    /// El «# @nombre» que se escribe: nil si no hay o si es el propio alias.
+    var savedLabel: String? {
+        let l = label.trimmed
+        return l.isEmpty || l == name ? nil : l
+    }
+
+    /// Una copia con otro nombre (y otro id: es otra sesión). Sin el «# @nombre»: se ve su alias, que no se repite.
     public func copy(named n: String) -> EditableSession {
         var c = self
         c.id = UUID()
         c.name = n
+        c.label = ""
         return c
     }
 }
@@ -110,6 +146,7 @@ public struct SessionFile: Sendable {
         #  Sesiones de NetDeck — las gestiona la pestaña "Sesiones" (comando: sesiones)
         #  Se puede editar a mano respetando el formato:
         #    # @grupo NOMBRE      agrupa los Host que vienen debajo
+        #    # @nombre TEXTO      el nombre que se ve (con espacios); el Host es el alias para ssh
         #    # @desc TEXTO        descripción
         #    # @antiguo           equipo antiguo (algoritmos ssh viejos)
         #    # @clave NOMBRE      usa la contraseña con nombre NOMBRE (p. ej. «AD ES»); «-» = la propia del equipo
@@ -171,6 +208,9 @@ public struct SessionFile: Sendable {
                 }
                 else if s.hasPrefix("# @serie "), let l = SerialLine(annotation: String(s.dropFirst(9))) { sessions[i].serial = l }
                 else if let note, note.0 == "clave" { sessions[i].credential = note.1 }
+                else if let note, note.0 == "nombre" {
+                    if sessions[i].label.isEmpty, note.1 != sessions[i].name { sessions[i].label = note.1 }
+                }
                 else if let (k, v) = SSHConfigParser.note(s), TerminalProfile.keys.contains(k) {
                     // (la primera de cada clave, como al conectar; una que no vale se ignora con aviso)
                     if !sessions[i].terminal.has(k) { sessions[i].terminal.read(k, v, session: sessions[i].name) }
@@ -225,14 +265,18 @@ public struct SessionFile: Sendable {
 
     /// «core-01-2», «core-01-3»… el primero libre (sin mirar mayúsculas).
     public func uniqueName(_ base: String) -> String {
-        var n = base, k = 2
-        while sessions.contains(where: { $0.name.lowercased() == n.lowercased() }) { n = "\(base)-\(k)"; k += 1 }
-        return n
+        EditableSession.unique(base, taken: Set(sessions.map { $0.name.lowercased() }))
+    }
+
+    /// `EditableSession.setDisplayName` en la sesión `i`, con un alias que no tenga ninguna otra.
+    public mutating func setDisplayName(_ typed: String, at i: Int, keepAlias: Bool = false) {
+        let taken = Set(sessions.indices.filter { $0 != i }.map { sessions[$0].name.lowercased() })
+        sessions[i].setDisplayName(typed, taken: taken, keepAlias: keepAlias)
     }
 
     /// Quién usa una contraseña con nombre: las sesiones con «# @clave NOMBRE» y los grupos con «# @clave-grupo NOMBRE».
     public func usage(ofNamed name: String) -> (sessions: [String], groups: [String]) {
-        (sessions.filter { $0.credential == name }.map(\.name),
+        (sessions.filter { $0.credential == name }.map(\.displayName),
          groups.filter { groupCredentials[$0] == name })
     }
 
@@ -256,6 +300,7 @@ public struct SessionFile: Sendable {
             if let cg = groupCredentials[g], !cg.isEmpty { out += "# @clave-grupo \(cg)\n" }
             for s in sessions where s.group == g {
                 out += "\nHost \(s.name)\n"
+                if let l = s.savedLabel { out += "    # @nombre \(l)\n" }
                 if !s.summary.isEmpty { out += "    # @desc \(s.summary)\n" }
                 if !s.credential.isEmpty { out += "    # @clave \(s.credential)\n" }
                 if s.kind == .telnet { out += "    # @telnet\n" } else if s.kind != .ssh { out += "    # @tipo \(s.kind.annotation)\n" }
@@ -280,7 +325,7 @@ public struct SessionFile: Sendable {
         var out: [String] = []
         var seen = Set<String>()
         for s in sessions {
-            if !EditableSession.isValidName(s.name) { out.append(L("«\(s.name)»: el nombre no puede llevar espacios ni * ? !")) }
+            if !EditableSession.isValidName(s.name) { out.append(L("«\(s.name)»: el alias para ssh no puede llevar espacios ni * ? !")) }
             if !seen.insert(s.name.lowercased()).inserted { out.append(L("«\(s.name)» está repetida")) }
             if !s.port.isEmpty, Int(s.port).map({ !(1...65535).contains($0) }) ?? true { out.append(L("«\(s.name)»: puerto «\(s.port)»")) }
             if s.host.contains(where: { $0.isWhitespace || $0 == "\"" }) { out.append(L("«\(s.name)»: equipo «\(s.host)»")) }
@@ -292,17 +337,18 @@ public struct SessionFile: Sendable {
             }
             // (un salto de línea o un carácter de control en cualquier campo abriría otra línea en el ssh_config:
             // «ProxyCommand …», «Host *»…)
-            if ([s.summary, s.credential, s.jump, s.keyFile, s.serial.device] + s.extra).contains(where: Self.hasControl) {
+            if ([s.label, s.summary, s.credential, s.jump, s.keyFile, s.serial.device] + s.extra).contains(where: Self.hasControl) {
                 out.append(L("«\(s.name)»: saltos de línea o caracteres de control en un campo"))
             }
             if let k = s.extra.compactMap({ SSHConfigParser.option($0.trimmed)?.0 }).first(where: { ["host", "match"].contains($0) }) {
                 out.append(L("«\(s.name)»: «\(k)» no puede ir en las opciones (abriría otro bloque)"))
             }
+            if s.label.trimmed.hasPrefix("-") { out.append(L("«\(s.name)»: el nombre no puede empezar por «-»")) }
             if [s.host, s.user, s.jump].contains(where: { $0.hasPrefix("-") }) {
                 out.append(L("«\(s.name)»: el equipo, el usuario o el salto no pueden empezar por «-»"))
             }
-            if s.notes.contains(where: { $0.hasPrefix("@grupo") || $0.hasPrefix("@clave-grupo") }) {
-                out.append(L("«\(s.name)»: una nota no puede empezar por @grupo ni @clave-grupo"))
+            if s.notes.contains(where: { n in ["@grupo", "@clave-grupo", "@nombre"].contains { n.hasPrefix($0) } }) {
+                out.append(L("«\(s.name)»: una nota no puede empezar por @grupo, @clave-grupo ni @nombre"))
             }
             if let k = TerminalProfile.keys.first(where: { k in s.notes.contains { $0.lowercased().hasPrefix("@" + k) } }) {
                 out.append(L("«\(s.name)»: «@\(k)» va en la sección Perfil, no en las notas"))

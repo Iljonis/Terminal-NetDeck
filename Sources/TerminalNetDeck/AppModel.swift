@@ -240,19 +240,13 @@ final class AppModel {
     /// El tema para la interfaz, con la letra elegida en Ajustes → Fuentes (si no, la del tema).
     var uiTheme: Theme { core.uiTheme }
 
-    /// El archivo de reglas que toca: el personalizado, el de NetDeck (~/.config/netdeck/chromaterm.yml) o el de la app.
-    func highlightURL(_ source: AppSettings.HighlightSource) -> URL? {
-        let fm = FileManager.default
-        let custom = AppPaths.support.appendingPathComponent("resaltado.yml")
-        let netdeck = AppPaths.netdeck.appendingPathComponent("chromaterm.yml")
-        let app = AppResources.directory("Resaltado")?.appendingPathComponent("netdeck.yml")
-        switch source {
-        case .custom: return custom
-        case .netdeck: return netdeck
-        case .app: return app
-        case .auto: return [custom, netdeck].first { fm.fileExists(atPath: $0.path) } ?? app
-        }
+    /// Los archivos de reglas: el personalizado, el de NetDeck (~/.config/netdeck/chromaterm.yml) y el de la app.
+    var highlightFiles: HighlightFiles {
+        HighlightFiles(app: AppResources.directory("Resaltado")?.appendingPathComponent("netdeck.yml"))
     }
+
+    /// El archivo de reglas que toca (`HighlightFiles.url`).
+    func highlightURL(_ source: AppSettings.HighlightSource) -> URL? { highlightFiles.url(source) }
 
     func reloadHighlight() {
         highlightFile = highlightURL(settings.highlightSource)
@@ -273,17 +267,13 @@ final class AppModel {
     }
 
     private func applyHighlight(to s: TerminalSession) {
-        let rules = highlightConfig.rules.filter { !settings.highlightDisabled.contains($0.description) }
+        let rules = highlightConfig.enabledRules(disabled: settings.highlightDisabled)
         s.highlight(rules: rules, palette: highlightPalette(for: s.theme ?? themes.current), enabled: settings.highlightEnabled)
     }
 
-    /// Los colores con nombre del resaltado («green», «red»…) con el tema `th`: los del tema (o la paleta del archivo
-    /// de reglas, sin «Con los colores del tema») y encima los elegidos a mano para ese tema. Sólo para el texto
-    /// resaltado: la interfaz no los usa.
+    /// Los colores con nombre del resaltado con el tema `th` (`HighlightConfig.palette(for:themeColors:custom:)`).
     func highlightPalette(for th: Theme) -> [String: RGB] {
-        let base = settings.highlightThemeColors ? th.highlightPalette : th.highlightPalette.merging(highlightConfig.palette) { $1 }
-        let mine = (settings.highlightColors[th.id] ?? [:]).compactMapValues(RGB.init(hex:))
-        return base.merging(mine) { $1 }
+        highlightConfig.palette(for: th, themeColors: settings.highlightThemeColors, custom: settings.highlightColors[th.id])
     }
 
     /// Un color del resaltado para el tema actual (nil = el que trae).
@@ -295,36 +285,41 @@ final class AppModel {
         applyHighlight()
     }
 
-    static var customHighlightURL: URL { AppPaths.support.appendingPathComponent("resaltado.yml") }
+    static var customHighlightURL: URL { HighlightFiles.defaultCustom }
+
+    /// Las reglas que se usan, las de serie y lo que guarda Ajustes de ellas (`HighlightRuleBook`).
+    private var highlightBook: HighlightRuleBook {
+        HighlightRuleBook(config: highlightConfig, bundled: bundledHighlightRules,
+                          usingBundled: highlightFiles.isApp(highlightFile),
+                          disabled: settings.highlightDisabled, dismissed: settings.highlightDismissed)
+    }
 
     /// Lo que se cambia en Ajustes → Resaltado (añadir, editar, ordenar, borrar): al archivo personalizado (con
     /// copia `.anterior`) y a partir de ahí se usan esas. `renamed`: descripción vieja → nueva (para que una regla
     /// apagada siga apagada). nil = bien; si no, el error.
     func saveHighlightRules(_ rules: [HighlightRule], renamed: [String: String] = [:]) -> String? {
-        // (las que no se han podido leer no están en `rules`: guardar las borraría; primero, que se arreglen)
-        guard highlightConfig.problems.isEmpty else {
-            return L("Hay reglas que no se pueden leer (\(highlightConfig.problems.joined(separator: " · "))): arréglalas en el editor y pulsa Recargar; así no se pierden")
+        do {
+            let edit = try highlightBook.saving(rules, renamed: renamed)
+            settings.highlightDismissed = edit.dismissed          // (las de serie quitadas, aunque falle al escribir)
+            return writeHighlight(edit)
+        } catch {
+            return error.localizedDescription
         }
-        // (las de serie que se quitan o renombran no se vuelven a ofrecer como «nuevas»)
-        if let bundled = bundledHighlightRules {
-            let kept = Set(rules.map(\.description)), serie = Set(bundled.map(\.description))
-            settings.highlightDismissed.formUnion(highlightConfig.rules.map(\.description).filter { !kept.contains($0) && serie.contains($0) })
-        }
-        var cfg = highlightConfig
-        cfg.rules = rules
-        cfg.problems = []
+    }
+
+    /// Escribe el archivo personalizado de `edit` y sus listas; a partir de ahí se usan esas reglas.
+    private func writeHighlight(_ edit: HighlightRuleEdit) -> String? {
         let url = Self.customHighlightURL
         do {
             AppPaths.ensure(AppPaths.support)
             try SafeFile.backup(url)
-            try SafeFile.write(cfg.yaml(), to: url)
+            try SafeFile.write(edit.yaml, to: url)
         } catch {
             ErrorLog.error("resaltado", "no se han podido guardar las reglas: \(error.localizedDescription)")
             return error.localizedDescription
         }
-        for (old, new) in renamed where settings.highlightDisabled.remove(old) != nil { settings.highlightDisabled.insert(new) }
-        let names = Set(rules.map(\.description))
-        settings.highlightDisabled = settings.highlightDisabled.filter(names.contains)
+        settings.highlightDisabled = edit.disabled
+        settings.highlightDismissed = edit.dismissed
         settings.highlightSource = .custom
         reloadHighlight()
         return nil
@@ -332,11 +327,7 @@ final class AppModel {
 
     /// Las reglas de serie que no están en las que se usan (las que ha traído una versión nueva y no llegan a quien
     /// tiene las suyas). Vacío si se usan las de la app.
-    var missingBundledRules: [HighlightRule] {
-        guard let app = highlightURL(.app), highlightFile?.standardizedFileURL != app.standardizedFileURL,
-              highlightConfig.problems.isEmpty, let bundled = bundledHighlightRules else { return [] }
-        return HighlightConfig.missing(from: bundled, in: highlightConfig.rules).filter { !settings.highlightDismissed.contains($0.description) }
-    }
+    var missingBundledRules: [HighlightRule] { highlightBook.missingBundled }
 
     /// Las de serie, leídas una vez (no cambian con la app abierta; nil si no se pueden leer).
     @ObservationIgnored private lazy var bundledHighlightRules: [HighlightRule]? =
@@ -344,9 +335,13 @@ final class AppModel {
 
     /// Añade a las reglas propias las de serie que les faltan, cada una en su sitio; las demás no se tocan.
     func addMissingBundledRules() -> String? {
-        guard let bundled = bundledHighlightRules else { return L("No encuentro las reglas de la app") }
-        let offered = bundled.filter { !settings.highlightDismissed.contains($0.description) }
-        return saveHighlightRules(HighlightConfig.addingMissing(from: offered, to: highlightConfig.rules))
+        do {
+            let edit = try highlightBook.addingMissingBundled()
+            settings.highlightDismissed = edit.dismissed
+            return writeHighlight(edit)
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// «Restaurar las de serie»: el archivo personalizado vuelve a ser el de la app (queda copia `.anterior`) y todas
@@ -354,21 +349,9 @@ final class AppModel {
     func restoreBundledHighlight() -> String? {
         guard let src = highlightURL(.app), let text = try? SafeFile.read(src) else {
             ErrorLog.error("resaltado", "no encuentro las reglas de la app (Resaltado/netdeck.yml)")
-            return L("No encuentro las reglas de la app")
+            return HighlightRuleError.noBundled.localizedDescription
         }
-        do {
-            AppPaths.ensure(AppPaths.support)
-            try SafeFile.backup(Self.customHighlightURL)
-            try SafeFile.write(text, to: Self.customHighlightURL)
-        } catch {
-            ErrorLog.error("resaltado", "no se han podido restaurar las reglas: \(error.localizedDescription)")
-            return error.localizedDescription
-        }
-        settings.highlightDisabled = []
-        settings.highlightDismissed = []
-        settings.highlightSource = .custom
-        reloadHighlight()
-        return nil
+        return writeHighlight(HighlightRuleBook.restoring(text))
     }
 
     /// Copia editable de las reglas (para cambiarlas sin tocar las de NetDeck).
@@ -411,7 +394,7 @@ final class AppModel {
     func followAppearance() {
         guard settings.themeAuto else { return }
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let id = dark ? settings.themeDark : settings.themeLight
+        let id = Theme.chosenID(auto: true, dark: dark, fixed: settings.themeID, light: settings.themeLight, darkID: settings.themeDark)
         if themes.current.id != id, themes.theme(id: id) != nil { selectTheme(id) }
     }
 
@@ -1117,7 +1100,7 @@ final class AppModel {
         guard !t.isEmpty else { return }
         if !jump.isEmpty {
             self.jump(to: t, via: jump, user: user, transport: transport)
-        } else if let p = sessions.profile(named: t) {
+        } else if let p = sessions.profile(typed: t) {
             open(p)
         } else if var e = Endpoint(parsing: t) {
             if e.user == nil { e.user = user }
@@ -1628,7 +1611,7 @@ final class AppModel {
             status = L("Grabación parada: no hay órdenes que guardar")
             return
         }
-        macroDraft = Macro(name: macros.uniqueName(L("macro")), steps: r.steps)
+        macroDraft = macros.recordedMacro(r.lines)
         status = L("■ Grabadas \(r.lines.count) órdenes") + (r.skipped > 0 ? L(" · \(r.skipped) sin grabar (secretos)") : "")
         if !modalOpen { present(.macros) }
     }

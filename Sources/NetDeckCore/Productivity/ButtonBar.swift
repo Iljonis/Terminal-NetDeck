@@ -276,6 +276,82 @@ public struct ButtonFile: Sendable {
         return (added, repeated)
     }
 
+    // MARK: - repetidos (la misma regla en el Mac y en Windows)
+
+    /// Botones repetidos dentro de una categoría. `identical`: mismo nombre, modo y orden que otro (sobra: se puede quitar
+    /// sin perder nada). `sameName`: se llama igual que otro pero hace otra cosa (en la barra no se distinguen; lo decide
+    /// quien los usa). Las teclas rápidas repetidas ya las quita la lectura del archivo.
+    public struct Repeat: Sendable, Equatable {
+        public enum Kind: Sendable, Equatable { case identical, sameName }
+        public let kind: Kind
+        /// El primero (el que se queda) y los que lo repiten, en el orden del archivo.
+        public let first: CommandButton.ID
+        public let others: [CommandButton.ID]
+    }
+
+    private static func identityKey(_ b: CommandButton) -> String {
+        [b.group, b.mode.rawValue, b.name.trimmingCharacters(in: .whitespaces), b.command].joined(separator: "\u{1}")
+    }
+
+    private static func nameKey(_ b: CommandButton) -> String {
+        b.group + "\u{1}" + b.name.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    public var repeats: [Repeat] {
+        var identical: [(key: String, first: CommandButton.ID, others: [CommandButton.ID])] = []
+        var spare = Set<CommandButton.ID>()
+        for b in buttons {
+            let k = Self.identityKey(b)
+            if let i = identical.firstIndex(where: { $0.key == k }) {
+                identical[i].others.append(b.id)
+                spare.insert(b.id)
+            } else {
+                identical.append((k, b.id, []))
+            }
+        }
+        var named: [(key: String, first: CommandButton.ID, others: [CommandButton.ID])] = []
+        for b in buttons where !spare.contains(b.id) {
+            let k = Self.nameKey(b)
+            if let i = named.firstIndex(where: { $0.key == k }) { named[i].others.append(b.id) } else { named.append((k, b.id, [])) }
+        }
+        return identical.filter { !$0.others.isEmpty }.map { Repeat(kind: .identical, first: $0.first, others: $0.others) }
+            + named.filter { !$0.others.isEmpty }.map { Repeat(kind: .sameName, first: $0.first, others: $0.others) }
+    }
+
+    /// Los que sobran (los `others` de cada repetido), para marcarlos en la lista.
+    public var repeatedIDs: Set<CommandButton.ID> { Set(repeats.flatMap(\.others)) }
+
+    /// Quita los botones iguales a otro de su categoría (deja el primero). Devuelve cuántos ha quitado.
+    @discardableResult
+    public mutating func removeIdenticalRepeats() -> Int {
+        let spare = Set(repeats.filter { $0.kind == .identical }.flatMap(\.others))
+        buttons.removeAll { spare.contains($0.id) }
+        return spare.count
+    }
+
+    /// Si `b` repetiría a otro botón de su categoría (sin contar el que se está editando, `editing`).
+    public func repeatKind(of b: CommandButton, editing: CommandButton.ID? = nil) -> Repeat.Kind? {
+        let others = buttons.filter { $0.id != editing && $0.id != b.id }
+        if others.contains(where: { Self.identityKey($0) == Self.identityKey(b) }) { return .identical }
+        if others.contains(where: { Self.nameKey($0) == Self.nameKey(b) }) { return .sameName }
+        return nil
+    }
+
+    /// El aviso para la interfaz (nil si no hay): cuántos y cuáles, los tres primeros.
+    public var repeatsSummary: String? {
+        let r = repeats
+        guard !r.isEmpty else { return nil }
+        let byID = Dictionary(buttons.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let names = r.compactMap { byID[$0.first] }.map { "«\($0.name)» (\($0.group))" }
+        let lista = names.prefix(3).joined(separator: ", ") + (names.count > 3 ? "…" : "")
+        let iguales = r.filter { $0.kind == .identical }.reduce(0) { $0 + $1.others.count }
+        let mismoNombre = r.filter { $0.kind == .sameName }.reduce(0) { $0 + $1.others.count }
+        var partes: [String] = []
+        if iguales > 0 { partes.append(L("\(iguales) iguales a otro")) }
+        if mismoNombre > 0 { partes.append(L("\(mismoNombre) con el mismo nombre que otro")) }
+        return L("Botones repetidos en su categoría: \(partes.joined(separator: " · ")) — \(lista)")
+    }
+
     /// Un nombre de grupo que se puede escribir en el archivo (ni vacío, ni « :: », ni «#» delante, ni saltos).
     public static func validGroup(_ g: String) -> Bool {
         !g.isEmpty && !g.contains("::") && !g.hasPrefix("#") && !g.contains(where: \.isNewline)

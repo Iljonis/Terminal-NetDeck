@@ -12,7 +12,7 @@ y Nokia. En castellano o en inglés.
 [![Descargar para macOS](https://img.shields.io/badge/macOS-Terminal--NetDeck.dmg-ff2e88?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 [![Descargar para Windows](https://img.shields.io/badge/Windows-Setup.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-Versión actual: **[v1.1.1](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.1.1)** · macOS 15 o posterior
+Versión actual: **[v1.2.0](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.0)** · macOS 15 o posterior
 (Apple Silicon) · Windows 10 (2004) y Windows 11 x64 · código abierto (MIT)
 
 [![Última versión](https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?label=versi%C3%B3n&color=ff2e88)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
@@ -60,12 +60,21 @@ scripting completo: para eso están las macros, los botones y las listas de equi
 2. Autorízala una vez (no está notarizada): `sudo xattr -cr "/Applications/Terminal NetDeck.app"`.
 3. Ábrela: el asistente configura sesiones, tema, fuente, contraseñas y resaltado.
 
-**En Windows 10/11:** descarga `Terminal-NetDeck-1.1.1-Setup.exe` de la misma
+**En Windows 10/11:** descarga `Terminal-NetDeck-1.2.0-Setup.exe` de la misma
 [página](https://github.com/Iljonis/Terminal-NetDeck/releases/latest) y ejecútalo. Hay `.msi` y versión portable `.zip`
 (sin instalar ni ser administrador); los tres llevan dentro todo lo que necesitan. Detalles en [Windows](#windows).
 
 ¿Prefieres compilarla? `git clone https://github.com/Iljonis/Terminal-NetDeck.git && cd Terminal-NetDeck && ./install.sh`
 (macOS 15.6+ y Swift 6.2). Todos los detalles, en [Instalación](#instalación-y-primer-uso-en-macos-15-sequoia).
+
+## Novedades de 1.2.0
+
+- **Botones repetidos:** el editor marca los iguales a otro de su categoría y los quita con «Quitar los repetidos».
+- **Nombres de sesión con espacios** («Core 01 Madrid»); al renombrar una sesión guardada, sus saltos y favoritas
+  la siguen encontrando.
+- **Macros más claras:** ayuda con un ejemplo de cuatro pasos y a qué pestaña va «Reproducir aquí».
+- **Windows, como el Mac:** explorador SFTP/FTP con transferencias, selección múltiple y árbol; editor de macros;
+  temas y resaltado personalizables al 100 % (editor de reglas, guardar y exportar temas); brillo de neón.
 
 ## Novedades de 1.1.1
 
@@ -184,7 +193,9 @@ siguen únicamente en el Llavero de macOS.
 - **Pegado seguro:** línea a línea esperando al prompt; se para ante errores de la CLI, paginadores, órdenes
   peligrosas sin confirmar (`reload`, `delete`…) o una petición de contraseña.
 - **Listas de equipos:** la misma orden en muchos equipos detrás de un salto, probando la contraseña de uno en uno.
-- **Macros:** grabar, editar y reproducir órdenes, esperar al prompt o a un texto y añadir pausas.
+- **Macros:** grabar, editar y reproducir órdenes, esperar al prompt o a un texto y añadir pausas, en la pestaña
+  activa o en todas las de MultiExec. Ejemplo: Enviar «terminal length 0» → Esperar prompt → Enviar
+  «show ip interface brief» → Esperar prompt.
 - **Barra de botones** con categorías, teclas F1–F12 y huecos como `{{vlan=100}}`. En Ajustes → Botones se
   **exportan** a un `.txt` para pasárselos a un compañero y se **importan** los suyos (añadiéndolos a los tuyos sin
   repetir, o sustituyéndolos). Las contraseñas no viajan: sólo el nombre con el que están en el Llavero.

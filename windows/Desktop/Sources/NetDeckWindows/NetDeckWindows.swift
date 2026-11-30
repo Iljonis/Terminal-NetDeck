@@ -57,6 +57,10 @@ final class NetDeckWindows: SwiftApplication {
     private let ajustes = PanelAjustes()
     private let selectorColor = PanelSelectorColor()
     private let reglas = PanelTexto(idPrefix: "Resaltado")
+    /// El editor de una regla del resaltado (Ajustes → Resaltado → «Nueva regla…» o ✎).
+    private let reglaResaltado = PanelReglaResaltado()
+    /// Adónde se vuelve al cerrar el selector de color (nil = a Ajustes).
+    private var trasSelectorColor: (() -> Void)?
     private var resaltadoDemo: String?
     private var highlightConfig: HighlightConfig?
     private var screenLook: ScreenLook?
@@ -78,9 +82,11 @@ final class NetDeckWindows: SwiftApplication {
     private var arrastreSFTP: (x: Double, ancho: Double)?
     private let esperaSFTP = StackPanel()
     private let textoEsperaSFTP = TextBlock()
+    private let iconoEsperaSFTP = TextBlock()
     private let conectarLateral = Button()
+    private let ocultarLateral = Button()
     private final class ExploradorLateral {
-        let explorador = ExploradorSFTP()
+        let explorador = ExploradorSFTP(compacto: true)
         let ruta: ConnectionRoute
         var iniciado = false
         var visible = true
@@ -88,7 +94,6 @@ final class NetDeckWindows: SwiftApplication {
     }
     private var panelesSFTP: [ObjectIdentifier: ExploradorLateral] = [:]
     private lazy var ajustesSFTP = SFTPPanelStore()
-    private let accesoFTP = PanelAccesoFTP()
     private let botones = PanelBotones()
     private let confirmarBoton = PanelTexto(idPrefix: "Botones_Confirmar")
     private var archivoBotones = ButtonFile()
@@ -117,7 +122,8 @@ final class NetDeckWindows: SwiftApplication {
     private let pararGrabacion = Button()
     private let macroConfirm = PanelTexto(idPrefix: "MacroConfirmar")
     private var macrosDemo = MacroLibrary()
-    private var automatizacionActiva: (tab: PestanaTerminal, abort: AbortSwitch)?
+    /// La secuencia en marcha (pegado seguro, login, macro) y sus pestañas: una, o las de MultiExec con «En MultiExec».
+    private var automatizacionActiva: (tabs: [PestanaTerminal], abort: AbortSwitch)?
     private let pararAutomatizacion = Button()
     private let tuneles = PanelTuneles()
     private let asistente = AsistenteInicio()
@@ -156,19 +162,36 @@ final class NetDeckWindows: SwiftApplication {
     private let pieLateral = Grid()
     private let origenSesiones = TextBlock()
     private var sesionLateral: String?
-    private var botonesSesion: [(String, Button)] = []
+    /// Las filas de sesión de la barra lateral: su botón y la barra de 2 px que marca la elegida.
+    private var botonesSesion: [(String, Button, Grid)] = []
     private static let clavesSeccionesLaterales = ["\t★", "\t↻"]
     private let barraEstadoBorde = Border()
     private let temaEtiqueta = TextBlock()
     private let reloj = TextBlock()
     /// Las etiquetas de la barra de estado del Mac (`StatusBar`): ⬆ versión, MULTIEXEC ×n y el modo de las contraseñas.
     private let etiquetas = StackPanel()
-    /// Los iconos de la barra que tienen estado (activo con relleno de acento, como el Mac) y su tinte sin activar.
-    private var iconosActivables: [ToolbarButton: (Button, TextBlock, SolidColorBrush?)] = [:]
+    /// Los iconos de la barra que tienen estado (activo con relleno de acento, como el Mac), su tinte sin activar y su
+    /// halo de neón.
+    private var iconosActivables: [ToolbarButton: (Button, TextBlock, SolidColorBrush?, Halo)] = [:]
+    /// (los de los botones que no se rehacen con la barra: un elemento sólo puede estar en una rejilla)
+    private lazy var haloDividir = Halo(envolviendo: dividir)
+    private lazy var haloMulti = Halo(envolviendo: botonMulti)
+    private lazy var haloBuscar = Halo(envolviendo: buscarSesion)
+    private var buscarConFoco = false
+    /// El halo de la línea de la barra de estado (`NeonLine` del Mac), los de las pestañas (que siguen vivos para
+    /// rehacer el chaflán al cambiar de tamaño) y los de los paneles de la vista dividida.
+    private let haloEstado = Border()
+    /// Los de los separadores (`NeonLine(color: t.panel)` del Mac): barra lateral, su pie y la barra de botones.
+    private let haloLado = Border()
+    private let haloPie = Border()
+    private let haloBotones = Border()
+    private var halosPestanas: [Halo] = []
+    private var halosPaneles: [Halo] = []
+    private var halosBotones: [Halo] = []
 
     private func actualizarIconosActivos() {
         let e = estilo
-        for (boton, (b, glifo, tinte)) in iconosActivables {
+        for (boton, (b, glifo, tinte, halo)) in iconosActivables {
             let activo: Bool
             switch boton {
             case .multiExec: activo = multiActivo
@@ -177,8 +200,14 @@ final class NetDeckWindows: SwiftApplication {
             case .mostrarSesiones: activo = settings.listaSesiones
             default: activo = false
             }
-            e.marcarIcono(b, glifo: glifo, activo: activo, tinte: tinte)
+            e.marcarIcono(b, glifo: glifo, activo: activo, tinte: tinte, halo: halo)
         }
+    }
+
+    /// El buscador de la barra lateral con el foco: el halo del Mac (acento al 35 %, radio 5, esquinas de 7).
+    private func marcarBuscar(_ foco: Bool) {
+        buscarConFoco = foco
+        estilo.halo(para: haloBuscar, color: estilo.acento.color, opacidad: 0.35, radio: 5, esquinas: 7, encendido: foco)
     }
     /// El mensaje de la barra de estado. Los avisos (✗ errores, 🔑 contraseñas, ⎋ cortes, ⬆ versiones: `StatusNotice`)
     /// salen con su color y en negrita, como el aviso del Mac; lo demás, apagado.
@@ -251,11 +280,13 @@ final class NetDeckWindows: SwiftApplication {
         tabs.orientation = .horizontal
         tabs.spacing = 4
         tabs.verticalAlignment = .center
+        // (sitio para el halo de la elegida, que el ScrollViewer recortaría: la barra mide 40 y las pestañas, 29)
+        tabs.padding = Thickness(left: 4, top: 5, right: 4, bottom: 5)
         tabsScroll.content = tabs
         tabsScroll.horizontalScrollBarVisibility = .auto
         tabsScroll.verticalScrollBarVisibility = .disabled
         tabsScroll.verticalAlignment = .center
-        tabsScroll.margin = Thickness(left: 10, top: 0, right: 6, bottom: 0)
+        tabsScroll.margin = Thickness(left: 6, top: 0, right: 6, bottom: 0)
         tabsScroll.horizontalScrollMode = .enabled
         tabsScroll.pointerWheelChanged.addHandler { [weak self] _, args in
             guard let self, let args, tabsScroll.scrollableWidth > 0,
@@ -309,8 +340,10 @@ final class NetDeckWindows: SwiftApplication {
 
         // Barra lateral: buscador, sesiones por carpetas y pie de iconos
         buscarSesion.placeholderText = L("Buscar sesi\u{00F3}n, equipo, IP, usuario o tipo")
-        buscarSesion.margin = Thickness(left: 10, top: 10, right: 10, bottom: 6)
+        haloBuscar.vista.margin = Thickness(left: 10, top: 10, right: 10, bottom: 6)
         buscarSesion.cornerRadius = EstiloMac.radio(7)
+        buscarSesion.gotFocus.addHandler { [weak self] _, _ in self?.marcarBuscar(true) }
+        buscarSesion.lostFocus.addHandler { [weak self] _, _ in self?.marcarBuscar(false) }
         buscarSesion.textChanged.addHandler { [weak self] _, _ in self?.buildSidebar() }
         AutomationProperties.setAutomationId(buscarSesion, "Sidebar_Buscar")
         sidebar.orientation = .vertical
@@ -330,12 +363,14 @@ final class NetDeckWindows: SwiftApplication {
             fila.height = GridLength(value: 1, gridUnitType: alto)
             sideColumn.rowDefinitions.append(fila)
         }
-        Grid.setRow(buscarSesion, Int32(0))
+        Grid.setRow(haloBuscar.vista, Int32(0))
         Grid.setRow(sideScroll, Int32(1))
         Grid.setRow(pieBorde, Int32(2))
-        sideColumn.children.append(buscarSesion)
+        Grid.setRow(haloPie, Int32(2))
+        sideColumn.children.append(haloBuscar.vista)
         sideColumn.children.append(sideScroll)
         sideColumn.children.append(pieBorde)
+        sideColumn.children.append(haloPie)
         ladoBorde.child = sideColumn
         ladoBorde.borderThickness = Thickness(left: 0, top: 0, right: 1, bottom: 0)
         Grid.setColumn(ladoBorde, Int32(0))
@@ -402,10 +437,13 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRow(barraBotonesFondo, Int32(1))
         Grid.setRow(root, Int32(2))
         Grid.setRow(barraEstadoBorde, Int32(4))
+        Grid.setRow(haloEstado, Int32(4))
         marco.children.append(bordeSuperior)
         marco.children.append(barraBotonesFondo)
         marco.children.append(root)
         marco.children.append(barraEstadoBorde)
+        marco.children.append(haloEstado)
+        marco.children.append(haloBotones)
 
         // Capa de ventanas emergentes: el terminal sigue detrás (oscurecido); se cierra con la ✕ o con Esc, no al
         // pulsar fuera, para no perder lo escrito en un formulario.
@@ -430,6 +468,7 @@ final class NetDeckWindows: SwiftApplication {
             guard let self else { return }
             self.tarjeta.maxHeight = max(200, self.capaEmergente.actualHeight - 40)
             self.ajustes.ajustarAlto(self.capaEmergente.actualHeight - 60)
+            self.explorador.ajustarAlto(self.capaEmergente.actualHeight - 60)
         }
         Grid.setRow(capaEmergente, Int32(1))
         Grid.setRowSpan(capaEmergente, Int32(4))
@@ -490,19 +529,21 @@ final class NetDeckWindows: SwiftApplication {
         contenidoTarjeta.children.append(ajustes.view)
         Grid.setRow(selectorColor.view, Int32(2))
         contenidoTarjeta.children.append(selectorColor.view)
-        selectorColor.onClose = { [weak self] in self?.showAjustes() }
-        Grid.setRow(accesoFTP.view, Int32(2))
-        contenidoTarjeta.children.append(accesoFTP.view)
-        accesoFTP.onCancel = { [weak self] in self?.showPanel(nil) }
-        accesoFTP.onConnect = { [weak self] route, user, password in
+        selectorColor.onClose = { [weak self] in
             guard let self else { return }
-            self.explorador.connectFTP(route: route, user: user, password: password)
-            self.showPanel(self.explorador.view)
+            guard let volver = trasSelectorColor else { showAjustes(); return }
+            trasSelectorColor = nil
+            volver()
         }
         Grid.setRow(explorador.view, Int32(2))
         contenidoTarjeta.children.append(explorador.view)
         explorador.onClose = { [weak self] in self?.showPanel(nil) }
         explorador.enqueue = { [weak self] action in
+            _ = try? self?.window?.dispatcherQueue?.tryEnqueue { action() }
+        }
+        explorador.ledger = ledgerClaves
+        // (las copias de todos los exploradores, en el hilo de la ventana como lo demás)
+        ColaTransferencias.compartida.enqueue = { [weak self] action in
             _ = try? self?.window?.dispatcherQueue?.tryEnqueue { action() }
         }
         Grid.setRow(tuneles.view, Int32(2))
@@ -543,7 +584,7 @@ final class NetDeckWindows: SwiftApplication {
             }
             grupoMulti.canReceiveKeystrokes = { [weak self] io in
                 guard let self, let io = io as? EntradaMacro else { return false }
-                return !io.tab.closed && io.tab !== self.automatizacionActiva?.tab
+                return !io.tab.closed && !self.reservada(io.tab)
             }
         }
         botonMulti.click.addHandler { [weak self] _, _ in self?.multiExec() }
@@ -562,6 +603,15 @@ final class NetDeckWindows: SwiftApplication {
         botones.onUse = { [weak self] in self?.useCommandButton($0) }
         botones.onSave = { [weak self] button, replacing in self?.saveCommandButton(button, replacing: replacing) }
         botones.onCategoria = { [weak self] in self?.categoriaBotones($0) }
+        botones.onQuitarRepetidos = { [weak self] in
+            guard let self else { return }
+            var quitados = 0
+            self.cambiarBotones(categoria: nil) { file in
+                quitados = file.removeIdenticalRepeats()
+                return quitados > 0
+            }
+            self.estado = L("\(quitados) botones repetidos quitados")
+        }
         botones.onClose = { [weak self] in self?.showPanel(nil) }
         confirmarBoton.onCancel = { [weak self] in self?.showCommandButtons() }
         espacios.onOpen = { [weak self] in self?.restoreWorkspace($0) }
@@ -610,9 +660,15 @@ final class NetDeckWindows: SwiftApplication {
         contenidoTarjeta.children.append(macros.view)
         macros.onClose = { [weak self] in self?.showPanel(nil) }
         macros.onSave = { [weak self] in self?.saveMacro($0) }
-        macros.onPlay = { [weak self] in self?.playMacro($0) }
+        macros.onPlay = { [weak self] macro, todas in self?.playMacro(macro, enMultiExec: todas) }
         macros.onRecord = { [weak self] in self?.startRecording() }
         macros.onDelete = { [weak self] in self?.confirmMacroDeletion($0) }
+        macros.onDiscard = { [weak self] nombre, seguir in self?.confirmMacroDiscard(nombre, seguir) }
+        macros.activeTab = { [weak self] in
+            guard let tab = self?.selected, !tab.closed, !tab.route.isLocal, [.ssh, .telnet].contains(tab.route.transport) else { return nil }
+            return tab.title
+        }
+        macros.multiExecOn = { [weak self] in self?.multiActivo == true }
         macroConfirm.onCancel = { [weak self] in self?.showMacros() }
         Grid.setRow(hojaConexion.view, Int32(2))
         contenidoTarjeta.children.append(hojaConexion.view)
@@ -630,7 +686,7 @@ final class NetDeckWindows: SwiftApplication {
                 } catch {
                     self.estado = "\u{2717} \(error.localizedDescription)"
                 }
-            } else if let perfil = MainActor.assumeIsolated({ self.sessions.profile(named: equipo) }) {
+            } else if let perfil = MainActor.assumeIsolated({ self.sessions.profile(typed: equipo) }) {
                 self.openProfile(perfil)
             } else if var destino = Endpoint(parsing: equipo) {
                 if destino.user == nil { destino.user = usuario }
@@ -688,18 +744,53 @@ final class NetDeckWindows: SwiftApplication {
             self.showPanel(nil)
             self.estado = L("Importadas \(nuevas.count) sesiones")
         }
-        reglas.onConfirm = { [weak self] in self?.saveHighlightRules($0) }
+        // (`reglas`: las confirmaciones y preguntas de Ajustes, como `ThemedAlert` del Mac; «Cancelar» vuelve a Ajustes)
         reglas.onCancel = { [weak self] in self?.showAjustes() }
         ajustes.onTemaElegirColor = { [weak self] actual, terminar in
             guard let self else { terminar(nil); return }
-            self.selectorColor.mostrar(actual, estilo: self.estilo, terminar: terminar)
-            self.showPanel(self.selectorColor.view)
+            self.elegirColor(actual, terminar: terminar)
         }
-        ajustes.onTemaImportar = {
-            guard let owner = GetActiveWindow(),
-                  let archivo = try SelectorArchivos.abrir(titulo: L("Importar .tema…"), tipo: L("Temas (.tema)"),
-                                                            patron: "*.tema", owner: owner) else { return nil }
-            return try TemasTerminal.biblioteca().importTheme(file: archivo)
+        ajustes.onElegirTemas = {
+            guard let owner = GetActiveWindow() else { return [] }
+            return try SelectorArchivos.abrirVarios(titulo: L("Importar .tema…"), tipo: L("Temas (.tema)"),
+                                                    patron: "*.tema", owner: owner)
+        }
+        ajustes.onElegirDestino = { nombre in
+            guard let owner = GetActiveWindow() else { return nil }
+            return SelectorArchivos.guardar(titulo: L("Exportar .tema…"), tipo: L("Temas (.tema)"), patron: "*.tema",
+                                            nombre: nombre, owner: owner)
+        }
+        ajustes.onConfirmar = { [weak self] titulo, explicacion, boton, accion in
+            guard let self else { return }
+            reglas.show(title: titulo, hint: explicacion, text: "", editable: false, confirmTitle: boton, destructivo: true)
+            reglas.onConfirm = { [weak self] _ in
+                accion()
+                self?.showAjustes()
+            }
+            showPanel(reglas.view)
+        }
+        ajustes.onPedirTexto = { [weak self] titulo, explicacion, inicial, boton, accion in
+            guard let self else { return }
+            reglas.show(title: titulo, hint: explicacion, text: inicial, editable: true, confirmTitle: boton, unaLinea: true)
+            reglas.onConfirm = { [weak self] texto in
+                accion(texto)
+                self?.showAjustes()
+            }
+            showPanel(reglas.view)
+        }
+        ajustes.libroResaltado = { [weak self] in self?.libroResaltado() }
+        ajustes.onGuardarReglas = { [weak self] in self?.guardarResaltado($0) }
+        ajustes.onRestaurarReglas = { [weak self] in self?.restaurarResaltado() }
+        ajustes.onEditarRegla = { [weak self] in self?.editarRegla($0, $1) }
+        Grid.setRow(reglaResaltado.view, Int32(2))
+        contenidoTarjeta.children.append(reglaResaltado.view)
+        reglaResaltado.onCancel = { [weak self] in self?.showAjustes() }
+        reglaResaltado.onElegirColor = { [weak self] actual, terminar in
+            guard let self else { terminar(nil); return }
+            self.elegirColor(actual, volver: { [weak self] in
+                guard let self else { return }
+                self.showPanel(self.reglaResaltado.view)
+            }, terminar: terminar)
         }
         ajustes.onElegirCarpetaRegistro = {
             guard let owner = GetActiveWindow() else { return nil }
@@ -716,7 +807,6 @@ final class NetDeckWindows: SwiftApplication {
                 })
             }
         }
-        ajustes.onHighlight = { [weak self] in self?.showHighlightRules() }
         ajustes.onCheckUpdates = { [weak self] in self?.checkUpdates() }
         ajustes.credencialesConNombre = { [weak self] in self?.nombresCredenciales() ?? [] }
         ajustes.onManagePasswords = { [weak self] in self?.showLlavero(volverAAjustes: true) }
@@ -757,6 +847,8 @@ final class NetDeckWindows: SwiftApplication {
         ajustes.onClose = { [weak self] in self?.hideAjustes() }
 
         root.children.append(layout)
+        Grid.setColumn(haloLado, Int32(0))
+        root.children.append(haloLado)                        // (encima del área principal, en la que entra su halo)
         // Atajos: en la fase de tunel (previewKeyDown), antes de que el terminal reciba la tecla.
         marco.previewKeyDown.addHandler { [weak self] _, args in
             guard let self, let args else { return }
@@ -834,17 +926,22 @@ final class NetDeckWindows: SwiftApplication {
         bordeSuperior.background = e.barra
         bordeSuperior.borderBrush = e.pestana
         barraBotonesFondo.background = e.barra
-        barraBotonesFondo.borderBrush = e.panel(alfa: 0.6)
         ladoBorde.background = e.barra
         zonaSFTPLateral.background = e.barra
         zonaSFTPLateral.borderBrush = e.linea
         asaSFTP.background = e.transparente
-        textoEsperaSFTP.foreground = e.apagado
-        ladoBorde.borderBrush = e.linea
-        pieBorde.borderBrush = e.linea
+        textoEsperaSFTP.foreground = e.texto
+        iconoEsperaSFTP.foreground = e.acento2
+        explorador.aplicarEstilo()
+        for panel in panelesSFTP.values { panel.explorador.aplicarEstilo() }
+        e.separador(ladoBorde, banda: haloLado, orilla: .derecha)
+        e.separador(pieBorde, banda: haloPie, orilla: .arriba)
         buscarSesion.background = e.panel(alfa: 0.6)
         barraEstadoBorde.background = e.barra
-        barraEstadoBorde.borderBrush = EstiloMac.pincel(e.tema.accent2, alfa: 0.6)
+        // (`NeonLine` del Mac: la línea al 35 % y su halo al 60 %, radio 3)
+        barraEstadoBorde.borderBrush = EstiloMac.pincel(e.tema.accent2, alfa: 0.35)
+        e.lineaNeon(haloEstado, color: e.acento2.color)
+        marcarBuscar(buscarConFoco)
         status.foreground = e.apagado
         temaEtiqueta.foreground = e.apagado
         temaEtiqueta.text = e.tema.name.uppercased()
@@ -904,9 +1001,9 @@ final class NetDeckWindows: SwiftApplication {
         }
         iconosActivables = [:]
         iconosActivables[.dividirTerminal] = (dividir, e.vestirIcono(dividir, Glifo.dividir, ayuda: L("Pantalla dividida"),
-                                                                     id: ToolbarButton.dividirTerminal.rawValue), nil)
+                                                                     id: ToolbarButton.dividirTerminal.rawValue), nil, haloDividir)
         prepararMenuDivision()
-        if barra.isVisible(.dividirTerminal) { iconos.children.append(dividir) }
+        if barra.isVisible(.dividirTerminal) { iconos.children.append(haloDividir.vista) }
         if barra.isVisible(.llavero) {
             iconos.children.append(e.botonIcono(Glifo.llave, ayuda: L("Contraseñas y Llavero"), id: ToolbarButton.llavero.rawValue) {
                 [weak self] in self?.showLlavero()
@@ -914,8 +1011,8 @@ final class NetDeckWindows: SwiftApplication {
         }
         iconosActivables[.multiExec] = (botonMulti, e.vestirIcono(botonMulti, Glifo.multiExec,
                       ayuda: L("MultiExec: lo que escribes va a la vez a los paneles (Ctrl+Mayús+M). Clic derecho en un panel → excluirlo"),
-                      id: ToolbarButton.multiExec.rawValue, tinte: e.aviso), e.aviso)
-        if barra.isVisible(.multiExec) { iconos.children.append(botonMulti) }
+                      id: ToolbarButton.multiExec.rawValue, tinte: e.aviso), e.aviso, haloMulti)
+        if barra.isVisible(.multiExec) { iconos.children.append(haloMulti.vista) }
         actualizarMultiExec()
         e.vestirIcono(pararAutomatizacion, Glifo.parar, ayuda: L("Detener env\u{00ED}o"), id: "Macros_Parar", tinte: e.mal)
         iconos.children.append(pararAutomatizacion)
@@ -942,8 +1039,10 @@ final class NetDeckWindows: SwiftApplication {
             let b = Button()
             let g = e.vestirIcono(b, glifo, ayuda: ayuda, id: boton.rawValue)
             b.click.addHandler { _, _ in accion() }
-            if boton != .espacios { iconosActivables[boton] = (b, g, nil) }
-            iconos.children.append(b)
+            guard boton != .espacios else { iconos.children.append(b); continue }
+            let halo = Halo(envolviendo: b)
+            iconosActivables[boton] = (b, g, nil, halo)
+            iconos.children.append(halo.vista)
         }
         actualizarIconosActivos()
         // (lo del menú de la app y el de Ayuda del Mac)
@@ -1108,10 +1207,12 @@ final class NetDeckWindows: SwiftApplication {
     private func construirBarraBotones() {
         let e = estilo
         barraBotonesGrid.children.clear()
+        halosBotones = []
         let fila = StackPanel()
         fila.orientation = .horizontal
         fila.spacing = 6
         fila.verticalAlignment = .center
+        fila.padding = Thickness(left: 0, top: 5, right: 0, bottom: 5)     // (sitio para el halo: la barra mide 34)
         let grupos = archivoBotones.groups
         if let actual = grupoBotones.flatMap({ grupos.contains($0) ? $0 : nil }) ?? grupos.first {
             grupoBotones = actual
@@ -1157,7 +1258,16 @@ final class NetDeckWindows: SwiftApplication {
                 ToolTipService.setToolTip(chip, boton.hotkey.map { "\(boton.mode.title) \u{00B7} \($0)" } ?? boton.mode.title)
                 AutomationProperties.setName(chip, boton.name)
                 chip.click.addHandler { [weak self] _, _ in self?.useCommandButton(boton) }
-                fila.children.append(chip)
+                // (al pasar el ratón, el halo del Mac: el color del modo al 50 %, radio 5)
+                let halo = Halo(envolviendo: chip)
+                halosBotones.append(halo)
+                chip.pointerEntered.addHandler { [weak halo] _, _ in
+                    if let halo { e.halo(para: halo, color: EstiloMac.color(tono), opacidad: 0.5, radio: 5) }
+                }
+                chip.pointerExited.addHandler { [weak halo] _, _ in
+                    if let halo { e.halo(para: halo, color: EstiloMac.color(tono), opacidad: 0.5, radio: 5, encendido: false) }
+                }
+                fila.children.append(halo.vista)
             }
         } else {
             fila.children.append(EstiloMac.letra(L("Sin botones de \u{00F3}rdenes: cr\u{00E9}alos con el l\u{00E1}piz"),
@@ -1207,6 +1317,7 @@ final class NetDeckWindows: SwiftApplication {
     private func mostrarLateral(_ visible: Bool) {
         colLateral.width = GridLength(value: visible ? 268 : 0, gridUnitType: .pixel)
         ladoBorde.visibility = visible ? .visible : .collapsed
+        haloLado.visibility = visible && estilo.brilla ? .visible : .collapsed
     }
 
     private func arrancarReloj() {
@@ -1311,15 +1422,8 @@ final class NetDeckWindows: SwiftApplication {
             }
         }
 
-        func coincide(_ p: SessionProfile) -> Bool {
-            guard !filter.isEmpty else { return true }
-            return [p.name, p.endpoint.description, p.user ?? "", p.summary ?? "", p.group ?? "",
-                    p.transport.label, p.transport.rawValue, p.serial?.device ?? ""]
-                .contains { $0.localizedCaseInsensitiveContains(filter) }
-        }
-
         let arbol = grupos.map { grupo in
-            (name: grupo.name, items: grupo.profiles.filter(coincide))
+            (name: grupo.name, items: grupo.profiles.filter { $0.matches(filter) })
         }.filter { !$0.items.isEmpty }
         if arbol.isEmpty, !filter.isEmpty {
             let mensaje = EstiloMac.letra(L("Nada coincide con «\(filter)»"), tamano: 11, color: estilo.apagado)
@@ -1454,14 +1558,14 @@ final class NetDeckWindows: SwiftApplication {
         }
     }
 
-    private func makeSidebarRow(_ perfil: SessionProfile, profundidad: Int = 0) -> Button {
+    private func makeSidebarRow(_ perfil: SessionProfile, profundidad: Int = 0) -> Grid {
         let e = estilo
         let abierto = terminals.contains { !$0.closed && $0.route.sessionName == perfil.name }
         let elegido = (sesionLateral ?? selected?.route.sessionName) == perfil.name
         let (glifo, tono) = iconoTransporte(perfil)
         let fila = filaLateral(columnas: [.pixel, .auto, .star, .auto])
         let icono = EstiloMac.icono(glifo, tamano: 11, color: elegido ? e.acento : tono)
-        let nombre = EstiloMac.letra(perfil.name, tamano: 12, peso: 500, color: e.texto)
+        let nombre = EstiloMac.letra(perfil.displayName, tamano: 12, peso: 500, color: e.texto)
         let detalle = EstiloMac.letra(subtitulo(perfil), tamano: 10, color: e.apagado)
         detalle.margin = Thickness(left: 6, top: 1, right: 4, bottom: 0)
         let marcas = StackPanel()
@@ -1483,15 +1587,14 @@ final class NetDeckWindows: SwiftApplication {
         btn.content = fila
         btn.height = 26
         btn.padding = Thickness(left: 10 + 14 * Double(profundidad), top: 0, right: 8, bottom: 0)
-        if elegido {
-            btn.background = e.acento(alfa: 0.2)
-            btn.borderBrush = e.acento
-            btn.borderThickness = Thickness(left: 2, top: 0, right: 0, bottom: 0)
-        }
-        ToolTipService.setToolTip(btn, "\(perfil.name) \u{00B7} \(subtitulo(perfil))")
+        // (la elegida, como el Mac: el acento al 20 % y la barra de 2 px a la izquierda con su halo)
+        let (vista, barra) = e.conBarra(btn)
+        if elegido { btn.background = e.acento(alfa: 0.2) }
+        barra.visibility = elegido ? .visible : .collapsed
+        ToolTipService.setToolTip(btn, "\(perfil.displayName) \u{00B7} \(subtitulo(perfil))")
         AutomationProperties.setAutomationId(btn, "Sesion_\(perfil.name)")
-        AutomationProperties.setName(btn, perfil.name)
-        botonesSesion.append((perfil.name, btn))
+        AutomationProperties.setName(btn, perfil.displayName)
+        botonesSesion.append((perfil.name, btn, barra))
         btn.click.addHandler { [weak self] _, _ in self?.seleccionarFilaSesion(perfil.name) }
         btn.doubleTapped.addHandler { [weak self] _, args in
             args?.handled = true
@@ -1534,16 +1637,15 @@ final class NetDeckWindows: SwiftApplication {
             accionMenu(menu, L("Explorador SFTP")) { [weak self] in self?.openSFTPProfile(perfil) }
         }
         btn.contextFlyout = menu
-        return btn
+        return vista
     }
 
     private func seleccionarFilaSesion(_ nombre: String) {
         sesionLateral = nombre
-        for (sesion, boton) in botonesSesion {
+        for (sesion, boton, barra) in botonesSesion {
             let activa = sesion == nombre
             boton.background = activa ? estilo.acento(alfa: 0.2) : estilo.transparente
-            boton.borderBrush = activa ? estilo.acento : estilo.transparente
-            boton.borderThickness = Thickness(left: activa ? 2 : 0, top: 0, right: 0, bottom: 0)
+            barra.visibility = activa ? .visible : .collapsed
         }
     }
 
@@ -1657,12 +1759,12 @@ final class NetDeckWindows: SwiftApplication {
         let saved: EditableSession? = isDemo ? library.sessions.first { $0.name == perfil.name }
             : (try? SessionFile(contentsOf: SessionFile.defaultURL))?.sessions.first { $0.name == perfil.name }
         var copy = saved ?? NetDeckWindows.editable(from: perfil)
-        copy.name = archivoEditable()?.uniqueName(perfil.name) ?? (perfil.name + "-2")
+        copy = copy.copy(named: archivoEditable()?.uniqueName(perfil.name) ?? (perfil.name + "-2"))
         showEditor(copy, original: nil)
     }
 
     private func confirmDeleteProfile(_ perfil: SessionProfile) {
-        borrarSesion.show(title: L("\u{00BF}Borrar \u{00AB}\(perfil.name)\u{00BB}?"),
+        borrarSesion.show(title: L("\u{00BF}Borrar \u{00AB}\(perfil.displayName)\u{00BB}?"),
                           hint: L("Esta acci\u{00F3}n no se puede deshacer."),
                           text: "", editable: false, confirmTitle: L("Borrar"), destructivo: true)
         borrarSesion.onConfirm = { [weak self] _ in self?.deleteProfile(perfil) }
@@ -1684,7 +1786,7 @@ final class NetDeckWindows: SwiftApplication {
         }
         buildSidebar()
         showPanel(nil)
-        estado = L("Sesi\u{00F3}n \u{00AB}\(perfil.name)\u{00BB} borrada")
+        estado = L("Sesi\u{00F3}n \u{00AB}\(perfil.displayName)\u{00BB} borrada")
     }
 
     private func recargarSesiones() {
@@ -1714,18 +1816,20 @@ final class NetDeckWindows: SwiftApplication {
         tarjeta.cornerRadius = EstiloMac.radio(sonAjustes ? 14 : 12)
         cerrarTarjeta.visibility = sonAjustes ? .collapsed : .visible
         if sonAjustes { ajustes.ajustarAlto(capaEmergente.actualHeight - 60) }
+        // (cerrar la tarjeta del explorador sólo lo oculta, como «Ocultar» en el Mac, FileZilla o WinSCP: la conexión sigue
+        // y al volver al mismo servidor se reutiliza; se cierra al conectar a otro o al salir de la app)
+        if panel === explorador.view { explorador.ajustarAlto(capaEmergente.actualHeight - 60) }
         editor.view.visibility = panel === editor.view ? .visible : .collapsed
         listas.view.visibility = panel === listas.view ? .visible : .collapsed
         ajustes.view.visibility = panel === ajustes.view ? .visible : .collapsed
         selectorColor.view.visibility = panel === selectorColor.view ? .visible : .collapsed
+        reglaResaltado.view.visibility = panel === reglaResaltado.view ? .visible : .collapsed
         reglas.view.visibility = panel === reglas.view ? .visible : .collapsed
         pegado.view.visibility = panel === pegado.view ? .visible : .collapsed
         if panel !== pegado.view { pendingPaste = nil }
         multi.view.visibility = panel === multi.view ? .visible : .collapsed
         confirmarMulti.view.visibility = panel === confirmarMulti.view ? .visible : .collapsed
         if panel !== confirmarMulti.view { confirmarMulti.onConfirm = nil }
-        accesoFTP.view.visibility = panel === accesoFTP.view ? .visible : .collapsed
-        if panel !== accesoFTP.view { accesoFTP.clear() }
         explorador.view.visibility = panel === explorador.view ? .visible : .collapsed
         tuneles.view.visibility = panel === tuneles.view ? .visible : .collapsed
         asistente.view.visibility = panel === asistente.view ? .visible : .collapsed
@@ -1772,7 +1876,7 @@ final class NetDeckWindows: SwiftApplication {
             estado = L("No hay ningún terminal abierto")
             return
         }
-        guard automatizacionActiva?.tab !== selected else { return }
+        guard !reservada(selected) else { return }
         guard let text = pasteboardText(), !text.isEmpty else {
             estado = L("El portapapeles no tiene texto")
             return
@@ -1814,7 +1918,7 @@ final class NetDeckWindows: SwiftApplication {
 
     private func confirmPaste() {
         guard let pending = pendingPaste, selected === pending.tab, !pending.tab.closed,
-              automatizacionActiva?.tab !== pending.tab else {
+              !reservada(pending.tab) else {
             showPanel(nil)
             return
         }
@@ -1909,7 +2013,7 @@ final class NetDeckWindows: SwiftApplication {
         let targets = MainActor.assumeIsolated {
             terminals.filter { tab in
                 let id = ObjectIdentifier(tab)
-                guard tab.route.acceptsMultiExec, !tab.closed, tab !== automatizacionActiva?.tab,
+                guard tab.route.acceptsMultiExec, !tab.closed, !reservada(tab),
                       !entrandoPorLista.contains(id), !excluidasMulti.contains(id),
                       let control = clavesTerminal[id], control.conectado else { return false }
                 return PromptRule.isPrompt(control.io.cursorLine, custom: control.io.promptRule)
@@ -2034,6 +2138,18 @@ final class NetDeckWindows: SwiftApplication {
             let original = id.flatMap { key in archivoBotones.buttons.first { $0.id == key } }
             var file = try readCommandButtons()
             guard file.problems.isEmpty else { throw RemoteError(file.problems[0]) }
+            // Repetidos (la regla del núcleo, como en el Mac): uno igual a otro de su categoría no se guarda; con el mismo
+            // nombre, se guarda y se avisa (en la barra no se distinguirían).
+            let editando = original.flatMap { o in file.buttons.first { $0 == o }?.id }
+            var avisoRepetido: String?
+            switch file.repeatKind(of: button, editing: editando) {
+            case .identical?:
+                throw RemoteError(L("Ya hay un botón igual en «\(button.group)»: «\(button.name)»"))
+            case .sameName?:
+                avisoRepetido = L("Ojo: ya hay otro «\(button.name)» en «\(button.group)»")
+            case nil:
+                break
+            }
             if let original {
                 let indices = file.buttons.indices.filter { file.buttons[$0] == original }
                 guard indices.count == 1, let index = indices.first else {
@@ -2052,7 +2168,7 @@ final class NetDeckWindows: SwiftApplication {
             archivoBotones = file
             construirBarraBotones()
             botones.show(file, select: button)
-            estado = L("Botón «\(button.name)» guardado")
+            estado = avisoRepetido.map { L("Botón «\(button.name)» guardado") + " · " + $0 } ?? L("Botón «\(button.name)» guardado")
         } catch {
             estado = L("No se puede guardar: \(error.localizedDescription)")
         }
@@ -2192,14 +2308,14 @@ final class NetDeckWindows: SwiftApplication {
                 guard let self, let tab, !tab.closed else { return }
                 do {
                     guard let password = try KeychainStore().password(for: ref) else {
-                        self.estado = L("🔑 «%@» no está en el Llavero").replacingOccurrences(of: "%@", with: credName)
+                        self.estado = L("🔑 «\(credName)» no está en el Llavero")
                         return
                     }
                     self.showPanel(nil)
                     tab.write(password + "\r")
                     self.estado = L("Contraseña enviada")
                 } catch {
-                    self.estado = L("Llavero: %@").replacingOccurrences(of: "%@", with: error.localizedDescription)
+                    self.estado = L("Llavero: \(error.localizedDescription)")
                 }
             }
             return
@@ -2225,21 +2341,21 @@ final class NetDeckWindows: SwiftApplication {
                 guard let self, let tab, !tab.closed else { return }
                 do {
                     guard let password = try KeychainStore().password(for: ref) else {
-                        self.estado = L("🔑 «%@» no está en el Llavero").replacingOccurrences(of: "%@", with: credName)
+                        self.estado = L("🔑 «\(credName)» no está en el Llavero")
                         return
                     }
                     let abort = AbortSwitch()
-                    self.automatizacionActiva = (tab, abort)
+                    self.automatizacionActiva = ([tab], abort)
                     self.pararAutomatizacion.visibility = .visible
                     self.showPanel(nil)
-                    self.estado = L("Login «%@»").replacingOccurrences(of: "%@", with: bname) + L(" · Esc para cortar")
+                    self.estado = L("Login «\(bname)»") + L(" · Esc para cortar")
                     let io = self.makeTerminalInput(tab)
                     let result = await self.loginSequence(user: user, password: password, io: io, abort: abort)
                     self.automatizacionActiva = nil
                     self.pararAutomatizacion.visibility = .collapsed
                     self.estado = result
                 } catch {
-                    self.estado = L("Llavero: %@").replacingOccurrences(of: "%@", with: error.localizedDescription)
+                    self.estado = L("Llavero: \(error.localizedDescription)")
                 }
             }
             return
@@ -2295,7 +2411,7 @@ final class NetDeckWindows: SwiftApplication {
         }
         if button.mode == .type {
             let io = makeTerminalInput(tab)
-            guard automatizacionActiva?.tab !== tab, grabando?.tab !== tab,
+            guard !reservada(tab), grabando?.tab !== tab,
                   MainActor.assumeIsolated({ PromptRule.isPrompt(io.cursorLine, custom: io.promptRule) }) else {
                 estado = L("Espera al prompt de la sesión antes de enviar órdenes")
                 return
@@ -2318,30 +2434,22 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func saveMacro(_ macro: Macro) {
-        if let problem = macro.problem {
-            estado = L("✗ macro no válida: \(problem)")
-            return
-        }
         let loaded = isDemo ? nil : MacroLibrary.load()
         if let error = loaded?.error {
             estado = error
             return
         }
-        var library = loaded?.library ?? macrosDemo
-        guard library.uniqueName(macro.name, except: macro.id) == macro.name else {
-            estado = L("ya hay una macro con ese nombre")
+        let current = loaded?.library ?? macrosDemo
+        if let problem = current.problem(saving: macro) {
+            estado = "✗ " + problem
             return
         }
-        if let index = library.macros.firstIndex(where: { $0.id == macro.id }) {
-            library.macros[index] = macro
-        } else {
-            library.macros.append(macro)
-        }
+        let library = current.saving(macro)
         do {
             if isDemo { macrosDemo = library } else { try library.save() }
-            macros.clearDraft()
+            // (la guardada sigue elegida, como en el Mac)
             macros.show(library, selected: macro.id)
-            estado = L("✓ Macro «\(macro.name)» guardada")
+            estado = L("✓ Macro «\(library.macro(macro.id)?.name ?? macro.name)» guardada")
         } catch {
             estado = L("No se puede guardar: \(error.localizedDescription)")
         }
@@ -2355,6 +2463,18 @@ final class NetDeckWindows: SwiftApplication {
         showPanel(macroConfirm.view)
     }
 
+    /// Cambiar de macro (o grabar) con cambios sin guardar: descartarlos o volver al editor (Cancelar).
+    private func confirmMacroDiscard(_ nombre: String, _ seguir: @escaping () -> Void) {
+        macroConfirm.show(title: L("La macro «\(nombre)» tiene cambios sin guardar"), hint: "", text: "",
+                          editable: false, confirmTitle: L("Descartar"), destructivo: true)
+        macroConfirm.onConfirm = { [weak self] _ in
+            guard let self else { return }
+            self.showPanel(self.macros.view)
+            seguir()
+        }
+        showPanel(macroConfirm.view)
+    }
+
     private func deleteMacro(_ id: Macro.ID) {
         let loaded = isDemo ? nil : MacroLibrary.load()
         if let error = loaded?.error {
@@ -2365,8 +2485,9 @@ final class NetDeckWindows: SwiftApplication {
         library.macros.removeAll { $0.id == id }
         do {
             if isDemo { macrosDemo = library } else { try library.save() }
-            macros.clearDraft()
-            showMacros()
+            macros.show(library, selected: library.macros.first?.id)
+            showPanel(macros.view)
+            estado = L("✓ Borrada")
         } catch {
             estado = error.localizedDescription
         }
@@ -2379,8 +2500,15 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func startRecording() {
-        guard grabando == nil, let tab = selected, !tab.closed, !tab.route.isLocal,
-              [.ssh, .telnet].contains(tab.route.transport), automatizacionActiva?.tab !== tab else { return }
+        guard grabando == nil else { return }
+        guard let tab = selected, !tab.closed, !tab.route.isLocal, [.ssh, .telnet].contains(tab.route.transport) else {
+            estado = L("✗ Para grabar una macro, abre antes una pestaña de terminal")
+            return
+        }
+        guard !reservada(tab) else {
+            estado = L("Ya hay un envío en curso")
+            return
+        }
         let io = makeTerminalInput(tab)
         guard MainActor.assumeIsolated({ PromptRule.isPrompt(io.cursorLine, custom: io.promptRule) }) else {
             estado = L("Espera al prompt de la sesión antes de grabar")
@@ -2403,7 +2531,7 @@ final class NetDeckWindows: SwiftApplication {
         grabando = nil
         pararGrabacion.visibility = .collapsed
         let lines = MainActor.assumeIsolated { recording.recorder.lines }
-        showMacros()
+        showMacros()                                       // (y, con órdenes, lo grabado como macro nueva sin guardar)
         if lines.isEmpty {
             estado = L("Grabación parada: no hay órdenes que guardar")
         } else {
@@ -2412,57 +2540,100 @@ final class NetDeckWindows: SwiftApplication {
         }
     }
 
-    private func playMacro(_ macro: Macro, on target: PestanaTerminal? = nil) {
-        guard let tab = target ?? selected, !tab.closed, !tab.route.isLocal,
-              [.ssh, .telnet].contains(tab.route.transport) else {
-            estado = L("No hay pestañas SSH o Telnet abiertas")
-            return
+    /// En la pestaña activa (o en `target`) o, con `enMultiExec`, en las de MultiExec que aceptan lo repartido (ni las
+    /// que se autentican ni las sacadas del grupo), como «En MultiExec» del Mac.
+    private func playMacro(_ macro: Macro, on target: PestanaTerminal? = nil, enMultiExec: Bool = false) {
+        let tabs: [PestanaTerminal]
+        if enMultiExec {
+            tabs = !multiActivo ? [] : MainActor.assumeIsolated {
+                grupoMulti.terminals.filter { grupoMulti.accepts($0) }.compactMap { ($0 as? EntradaMacro)?.tab }
+                    .filter { !$0.closed && $0.route.acceptsMultiExec }
+            }
+            guard !tabs.isEmpty else {
+                estado = L("✗ No hay ninguna pestaña donde reproducir «\(macro.name)»")
+                return
+            }
+        } else {
+            guard let tab = target ?? selected, !tab.closed, !tab.route.isLocal,
+                  [.ssh, .telnet].contains(tab.route.transport) else {
+                estado = L("No hay pestañas SSH o Telnet abiertas")
+                return
+            }
+            tabs = [tab]
         }
         if macro.confirm || !macro.dangerousLines.isEmpty {
             macroConfirm.show(title: L("¿Reproducir «\(macro.name)»?"),
-                              hint: L("\(macro.lines.count) órdenes en \(tab.title)"),
+                              hint: L("\(macro.lines.count) órdenes en \(tabs.map(\.title).joined(separator: ", "))"),
                               text: macro.lines.joined(separator: "\n"), editable: false,
                               confirmTitle: L("Reproducir"))
-            macroConfirm.onConfirm = { [weak self, weak tab] _ in
-                guard let self, let tab else { return }
-                self.runMacro(macro, on: tab, allowDangerous: true)
+            macroConfirm.onConfirm = { [weak self] _ in
+                self?.runMacro(macro, on: tabs, enMultiExec: enMultiExec, allowDangerous: true)
             }
             showPanel(macroConfirm.view)
         } else {
-            runMacro(macro, on: tab, allowDangerous: false)
+            runMacro(macro, on: tabs, enMultiExec: enMultiExec, allowDangerous: false)
         }
     }
 
-    private func runMacro(_ macro: Macro, on tab: PestanaTerminal, allowDangerous: Bool) {
-        startAutomation(on: tab, title: L("▶ «\(macro.name)»")) { [weak self] io, abort in
-            let report = await MacroPlayer(allowDangerous: allowDangerous).run(macro, on: io, abort: abort)
-            return self?.macroResult(report) ?? ""
+    private func runMacro(_ macro: Macro, on tabs: [PestanaTerminal], enMultiExec: Bool, allowDangerous: Bool) {
+        let player = MacroPlayer(allowDangerous: allowDangerous)
+        guard enMultiExec else {
+            guard let tab = tabs.first else { return }
+            startAutomation(on: tab, title: L("▶ «\(macro.name)»")) { [weak self] io, abort in
+                let report = await player.run(macro, on: io, abort: abort)
+                return self?.macroResult(report) ?? ""
+            }
+            return
+        }
+        // (todas a la vez, cada una a su ritmo; un Esc en cualquiera de ellas, o ■, las para todas)
+        let grupo = grupoMulti
+        startAutomation(on: tabs, title: L("▶ «\(macro.name)»") + " ×\(tabs.count)") { [weak self] _, abort in
+            let reports = await grupo.run(macro, player: player, abort: abort)
+            guard let self else { return "" }
+            let failed = reports.contains { $0.outcome != .completed }
+            return (failed ? "✗ " : "") + L("«\(macro.name)» en \(reports.count): ")
+                + reports.map(self.macroResult).joined(separator: " · ")
         }
     }
 
+    /// ¿La reserva una secuencia en marcha? (su teclado sólo sirve para cortarla)
+    private func reservada(_ tab: PestanaTerminal?) -> Bool {
+        guard let tab else { return false }
+        return automatizacionActiva?.tabs.contains { $0 === tab } == true
+    }
+
+    /// Una secuencia en la pestaña a la vista (o en una separada).
     private func startAutomation(on tab: PestanaTerminal, title: String,
                                  run: @escaping @MainActor (EntradaMacro, AbortSwitch) async -> String) {
+        guard !tab.closed, selected === tab || ventanasPestana[ObjectIdentifier(tab)] != nil else { return }
+        startAutomation(on: [tab], title: title) { ios, abort in await run(ios[0], abort) }
+    }
+
+    /// Reserva `tabs` mientras dura `run` (todas en su prompt y ninguna grabando) y deja el resultado en la barra.
+    private func startAutomation(on tabs: [PestanaTerminal], title: String,
+                                 run: @escaping @MainActor ([EntradaMacro], AbortSwitch) async -> String) {
         guard automatizacionActiva == nil else {
             estado = L("Ya hay un envío en curso")
             return
         }
-        guard !tab.closed, selected === tab || ventanasPestana[ObjectIdentifier(tab)] != nil else { return }
+        let tabs = tabs.filter { !$0.closed }
+        guard !tabs.isEmpty else { return }
         let abort = AbortSwitch()
-        guard grabando?.tab !== tab else {
+        guard !tabs.contains(where: { grabando?.tab === $0 }) else {
             estado = L("Para la grabación antes de enviar órdenes en esa pestaña")
             return
         }
-        let io = makeTerminalInput(tab)
-        guard MainActor.assumeIsolated({ PromptRule.isPrompt(io.cursorLine, custom: io.promptRule) }) else {
+        let ios = tabs.map(makeTerminalInput)
+        guard MainActor.assumeIsolated({ ios.allSatisfy { PromptRule.isPrompt($0.cursorLine, custom: $0.promptRule) } }) else {
             estado = L("Espera al prompt de la sesión antes de enviar órdenes")
             return
         }
-        automatizacionActiva = (tab, abort)
+        automatizacionActiva = (tabs, abort)
         showPanel(nil)
         pararAutomatizacion.visibility = .visible
         estado = title + L(" · Esc para cortar")
         Task { @MainActor [weak self] in
-            let result = await run(io, abort)
+            let result = await run(ios, abort)
             self?.onUI { app in
                 app.automatizacionActiva = nil
                 app.pararAutomatizacion.visibility = .collapsed
@@ -2945,20 +3116,21 @@ final class NetDeckWindows: SwiftApplication {
 
     // MARK: - ajustes
 
-    private var highlightURL: URL { AppPaths.support.appendingPathComponent("resaltado.yml") }
-
-    private func urlReglasActivas() -> URL {
-        let netdeck = AppPaths.netdeck.appendingPathComponent("chromaterm.yml")
+    /// Los archivos de reglas (`HighlightFiles`): el personalizado, el de NetDeck y el que va junto al exe.
+    private var archivosResaltado: HighlightFiles {
         let exe = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-        let app = exe.appendingPathComponent("Resaltado/netdeck.yml")
-        switch settings.origenResaltado {
-        case "custom": return highlightURL
-        case "netdeck": return netdeck
-        case "app": return app
-        default:
-            if isDemo, resaltadoDemo != nil { return highlightURL }
-            return [highlightURL, netdeck].first { FileManager.default.fileExists(atPath: $0.path) } ?? app
-        }
+        return HighlightFiles(app: exe.appendingPathComponent("Resaltado/netdeck.yml"))
+    }
+
+    private var highlightURL: URL { archivosResaltado.custom }
+
+    /// El archivo que toca (en la demo, el personalizado está en memoria si se ha cambiado).
+    private func urlReglasActivas() -> URL {
+        let archivos = archivosResaltado
+        let origen = HighlightSource(rawValue: settings.origenResaltado) ?? .auto
+        let enMemoria = isDemo && resaltadoDemo != nil
+        return archivos.url(origen) { ($0 == archivos.custom && enMemoria) || FileManager.default.fileExists(atPath: $0.path) }
+            ?? archivos.custom
     }
 
     private func highlightText() throws -> String {
@@ -2967,12 +3139,78 @@ final class NetDeckWindows: SwiftApplication {
         return try SafeFile.read(archivo) ?? "rules:\n"
     }
 
+    /// Las reglas encendidas con los colores del tema `tema` (`HighlightConfig.palette(for:themeColors:custom:)`).
     private func configResaltado(para tema: Theme) -> HighlightConfig {
         var cfg = highlightConfig ?? HighlightConfig()
-        let base = settings.coloresResaltadoDelTema ? tema.highlightPalette : tema.highlightPalette.merging(cfg.palette) { $1 }
-        let personalizados = (settings.coloresResaltado[tema.id] ?? [:]).compactMapValues(RGB.init(hex:))
-        cfg.palette = base.merging(personalizados) { $1 }
+        cfg.palette = cfg.palette(for: tema, themeColors: settings.coloresResaltadoDelTema, custom: settings.coloresResaltado[tema.id])
+        cfg.rules = cfg.enabledRules(disabled: settings.reglasApagadas)
         return cfg
+    }
+
+    /// Las de serie, leídas una vez (nil si no se pueden leer).
+    private lazy var reglasDeSerie: [HighlightRule]? =
+        archivosResaltado.app.flatMap { try? HighlightConfig(contentsOf: $0) }?.rules
+
+    /// Todas las reglas (también las apagadas), las de serie y lo que guarda Ajustes de ellas.
+    private func libroResaltado() -> HighlightRuleBook {
+        HighlightRuleBook(config: highlightConfig ?? HighlightConfig(), bundled: reglasDeSerie,
+                          usingBundled: archivosResaltado.isApp(urlReglasActivas()),
+                          disabled: settings.reglasApagadas, dismissed: settings.reglasDescartadas)
+    }
+
+    /// Escribe un cambio de Ajustes → Resaltado al archivo personalizado (con copia `.anterior`; en la demo, en
+    /// memoria) y sus listas; a partir de ahí se usan esas reglas. nil = bien; si no, el error.
+    private func guardarResaltado(_ edit: HighlightRuleEdit) -> String? {
+        var cambios = settings
+        cambios.reglasDescartadas = edit.dismissed
+        do {
+            if isDemo { resaltadoDemo = edit.yaml } else {
+                _ = AppPaths.ensure(highlightURL.deletingLastPathComponent())
+                try SafeFile.backup(highlightURL)
+                try SafeFile.write(edit.yaml, to: highlightURL)
+            }
+        } catch {
+            ErrorLog.error("resaltado", "no se han podido guardar las reglas: \(error.localizedDescription)")
+            saveAjustes(cambios)
+            return error.localizedDescription
+        }
+        cambios.reglasApagadas = edit.disabled
+        cambios.origenResaltado = HighlightSource.custom.rawValue
+        saveAjustes(cambios)
+        return nil
+    }
+
+    /// «Restaurar las de serie»: el archivo personalizado vuelve a ser el de la app y todas las reglas, encendidas.
+    private func restaurarResaltado() -> String? {
+        guard let app = archivosResaltado.app, let texto = try? SafeFile.read(app) else {
+            ErrorLog.error("resaltado", "no encuentro las reglas de la app (Resaltado/netdeck.yml)")
+            return HighlightRuleError.noBundled.localizedDescription
+        }
+        return guardarResaltado(HighlightRuleBook.restoring(texto))
+    }
+
+    /// El editor de una regla (`indice` nil = nueva), con la lista de ahora y los colores del tema actual.
+    // no verificado en Windows
+    private func editarRegla(_ indice: Int?, _ regla: HighlightRule?) {
+        let tema = temaGlobal ?? estilo.tema
+        let reglasAhora = libroResaltado().config.rules
+        reglaResaltado.onSave = { [weak self] nueva in
+            guard let self else { return }
+            let (lista, renombradas) = reglasAhora.replacing(at: indice, with: nueva)
+            showAjustes()
+            ajustes.guardarReglas(lista, renamed: renombradas, ok: L("✓ Regla «\(nueva.description)» guardada"))
+        }
+        reglaResaltado.show(regla: regla, ocupadas: reglasAhora.takenDescriptions(except: regla),
+                            paleta: configResaltado(para: tema).palette, tema: tema, fuente: settings.fuente,
+                            tamano: Double(settings.tamano), estilo: estilo)
+        showPanel(reglaResaltado.view)
+    }
+
+    /// El selector de color de NetDeck; al cerrarlo se vuelve a `volver` (a Ajustes, si no se dice).
+    private func elegirColor(_ actual: RGB, volver: (() -> Void)? = nil, terminar: @escaping (RGB?) -> Void) {
+        trasSelectorColor = volver
+        selectorColor.mostrar(actual, estilo: estilo, terminar: terminar)
+        showPanel(selectorColor.view)
     }
 
     private func aplicarResaltado(_ tab: PestanaTerminal) {
@@ -3004,45 +3242,10 @@ final class NetDeckWindows: SwiftApplication {
             }
         }
         var cambios = settings
-        cambios.origenResaltado = "custom"
+        cambios.origenResaltado = HighlightSource.custom.rawValue
         saveAjustes(cambios)
         reloadHighlight()
         abrirRuta(destino)
-    }
-
-    private func showHighlightRules() {
-        do {
-            reglas.show(title: L("Editar reglas de resaltado"), hint: L("Reglas en formato ChromaTerm YAML"),
-                        text: try highlightText(), editable: true, confirmTitle: L("Guardar"))
-            showPanel(reglas.view)
-        } catch {
-            estado = error.localizedDescription
-        }
-    }
-
-    private func saveHighlightRules(_ text: String) {
-        do {
-            let source = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-            guard source.split(whereSeparator: \.isNewline).contains(where: { $0.trimmingCharacters(in: .whitespaces) == "rules:" }) else {
-                throw RemoteError(L("El archivo de resaltado necesita una sección rules"))
-            }
-            let parsed = try HighlightConfig(text: source)
-            if let problem = parsed.problems.first { throw RemoteError(problem) }
-            if isDemo { resaltadoDemo = source } else {
-                _ = AppPaths.ensure(highlightURL.deletingLastPathComponent())
-                try SafeFile.backup(highlightURL)
-                try SafeFile.write(source, to: highlightURL)
-            }
-            settings.resaltado = true
-            settings.origenResaltado = "custom"
-            if !isDemo { settings.guardar() }
-            reloadHighlight()
-            render()
-            showAjustes()
-            estado = L("Reglas de resaltado guardadas")
-        } catch {
-            estado = L("No se puede guardar: \(error.localizedDescription)")
-        }
     }
 
     private func showGestorSesiones() {
@@ -3224,6 +3427,7 @@ final class NetDeckWindows: SwiftApplication {
             || new.coloresTema != settings.coloresTema || new.fuenteInterfaz != settings.fuenteInterfaz
         let otroResaltado = new.origenResaltado != settings.origenResaltado || new.resaltado != settings.resaltado
             || new.coloresResaltadoDelTema != settings.coloresResaltadoDelTema || new.coloresResaltado != settings.coloresResaltado
+            || new.reglasApagadas != settings.reglasApagadas || new.reglasDescartadas != settings.reglasDescartadas
         let otroInicio = new.sesionInicio != settings.sesionInicio
         if new.divisionApilada != settings.divisionApilada, modoDivision == .side2 || modoDivision == .stack2 {
             modoDivision = new.divisionApilada ? .stack2 : .side2
@@ -3267,6 +3471,9 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRow(barraBotonesFondo, Int32(a.posicionBotones == "abajo" ? 3 : 1))
         barraBotonesFondo.borderThickness = a.posicionBotones == "abajo"
             ? Thickness(left: 0, top: 1, right: 0, bottom: 0) : Thickness(left: 0, top: 0, right: 0, bottom: 1)
+        Grid.setRow(haloBotones, Int32(a.posicionBotones == "abajo" ? 3 : 1))
+        estilo.separador(barraBotonesFondo, banda: haloBotones, orilla: a.posicionBotones == "abajo" ? .arriba : .abajo)
+        if a.posicionBotones == "oculta" { haloBotones.visibility = .collapsed }
         if botonesPorGruposAplicado != a.botonesPorGrupos {
             botonesPorGruposAplicado = a.botonesPorGrupos
             construirBarraBotones()
@@ -3281,8 +3488,9 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Guarda la sesion: en demo solo en memoria; en real, en el ssh_config de NetDeck. Devuelve true si se guardo.
     private func saveSession(_ session: EditableSession, replacing original: String?) -> Bool {
-        guard EditableSession.isValidName(session.name) else {
-            estado = L("El nombre es obligatorio y no puede llevar espacios ni * ? !")
+        // (un nombre con espacios ya llega como «# @nombre» con su alias: lo demás lo dice `problems()` al guardar)
+        guard !session.name.isEmpty else {
+            estado = L("El nombre es obligatorio")
             return false
         }
         guard var file = archivoEditable() else { return false }
@@ -3293,7 +3501,7 @@ final class NetDeckWindows: SwiftApplication {
         }
         guard persistirSesiones(file) else { return false }
         hideEditor()
-        estado = L("Sesión «\(session.name)» guardada")
+        estado = L("Sesión «\(session.displayName)» guardada")
         return true
     }
 
@@ -3333,6 +3541,7 @@ final class NetDeckWindows: SwiftApplication {
     /// Una sesion del ssh_config leido (sidebar) como sesion editable, para el modo demo o si no esta en el archivo.
     private static func editable(from perfil: SessionProfile) -> EditableSession {
         var session = EditableSession(group: perfil.group ?? "General", name: perfil.name)
+        session.label = perfil.label ?? ""
         session.kind = perfil.transport
         session.host = perfil.hostName ?? ""
         session.user = perfil.user ?? ""
@@ -3408,23 +3617,48 @@ final class NetDeckWindows: SwiftApplication {
         asaSFTP.pointerCaptureLost.addHandler { [weak self] _, _ in self?.arrastreSFTP = nil }
         marcoSFTPLateral.children.append(asaSFTP)
         zonaSFTPLateral.borderThickness = Thickness(left: 1, top: 0, right: 0, bottom: 0)
-        esperaSFTP.padding = Thickness(left: 14, top: 14, right: 14, bottom: 14)
-        esperaSFTP.spacing = 8
+        // (como el Mac: icono, el porqué en el centro y «Conectar ya» / «Ocultar»)
+        esperaSFTP.padding = Thickness(left: 16, top: 16, right: 16, bottom: 16)
+        esperaSFTP.spacing = 14
+        esperaSFTP.verticalAlignment = .center
+        iconoEsperaSFTP.text = Glifo.espera
+        iconoEsperaSFTP.fontFamily = EstiloMac.fuenteIconos
+        iconoEsperaSFTP.fontSize = 28
+        iconoEsperaSFTP.horizontalAlignment = .center
+        esperaSFTP.children.append(iconoEsperaSFTP)
         textoEsperaSFTP.text = L("El explorador se conecta cuando entre el terminal")
         textoEsperaSFTP.textWrapping = .wrap
+        textoEsperaSFTP.textAlignment = .center
+        textoEsperaSFTP.fontSize = 12.5
+        textoEsperaSFTP.maxWidth = 320
+        textoEsperaSFTP.horizontalAlignment = .center
         esperaSFTP.children.append(textoEsperaSFTP)
         conectarLateral.content = L("Conectar ya")
         conectarLateral.click.addHandler { [weak self] _, _ in
             guard let self, let selected else { return }
             intentarLateralSFTP(selected, forzar: true)
         }
-        esperaSFTP.children.append(conectarLateral)
+        ocultarLateral.content = L("Ocultar")
+        ocultarLateral.click.addHandler { [weak self] _, _ in
+            guard let self, let selected else { return }
+            alternarLateralSFTP(selected)
+        }
+        AutomationProperties.setAutomationId(conectarLateral, "SFTP_ConectarYa")
+        AutomationProperties.setAutomationId(ocultarLateral, "SFTP_OcultarEspera")
+        let botonesEspera = StackPanel()
+        botonesEspera.orientation = .horizontal
+        botonesEspera.spacing = 8
+        botonesEspera.horizontalAlignment = .center
+        botonesEspera.children.append(conectarLateral)
+        botonesEspera.children.append(ocultarLateral)
+        esperaSFTP.children.append(botonesEspera)
     }
 
     private func prepararLateralSFTP(_ tab: PestanaTerminal) {
         do {
             let panel = ExploradorLateral(try SFTPPanel.route(for: tab.route))
             panel.explorador.enqueue = { [weak self] accion in self?.onUI { _ in accion() } }
+            panel.explorador.ledger = ledgerClaves
             panel.explorador.onClose = { [weak self, weak tab] in
                 if let tab { self?.alternarLateralSFTP(tab, cerrarConexion: true) }
             }
@@ -3530,7 +3764,9 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Abre el explorador SFTP (ssh con el subsistema sftp) en el area principal.
     private func openSFTP(_ route: ConnectionRoute) {
-        guard conectarExplorador(explorador, ruta: route) else { return }
+        if !explorador.sigueCon(route.title, ftp: false) {
+            guard conectarExplorador(explorador, ruta: route) else { return }
+        }
         showPanel(explorador.view)
     }
 
@@ -3555,8 +3791,19 @@ final class NetDeckWindows: SwiftApplication {
                 return nil
             }
             estado = ""
-            accesoFTP.show(route)
-            showPanel(accesoFTP.view)
+            if explorador.sigueCon(route.title, ftp: true) {                    // (ya conectado: sin pedir la contraseña)
+                showPanel(explorador.view)
+                return nil
+            }
+            // (como el Mac: la guardada que valga o, si no, la contraseña dentro del explorador; `FTPLogin` decide cuáles)
+            let acceso = MainActor.assumeIsolated {
+                let user = FTPLogin.user(route, sessions: sessions)
+                return ExploradorSFTP.AccesoFTP(route: route, user: user,
+                                                guardarEn: FTPLogin.saveTarget(route, user: user, sessions: sessions),
+                                                candidatas: FTPLogin.candidates(route, user: user, sessions: sessions))
+            }
+            explorador.connectFTP(acceso, automatica: settings.contrasenaAutomatica && !isDemo, guardable: !isDemo)
+            showPanel(explorador.view)
             return nil
         }
         do {
@@ -3587,7 +3834,7 @@ final class NetDeckWindows: SwiftApplication {
                 else if self.panelesSFTP[ObjectIdentifier(session)]?.iniciado == false {
                     self.intentarLateralSFTP(session, forzar: false)
                 }
-                if session.closed, self.automatizacionActiva?.tab === session { self.automatizacionActiva?.abort.trip() }
+                if session.closed, self.reservada(session) { self.automatizacionActiva?.abort.trip() }
                 if session.closed, self.grabando?.tab === session { self.finishRecording() }
                 if let detached = self.ventanasPestana[ObjectIdentifier(session)] {
                     self.renderDetached(detached)
@@ -3633,11 +3880,13 @@ final class NetDeckWindows: SwiftApplication {
         if focus { focusTerminal() }
     }
 
-    /// Pestañas como las del Mac: píldoras de 29 de alto (96 a 200 de ancho) con el punto de estado, el título y la ✕
-    /// en la elegida; la elegida, del color de la pestaña del tema; las demás, del panel.
+    /// Pestañas como las del Mac: de 29 de alto (96 a 200 de ancho), con chaflán en neón y esquinas redondeadas en los
+    /// demás, con el punto de estado, el título y la ✕ en la elegida; la elegida, del color de la pestaña del tema y con
+    /// su halo; las demás, del panel.
     private func construirPestanas() {
         let e = estilo
         tabs.children.clear()
+        halosPestanas = []
         if panelDividido || vistaGuardada != nil {
             let cuenta = panelDividido ? terminalesVisibles.compactMap { $0 }.count : (vistaGuardada?.paneles.count ?? 0)
             let chip = Button()
@@ -3645,7 +3894,12 @@ final class NetDeckWindows: SwiftApplication {
             chip.content = EstiloMac.letra(L("VISTA ×\(cuenta)"), tamano: 11, peso: 700,
                                            color: panelDividido ? e.fondo : e.acento)
             chip.height = 29
-            chip.background = panelDividido ? e.acento : e.panel(alfa: 0.7)
+            let halo = Halo(envolviendo: chip)
+            halosPestanas.append(halo)
+            e.formaPestana(chip, halo: halo, relleno: panelDividido ? e.acento : e.panel(alfa: 0.7),
+                           encima: panelDividido ? e.acento : e.panel(alfa: 0.85), pulsado: e.acento(alfa: 0.3))
+            e.halo(para: halo, color: e.acento.color, opacidad: 0.6, radio: 8, esquinas: e.esquinasPestana,
+                   encendido: panelDividido)
             chip.click.addHandler { [weak self] _, _ in
                 guard let self, !panelDividido else { return }
                 toggleSplit()
@@ -3657,12 +3911,12 @@ final class NetDeckWindows: SwiftApplication {
                 vistaIndividual(selected)
             }
             chip.contextFlyout = menu
-            tabs.children.append(chip)
+            tabs.children.append(halo.vista)
         }
         for candidate in terminals {
             let elegida = candidate === selected
             let contenido = filaLateral(columnas: [.auto, .star, .auto])
-            let punto = EstiloMac.letra("\u{25CF}", tamano: 8, color: candidate.closed ? e.mal : e.bien)
+            let punto = e.punto((candidate.closed ? e.mal : e.bien).color, diametro: 7, opacidad: 0.8, radio: 3)
             punto.margin = Thickness(left: 0, top: 0, right: 7, bottom: 0)
             let titulo = EstiloMac.letra(self.titulo(candidate), tamano: 12, peso: 600,
                                          color: elegida ? e.sobrePestana : e.acento2)
@@ -3696,11 +3950,11 @@ final class NetDeckWindows: SwiftApplication {
                 tab.pointerEntered.addHandler { _, _ in cerrar.visibility = .visible }
                 tab.pointerExited.addHandler { _, _ in cerrar.visibility = .collapsed }
             }
-            tab.cornerRadius = EstiloMac.radio(10)
-            tab.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-            tab.background = elegida ? e.pestana : e.panel(alfa: 0.6)
-            EstiloMac.conservarColores(tab, encima: elegida ? e.pestana : e.acento(alfa: 0.25),
-                                       pulsado: elegida ? e.pestana : e.acento(alfa: 0.4))
+            let halo = Halo(envolviendo: tab)
+            halosPestanas.append(halo)
+            e.formaPestana(tab, halo: halo, relleno: elegida ? e.pestana : e.panel(alfa: 0.6),
+                           encima: elegida ? e.pestana : e.acento(alfa: 0.25), pulsado: elegida ? e.pestana : e.acento(alfa: 0.4))
+            e.halo(para: halo, color: e.pestana.color, opacidad: 0.6, radio: 8, esquinas: e.esquinasPestana, encendido: elegida)
             tab.horizontalContentAlignment = .stretch
             tab.verticalAlignment = .center
             AutomationProperties.setName(tab, self.titulo(candidate))
@@ -3771,7 +4025,7 @@ final class NetDeckWindows: SwiftApplication {
             }
             menu.items.append(cerrarItem)
             tab.contextFlyout = menu
-            tabs.children.append(tab)
+            tabs.children.append(halo.vista)
         }
     }
 
@@ -3996,7 +4250,7 @@ final class NetDeckWindows: SwiftApplication {
 
     private func closeSelected() {
         guard let selected else { return }
-        if automatizacionActiva?.tab === selected { automatizacionActiva?.abort.trip() }
+        if reservada(selected) { automatizacionActiva?.abort.trip() }
         let acabaGrabacion = grabando?.tab === selected
         selected.close()
         removeFromMain(selected)
@@ -4026,7 +4280,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func detach(_ tab: PestanaTerminal) {
-        guard !tab.closed, automatizacionActiva?.tab !== tab, grabando?.tab !== tab else { return }
+        guard !tab.closed, !reservada(tab), grabando?.tab !== tab else { return }
         let id = ObjectIdentifier(tab)
         let window = Window()
         let vista = VistaTerminal(id: "PantallaTerminalSeparada")
@@ -4077,7 +4331,7 @@ final class NetDeckWindows: SwiftApplication {
             }
             guard !tab.closed, let keys = self.keySequence(args.key.rawValue, tab: tab) else { return }
             args.handled = true
-            if self.automatizacionActiva?.tab === tab {
+            if self.reservada(tab) {
                 guard AbortKey.isAbort(keys.utf8) else { return }
                 self.automatizacionActiva?.abort.trip()
                 if keys == "\u{1b}" { return }
@@ -4090,7 +4344,7 @@ final class NetDeckWindows: SwiftApplication {
             let text = String(args.character)
             guard text.rangeOfCharacter(from: .controlCharacters) == nil else { return }
             args.handled = true
-            if self.automatizacionActiva?.tab !== tab { self.emitirTecleo(text, a: tab) }
+            if !self.reservada(tab) { self.emitirTecleo(text, a: tab) }
         }
         window.closed.addHandler { [weak self] _, _ in
             if let self, let tab = ventanasPestana.removeValue(forKey: id)?.session {
@@ -4283,6 +4537,8 @@ final class NetDeckWindows: SwiftApplication {
         let borde = Border()
         borde.child = contenido
         marcosTerminal.append(borde)
+        // (el halo del panel activo, por fuera del borde de 1 px de la vista dividida)
+        halosPaneles.append(Halo(en: contenido, fuera: 1, filas: 2))
         cabecerasTerminal.append(cabecera)
         let surface = vista.surface
         vista.alDesplazar = { [weak self] in self?.render(index) }
@@ -4308,7 +4564,7 @@ final class NetDeckWindows: SwiftApplication {
             guard let self, let args, let tab = self.terminalEn(index), !tab.closed,
                   let bytes = self.keySequence(args.key.rawValue, tab: tab) else { return }
             args.handled = true
-            if self.automatizacionActiva?.tab === tab {
+            if self.reservada(tab) {
                 guard AbortKey.isAbort(bytes.utf8) else { return }
                 self.automatizacionActiva?.abort.trip()
                 if bytes == "\u{1b}" { return }
@@ -4321,7 +4577,7 @@ final class NetDeckWindows: SwiftApplication {
             let text = String(args.character)
             guard text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return }
             args.handled = true
-            if self.automatizacionActiva?.tab !== tab {
+            if !self.reservada(tab) {
                 self.emitirTecleo(text, a: tab)
             }
         }
@@ -4459,6 +4715,7 @@ final class NetDeckWindows: SwiftApplication {
             cabecera.columnDefinitions.clear()
             cabecera.visibility = panelDividido ? .visible : .collapsed
             borde.borderThickness = panelDividido ? Thickness(left: 1, top: 1, right: 1, bottom: 1) : Thickness()
+            e.halo(para: halosPaneles[index], color: e.acento.color, opacidad: 0.35, radio: 6, encendido: false)
             guard panelDividido else { superficie.visibility = .visible; continue }
             guard let tab = terminalEn(index) else {
                 cabecera.background = e.panel
@@ -4487,7 +4744,10 @@ final class NetDeckWindows: SwiftApplication {
             let activo = index == panelActivo
             let multi = multiActivo && tab.route.acceptsMultiExec && !tab.closed
             let excluida = excluidasMulti.contains(ObjectIdentifier(tab))
-            borde.borderBrush = multi && !excluida ? e.aviso : (activo ? e.acento : e.panel)
+            let filo = multi && !excluida ? e.aviso : (activo ? e.acento : e.panel)
+            borde.borderBrush = filo
+            // (el halo del Mac en el activo: el color del borde al 35 %, radio 6)
+            e.halo(para: halosPaneles[index], color: filo.color, opacidad: 0.35, radio: 6, esquinas: 0, encendido: activo)
             cabecera.background = activo ? e.pestana : e.panel(alfa: 0.8)
             let color = activo ? e.sobrePestana : e.texto
             let selector = Button()

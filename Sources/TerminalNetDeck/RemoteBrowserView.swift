@@ -377,8 +377,7 @@ struct RemoteBrowserView: View {
 
     private var footer: some View {
         let rows = browser.rows
-        let files = rows.filter { !$0.entry.isDirectory }
-        let bytes = files.compactMap(\.entry.size).reduce(0, +)
+        let bytes = RemoteListing.bytes(rows.map(\.entry))
         return HStack(spacing: 12) {
             if let m = browser.message {
                 Text(m).foregroundStyle(SwiftUI.Color(t.bad)).lineLimit(1).truncationMode(.middle)
@@ -634,16 +633,15 @@ private struct EntryRow: View {
     }
 
     private var icon: String {
-        switch entry.kind {
-        case .directory: return "folder.fill"
-        case .link: return entry.linkToDirectory ? "folder.badge.questionmark" : "link"
-        case .other: return "questionmark.square.dashed"
-        case .file:
-            let ext = (entry.name as NSString).pathExtension.lowercased()
-            if ["cfg", "conf", "txt", "log", "ini", "yaml", "yml", "json", "xml"].contains(ext) { return "doc.text" }
-            if ["bin", "img", "iso", "pkg", "tar", "gz", "tgz", "zip", "bz2", "xz"].contains(ext) { return "shippingbox.fill" }
-            if ["sh", "py", "pl", "rb", "js"].contains(ext) { return "chevron.left.forwardslash.chevron.right" }
-            return "doc"
+        switch RemoteListing.icon(for: entry) {       // (el tipo lo decide el núcleo, igual que en Windows)
+        case .folder: "folder.fill"
+        case .folderLink: "folder.badge.questionmark"
+        case .link: "link"
+        case .other: "questionmark.square.dashed"
+        case .text: "doc.text"
+        case .archive: "shippingbox.fill"
+        case .code: "chevron.left.forwardslash.chevron.right"
+        case .file: "doc"
         }
     }
 
@@ -658,16 +656,9 @@ private struct EntryRow: View {
 
     private func select() {
         let mods = NSEvent.modifierFlags
-        if mods.contains(.command) {
-            if browser.selection.contains(entry.path) { browser.selection.remove(entry.path) } else { browser.selection.insert(entry.path) }
-        } else if mods.contains(.shift), let anchor = browser.selection.first {
-            let rows = browser.rows.map(\.entry.path)
-            if let a = rows.firstIndex(of: anchor), let b = rows.firstIndex(of: entry.path) {
-                browser.selection = Set(rows[min(a, b)...max(a, b)])
-            }
-        } else {
-            browser.selection = [entry.path]
-        }
+        var s = RemoteSelection(browser.selection, anchor: browser.anchor)
+        s.click(entry.path, rows: browser.rows.map(\.entry.path), adding: mods.contains(.command), extending: mods.contains(.shift))
+        (browser.selection, browser.anchor) = (s.paths, s.anchor)
     }
 
     static let date: DateFormatter = {
@@ -950,7 +941,7 @@ private struct TransferRow: View {
                     Text("\(job.from) → \(job.to)").font(t.ui(10)).foregroundStyle(SwiftUI.Color(t.dim))
                         .lineLimit(1).truncationMode(.middle)
                 }
-                NeonProgress(fraction: job.fraction ?? (job.finished ? 1 : 0), color: color)
+                NeonProgress(fraction: job.status.bar, color: color)
             }
             Text(detail).font(t.mono(10.5)).foregroundStyle(SwiftUI.Color(color)).frame(width: 170, alignment: .trailing)
                 .lineLimit(1).truncationMode(.middle)
@@ -962,20 +953,9 @@ private struct TransferRow: View {
         .help(failure ?? "")
     }
 
-    private var failure: String? { if case .failed(let m) = job.state { m } else { nil } }
+    private var failure: String? { job.state.failure }
 
-    private var detail: String {
-        let done = RemoteBrowserView.bytes(job.done)
-        switch job.state {
-        case .queued: return L("en cola")
-        case .running:
-            let speed = job.speed > 0 ? " · " + RemoteBrowserView.bytes(Int64(job.speed)) + "/s" : ""
-            return done + (job.total.map { " / " + RemoteBrowserView.bytes($0) } ?? "") + speed
-        case .done: return L("✓ \(done) · \(job.files) archivos") + (job.verified > 0 ? L(" · MD5 ✓") : "")
-        case .failed(let m): return "✗ " + m
-        case .cancelled: return L("cancelada")
-        }
-    }
+    private var detail: String { job.status.detail(bytes: RemoteBrowserView.bytes) }
 
     private var icon: String {
         switch job.state {

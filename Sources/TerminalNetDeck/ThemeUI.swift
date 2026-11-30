@@ -122,9 +122,7 @@ extension Theme {
     }
 
     var neon: Bool { style == .neon }
-    /// Con halo de neón: el estilo de NetDeck o un tema con «brillo = sí» (los Neon Glass).
-    var glows: Bool { neon || glowing }
-    /// Brillo de neón (en el estilo de NetDeck o con «brillo = sí»).
+    /// Brillo de neón (`glows`, del núcleo: el estilo de NetDeck o «brillo = sí»).
     func glow(_ r: CGFloat) -> CGFloat { glows ? r : 0 }
     /// Esquinas: chaflán cyberpunk o redondeadas (cristal: más; fluent: 6).
     var corner: CGFloat? {
@@ -183,13 +181,9 @@ final class ThemeStore {
     func select(_ id: String) { chosen = all.first { $0.theme.id == id }?.theme ?? .builtIn }
 
     func importTheme(file: URL) -> String {
-        do {
-            let t = try library.importTheme(file: file)
-            refresh()
-            return L("Tema «\(t.name)» importado")
-        } catch {
-            return "\(file.lastPathComponent): \(error.localizedDescription)"
-        }
+        let report = library.importReport(file)
+        refresh()
+        return report
     }
 
     func remove(_ id: String) {
