@@ -12,6 +12,7 @@ ejemplos y un script que encuentra las claves sin uso.
   `Idioma.nombresConocidos`.
 - NO se traducen: los registros de depuración (`DebugLog`), las claves de UserDefaults, los ids, las regex, el formato
   del ssh_config y de los `.tema`, las órdenes ssh ni los valores que se guardan (p. ej. el grupo «General»).
-- `IdiomaTests` falla si una `L("…")` no tiene inglés o si los `%@` no cuadran. Sólo ve literales: nunca
-  `L(variable)`.
+- `IdiomaTests` falla si una `L("…")` no tiene inglés o si los `%@` no cuadran, también en `windows/Desktop/Sources`
+  (los `\u{…}` de ese código cuentan como su carácter). Sólo ve literales: nunca `L(variable)` ni
+  `L("…%@…").replacingOccurrences`, que deja la clave con «%%@».
 - Textos neutros: no compararse con «NetDeck» (la herramienta bash anterior). La marca «Terminal NetDeck» sí.

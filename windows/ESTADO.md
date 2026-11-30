@@ -1,3 +1,24 @@
+## 2026-11-30 · Mac · Pulido de paridad: neón, Ajustes e inglés de Windows (sin compilar en Windows)
+
+- **Inglés:** `IdiomaTests.todoElCodigoEstaTraducido` lee también `windows/Desktop/Sources` (con los `\u{…}` de ese código como su
+  carácter) y exige más de 300 claves de allí: antes ningún test veía los textos de Windows y 17 salían en castellano (asistente de
+  inicio, pegado seguro). Las `L("…%@…").replacingOccurrences` (Llavero, Login) pasan a interpolación: su clave llevaba «%%@».
+- **Neón (`EstiloMac`):** `lineaNeon` con cuatro orillas; `separador` (la `NeonLine` del panel: línea al 35 %, halo al 60 %, r3) en
+  la barra lateral, su pie y la barra de botones; `conBarra` (barra de 2 px con halo, acento, r3) en la sesión elegida y, al pasar el
+  ratón y sólo si el tema brilla, en las opciones de `MenuLista` y `MenuNuevo`, que llevan también la raya de 2 px (`rayaMenu`, acento
+  al 80 %); el ● de REC parpadea cada segundo (`VistaTerminal.parpadear`).
+- **Ajustes:** fondo de los trozos en las muestras del resaltado con `TextHighlighter` (posiciones de `HighlightSample.backgrounds`,
+  núcleo con tests); `InstalledFonts` (núcleo con tests; en Windows, el registro de HKLM/HKCU y la carpeta Fonts de la app) para
+  marcar «(no instalada)» y avisar «… no está instalada: se usa Cascadia Mono»; el terminal cae en Cascadia Mono si falta la elegida.
+- **Distinto a propósito / pendiente:** «Trazo fino» (WinUI no deja elegir el suavizado); «Efecto CRT» espera a que Windows tenga la
+  portada; `NeonLabel` no tiene equivalente; los `MenuFlyout` nativos quedan sin raya ni barra.
+- **APIs:** `TextBlock.textHighlighters`, `TextHighlighter` (`background`, `ranges`), `WinUI.TextRange`, `StackPanel.spacing` y
+  `UIElement.dispatcherQueue` + `opacity`, comprobadas en los bindings de swift-winui 0.1.1 (73d5d19); `RegOpenKeyExW`/`RegEnumValueW`,
+  como en `SerialLine`. Nada de Microsoft.UI.Xaml.Controls.dll nuevo.
+- **Sin verificar:** no compilado en Windows ni visto en pantalla. Dudas: que `TextBlock.text` devuelva el texto de los `Run` (si no,
+  no sale ningún fondo, sin romper nada), que los halos con márgenes negativos no se recorten (el de la fila elegida, en el borde del
+  `ScrollViewer`) y que la raya de los menús quede pegada arriba (va dentro del relleno propio del `FlyoutPresenter`).
+
 ## 2026-11-27 · Mac · Nombres de sesión con espacios en las dos apps (sin compilar en Windows)
 
 - **Causa:** el nombre de la sesión era el alias del `Host` del ssh_config y ssh separa los patrones de `Host` por espacios
