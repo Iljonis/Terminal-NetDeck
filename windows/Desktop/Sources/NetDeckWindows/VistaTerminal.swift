@@ -23,6 +23,9 @@ final class VistaTerminal {
     private let caret = Border()
     private let rec = Button()
     private var logVisible: URL?
+    /// El ● de REC y lo que lo hace parpadear mientras se graba.
+    private var puntoRec: Grid?
+    private var parpadeo: Task<Void, Never>?
     var estiloRegistro = EstiloMac(tema: nil) { didSet { vestirRegistro() } }
     var abrirRegistro: ((URL) -> Void)?
     var mostrarRegistro: ((URL) -> Void)?
@@ -95,8 +98,10 @@ final class VistaTerminal {
         (fuenteActual, tamanoActual, interlineadoActual) = (familia, tamano, interlineado)
         // macOS trae estas familias cerradas de serie; en Windows se conservan como opción del tema pero se dibujan
         // con la Cascadia Mono redistribuible incluida en el instalador.
+        // Si falta la elegida, también Cascadia Mono (sin ella, WinUI caía en Segoe UI, que no es monoespaciada; Ajustes
+        // avisa como el Mac: «no está instalada: se usa Cascadia Mono»).
         let familiaWindows = ["Menlo", "Monaco", "SF Mono"].contains(familia) ? "Cascadia Mono" : familia
-        let fuente = FontFamily(familiaWindows)
+        let fuente = FontFamily(familiaWindows == "Cascadia Mono" ? familiaWindows : familiaWindows + ", Cascadia Mono")
         let medidor = TextBlock()
         medidor.fontFamily = fuente
         medidor.fontSize = tamano
@@ -194,11 +199,13 @@ final class VistaTerminal {
     }
     private func vestirRegistro() {
         indicadorHistorial.background = estiloRegistro.apagado
-        // (el punto del Mac, de 8 y con su halo: el color de error entero, radio 4; aún sin el parpadeo de 1 s)
+        // (el punto del Mac, de 8 y con su halo: el color de error entero, radio 4; parpadea con `parpadear`)
         let contenido = StackPanel()
         contenido.orientation = .horizontal
         contenido.spacing = 5
-        contenido.children.append(estiloRegistro.punto(estiloRegistro.mal.color, diametro: 8, opacidad: 1, radio: 4))
+        let punto = estiloRegistro.punto(estiloRegistro.mal.color, diametro: 8, opacidad: 1, radio: 4)
+        puntoRec = punto
+        contenido.children.append(punto)
         contenido.children.append(EstiloMac.letra(L("REC"), tamano: 11, peso: 700, color: estiloRegistro.mal))
         rec.content = contenido
         rec.background = estiloRegistro.fondo
@@ -210,6 +217,7 @@ final class VistaTerminal {
         guard archivo != logVisible else { return }
         logVisible = archivo
         rec.visibility = archivo == nil ? .collapsed : .visible
+        parpadear(archivo != nil)
         guard let archivo else { rec.flyout = nil; return }
         ToolTipService.setToolTip(rec, L("Grabando en \(AppPaths.tilde(archivo.path))"))
         let opciones = MenuFlyout()
@@ -225,6 +233,24 @@ final class VistaTerminal {
             opciones.items.append(opcion)
         }
         rec.flyout = opciones
+    }
+
+    /// El ● de REC como el del Mac (`TimelineView` de 1 s): entero en los segundos pares y al 35 % en los impares.
+    private func parpadear(_ encendido: Bool) {
+        parpadeo?.cancel()
+        parpadeo = nil
+        puntoRec?.opacity = 1
+        guard encendido else { return }
+        parpadeo = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                _ = try? self.rec.dispatcherQueue?.tryEnqueue { [weak self] in
+                    guard let self, self.logVisible != nil else { return }
+                    self.puntoRec?.opacity = Int(Date().timeIntervalSince1970) % 2 == 0 ? 1 : 0.35
+                }
+            }
+        }
     }
 
     private func configurarBarra() {

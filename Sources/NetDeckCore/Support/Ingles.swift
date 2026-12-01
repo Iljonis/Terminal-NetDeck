@@ -2513,8 +2513,6 @@ enum Ingles {
         "Escribe una carpeta absoluta distinta de la de origen": "Enter an absolute folder different from the source",
         "Calculando MD5…": "Calculating MD5…",
         "Carpeta de destino para «%@»": "Destination folder for “%@”",
-        "Conectar por FTP": "Connect over FTP",
-        "Explorador FTP": "FTP browser",
         "Espera al prompt de la sesión antes de enviar órdenes": "Wait for the session prompt before sending commands",
         "Ya hay un envío en curso": "Commands are already being sent",
         "El texto supera el límite de pegado de 100 KB": "The text exceeds the 100 KB paste limit",
@@ -2570,13 +2568,7 @@ enum Ingles {
         "Leyendo…": "Reading…",
         "No se puede leer la carpeta: %@": "Can’t read the folder: %@",
         "Nombre no válido: «%@»": "Invalid name: “%@”",
-        "Descargando «%@»…": "Downloading “%@”…",
-        "Descargando «%@»": "Downloading “%@”",
-        "Descargado en %@": "Downloaded to %@",
-        "No se puede descargar «%@»: %@": "Can’t download “%@”: %@",
-        "Subiendo «%@»": "Uploading “%@”",
         "Subido «%@»": "Uploaded “%@”",
-        "No se puede subir «%@»: %@": "Can’t upload “%@”: %@",
         "Abrir explorador SFTP": "Open SFTP browser",
         "FTP no disponible aún en la versión de Windows": "FTP isn’t available yet in the Windows version",
         "Túneles SSH": "SSH tunnels",
@@ -2808,6 +2800,36 @@ enum Ingles {
         "Cerrar pestaña (Ctrl+Mayús+W)": "Close tab (Ctrl+Shift+W)",
         "La terminal local también se abre con Ctrl+Mayús+T o con el botón de terminal de la barra.":
             "The local terminal also opens with Ctrl+Shift+T or the terminal button in the bar.",
+        // (explorador de Windows: copias, selección múltiple y contraseña FTP)
+        "%@ elementos borrados": "%@ items deleted",
+        "Contraseña de %@": "Password for %@",
+
+
+        // Windows · textos propios de la app de Windows que no tenían inglés (asistente de inicio y pegado seguro)
+        "En unos pasos eliges el tema, las fuentes, cómo se tratan las contraseñas y el resaltado de la salida. Todo se aplica al momento y se puede cambiar después en Ajustes.":
+            "In a few steps you choose the theme, the fonts, how passwords are handled and output highlighting. Everything applies at once and can be changed later in Settings.",
+        "Haz clic en uno para usarlo: toda la app lo adopta al momento. Puedes cambiarlo cuando quieras en Ajustes.":
+            "Click one to use it: the whole app switches to it at once. You can change it any time in Settings.",
+        "La del terminal y la de la interfaz. Se pueden cambiar cuando quieras en Ajustes → Fuentes.":
+            "The terminal font and the interface font. You can change them any time in Settings → Fonts.",
+        "Recomendadas por tus temas": "Recommended by your themes",
+        "Siempre en el llavero de la app. Se pueden cambiar cuando quieras en Ajustes → Contraseñas.":
+            "Always in the app's keychain. You can change them any time in Settings → Passwords.",
+        "Al abrir SSH o SFTP usa solo la contraseña asignada a esa sesión y a cada salto. Si falta, te la pide; Telnet se inicia a mano. Si no vale, te la pide a ti (no se bloquea).":
+            "When opening SSH or SFTP, only the password assigned to that session and each jump host is used. If missing, you are asked; Telnet starts manually. If it is wrong, you are asked (nothing gets locked).",
+        "Equipos (ssh / telnet desde una sesión)": "Devices (ssh / telnet from a session)",
+        "Colores en la salida de los equipos, como ChromaTerm: interfaces, IPs, estados, dBm, errores, prompts…":
+            "Colors in device output, like ChromaTerm: interfaces, IPs, states, dBm, errors, prompts…",
+        "sesión automática": "automatic for sessions",
+        "sesión a mano": "manual for sessions",
+        "equipos": "devices",
+        "sí": "yes",
+        "no": "no",
+        "Todo se ha aplicado ya. Haz clic en tu sesión para conectar.":
+            "Everything has been applied. Click your session to connect.",
+        "En «%@», línea a línea.": "In “%@”, line by line.",
+        "En «%@». Las marcadas con ⚠ son órdenes peligrosas: revísalas antes de continuar.":
+            "In “%@”. Lines marked ⚠ are dangerous commands: review them before continuing.",
         // explorador de dos paneles (panel local)
         "Ocultar el panel local": "Hide the local pane",
         "Panel local: las carpetas del Mac al lado": "Local pane: your Mac’s folders alongside",
@@ -2842,6 +2864,8 @@ enum Ingles {
         "Llevar a la papelera": "Move to the Recycle Bin",
         "¿Llevar «%@» a la papelera?": "Move “%@” to the Recycle Bin?",
         "A la papelera": "Move to Recycle Bin",
-        "«%@» llevado a la papelera": "“%@” moved to the Recycle Bin"
+        "«%@» llevado a la papelera": "“%@” moved to the Recycle Bin",
+        "¿Llevar %@ elementos a la papelera?": "Move %@ items to the Recycle Bin?",
+        "%@ elementos llevados a la papelera": "%@ items moved to the Recycle Bin"
 ]
 }

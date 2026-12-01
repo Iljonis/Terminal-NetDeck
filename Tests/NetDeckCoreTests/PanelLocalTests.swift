@@ -134,9 +134,9 @@ import Testing
     }
 
     @Test func raizRenombradaEnLasRutasRelativas() {
-        #expect(TransferRunner.renamed("informe/a.txt", ["informe": "informe 2"]) == "informe 2/a.txt")
-        #expect(TransferRunner.renamed("informe", ["informe": "informe 2"]) == "informe 2")
-        #expect(TransferRunner.renamed("otro/a.txt", ["informe": "informe 2"]) == "otro/a.txt")
+        #expect(TransferNames.renamed("informe/a.txt", ["informe": "informe 2"]) == "informe 2/a.txt")
+        #expect(TransferNames.renamed("informe", ["informe": "informe 2"]) == "informe 2")
+        #expect(TransferNames.renamed("otro/a.txt", ["informe": "informe 2"]) == "otro/a.txt")
     }
 
     // MARK: copiar entre los dos paneles
@@ -155,8 +155,8 @@ import Testing
         // saltar: notas.txt se queda como estaba; la carpeta se copia entera
         var nombres = TransferNames.plan(entradas.map(\.name), existing: try await dst.list(destino).map(\.name),
                                          choice: .skip, caseInsensitive: true)
-        try await TransferRunner.copy(entradas, from: src, to: dst, dir: destino, names: nombres, verify: true,
-                                      events: TransferEvents(fileDone: { _, _ in await archivos.add() }))
+        try await TransferRun.bridge(entradas, from: src, to: dst, dir: destino, names: nombres, verify: true,
+                                     report: TransferReport(fileDone: { _, _ in await archivos.add() }))
         #expect(try leer(destino + "/notas.txt") == "viejo")
         #expect(try leer(destino + "/cfg/sub/bastion.cfg") == "dos")
         #expect(await archivos.value == 2)
@@ -165,11 +165,11 @@ import Testing
         nombres = TransferNames.plan(["notas.txt"], existing: try await dst.list(destino).map(\.name),
                                      choice: .keepBoth, caseInsensitive: true)
         let notas = entradas.filter { $0.name == "notas.txt" }
-        try await TransferRunner.copy(notas, from: src, to: dst, dir: destino, names: nombres, verify: false)
+        try await TransferRun.bridge(notas, from: src, to: dst, dir: destino, names: nombres, verify: false, report: TransferReport())
         #expect(try leer(destino + "/notas 2.txt") == "nuevo" && leer(destino + "/notas.txt") == "viejo")
 
         // sustituir: sin medio archivo y sin temporales
-        try await TransferRunner.copy(notas, from: src, to: dst, dir: destino, verify: true)
+        try await TransferRun.bridge(notas, from: src, to: dst, dir: destino, verify: true, report: TransferReport())
         #expect(try leer(destino + "/notas.txt") == "nuevo")
         let quedan = try FileManager.default.contentsOfDirectory(atPath: n(destino)).sorted()
         #expect(quedan == ["cfg", "notas 2.txt", "notas.txt"])
@@ -183,7 +183,7 @@ import Testing
         let otro = LocalFileSystem(start: d, usesTrash: false)
         let a = try await fs.list(d)
         await #expect(throws: RemoteError.self) {
-            try await TransferRunner.copy(a, from: fs, to: otro, dir: d, verify: false)
+            try await TransferRun.bridge(a, from: fs, to: otro, dir: d, verify: false, report: TransferReport())
         }
         #expect(try leer(d + "/a.txt") == "original")
     }

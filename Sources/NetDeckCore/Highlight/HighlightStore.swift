@@ -335,4 +335,28 @@ public enum HighlightSample {
         }
         return out
     }
+
+    /// Un fondo de la muestra: desde `start`, `length` unidades UTF-16 del texto mostrado.
+    public struct Background: Equatable, Sendable {
+        public let start: Int
+        public let length: Int
+        public let color: RGB
+    }
+
+    /// Los fondos de `spans` dentro de `shown`, el texto que arma el control con esos trozos (Windows: un `Run` no
+    /// tiene fondo y se pinta con `TextHighlighter`, que cuenta en UTF-16). Cada trozo se busca a partir del anterior,
+    /// así que da igual cómo cuente el control los saltos de línea («\n» o «\r\n»).
+    public static func backgrounds(_ spans: [Span], in shown: String) -> [Background] {
+        let todo = Array(shown.utf16)
+        var out: [Background] = [], cursor = 0
+        for span in spans where !span.text.allSatisfy(\.isNewline) {
+            let trozo = Array(span.text.utf16)
+            guard cursor + trozo.count <= todo.count,
+                  let i = (cursor...(todo.count - trozo.count)).first(where: { todo[$0..<$0 + trozo.count].elementsEqual(trozo) })
+            else { continue }
+            cursor = i + trozo.count
+            if let c = span.background { out.append(Background(start: i, length: trozo.count, color: c)) }
+        }
+        return out
+    }
 }

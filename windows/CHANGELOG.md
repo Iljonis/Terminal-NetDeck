@@ -3,6 +3,36 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
+## Sin publicar
+
+### Añadido
+
+- **Explorador SFTP/FTP de dos paneles, como FileZilla y como el Mac:** a la izquierda las carpetas de este equipo (con
+  las unidades en «Este equipo») y a la derecha el servidor. ← y → copian lo elegido (también carpetas enteras), igual
+  que arrastrar filas de un panel al otro y el doble clic en un archivo. Si algo ya existe, una sola pregunta:
+  sustituir, mantener los dos («nombre 2») o saltar. Borrar en el panel local lleva a la papelera. «Panel local» lo
+  oculta y se recuerda, igual que la última carpeta local de cada conexión.
+
+## 1.2.0 - 2026-11-30
+
+### Añadido
+
+- **Explorador SFTP/FTP como el del Mac:** barra de iconos, ruta con candado y migas de pan, columnas que se ordenan,
+  filtro, ocultos, estados de conexión, panel de transferencias con barra de progreso y MD5, selección múltiple,
+  árbol de carpetas y la tarjeta de la contraseña FTP dentro del explorador. Cerrar la tarjeta ya no desconecta.
+- **Macros** con el editor del Mac: lista de macros, una fila visible por paso, ayuda con un ejemplo, «En MultiExec».
+- **Temas y resaltado 100 % personalizables:** lista y editor de reglas con vista previa, colores del resaltado,
+  deshacer y aviso de contraste por color, «Guardar como tema nuevo…», «Exportar .tema…», galería con etiquetas,
+  importar varios temas y aviso de fuente no instalada.
+- **Brillo de neón** de los temas y pestañas con chaflán, como en el Mac.
+- **Botones repetidos** (también en el Mac) y **nombres de sesión con espacios** (también en el Mac).
+
+### Corregido
+
+- La app se cerraba al arrancar con el runtime incluido si pintaba un `RadialGradientBrush` o un `ProgressRing`
+  (`Microsoft.UI.Xaml.Controls.dll`): los halos van con aros y «Conectando» con un icono.
+- Textos sin inglés; el terminal usa Cascadia Mono si falta la fuente elegida (antes, Segoe UI).
+
 ## 1.1.1 - 2026-11-27
 
 ### Añadido

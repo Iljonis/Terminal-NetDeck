@@ -13,6 +13,54 @@
   `mostrarEnExplorador` pasa a `ArchivosExplorador` (la usan la ventana y el panel local).
 - **Sin verificar en Windows:** la compilación la dice la CI (`windows.yml` y `windows-release.yml`); falta probarlo a mano (arrastrar,
   papelera, unidades). Sin separador arrastrable entre los paneles (mitad y mitad) y una fila elegida cada vez.
+## 2026-11-30 · Mac · Explorador de Windows: transferencias, selección múltiple, árbol y contraseña FTP (sin compilar en Windows)
+
+- **Núcleo (con tests en `TransferRunTests.swift`):** lo que hacía la app del Mac sale a `Sources/NetDeckCore/Remote/TransferRun.swift`
+  y `FTPLogin.swift`: `TransferRun.bridge/download/upload` (las copias y su plan), `TransferReport` (cómo avisan del progreso a cada
+  interfaz), `TransferStatus` (estado, barra y texto de la fila: «en cola», «✓ … archivos · MD5 ✓», «cancelada»…), `TransferQueue.trim`
+  (tope de 30), `RemoteSelection` (clic, Ctrl/⌘, Mayús desde la última pulsada), `RemoteListing.tree` y `FTPLogin` (qué contraseña
+  guardada vale para FTP: la de usuario@equipo o la con nombre de la sesión, nunca la por defecto ni la de un salto). El Mac los usa sin
+  cambiar lo que hace (el rango con ⇧ sale ahora de la última fila pulsada, no de una cualquiera de las elegidas).
+- **Arreglo:** `localPlan` sacaba la ruta relativa quitando el principio de la ruta; si el recorrido daba otra forma de la misma carpeta
+  (`/var` y `/private/var`, o la unidad en Windows) subía a carpetas inventadas («conf/E9/conf/uno.cfg»). Ahora va por niveles.
+- **Windows:** `ColaTransferencias.swift` (la cola de todos los exploradores, por el `DispatcherQueue`, sin `MainActor`; clave
+  `verifyTransfers` como el Mac) y `PanelTransferencias.swift` (cabecera «TRANSFERENCIAS», «Comprobar MD5», «Quitar las acabadas», filas
+  con barra de 4 px hecha con `Grid` de dos columnas proporcionales y `Border`, sin controles de Microsoft.UI.Xaml.Controls.dll). En
+  `ExploradorSFTP.swift`: selección con Ctrl/Mayús (`GetKeyState`), «N elegidos» en `acento` y «⇅ TRANSFERENCIAS a/b» en el pie
+  (enseña u oculta el panel), descargar (también carpetas, a Descargas) y borrar (un solo aviso, `RemoteOps.removeRecursively` con
+  tope) sobre todo lo elegido, subir varios archivos con el selector (`abrirVarios`), carpetas desplegables con ▸ (se releen al
+  actualizar). `TarjetaClaveFTP.swift`: la tarjeta de la contraseña FTP dentro del explorador (440, `barra`, borde de `acento` al 40 %,
+  llave en `aviso`, aviso de que no va cifrado, «Guardarla en el Llavero como «…»», «Conectar»); antes se prueba la guardada que valga.
+  Se borra `PanelAccesoFTP.swift` (ya no se escribe el usuario: como en el Mac, el de la ruta, el de la sesión o el de Windows).
+  En la demo ni se prueban ni se guardan contraseñas.
+- **APIs comprobadas en los bindings de swift-winui 0.1.1** (no usadas antes aquí): `Grid.padding`, `PasswordBox.passwordChanged` y
+  `placeholderText`, `TappedRoutedEventArgs.handled`, `DoubleTappedRoutedEventArgs.handled`, `ToolTipService.setToolTip(_, nil)`.
+- **Sin verificar:** no compilado en Windows ni visto en pantalla. Dudas: que el clic en ▸ no elija la fila (`handled`), el ancho de la
+  barra con columnas de 0 estrellas y que `inlines` del pie se vacíe bien al pasar de «N elementos» a un aviso.
+- **Pendiente:** arrastrar y soltar (desde el Explorador de Windows y mover filas), «Enviar a…», elegir carpeta al descargar, el panel
+  del MD5 con «Comparar»; tras borrar, renombrar o crear carpeta se pliega el árbol (el Mac lo conserva). `ExploradorSFTP.swift` sigue
+  pasando del tope de SwiftLint (1156 líneas; ya pasaba con 1005).
+
+## 2026-11-30 · Mac · Pulido de paridad: neón, Ajustes e inglés de Windows (sin compilar en Windows)
+
+- **Inglés:** `IdiomaTests.todoElCodigoEstaTraducido` lee también `windows/Desktop/Sources` (con los `\u{…}` de ese código como su
+  carácter) y exige más de 300 claves de allí: antes ningún test veía los textos de Windows y 17 salían en castellano (asistente de
+  inicio, pegado seguro). Las `L("…%@…").replacingOccurrences` (Llavero, Login) pasan a interpolación: su clave llevaba «%%@».
+- **Neón (`EstiloMac`):** `lineaNeon` con cuatro orillas; `separador` (la `NeonLine` del panel: línea al 35 %, halo al 60 %, r3) en
+  la barra lateral, su pie y la barra de botones; `conBarra` (barra de 2 px con halo, acento, r3) en la sesión elegida y, al pasar el
+  ratón y sólo si el tema brilla, en las opciones de `MenuLista` y `MenuNuevo`, que llevan también la raya de 2 px (`rayaMenu`, acento
+  al 80 %); el ● de REC parpadea cada segundo (`VistaTerminal.parpadear`).
+- **Ajustes:** fondo de los trozos en las muestras del resaltado con `TextHighlighter` (posiciones de `HighlightSample.backgrounds`,
+  núcleo con tests); `InstalledFonts` (núcleo con tests; en Windows, el registro de HKLM/HKCU y la carpeta Fonts de la app) para
+  marcar «(no instalada)» y avisar «… no está instalada: se usa Cascadia Mono»; el terminal cae en Cascadia Mono si falta la elegida.
+- **Distinto a propósito / pendiente:** «Trazo fino» (WinUI no deja elegir el suavizado); «Efecto CRT» espera a que Windows tenga la
+  portada; `NeonLabel` no tiene equivalente; los `MenuFlyout` nativos quedan sin raya ni barra.
+- **APIs:** `TextBlock.textHighlighters`, `TextHighlighter` (`background`, `ranges`), `WinUI.TextRange`, `StackPanel.spacing` y
+  `UIElement.dispatcherQueue` + `opacity`, comprobadas en los bindings de swift-winui 0.1.1 (73d5d19); `RegOpenKeyExW`/`RegEnumValueW`,
+  como en `SerialLine`. Nada de Microsoft.UI.Xaml.Controls.dll nuevo.
+- **Sin verificar:** no compilado en Windows ni visto en pantalla. Dudas: que `TextBlock.text` devuelva el texto de los `Run` (si no,
+  no sale ningún fondo, sin romper nada), que los halos con márgenes negativos no se recorten (el de la fila elegida, en el borde del
+  `ScrollViewer`) y que la raya de los menús quede pegada arriba (va dentro del relleno propio del `FlyoutPresenter`).
 
 ## 2026-11-27 · Mac · Nombres de sesión con espacios en las dos apps (sin compilar en Windows)
 

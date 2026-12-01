@@ -23,6 +23,7 @@ final class MenuLista {
     func preparar(estilo: EstiloMac, _ entradas: [Entrada]) {
         panel.background = estilo.barra
         panel.children.clear()
+        estilo.rayaMenu(panel)
         for entrada in entradas {
             switch entrada {
             case .orden(let texto, let glifo, let tecla, let accion):
@@ -38,7 +39,7 @@ final class MenuLista {
     }
 
     private func fila(_ texto: String, _ glifo: String, tecla: String?, estilo: EstiloMac,
-                      accion: @escaping () -> Void) -> Button {
+                      accion: @escaping () -> Void) -> Grid {
         let boton = Button()
         estilo.plano(boton)
         boton.height = 26
@@ -65,14 +66,10 @@ final class MenuLista {
         }
         boton.content = fila
         AutomationProperties.setName(boton, texto)
-        let normal = estilo.transparente
-        let resaltado = estilo.acento(alfa: 0.14)
-        boton.pointerEntered.addHandler { origen, _ in (origen as? Button)?.background = resaltado }
-        boton.pointerExited.addHandler { origen, _ in (origen as? Button)?.background = normal }
         boton.click.addHandler { [weak self] _, _ in
             try? self?.flyout.hide()
             accion()
         }
-        return boton
+        return estilo.filaMenu(boton)
     }
 }

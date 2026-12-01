@@ -6,7 +6,7 @@ import WinSDK
 /// Las carpetas de este equipo vistas como un servidor más: el panel local del explorador de dos paneles (a la
 /// izquierda, como en FileZilla). Con ella, el panel local es el mismo explorador que el remoto (migas, filtro,
 /// ocultos, orden, carpeta nueva, renombrar, mover) y copiar entre los dos paneles es copiar entre dos
-/// `RemoteFileSystem` (`TransferRunner`).
+/// `RemoteFileSystem` (`TransferRun.bridge`).
 ///
 /// Rutas: siempre con «/», como las remotas. En el Mac son las de siempre. En Windows, «/» es «Este equipo» (las
 /// unidades), «/C:» es «C:\» y «/C:/Datos/cfg» es «C:\Datos\cfg»: así las migas, el padre y los nombres son los de

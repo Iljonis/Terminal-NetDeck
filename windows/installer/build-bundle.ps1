@@ -4,11 +4,11 @@
 # (incluir-dependencias.ps1): el Setup.exe no instala nada mas.
 #
 # Uso: powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/installer/build-bundle.ps1 -Msi <ruta del .msi>
-#        [-Out <ruta del Setup.exe>] [-Version 1.1.1]
+#        [-Out <ruta del Setup.exe>] [-Version 1.2.0]
 param(
     [Parameter(Mandatory = $true)][string]$Msi,
     [string]$Out = (Join-Path $env:LOCALAPPDATA 'NetDeckInstaller\Terminal-NetDeck-Setup.exe'),
-    [string]$Version = '1.1.1'
+    [string]$Version = '1.2.0'
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path

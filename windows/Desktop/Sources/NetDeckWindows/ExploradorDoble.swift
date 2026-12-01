@@ -6,8 +6,9 @@ import WinUI
 /// las carpetas de este equipo (`ExploradorSFTP` en modo `local`, sobre `LocalFileSystem`) y a la derecha el servidor;
 /// en medio, → sube lo elegido a la izquierda y ← baja lo elegido a la derecha. También se copia arrastrando una fila
 /// de un panel al otro y con doble clic en un archivo. Si algo ya existe en el destino, una barra pregunta una vez:
-/// sustituir, mantener los dos («nombre 2») o saltar (`TransferNames`). La copia la hace `TransferRunner` (núcleo, la
-/// misma que el Mac): carpetas enteras, sin medio archivo en el destino y sin tocar el origen. El panel local se oculta
+/// sustituir, mantener los dos («nombre 2») o saltar (`TransferNames`). La copia va a la cola de todas las pestañas
+/// (`ColaTransferencias`, que se ve en «TRANSFERENCIAS» del panel del servidor) y la hace `TransferRun.bridge` (núcleo,
+/// la misma que el Mac): carpetas enteras, sin medio archivo en el destino y sin tocar el origen. El panel local se oculta
 /// con «Panel local» de la barra del servidor y se recuerda (`SFTPPanelStore`, como el Mac).
 /// `@unchecked Sendable`: como `ExploradorSFTP`, los controles sólo se tocan en el hilo de WinUI (`enqueue`).
 /// no verificado en Windows
@@ -44,22 +45,9 @@ final class ExploradorDoble: @unchecked Sendable {
     private let conflicto = StackPanel()
     private let textoConflicto = TextBlock()
     private var alElegir: ((ConflictChoice) -> Void)?
-    // las copias en marcha
-    private let copias = StackPanel()
-
-    /// Una copia en marcha: su línea («Copiando «x» 40 % (…)») y «Cancelar».
-    private final class Copia: @unchecked Sendable {
-        let titulo: String
-        var fila: Grid?
-        let texto = TextBlock()
-        let cancelar = Button()
-        var total: Int64 = 0
-        var tarea: Task<Void, Never>?
-        init(titulo: String) { self.titulo = titulo }
-    }
 
     init() {
-        for alto in [GridUnitType.auto, .star, .auto] {
+        for alto in [GridUnitType.auto, .star] {
             let fila = RowDefinition()
             fila.height = GridLength(value: 1, gridUnitType: alto)
             raiz.rowDefinitions.append(fila)
@@ -77,8 +65,7 @@ final class ExploradorDoble: @unchecked Sendable {
         }
         montarFlechas()
         montarConflicto()
-        copias.spacing = 2
-        for (fila, pieza) in [(0, conflicto as FrameworkElement), (1, contenido), (2, copias)] {
+        for (fila, pieza) in [(0, conflicto as FrameworkElement), (1, contenido)] {
             Grid.setRow(pieza, Int32(fila))
             raiz.children.append(pieza)
         }
@@ -121,7 +108,6 @@ final class ExploradorDoble: @unchecked Sendable {
     func sigueCon(_ label: String, ftp: Bool) -> Bool { remoto.sigueCon(label, ftp: ftp) }
 
     func disconnect() {
-        for copia in copiasEnMarcha { copia.tarea?.cancel() }
         remoto.disconnect()
         local.disconnect()
     }
@@ -138,7 +124,6 @@ final class ExploradorDoble: @unchecked Sendable {
         e.vestirIcono(bajar, Glifo.atras, ayuda: L("Bajar lo elegido a este equipo"), id: "Doble_Bajar")
         conflicto.background = e.panel(alfa: 0.6)
         textoConflicto.foreground = e.texto
-        for copia in copiasEnMarcha { copia.texto.foreground = e.texto }
     }
 
     // MARK: - montaje
@@ -211,8 +196,6 @@ final class ExploradorDoble: @unchecked Sendable {
 
     // MARK: - copiar
 
-    private var copiasEnMarcha: [Copia] = []
-
     /// De un panel al otro (o desde otro explorador soltado aquí), a la carpeta abierta del destino.
     private func copiar(_ entries: [RemoteEntry], de origen: ExploradorSFTP?, a destino: ExploradorSFTP?) {
         guard let origen, let destino, origen !== destino, !entries.isEmpty,
@@ -221,13 +204,16 @@ final class ExploradorDoble: @unchecked Sendable {
         let nombres = entries.map(\.name)
         let hay = destino.nombres
         let mayusculas = destino.local                  // (el disco de Windows no distingue mayúsculas)
-        let empezar: (ConflictChoice) -> Void = { [weak self] eleccion in
+        let empezar: (ConflictChoice) -> Void = { eleccion in
             let plan = TransferNames.plan(nombres, existing: hay, choice: eleccion, caseInsensitive: mayusculas)
             guard plan.values.contains(where: { $0 != nil }) else {
                 destino.avisar(L("Nada que copiar: ya estaba todo en \(dir)"))
                 return
             }
-            self?.lanzar(entries, de: src, a: dst, dir: dir, plan: plan, destino: destino)
+            // (al acabar, bien, mal o cancelada, el destino vuelve a leer su carpeta: se ve lo copiado)
+            ColaTransferencias.compartida.copiar(entries, de: src, a: dst, carpeta: dir, nombres: plan) { [weak destino] in
+                destino?.refrescar()
+            }
         }
         let choque = TransferNames.clashes(nombres, existing: hay, caseInsensitive: mayusculas)
         guard !choque.isEmpty else { return empezar(.replace) }
@@ -235,57 +221,5 @@ final class ExploradorDoble: @unchecked Sendable {
             + L("Sustituir, copiar con otro nombre («nombre 2») o saltar los que ya están.")
         alElegir = empezar
         conflicto.visibility = .visible
-    }
-
-    private func lanzar(_ entries: [RemoteEntry], de src: any RemoteFileSystem, a dst: any RemoteFileSystem, dir: String,
-                        plan: [String: String?], destino: ExploradorSFTP) {
-        let copia = Copia(titulo: entries.count == 1 ? entries[0].name : L("\(entries.count) elementos"))
-        montarFila(copia)
-        let enqueue = enqueue
-        let accion = L("Copiando «\(copia.titulo)»")
-        let events = TransferEvents(
-            total: { n in enqueue { copia.total = n } },
-            progress: { n in enqueue { copia.texto.text = ArchivosExplorador.progress(accion, n, copia.total) } })
-        copia.tarea = Task { [weak self] in
-            var fallo: String?
-            do {
-                try await TransferRunner.copy(entries, from: src, to: dst, dir: dir, names: plan, verify: false, events: events)
-            } catch {
-                fallo = Task.isCancelled ? L("Cancelada") : error.localizedDescription
-            }
-            enqueue {
-                guard let self else { return }
-                self.quitarFila(copia)
-                if let fallo {
-                    destino.avisar("✗ \(copia.titulo): \(fallo)", error: true)
-                } else {
-                    destino.refrescar()
-                    destino.avisar(L("Copiado «\(copia.titulo)» en \(dir)"))
-                }
-            }
-        }
-    }
-
-    private func montarFila(_ copia: Copia) {
-        let e = EstiloMac.actual
-        copia.texto.text = L("Copiando «\(copia.titulo)»") + "\u{2026}"
-        copia.texto.fontSize = 11
-        copia.texto.foreground = e.texto
-        copia.texto.verticalAlignment = .center
-        copia.texto.textTrimming = .characterEllipsis
-        copia.cancelar.content = L("Cancelar")
-        copia.cancelar.click.addHandler { _, _ in copia.tarea?.cancel() }
-        let fila = PiezasExplorador.enFila([(.star, [copia.texto]), (.auto, [copia.cancelar])])
-        fila.margin = Thickness(left: 10, top: 2, right: 10, bottom: 2)
-        copia.fila = fila
-        copiasEnMarcha.append(copia)
-        copias.children.append(fila)
-    }
-
-    /// (como el resto de la interfaz de Windows: se vacía y se vuelve a llenar, sin buscar la pieza en la lista)
-    private func quitarFila(_ copia: Copia) {
-        copiasEnMarcha.removeAll { $0 === copia }
-        copias.children.clear()
-        for c in copiasEnMarcha { if let fila = c.fila { copias.children.append(fila) } }
     }
 }
