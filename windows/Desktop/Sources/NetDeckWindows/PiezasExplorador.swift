@@ -24,6 +24,10 @@ enum PiezasExplorador {
         var tinte: SolidColorBrush?
     }
 
+    /// Qué columnas lleva la lista: todas (la tarjeta con un solo panel), las del lateral (nombre y tamaño) o las de
+    /// cada uno de los dos paneles (nombre, tamaño y fecha), como el Mac.
+    enum Columnas { case todas, compactas, estrechas }
+
     /// Una columna de la cabecera: sin `clave` no ordena (propietario, como en el Mac).
     private struct Columna {
         let titulo: String
@@ -33,9 +37,13 @@ enum PiezasExplorador {
     }
 
     /// Las columnas del Mac: icono y nombre, tamaño, permisos (104 + 14 de margen), propietario (120 + 10) y fecha.
-    static func rejilla(compacto: Bool) -> Grid {
+    static func rejilla(_ columnas: Columnas) -> Grid {
         let g = Grid()
-        let anchos: [Double?] = compacto ? [20, nil, 70] : [20, nil, 90, 118, 130, 136]
+        let anchos: [Double?] = switch columnas {
+        case .compactas: [20, nil, 70]
+        case .estrechas: [20, nil, 90, 150]
+        case .todas: [20, nil, 90, 118, 130, 136]
+        }
         for ancho in anchos {
             let c = ColumnDefinition()
             c.width = ancho.map { GridLength(value: $0, gridUnitType: .pixel) } ?? GridLength(value: 1, gridUnitType: .star)
@@ -84,12 +92,13 @@ enum PiezasExplorador {
     }
 
     /// Cabecera de 24: MAYÚSCULAS de 10 en negrita y `acento2`; clic en una columna, ordenar por ella.
-    static func cabecera(_ listado: RemoteListing, compacto: Bool, alOrdenar: @escaping (RemoteListing.SortKey) -> Void) -> Grid {
+    static func cabecera(_ listado: RemoteListing, _ tipo: Columnas, alOrdenar: @escaping (RemoteListing.SortKey) -> Void) -> Grid {
         let e = EstiloMac.actual
-        let g = rejilla(compacto: compacto)
+        let g = rejilla(tipo)
         var columnas = [Columna(titulo: L("Nombre"), clave: .name, indice: 0),
                         Columna(titulo: L("Tamaño"), clave: .size, indice: 2, derecha: true)]
-        if !compacto {
+        if tipo == .estrechas { columnas.append(Columna(titulo: L("Modificado"), clave: .modified, indice: 3)) }
+        if tipo == .todas {
             columnas += [Columna(titulo: L("Permisos"), clave: .permissions, indice: 3),
                          Columna(titulo: L("Propietario"), clave: nil, indice: 4),
                          Columna(titulo: L("Modificado"), clave: .modified, indice: 5)]
@@ -117,7 +126,7 @@ enum PiezasExplorador {
                 b.click.addHandler { _, _ in alOrdenar(clave) }
                 celda = b
             }
-            if columna.indice == 3 { celda.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0) }
+            if columna.indice == 3 { celda.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0) }   // (permisos o fecha)
             Grid.setColumn(celda, columna.indice)
             if columna.indice == 0 { Grid.setColumnSpan(celda, 2) }
             g.children.append(celda)
@@ -157,10 +166,10 @@ enum PiezasExplorador {
 
     /// Las celdas de una fila (mono 11.5; el nombre, 12 y en seminegrita si es carpeta; lo secundario, `apagado`). Como el
     /// Mac: ▸ (carpetas, 14), icono (18) y nombre, con 16 de sangría por nivel del árbol.
-    static func celdas(_ entry: RemoteEntry, compacto: Bool, nivel: Int = 0,
+    static func celdas(_ entry: RemoteEntry, _ tipo: Columnas, nivel: Int = 0,
                        plegable: Plegable? = nil) -> (rejilla: Grid, nombre: TextBlock) {
         let e = EstiloMac.actual
-        let grid = rejilla(compacto: compacto)
+        let grid = rejilla(tipo)
         let cabeza = Grid()
         for ancho in [14.0, 20.0, nil] {
             let c = ColumnDefinition()
@@ -195,7 +204,12 @@ enum PiezasExplorador {
         size.horizontalAlignment = .right
         grid.children.append(cabeza)                    // (columnas 0 y 1)
         var celdas: [FrameworkElement] = [size]
-        if !compacto {
+        if tipo == .estrechas {
+            let fecha = texto(entry.modified.map { fechas.string(from: $0) } ?? "", mono: 11.5, color: e.apagado)
+            fecha.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0)
+            celdas.append(fecha)
+        }
+        if tipo == .todas {
             let permisos = texto(entry.permissionString, mono: 11.5, color: e.apagado)
             permisos.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0)
             let dueno = texto([entry.owner, entry.group].compactMap { $0 }.joined(separator: ":"), mono: 11.5, color: e.apagado)
