@@ -41,7 +41,7 @@ let package = Package(
         // Emulador de terminal: vista AppKit + proceso local con pty (/usr/bin/ssh)
         .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.99.3"),
         // CryptoKit compatible en Windows (en macOS se usa CryptoKit directamente)
-        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "5.2.0"),
     ],
     targets: targets
 )
