@@ -291,7 +291,7 @@ struct ThemedSubmenu<Content: View>: View {
         }
     }
 
-    private func toggle() { withAnimation(.easeOut(duration: 0.12)) { open.toggle() } }
+    private func toggle() { withAnimation(Motion.move(Motion.hover, reduce: Motion.reduced)) { open.toggle() } }
 }
 
 /// `Menu` con la temática: la etiqueta abre un panel con el contenido.

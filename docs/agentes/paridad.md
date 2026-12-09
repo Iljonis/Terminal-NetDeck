@@ -54,6 +54,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Credenciales, listas, vista dividida, MultiExec en vivo | ✅ | |
 | Accesibilidad | 🟡 | Windows no detecta el alto contraste del sistema |
 | Jump List de la barra de tareas | ❌ | Equivalente al menú del Dock |
+| Movimiento: avisos de contraseña y de estado, pulsado de botones e iconos, levantar al reordenar, separador de la vista, Ajustes y «Reducir movimiento» | ❌ | Hecho en el Mac (`Motion.swift`, docs/agentes/propuesta-movimiento.md). En Windows, con `OpacityTransition`/`ScaleTransition`/`RepositionThemeTransition` y `UISettings.animationsEnabled` si swift-winui 0.1.1 los expone (sin comprobar); el aviso flotante no aplica: Windows pinta el estado en la barra |
 
 ## Distinto a propósito
 - Reutilizar la conexión al salto (`ControlMaster`/`JumpSharing`): el OpenSSH de Windows no lo admite.

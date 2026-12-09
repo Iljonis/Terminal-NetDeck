@@ -6,6 +6,7 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         if model.showSetup {
@@ -44,9 +45,13 @@ struct ContentView: View {
         .disabled(model.core.renamingCredential)
         .overlay(alignment: .bottomTrailing) {
             StatusToast().padding(.trailing, 14).padding(.bottom, 34)
-                .animation(.easeInOut(duration: 0.3), value: model.toast)
         }
-        .overlay { if model.showSettings { SettingsOverlay().themedControls() } }
+        .overlay {
+            // (entra en 0,18 s y se va en 0,12 s: el foco ya ha cambiado al instante, el teclado no espera)
+            ZStack { if model.showSettings { SettingsOverlay().themedControls().transition(.opacity) } }
+                .animation(Motion.appear(.easeOut(duration: model.showSettings ? 0.18 : 0.12), reduce: reduce),
+                           value: model.showSettings)
+        }
         .onAppear(perform: snapshotAction)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.core.refreshKeychain()
@@ -317,6 +322,7 @@ extension ContentView {
 struct TopBar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @Stored private var drag = RowDrag<TerminalSession.ID>()
     /// Anchos medidos: los botones de los lados (fijos) y la «VISTA ×n».
     @Stored private var leftWidth: CGFloat = 0
@@ -492,7 +498,8 @@ struct TopBar: View {
     /// Que la pestaña activa se vea (lo justo: si ya se ve, la tira no se mueve).
     private func reveal(_ id: TerminalSession.ID?, _ proxy: ScrollViewProxy) {
         guard let id else { return }
-        DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id) } }
+        let animation = Motion.move(Motion.enter, reduce: reduce)
+        DispatchQueue.main.async { withAnimation(animation) { proxy.scrollTo(id) } }
     }
 }
 
@@ -725,6 +732,7 @@ struct IconButton: View {
     /// La ayuda al pasar el ratón; también da su nombre a VoiceOver (aquí y no con `.help`, que dependía del orden).
     var help: String?
     var action: () -> Void
+    @Environment(\.glassOn) private var glassOn
     @Stored private var hover = false
 
     var body: some View {
@@ -742,8 +750,10 @@ struct IconButton: View {
                           fallback: SwiftUI.Color(active ? color : t.panel).opacity(active ? 1 : (hover ? 0.9 : 0.4)))
             .shadow(color: SwiftUI.Color(color).opacity(active ? 0.6 : 0), radius: t.glow(6))
             .contentShape(Rectangle())
+            .animation(Motion.hover, value: hover)
         }
-        .buttonStyle(.plain)
+        // (con el cristal interactivo de macOS 26, la respuesta al pulsar ya la da el cristal: sin escala encima)
+        .buttonStyle(PressScaleStyle(scale: glassOn && !active ? 1 : 0.96))
         .onHover { hover = $0 }
         .iconAccessibility(label, help: help, value: badge, active: active)
     }
@@ -886,14 +896,15 @@ struct TabChip: View {
 private struct TabCloseStyle: ButtonStyle {
     let color: RGB
     let corner: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @Stored private var hover = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(RoundedRectangle(cornerRadius: corner)
                 .fill(SwiftUI.Color(color).opacity(configuration.isPressed ? 0.32 : (hover ? 0.16 : 0))))
-            .scaleEffect(configuration.isPressed ? 0.9 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduce ? 0.9 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
             .onHover { hover = $0 }
     }
 }
@@ -1053,10 +1064,7 @@ struct MainArea: View {
                         }
                     }
             }
-            .overlay(alignment: .topTrailing) {
-                if let e = model.notices[s.id] { PasswordNotice(session: s, event: e).padding(12) }
-                else if let o = model.typedOffers[s.id] { TypedOfferNotice(session: s, offer: o).padding(12) }
-            }
+            .overlay(alignment: .topTrailing) { SessionNotices(session: s, padding: 12).id(s.id) }
             .background(SwiftUI.Color(t.layer))
         } else {
             Welcome()
@@ -1125,6 +1133,34 @@ extension TerminalSession {
     }
 }
 
+/// Los avisos de contraseña de una pestaña, arriba a la derecha del terminal (pestaña sola o panel de la vista
+/// dividida): entran y se van desde esa esquina, sin tapar de golpe la salida. Son un overlay: ni el terminal ni su
+/// PTY cambian de tamaño, y el teclado sigue en el terminal.
+/// (con `.id` de la pestaña donde se cambia de una a otra: al cambiar de pestaña, el aviso de la nueva está sin más)
+struct SessionNotices: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    let session: TerminalSession
+    var padding: CGFloat = 12
+
+    var body: some View {
+        let notice = model.notices[session.id]
+        let offer = model.typedOffers[session.id]
+        let passwordOffer = model.passwordOffers[session.id]
+        let entering = AnyTransition.netdeck(.scale(scale: 0.97, anchor: .topTrailing), reduce: reduce)
+        ZStack(alignment: .topTrailing) {
+            if let notice {
+                PasswordNotice(session: session, event: notice, offer: passwordOffer).padding(padding).transition(entering)
+            } else if let offer {
+                TypedOfferNotice(session: session, offer: offer).padding(padding).transition(entering)
+            }
+        }
+        .animation(Motion.appear(Motion.enter, reduce: reduce), value: notice)
+        .animation(Motion.appear(Motion.enter, reduce: reduce), value: offer?.id)
+        .animation(Motion.appear(Motion.enter, reduce: reduce), value: passwordOffer?.id)
+    }
+}
+
 /// «¿Guardar la que has escrito?»: encima del terminal, sin quitarle el teclado (sólo se contesta con el ratón).
 struct TypedOfferNotice: View {
     @Environment(AppModel.self) private var model
@@ -1162,10 +1198,13 @@ struct PasswordNotice: View {
     @Environment(\.theme) private var t
     let session: TerminalSession
     let event: PasswordAutomation.Event
+    /// El selector de `.suggested`: lo pasa `SessionNotices` (si lo leyera aquí, al irse el aviso se vaciaría antes de
+    /// terminar de salir).
+    var offer: PasswordAutomation.Offer?
 
     var body: some View {
         if case .suggested = event {
-            if let offer = model.passwordOffers[session.id] {
+            if let offer {
                 panel {
                     Text(L("Contraseña para \(offer.target.host)")).font(t.ui(12, .bold))
                     ForEach(offer.refs, id: \.self) { ref in
@@ -1312,6 +1351,7 @@ struct WindowReader: NSViewRepresentable {
 struct StatusBar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         HStack(spacing: 14) {
@@ -1322,6 +1362,7 @@ struct StatusBar: View {
                 }
                 .buttonStyle(.plain)
                 .help(L("Hay una versión nueva de Terminal NetDeck: clic para verla"))
+                .transition(.netdeck(.offset(y: 4), reduce: reduce))
             }
             if model.multiExecOn {
                 Tag(text: L("MULTIEXEC ×\(model.multiExecTargets.count)"), color: t.warning)
@@ -1333,6 +1374,7 @@ struct StatusBar: View {
                 .buttonStyle(.plain)
                 .focusable(false)
                 .help(L("Un equipo la ha rechazado: no se escribe sola durante 15 min. Clic para que vuelva a escribirse sola."))
+                .transition(.netdeck(.offset(y: 4), reduce: reduce))
             }
             Tag(text: L("🔑 SESIÓN \(model.settings.sessionAutoPassword ? "AUTO" : "MANUAL") · EQUIPOS \(modeText)"), color: t.accent2)
             Text(model.themes.current.name.uppercased()).tracking(1.5).foregroundStyle(SwiftUI.Color(t.dim))
@@ -1341,6 +1383,10 @@ struct StatusBar: View {
             }
         }
         .font(t.ui(10.5, .medium))
+        // (sólo lo que llega solo: la versión nueva y las credenciales bloqueadas. MULTIEXEC, que enciende el usuario y
+        // es peligroso, se ve en el mismo instante)
+        .animation(Motion.appear(Motion.enter, reduce: reduce), value: model.availableUpdate?.version)
+        .animation(Motion.appear(Motion.enter, reduce: reduce), value: model.core.blockedCredentials)
         .padding(.horizontal, 12)
         .frame(height: 26)
         .background(SwiftUI.Color(t.bar))
@@ -1361,28 +1407,35 @@ struct StatusBar: View {
 struct StatusToast: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        if let text = model.themes.busy ?? model.toast {
-            Text(text)
-                .font(t.ui(11.5, .medium))
-                .foregroundStyle(SwiftUI.Color(t.text))
-                .lineLimit(2).truncationMode(.middle)
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .frame(maxWidth: 520, alignment: .trailing)
-                // (opaco: flota sobre el terminal y con cristal no se leía)
-                .background(RoundedRectangle(cornerRadius: t.corner ?? 8).fill(SwiftUI.Color(t.bar.opaque)))
-                .overlay(RoundedRectangle(cornerRadius: t.corner ?? 8)
-                    .strokeBorder(SwiftUI.Color(text.hasPrefix("✗") ? t.bad : t.accent2).opacity(0.7)))
-                .shadow(color: .black.opacity(0.3), radius: 6)
-                .onTapGesture { model.toast = nil }
-                .transition(.opacity)
-                .allowsHitTesting(true)
-                // (VoiceOver lo lee al salir; su acción lo cierra, como el clic)
-                .accessibilityAction(named: L("Cerrar")) { model.toast = nil }
-                .onAppear { AccessibilityNotification.Announcement(text).post() }
-                .onChange(of: text) { AccessibilityNotification.Announcement(text).post() }
+        let text = model.themes.busy ?? model.toast
+        // (entra y sale por abajo, el lado de la barra de estado; un muelle sin rebote: si llega otro a medias, no salta)
+        ZStack(alignment: .bottomTrailing) {
+            if let text { toast(text).transition(.netdeck(.offset(y: 8), reduce: reduce)) }
         }
+        .animation(Motion.appear(.spring(duration: 0.3, bounce: 0), reduce: reduce), value: text)
+    }
+
+    private func toast(_ text: String) -> some View {
+        Text(text)
+            .font(t.ui(11.5, .medium))
+            .foregroundStyle(SwiftUI.Color(t.text))
+            .lineLimit(2).truncationMode(.middle)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .frame(maxWidth: 520, alignment: .trailing)
+            // (opaco: flota sobre el terminal y con cristal no se leía)
+            .background(RoundedRectangle(cornerRadius: t.corner ?? 8).fill(SwiftUI.Color(t.bar.opaque)))
+            .overlay(RoundedRectangle(cornerRadius: t.corner ?? 8)
+                .strokeBorder(SwiftUI.Color(text.hasPrefix("✗") ? t.bad : t.accent2).opacity(0.7)))
+            .shadow(color: .black.opacity(0.3), radius: 6)
+            .onTapGesture { model.toast = nil }
+            .allowsHitTesting(true)
+            // (VoiceOver lo lee al salir; su acción lo cierra, como el clic)
+            .accessibilityAction(named: L("Cerrar")) { model.toast = nil }
+            .onAppear { AccessibilityNotification.Announcement(text).post() }
+            .onChange(of: text) { AccessibilityNotification.Announcement(text).post() }
     }
 }
 

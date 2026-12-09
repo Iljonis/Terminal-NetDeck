@@ -47,6 +47,7 @@ struct ThemeCard: View {
     let theme: Theme
     let active: Bool
     var badge: String?
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @Stored private var hover = false
 
     var body: some View {
@@ -88,8 +89,8 @@ struct ThemeCard: View {
         .overlay(ChamferShape(cut: 12, radius: th.corner).stroke(SwiftUI.Color(th.accent).opacity(active ? 1 : (hover ? 0.7 : 0.15)),
                                               lineWidth: active ? 2 : 1))
         .shadow(color: SwiftUI.Color(th.accent).opacity(active ? 0.6 : (hover ? 0.35 : 0)), radius: th.glow(10))
-        .scaleEffect(hover ? 1.02 : 1)
-        .animation(.easeOut(duration: 0.12), value: hover)
+        .scaleEffect(hover && !reduce ? 1.02 : 1)
+        .animation(Motion.hover, value: hover)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .help(th.summary.isEmpty ? th.name : th.summary)

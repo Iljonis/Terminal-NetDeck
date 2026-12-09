@@ -41,13 +41,14 @@ final class RowDrag<ID: Hashable> {
             guard o != id, let r = frames[o], r.minX <= x, x <= r.maxX else { return false }
             return j > i ? x > r.midX : x < r.midX
         }?.element
-        if let target { withAnimation(.easeInOut(duration: 0.15)) { move(id, target) } }
+        if let target { withAnimation(Motion.move(Motion.swap, reduce: Motion.reduced)) { move(id, target) } }
         offset = x - grab - (frames[id]?.midX ?? f.midX)
     }
 
     func ended(_ end: () -> Void) {
         guard dragging != nil else { return }
-        withAnimation(.easeOut(duration: 0.15)) { dragging = nil; offset = 0 }
+        // (vuelve a su sitio desde donde se suelta, con un muelle: si se coge otra vez a medias, sigue sin salto)
+        withAnimation(Motion.move(Motion.settle, reduce: Motion.reduced)) { dragging = nil; offset = 0 }
         end()
     }
 }
@@ -60,12 +61,17 @@ extension View {
                                    tearOff: TearOff? = nil) -> some View {
         let space = row.space
         let dragging = row.dragging == id
-        let decorated = offset(x: dragging ? row.offset : 0)
+        // (al cogerlo «se levanta»: algo más grande y con sombra, animados sólo ellos; el desplazamiento sigue al ratón
+        // 1:1, sin animar. Con «Reducir movimiento», sin escala)
+        let lifted = dragging && !Motion.reduced
+        // (la escala va antes del desplazamiento: después, el desplazamiento también se escalaría y se alejaría del ratón)
+        let decorated = animation(Motion.hover) { $0.scaleEffect(lifted ? 1.03 : 1) }
+            .offset(x: dragging ? row.offset : 0)
             // (el marco, el de su sitio en la fila: sin el desplazamiento del arrastre, que si no se realimenta)
             .reportFrame(in: space) { row.frames[id] = $0 }
             .onDisappear { row.frames[id] = nil }
             .zIndex(dragging ? 1 : 0)
-            .shadow(color: .black.opacity(dragging ? 0.35 : 0), radius: 6, y: 2)
+            .animation(Motion.hover) { $0.shadow(color: .black.opacity(dragging ? 0.35 : 0), radius: 6, y: 2) }
 
         if let tap {
             decorated.overlay(RowPointer(frame: { row.frames[id] }, blocked: { row.blocked[id]?.contains($0) == true },

@@ -91,8 +91,10 @@ struct CommandChip: View {
             .overlay(RoundedRectangle(cornerRadius: t.neon ? 3 : 6).strokeBorder(c.opacity(hover ? 1 : 0.35)))
             .shadow(color: c.opacity(hover ? 0.5 : 0), radius: t.glow(5))
             .contentShape(Rectangle())
+            .animation(Motion.hover, value: hover)
         }
-        .buttonStyle(.plain)
+        // (se encoge un poco al pulsar: la orden sale al soltar, como siempre, pero se ve que el clic ha entrado)
+        .buttonStyle(PressScaleStyle())
         .onHover { hover = $0 }
         .help("\(button.mode.title): \(helpText)"
               + (model.multiExecOn ? L(" · en todas (MultiExec)") : ""))

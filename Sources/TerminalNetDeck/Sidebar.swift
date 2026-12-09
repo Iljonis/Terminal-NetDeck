@@ -173,7 +173,7 @@ private struct FolderRow: View {
         .pressable(title, value: open ? L("desplegado, \(count) sesiones") : L("plegado, \(count) sesiones"), action: toggle)
     }
 
-    private func toggle() { withAnimation(.easeOut(duration: 0.12)) { action() } }
+    private func toggle() { withAnimation(Motion.move(Motion.hover, reduce: Motion.reduced)) { action() } }
 }
 
 extension SessionProfile.Transport {
