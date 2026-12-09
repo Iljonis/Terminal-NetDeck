@@ -2922,6 +2922,17 @@ enum Ingles {
         "La contraseña va escrita en botones.txt: mejor guárdala en el Llavero.":
             "The password is written in botones.txt: better save it in the Keychain.",
         "Escribe el usuario, Intro, y la contraseña guardada.": "Types the user, Enter, and the saved password.",
-        "Abre esa sesión en una pestaña nueva.": "Opens that session in a new tab."
+        "Abre esa sesión en una pestaña nueva.": "Opens that session in a new tab.",
+        // Actualización de la versión portable
+        "el .zip de la actualización trae rutas que salen de su carpeta": "the update .zip contains paths outside its folder",
+        "el .zip de la actualización no es la versión portable de Terminal NetDeck":
+            "the update .zip is not the portable version of Terminal NetDeck",
+        "ruta no válida": "invalid path",
+        "no se ha podido descomprimir la actualización (tar %@)": "couldn’t extract the update (tar %@)",
+        "Se descargará de github.com y se comprobará su sha256. Al pulsar «Actualizar ahora», Terminal NetDeck se cierra, se sustituye por la versión nueva conservando tu carpeta «datos» y se vuelve a abrir. Guarda antes lo que tengas a medias.":
+            "It will be downloaded from github.com and its sha256 checked. When you click “Update now”, Terminal NetDeck closes, is replaced by the new version keeping your “datos” folder, and opens again. Save any unfinished work first.",
+        "esta copia no es la portable": "this copy is not the portable version",
+        "no se ha podido lanzar la sustitución": "couldn’t start the replacement",
+        "Actualizando: Terminal NetDeck se cierra y se vuelve a abrir…": "Updating: Terminal NetDeck will close and open again…"
 ]
 }

@@ -2789,7 +2789,7 @@ final class NetDeckWindows: SwiftApplication {
            now.timeIntervalSince(last) >= 0, now.timeIntervalSince(last) < 24 * 60 * 60 { return }
         defaults.set(now, forKey: key)
         Task { [weak self] in
-            guard let found = try? await UpdateChecker.shared.check() else { return }
+            guard let found = try? await UpdateChecker.shared.check(portable: PortableUpdate.appFolder() != nil) else { return }
             self?.onUI { app in
                 guard !app.manualUpdateRequested else { return }
                 app.startupUpdate = found
@@ -2822,7 +2822,7 @@ final class NetDeckWindows: SwiftApplication {
         estado = L("Buscando actualizaciones\u{2026}")
         Task { [weak self] in
             do {
-                let found = try await UpdateChecker.shared.check()
+                let found = try await UpdateChecker.shared.check(portable: PortableUpdate.appFolder() != nil)
                 self?.onUI { me in
                     if let found { me.offerUpdate(found) }
                     else {
@@ -2844,6 +2844,15 @@ final class NetDeckWindows: SwiftApplication {
     private func offerUpdate(_ info: UpdateInfo) {
         pendingUpdate = info
         ajustes.setUpdateStatus("")
+        if info.portable {
+            // (la portable: se sustituye sola la carpeta, conservando «datos»; sólo con este clic)
+            actualizacion.show(title: L("Actualizaci\u{00F3}n disponible: \(info.version)"),
+                               hint: L("Se descargará de github.com y se comprobará su sha256. Al pulsar «Actualizar ahora», Terminal NetDeck se cierra, se sustituye por la versión nueva conservando tu carpeta «datos» y se vuelve a abrir. Guarda antes lo que tengas a medias."),
+                               text: info.releaseNotes.isEmpty ? L("Sin notas de la versi\u{00F3}n") : info.releaseNotes,
+                               editable: false, confirmTitle: L("Actualizar ahora"))
+            showPanel(actualizacion.view)
+            return
+        }
         actualizacion.show(title: L("Actualizaci\u{00F3}n disponible: \(info.version)"),
                            hint: L("Se descargar\u{00E1} de github.com, se comprobar\u{00E1}n el sha256 y la firma y Windows pedir\u{00E1} permisos de administrador. No se instala nada sin tu clic."),
                            text: info.releaseNotes.isEmpty ? L("Sin notas de la versi\u{00F3}n") : info.releaseNotes,
@@ -2858,6 +2867,21 @@ final class NetDeckWindows: SwiftApplication {
         Task { [weak self] in
             do {
                 let installer = try await UpdateChecker.shared.downloadAndVerify(info)
+                if info.portable {
+                    guard let app = PortableUpdate.appFolder() else { throw UpdateFailure(L("esta copia no es la portable")) }
+                    let nueva = try PortableUpdate.prepare(zip: installer)
+                    guard try PortableUpdate.launchReplacement(new: nueva, app: app) else {
+                        throw UpdateFailure(L("no se ha podido lanzar la sustitución"))
+                    }
+                    // (el script espera a que este proceso termine: se cierra todo como al cerrar la ventana)
+                    self?.onUI { me in
+                        me.pendingUpdate = nil
+                        me.estado = L("Actualizando: Terminal NetDeck se cierra y se vuelve a abrir\u{2026}")
+                        for detached in me.ventanasPestana.values { try? detached.window.close() }
+                        try? me.window?.close()
+                    }
+                    return
+                }
                 let launched = UpdateChecker.shared.launchInstaller(at: installer)
                 self?.onUI { me in
                     me.pendingUpdate = nil

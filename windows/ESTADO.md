@@ -21,14 +21,20 @@ Windows; sin probar todavía en pantalla: falta una portable nueva):
   Explorador/Finder (barra lateral y Ajustes, también en el Mac).
 - **Equipos antiguos (W14):** `LegacySSH` (núcleo, con tests) reconoce «Unable to negotiate … Their offer: …»; en una sesión
   guardada se ofrece activar «Equipo antiguo» y volver a conectar. Al importar no se puede saber sin conectar.
-- **Actualizaciones (W15, a medias):** el resultado de «Comprobar» sale también en la barra de estado. La sustitución
-  automática de la portable está parada: los instaladores de la Release no van firmados con Authenticode y el actualizador de
-  Windows los rechaza. Decisión pendiente del autor (firmar o aceptar sólo sha256 para la portable).
+- **Actualizaciones (W15):** el resultado de «Comprobar» sale también en la barra de estado. La portable se actualiza
+  sola (decisión del autor: basta el sha256, sin firma Authenticode): `UpdateChecker.check(portable:)` elige el
+  `…-portable-x64.zip`; `PortableUpdate` mira que el .zip no saque rutas fuera, lo descomprime con el `tar.exe` de Windows y,
+  tras «Actualizar ahora», un script (sólo ASCII) espera a que la app se cierre, aparta lo viejo en `.actualizacion-anterior`,
+  copia lo nuevo sin tocar `datos` ni `NetDeck.portable`, deshace todo si algo falla y la vuelve a abrir. Probado de punta a
+  punta en `PortableUpdateTests` (sin abrir la app); falta probarlo con una Release de verdad. Los instaladores siguen
+  exigiendo firma.
 - **REC (W16):** la marca ● REC pasa a la barra de estado (`MarcaRegistro`); sólo queda en la esquina en las pestañas sueltas.
-- **Sin hacer:** W3 (brillo neón como en el Mac).
+- **Brillo neón (W3):** brillan los mismos temas que en el Mac (`Theme.glows`). En Windows `NeonGlow` tomaba la sombra de
+  SwiftUI con σ = r/2 y el halo salía la mitad de ancho y más flojo; ahora σ = r y llega a 3r (las líneas finas, igual).
+  Sin comparar todavía al lado del Mac.
 - **Mac:** cambian `SettingsView`, `AppModel` y `Sidebar` (historial, explicación del resaltado, «Mostrar en Finder»): hace
   falta la pasada del Mac (`./test.sh` + demo) antes de fusionar.
-- **Comprobado:** `tools/privacidad.sh` y `tools/comprobar_paridad.sh` en verde; tests con `windows/scripts/test.ps1 --no-parallel`: 570 en verde (94 suites). Sin la
+- **Comprobado:** `tools/privacidad.sh` y `tools/comprobar_paridad.sh` en verde; tests con `windows/scripts/test.ps1 --no-parallel`: 570 en verde (94 suites), y con `--filter` las que la lista no incluye (35 tests, 6 suites, ver `PENDIENTE.md`). Sin la
   pasada del Mac todavía.
 
 ## 2026-12-01 · Mac · Terminal de Windows: cursor, doble clic y selección atascada (sin compilar en Windows)

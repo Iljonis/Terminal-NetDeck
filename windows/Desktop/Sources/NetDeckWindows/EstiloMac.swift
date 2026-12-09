@@ -119,7 +119,7 @@ struct EstiloMac {
     func lineaNeon(_ banda: Border, color: Color, opacidad: Double = 0.6, radio: Double = 3, grosor: Double = 1,
                    orilla: Orilla = .arriba) {
         let paradas = NeonGlow.lineStops(width: grosor, radius: halo(radio), opacity: opacidad)
-        let alcance = NeonGlow.extent(halo(radio))
+        let alcance = NeonGlow.lineExtent(halo(radio))
         banda.isHitTestVisible = false
         banda.visibility = paradas.isEmpty ? .collapsed : .visible
         let pincel = LinearGradientBrush()

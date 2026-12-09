@@ -171,7 +171,8 @@ jobs:
             '   Para volver al modo normal, borra el archivo NetDeck.portable.'
             '3. Sin firma de código: Windows SmartScreen puede avisar al abrirlo ("Más información" > "Ejecutar de todas formas").'
             '   Para que no avise con cada archivo, antes de descomprimir: clic derecho en el .zip > Propiedades > "Desbloquear".'
-            '4. No se actualiza solo: descarga la versión nueva y copia dentro tu carpeta "datos".'
+            '4. Se actualiza sola: al avisar de una versión nueva (o con "Buscar actualizaciones..."), descarga el .zip, comprueba su'
+            '   sha256 y, al pulsar "Actualizar ahora", se cierra, sustituye esta carpeta conservando "datos" y se vuelve a abrir.'
           )
           [System.IO.File]::WriteAllLines((Join-Path $raiz 'LEEME.txt'), $leeme, (New-Object System.Text.UTF8Encoding $true))
           $zip = Join-Path $carpeta "$nombre.zip"

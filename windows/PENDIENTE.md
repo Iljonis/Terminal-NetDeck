@@ -14,7 +14,7 @@ Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
 - [~] **W1 Fuentes:** el tamaño cambia, pero el tipo de letra no cambia ni en el terminal ni en la app.
 - [x] **W2 Instalación (asistente):** los botones «Siguiente», «Atrás»… deben quedar fijos abajo; ahora hay que bajar
   con la rueda para verlos.
-- [ ] **W3 Tema general:** el ambiente neón no tiene el brillo (glow) que se ve en el Mac.
+- [x] **W3 Tema general:** el ambiente neón no tiene el brillo (glow) que se ve en el Mac.
 - [x] **W4 Resaltado:** el desplegable de reglas confunde («Automático», «Reglas incluidas», «Las de la app»,
   «Personalizados»): ¿qué es cada una? Revisar si sobran opciones y explicarlas.
 - [x] **W5 Botones · distribución:** más difícil de usar que en el Mac; copiar la distribución del Mac.
@@ -32,15 +32,18 @@ Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
 - [x] **W14 Sesiones · equipos antiguos:** al abrir algunas importadas sale `Unable to negotiate … no matching key
   exchange method found. Their offer: diffie-hellman-group-exchange-sha1`. Detectarlo (al importar o al conectar) y
   ofrecer en un aviso activar la compatibilidad con equipos antiguos en esa sesión.
-- [~] **W15 Actualizaciones (portable):** «Comprobar» no enseña nada. En la portable, actualizar sola sustituyendo la
+- [x] **W15 Actualizaciones (portable):** «Comprobar» no enseña nada. En la portable, actualizar sola sustituyendo la
   carpeta (conservando `datos`), sin mover carpetas a mano.
 - [x] **W16 Terminal · REC:** la marca de grabación (● REC) va encima del texto del terminal y tapa lo que hay detrás.
   Moverla a un sitio que no moleste (la barra de estado de abajo o la cabecera del panel).
 - **Hecho el 09-12 (sin probar aún en pantalla, falta una portable nueva):** W1 con la fuente por URI de su archivo
   (`FontFileNames` en el núcleo, `Arranque.familia`): queda por ver en la portable que WinUI la carga sin paquete
-  (`ms-appx:///Fonts/…`); si no, pasar a `file:///`. W15 a medias: el resultado de «Comprobar» sale ya en la barra de
-  estado, pero la sustitución automática de la portable espera una decisión del autor (los instaladores de la Release
-  no van firmados y el actualizador de Windows los rechaza). W3 (brillo neón) sin empezar: compararlo con capturas.
+  (`ms-appx:///Fonts/…`); si no, pasar a `file:///`. W15 hecho después: la portable baja su .zip, comprueba el
+  sha256 (sin firma: decisión del autor) y, con «Actualizar ahora», se sustituye sola conservando `datos` (`PortableUpdate`).
+  W3: los temas que brillan son los mismos que en el Mac (`Theme.glows`); en Windows el halo se calculaba con σ = r/2 y
+  salía la mitad de ancho y más flojo: ahora σ = r (`NeonGlow`). Falta verlo en pantalla al lado del Mac.
+- **Aviso para Codex:** `windows/scripts/test.ps1` no ejecuta `PortableUpdateTests`, `LegacySSHTests`, `FontFileNamesTests`,
+  `NeonGlowTests`, `UpdateCheckerWindowsTests` ni `PortableModeTests` (no están en `$suitesWindows`). Pasan con `--filter`.
 
 ### Próxima versión (pedido por el autor el 27-11)
 - ~~**Botones · categorías en Windows**~~ hecho en la 1.1.1 (`PanelBotones.swift` + `categoriaBotones` en `NetDeckWindows.swift`). Falta probarlo
