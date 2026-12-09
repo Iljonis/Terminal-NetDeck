@@ -425,6 +425,11 @@ public struct ButtonFile: Sendable {
         Juniper  :: type :: Match            :: show configuration | display set | match
         Huawei   :: run  :: Interfaces [F6]  :: display interface brief
         Huawei   :: run  :: Sin paginar      :: screen-length 0 temporary
+        Linux    :: run  :: IPs              :: ip -br address
+        Linux    :: run  :: Rutas            :: ip route
+        Linux    :: run  :: Puertos          :: ss -tulpn
+        Linux    :: run  :: Disco y memoria  :: df -h ;; free -h
+        Linux    :: type :: Log              :: journalctl -n 50 -u {{servicio}}
         General  :: type :: Ping             :: ping {{ip}}
         """)
 }

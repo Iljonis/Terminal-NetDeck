@@ -84,6 +84,8 @@ struct Sidebar: View {
                 Spacer()
                 IconButton(icon: "arrow.clockwise",
                            help: L("Recargar el ssh_config (⇧⌘R)")) { model.reloadSessions(); model.loadFavorites() }
+                IconButton(icon: "folder",
+                           help: L("Mostrar el archivo de sesiones en el Finder")) { model.revealSessionsFile() }
             }
             .font(t.ui(10))
             .padding(.horizontal, 8)

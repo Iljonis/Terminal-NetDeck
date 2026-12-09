@@ -372,6 +372,8 @@ struct HighlightSettings: View {
                 ThemedPicker(L("Reglas"), selection: $s.highlightSource) { o in
                     for x in AppSettings.HighlightSource.allCases { o.append((x, x.label)) }
                 }
+                // (qué hace la opción elegida; la misma explicación que en Windows)
+                Text(s.highlightSource.explanation).font(.caption).foregroundStyle(.secondary)
                 Toggle(L("Con los colores del tema"), isOn: $s.highlightThemeColors)
                 HStack {
                     Text(model.highlightFile.map { AppPaths.tilde($0.path) } ?? "—")
@@ -565,6 +567,7 @@ struct GeneralSettings: View {
                         p.directoryURL = s.sshConfigURL.deletingLastPathComponent()
                         if p.runModal() == .OK, let u = p.url { s.sshConfigPath = u.path }
                     }
+                    Button(L("Mostrar en Finder")) { model.revealSessionsFile() }
                     Button(L("Recargar")) { model.reloadSessions() }
                 }
                 Text(L("\(model.sessions.profiles.count) sesiones · anotaciones: # @grupo, # @clave, # @clave-grupo, # @desc, # @telnet"))
@@ -620,6 +623,9 @@ struct TerminalSettings: View {
                 }
                 Text(L("Las que puedes volver a ver subiendo con la rueda o la barra. Se aplica también a las pestañas abiertas: si bajas el número, se pierden las más antiguas que no quepan."))
                     .font(t.ui(11)).foregroundStyle(.secondary)
+                if TerminalHistory.mayBeSlow(s.scrollback) {
+                    Text("⚠ " + TerminalHistory.warning(s.scrollback)).font(t.ui(11)).foregroundStyle(.orange)
+                }
             }
             Section(L("Ratón")) {
                 Toggle(L("Copiar al seleccionar"), isOn: $s.copyOnSelect)

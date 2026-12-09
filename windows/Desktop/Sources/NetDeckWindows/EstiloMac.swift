@@ -355,6 +355,9 @@ struct EstiloMac {
         for (pincel, claves) in valores {
             for clave in claves { _ = recursos.insert(clave, pincel) }
         }
+        // La letra de la interfaz también en los controles de WinUI (botones, campos, desplegables, menús): sin esto sólo la
+        // usaban los textos hechos con `letra` y el resto seguía en Segoe UI.
+        _ = recursos.insert("ContentControlThemeFontFamily", Self.fuenteInterfaz)
     }
 
     /// Con el ratón encima o pulsado, la plantilla de Button pone su gris y pisa el color del tema (la pestaña elegida se

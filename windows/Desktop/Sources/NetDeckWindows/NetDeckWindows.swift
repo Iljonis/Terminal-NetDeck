@@ -32,6 +32,8 @@ final class NetDeckWindows: SwiftApplication {
     private let dividir = Button()
     private let status = TextBlock()
     private let sugerirClave = Button()
+    /// «● REC» de la pestaña elegida, en la barra de estado (no encima del texto del terminal).
+    private let marcaEstado = MarcaRegistro()
     private var clavesTerminal: [ObjectIdentifier: ContrasenasTerminal] = [:]
     private lazy var ledgerClaves = CredentialLedger.shared()
     private var volverAContrasenas = false
@@ -397,11 +399,19 @@ final class NetDeckWindows: SwiftApplication {
         // Barra de estado: mensajes a la izquierda; el tema y la hora a la derecha, como en el Mac.
         let barraEstado = Grid()
         barraEstado.height = 26
-        for ancho in [GridUnitType.star, .auto, .auto, .auto, .auto] {
+        for ancho in [GridUnitType.star, .auto, .auto, .auto, .auto, .auto] {
             let columna = ColumnDefinition()
             columna.width = GridLength(value: 1, gridUnitType: ancho)
             barraEstado.columnDefinitions.append(columna)
         }
+        marcaEstado.boton.verticalAlignment = .center
+        marcaEstado.boton.margin = Thickness(left: 0, top: 0, right: 12, bottom: 0)
+        marcaEstado.abrir = { [weak self] in self?.abrirRuta($0) }
+        marcaEstado.mostrar = { ArchivosExplorador.mostrarEnExplorador($0) }
+        marcaEstado.parar = { [weak self] in
+            if let tab = self?.selected, tab.archivoRegistro != nil { self?.alternarRegistro(tab) }
+        }
+        barraEstado.children.append(marcaEstado.boton)
         etiquetas.orientation = .horizontal
         etiquetas.spacing = 10
         etiquetas.verticalAlignment = .center
@@ -422,9 +432,10 @@ final class NetDeckWindows: SwiftApplication {
         sugerirClave.visibility = .collapsed
         sugerirClave.click.addHandler { [weak self] _, _ in self?.usarSugerenciaClave() }
         Grid.setColumn(sugerirClave, 1)
-        Grid.setColumn(etiquetas, 2)
-        Grid.setColumn(temaEtiqueta, 3)
-        Grid.setColumn(reloj, 4)
+        Grid.setColumn(marcaEstado.boton, 2)
+        Grid.setColumn(etiquetas, 3)
+        Grid.setColumn(temaEtiqueta, 4)
+        Grid.setColumn(reloj, 5)
         barraEstado.children.append(status)
         barraEstado.children.append(sugerirClave)
         barraEstado.children.append(etiquetas)
@@ -620,6 +631,15 @@ final class NetDeckWindows: SwiftApplication {
                 return quitados > 0
             }
             self.estado = L("\(quitados) botones repetidos quitados")
+        }
+        // (instalación nueva: la barra empieza vacía; como en el Mac, unos de muestra para editarlos. Sólo si sigue vacía)
+        botones.onEjemplos = { [weak self] in
+            self?.cambiarBotones(categoria: nil) { file in
+                guard file.buttons.isEmpty else { return false }
+                file.buttons = ButtonFile.samples.buttons
+                if file.header.isEmpty { file.header = ButtonFile.samples.header }    // (la explicación del formato)
+                return true
+            }
         }
         botones.onClose = { [weak self] in self?.showPanel(nil) }
         confirmarBoton.onCancel = { [weak self] in self?.showCommandButtons() }
@@ -823,6 +843,7 @@ final class NetDeckWindows: SwiftApplication {
             self?.showLlavero(cuenta: cuenta, nueva: cuenta == nil, volverAAjustes: true)
         }
         ajustes.onEditButtons = { [weak self] in self?.showCommandButtons() }
+        ajustes.onRevealSessions = { [weak self] in self?.mostrarArchivoSesiones() }
         ajustes.onReloadSessions = { [weak self] in
             self?.recargarSesiones()
             self?.ajustes.refrescar(self?.settings ?? AjustesTerminal(), estilo: self?.estilo ?? EstiloMac(tema: nil))
@@ -925,7 +946,7 @@ final class NetDeckWindows: SwiftApplication {
     private func aplicarMarco(_ tema: Theme, fuente: String) {
         estilo = EstiloMac(tema: tema)
         EstiloMac.actual = estilo
-        EstiloMac.fuenteInterfaz = FontFamily(fuente)
+        EstiloMac.fuenteInterfaz = Arranque.familia(fuente)
         let e = estilo
         marco.background = e.fondo
         marco.requestedTheme = ElementTheme(rawValue: e.tema.isLight ? 1 : 2)
@@ -1173,7 +1194,8 @@ final class NetDeckWindows: SwiftApplication {
         let e = estilo
         pieLateral.children.clear()
         pieLateral.columnDefinitions.clear()
-        for unidad in [GridUnitType.auto, .auto, .auto, .auto, .star, .auto] {
+        // (4 botones, el origen de las sesiones, que estira, y «Recargar» y «Mostrar en el Explorador» a la derecha)
+        for unidad in [GridUnitType.auto, .auto, .auto, .auto, .star, .auto, .auto] {
             let columna = ColumnDefinition()
             columna.width = GridLength(value: 1, gridUnitType: unidad)
             pieLateral.columnDefinitions.append(columna)
@@ -1187,6 +1209,8 @@ final class NetDeckWindows: SwiftApplication {
              { [weak self] in self?.mostrarListas() }),
             (Glifo.recargar, L("Recargar el ssh_config (Ctrl+Alt+Mayús+R)"), "RecargarSesiones",
              { [weak self] in self?.recargarSesiones() }),
+            (Glifo.carpetaAbierta, L("Mostrar el archivo de sesiones en el Explorador"), "MostrarArchivoSesiones",
+             { [weak self] in self?.mostrarArchivoSesiones() }),
         ]
         origenSesiones.fontFamily = EstiloMac.fuenteInterfaz
         origenSesiones.fontSize = 10
@@ -1341,6 +1365,7 @@ final class NetDeckWindows: SwiftApplication {
     /// verla), MultiExec con cuántas pestañas recibe y el modo de las contraseñas de sesión y de equipos.
     private func refrescarEtiquetas() {
         let e = estilo
+        marcaEstado.marcar(selected?.archivoRegistro)
         etiquetas.children.clear()
         func etiqueta(_ texto: String, _ color: SolidColorBrush, _ rgb: RGB, ayuda: String? = nil,
                       accion: (() -> Void)? = nil) {
@@ -1787,6 +1812,23 @@ final class NetDeckWindows: SwiftApplication {
         buildSidebar()
         showPanel(nil)
         estado = L("Sesi\u{00F3}n \u{00AB}\(perfil.displayName)\u{00BB} borrada")
+    }
+
+    /// Abre el Explorador con el ssh_config de las sesiones marcado: se ve aunque su carpeta (`.config`) esté oculta, sin
+    /// tener que activar «Elementos ocultos». Si aún no existe, la carpeta donde se creará.
+    private func mostrarArchivoSesiones() {
+        guard !isDemo else {
+            estado = L("En la demo las sesiones están sólo en memoria: no hay archivo")
+            return
+        }
+        let archivo = SessionFile.defaultURL
+        if FileManager.default.fileExists(atPath: archivo.path) {
+            ArchivosExplorador.mostrarEnExplorador(archivo)
+        } else {
+            let carpeta = archivo.deletingLastPathComponent()
+            AppPaths.ensure(carpeta)
+            ArchivosExplorador.mostrarEnExplorador(carpeta)
+        }
     }
 
     private func recargarSesiones() {
@@ -2775,16 +2817,26 @@ final class NetDeckWindows: SwiftApplication {
                                    releaseNotes: "Notas de prueba de la 9.9.9"))
             return
         }
+        // (el resultado va a Ajustes y también a la barra de estado: lanzada desde el menú, con Ajustes cerrado, antes
+        // no se veía nada)
+        estado = L("Buscando actualizaciones\u{2026}")
         Task { [weak self] in
             do {
                 let found = try await UpdateChecker.shared.check()
                 self?.onUI { me in
                     if let found { me.offerUpdate(found) }
-                    else { me.ajustes.setUpdateStatus(L("Est\u{00E1}s al d\u{00ED}a (versi\u{00F3}n \(UpdateChecker.currentVersion))")) }
+                    else {
+                        let texto = L("Est\u{00E1}s al d\u{00ED}a (versi\u{00F3}n \(UpdateChecker.currentVersion))")
+                        me.ajustes.setUpdateStatus(texto)
+                        me.estado = "\u{2713} " + texto
+                    }
                 }
             } catch {
                 let reason = error.localizedDescription
-                self?.onUI { $0.ajustes.setUpdateStatus(L("No se puede comprobar: \(reason)")) }
+                self?.onUI { me in
+                    me.ajustes.setUpdateStatus(L("No se puede comprobar: \(reason)"))
+                    me.estado = "\u{2717} " + L("No se puede comprobar: \(reason)")
+                }
             }
         }
     }
@@ -2838,6 +2890,7 @@ final class NetDeckWindows: SwiftApplication {
         asistente.settings = { [weak self] in self?.settings ?? AjustesTerminal() }
         asistente.onChange = { [weak self] nuevo in self?.saveAjustes(nuevo) }
         asistente.estilo = { [weak self] in self?.estilo ?? EstiloMac(tema: nil) }
+        asistente.elegirCarpeta = { [weak self] in self?.ajustes.onElegirCarpetaRegistro?() }
         asistente.reglasDeVistaPrevia = { [weak self] in
             guard let self else { return HighlightConfig() }
             return configResaltado(para: temaGlobal ?? estilo.tema)
@@ -3465,6 +3518,7 @@ final class NetDeckWindows: SwiftApplication {
             fuenteMarco = fuente
             aplicarMarco(temaInterfaz, fuente: fuente)
             for vista in vistas { vista.estiloRegistro = estilo }
+            marcaEstado.estilo = estilo
             actualizarCabecerasDivision()
         }
         // Botones de órdenes: arriba (bajo las pestañas), abajo (sobre la barra de estado) u ocultos.
@@ -3780,6 +3834,36 @@ final class NetDeckWindows: SwiftApplication {
         open(ConnectionRoute(title: target.description, target: target))
     }
 
+    /// ssh no se entiende con un equipo viejo («no matching key exchange method found. Their offer: …»). Si es una sesión
+    /// guardada sin «Equipo antiguo» y eso lo arregla, se ofrece activarlo en esa sesión (sólo en ella) y volver a conectar.
+    private func ofrecerEquipoAntiguo(_ route: ConnectionRoute, _ rechazo: LegacySSH.Refusal) {
+        guard !rechazo.fixable else {
+            ofrecerEquipoAntiguoGuardado(route, rechazo)
+            return
+        }
+        estado = "\u{2717} " + L("\(route.title) sólo ofrece \(rechazo.offer): ni con «Equipo antiguo» lo acepta este ssh")
+    }
+
+    private func ofrecerEquipoAntiguoGuardado(_ route: ConnectionRoute, _ rechazo: LegacySSH.Refusal) {
+        guard !isDemo, let nombre = route.sessionName,
+              var guardada = archivoEditable()?.sessions.first(where: { $0.name == nombre }) else {
+            estado = "\u{2717} " + L("\(route.title) es un equipo antiguo (\(rechazo.offer)): guárdalo como sesión y activa «Equipo antiguo»")
+            return
+        }
+        guard !guardada.legacy, !hayEmergente else { return }
+        confirmarGrupo.show(title: L("«\(route.title)» es un equipo antiguo"),
+                            hint: L("Sólo acepta algoritmos SSH que ya no se usan de serie (\(rechazo.offer)). Con «Equipo antiguo» esta sesión los permite; las demás no cambian. Se puede quitar en el editor de la sesión."),
+                            text: "", editable: false, confirmTitle: L("Activar y volver a conectar"))
+        confirmarGrupo.onConfirm = { [weak self] _ in
+            guard let self else { return }
+            self.showPanel(nil)
+            guardada.legacy = true
+            guard self.saveSession(guardada, replacing: nombre) else { return }
+            if let perfil = MainActor.assumeIsolated({ self.sessions.profile(named: nombre) }) { _ = self.openProfile(perfil) }
+        }
+        showPanel(confirmarGrupo.view)
+    }
+
     @discardableResult
     private func open(_ route: ConnectionRoute, perfil: TerminalProfile? = nil) -> PestanaTerminal? {
         if !isDemo { SessionFile.repairPermissions() }
@@ -3819,6 +3903,7 @@ final class NetDeckWindows: SwiftApplication {
                                               contrasenaAutomatica: settings.contrasenaAutomatica, ofrecerGuardar: settings.ofrecerGuardar,
                                               enviarIdioma: settings.enviarIdioma)
             let queue = window?.dispatcherQueue
+            session.alRechazoAntiguo = { [weak self] rechazo in self?.ofrecerEquipoAntiguo(route, rechazo) }
             aplicarPerfil(session)
             terminals.append(session)
             prepararClaves(session)
@@ -4287,6 +4372,7 @@ final class NetDeckWindows: SwiftApplication {
         let id = ObjectIdentifier(tab)
         let window = Window()
         let vista = VistaTerminal(id: "PantallaTerminalSeparada")
+        vista.registroEnLaVista = true            // (esta ventana no tiene barra de estado)
         let detached = VentanaPestana(window: window, vista: vista, session: tab)
         let e = estilo
         let root = StackPanel()
@@ -4552,11 +4638,12 @@ final class NetDeckWindows: SwiftApplication {
             self.focusTerminal()
         }
         // Ajustes → Terminal → «Pegar con clic derecho» (como PuTTY o SecureCRT): pega como Ctrl+Mayús+V.
-        surface.rightTapped.addHandler { [weak self] _, args in
-            guard let self, self.settings.pegarClicDerecho, let tab = self.terminalEn(index) else { return }
-            args?.handled = true
+        // (al pulsar, desde `SeleccionTerminal`: el gesto `rightTapped` a veces no llegaba y el pegado «se desactivaba solo»)
+        vista.alClicDerecho = { [weak self] in
+            guard let self, self.settings.pegarClicDerecho, let tab = self.terminalEn(index) else { return false }
             if tab !== self.selected { self.select(tab) }
             self.safePaste()
+            return true
         }
         surface.gotFocus.addHandler { [weak self] _, _ in
             guard let self, index != self.panelActivo, let tab = self.terminalEn(index) else { return }
@@ -4822,6 +4909,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func render(_ index: Int) {
+        marcaEstado.marcar(selected?.archivoRegistro)
         guard terminalesVisibles.indices.contains(index) else { return }
         let tab = terminalEn(index)
         vestirTerminal(vistas[index], tab)

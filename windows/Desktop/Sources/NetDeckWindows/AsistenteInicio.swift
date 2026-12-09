@@ -16,9 +16,11 @@ final class AsistenteInicio {
     var onChange: ((AjustesTerminal) -> Void)?
     var estilo: () -> EstiloMac = { EstiloMac(tema: nil) }
     var reglasDeVistaPrevia: (() -> HighlightConfig)?
+    /// «Elegir carpeta…» del paso de los registros (el mismo diálogo que Ajustes → Registro).
+    var elegirCarpeta: (() -> URL?)?
 
     private enum Paso: Int, CaseIterable {
-        case bienvenida, tema, fuentes, contrasenas, resaltado, sesion, listo
+        case bienvenida, tema, fuentes, contrasenas, registro, resaltado, sesion, listo
 
         var titulo: String {
             switch self {
@@ -26,6 +28,7 @@ final class AsistenteInicio {
             case .tema: L("Tema")
             case .fuentes: L("Fuentes")
             case .contrasenas: L("Contraseñas")
+            case .registro: L("Registro de las sesiones")
             case .resaltado: L("Resaltado")
             case .sesion: L("Tu primera sesión")
             case .listo: L("Listo")
@@ -36,6 +39,7 @@ final class AsistenteInicio {
     private var paso = Paso.bienvenida
     private let indicador = TextBlock()
     private let contenido = StackPanel()
+    private let desplazamiento = ScrollViewer()
     private let navegacion = StackPanel()
     private var name = TextBox()
     private var host = TextBox()
@@ -48,23 +52,38 @@ final class AsistenteInicio {
     private var fondoMuestra: Border?
 
     init() {
-        let root = StackPanel()
-        root.orientation = .vertical
+        // Como un asistente de instalación: el paso arriba, lo de cada paso en medio (con su propio desplazamiento, para
+        // los largos como el de temas) y «Atrás» / «Siguiente» fijos abajo, siempre a la vista sin tener que bajar.
+        let root = Grid()
         root.maxWidth = 600
         root.horizontalAlignment = .left
         root.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
+        for alto in [GridLength(value: 1, gridUnitType: .auto), GridLength(value: 1, gridUnitType: .star),
+                     GridLength(value: 1, gridUnitType: .auto)] {
+            let fila = RowDefinition()
+            fila.height = alto
+            root.rowDefinitions.append(fila)
+        }
         indicador.fontSize = 11
         indicador.opacity = 0.7
         indicador.margin = Thickness(left: 0, top: 0, right: 0, bottom: 6)
         AutomationProperties.setAutomationId(indicador, "Asistente_Paso")
         contenido.orientation = .vertical
+        contenido.margin = Thickness(left: 0, top: 0, right: 14, bottom: 0)
+        desplazamiento.content = contenido
+        desplazamiento.verticalScrollBarVisibility = .auto
+        desplazamiento.horizontalScrollBarVisibility = .disabled
         navegacion.orientation = .horizontal
         navegacion.spacing = 8
-        navegacion.margin = Thickness(left: 0, top: 0, right: 0, bottom: 12)
-        // (la navegacion va arriba: en los pasos largos, como el de temas, no hay que bajar hasta el final)
-        for hijo in [indicador, navegacion, contenido] as [FrameworkElement] { root.children.append(hijo) }
+        navegacion.horizontalAlignment = .right
+        navegacion.margin = Thickness(left: 0, top: 12, right: 14, bottom: 0)
+        Grid.setRow(desplazamiento, Int32(1))
+        Grid.setRow(navegacion, Int32(2))
+        for hijo in [indicador, desplazamiento, navegacion] as [FrameworkElement] { root.children.append(hijo) }
+        // (la tarjeta no se desplaza entera: así el contenido de en medio recibe el alto que queda y la barra no se va)
         view.content = root
-        view.verticalScrollBarVisibility = .auto
+        view.verticalScrollBarVisibility = .disabled
+        view.verticalScrollMode = .disabled
         view.horizontalScrollBarVisibility = .disabled
         view.visibility = .collapsed
     }
@@ -79,6 +98,8 @@ final class AsistenteInicio {
 
     private func go(_ nuevo: Paso) {
         if paso == .sesion { valores = [name.text, host.text, user.text, port.text] }
+        // (otro paso empieza arriba; rehacer el mismo, al elegir una opción, conserva por dónde ibas)
+        if paso != nuevo { _ = try? desplazamiento.changeView(nil, 0, nil, true) }
         paso = nuevo
         indicador.text = "\(nuevo.rawValue + 1)/\(Paso.allCases.count) · \(nuevo.titulo)"
         contenido.children.clear()
@@ -102,10 +123,14 @@ final class AsistenteInicio {
         case .contrasenas:
             buildContrasenas()
             atras(.fuentes)
+            siguiente(.registro)
+        case .registro:
+            buildRegistro()
+            atras(.contrasenas)
             siguiente(.resaltado)
         case .resaltado:
             buildResaltado()
-            atras(.contrasenas)
+            atras(.registro)
             siguiente(.sesion)
         case .sesion:
             buildFirst()
@@ -438,6 +463,41 @@ final class AsistenteInicio {
         contenido.children.append(small(L("Nunca la de otro usuario: con «ssh root@…» o «Username: pepe», sólo una guardada de ese usuario.")))
     }
 
+    /// Dónde se guardan los registros de las sesiones, y poder cambiarlo ya (lo mismo que Ajustes → Registro).
+    private func buildRegistro() {
+        let ajustes = settings()
+        contenido.children.append(heading(L("Registro de las sesiones")))
+        contenido.children.append(paragraph(L("Cada sesión puede grabarse en un archivo de texto con todo lo que sale en el terminal, para buscar después o guardar las evidencias de un cambio. Se puede cambiar cuando quieras en Ajustes → Registro.")))
+        contenido.children.append(interruptor(L("Grabar todas las sesiones a un archivo"), ajustes.grabarSesiones,
+                                              id: "Asistente_GrabarSesiones") { $0.grabarSesiones = $1 })
+        contenido.children.append(sectionTitle(L("Carpeta de los registros")))
+        let ruta = TextBlock()
+        ruta.text = AppPaths.tilde(ajustes.urlRegistro.path)
+        ruta.textWrapping = .wrap
+        ruta.isTextSelectionEnabled = true
+        ruta.fontFamily = EstiloMac.fuenteMono
+        ruta.margin = Thickness(left: 0, top: 0, right: 0, bottom: 6)
+        AutomationProperties.setAutomationId(ruta, "Asistente_CarpetaRegistros")
+        contenido.children.append(ruta)
+        let botones = StackPanel()
+        botones.orientation = .horizontal
+        botones.spacing = 8
+        botones.children.append(button(L("Elegir carpeta…"), id: "Asistente_ElegirCarpetaRegistros") { [weak self] in
+            guard let self, let carpeta = self.elegirCarpeta?() else { return }
+            self.aplicar { $0.carpetaRegistros = carpeta.path }
+            self.go(.registro)
+        })
+        let porDefecto = SessionLogger.defaultDirectory.path
+        if ajustes.carpetaRegistros != porDefecto {
+            botones.children.append(button(L("La predeterminada"), id: "Asistente_CarpetaRegistrosPorDefecto") { [weak self] in
+                self?.aplicar { $0.carpetaRegistros = porDefecto }
+                self?.go(.registro)
+            })
+        }
+        contenido.children.append(botones)
+        contenido.children.append(small(L("Los registros se guardan sólo en este equipo. Si contienen configuraciones o contraseñas escritas a mano, guárdalos en una carpeta tuya, no en una compartida.")))
+    }
+
     private func buildResaltado() {
         let ajustes = settings()
         contenido.children.append(heading(L("Resaltado")))
@@ -462,7 +522,7 @@ final class AsistenteInicio {
         let ajustes = settings()
         let cfg = reglasDeVistaPrevia?() ?? HighlightConfig()
         let tema = ajustes.temaPersonalizado() ?? estilo().tema
-        muestra.fontFamily = FontFamily(ajustes.fuente)
+        muestra.fontFamily = Arranque.familia(ajustes.fuente)
         muestra.fontSize = Double(ajustes.tamano)
         muestra.foreground = EstiloMac.pincel(tema.text)
         fondo.background = EstiloMac.pincel(tema.solid.background)
@@ -524,6 +584,8 @@ final class AsistenteInicio {
         contenido.children.append(small(L("Fuente del terminal") + ": \(ajustes.fuente)"))
         contenido.children.append(small(L("Contraseñas") + ": " + (ajustes.contrasenaAutomatica ? L("sesión automática") : L("sesión a mano"))
                                         + " · " + L("equipos") + ": \(modo)"))
+        contenido.children.append(small(L("Registro de las sesiones") + ": "
+                                        + (ajustes.grabarSesiones ? AppPaths.tilde(ajustes.urlRegistro.path) : L("no"))))
         contenido.children.append(small(L("Resaltado") + ": " + (ajustes.resaltado ? L("sí") : L("no"))))
         contenido.children.append(paragraph(L("Todo se ha aplicado ya. Haz clic en tu sesi\u{00F3}n para conectar.")))
     }

@@ -1,3 +1,36 @@
+## 2026-12-09 · Windows · Arreglos de la prueba de la 1.2.1 portable (rama `windows/arreglos-1-2-1`)
+
+El autor probó la portable de la Release en Windows 11 y anotó W1–W16 en `PENDIENTE.md`. Hecho en esta rama (compila en
+Windows; sin probar todavía en pantalla: falta una portable nueva):
+- **Fuentes (W1):** WinUI (DirectWrite) no ve las fuentes privadas de GDI, así que el tipo de letra elegido no se aplicaba.
+  Ahora la familia va con la URI de su archivo (`ms-appx:///Fonts/<archivo>#Nombre`): `FontFileNames` (núcleo, con tests) lee
+  el nombre de familia de cada .ttf y `Arranque.familia` lo usa en el terminal, la interfaz, Ajustes y el asistente.
+  **Por comprobar** que `ms-appx` funciona sin paquete; si no, `file:///`.
+- **Asistente (W2, W8):** «Atrás/Siguiente» fijos abajo (sólo se desplaza el contenido) y un paso nuevo «Registro de las
+  sesiones» con la carpeta, «Elegir carpeta…» y «La predeterminada».
+- **Resaltado (W4, Mac y Windows):** nombres claros («Automático (recomendado)», «Las de un chromaterm.yml», «Sólo las de
+  serie de NetDeck», «Sólo las mías») y una explicación de la opción elegida (`HighlightSource.explanation`).
+- **Botones (W5–W7):** `PanelBotones` con la distribución del Mac (lista por categorías a la izquierda, formulario a la
+  derecha), la tecla en un desplegable (F1–F12 con Mayús, Alt o Ctrl; avisa si otro botón ya la usa) y «Empezar con los de
+  ejemplo» con la lista vacía. Los ejemplos del núcleo traen ahora Linux (salen igual en el Mac).
+- **Historial (W9, Mac y Windows):** 5000 líneas por defecto, opciones hasta 50 000 y aviso de lentitud por encima de 10 000.
+- **Ratón (W10):** «Copiar al seleccionar» y «Pegar con clic derecho» activados de serie. La selección va en filas absolutas
+  (`PestanaTerminal.primeraFilaAbsoluta`): se queda al usar la rueda o al llegar salida, y al arrastrar fuera del terminal éste se
+  desplaza solo. El clic derecho se atiende al pulsar (el gesto `rightTapped` a veces no llegaba).
+- **W11–W13:** «Pantalla dividida» explicada en Ajustes; «Español» a secas; botón para ver el archivo de sesiones en el
+  Explorador/Finder (barra lateral y Ajustes, también en el Mac).
+- **Equipos antiguos (W14):** `LegacySSH` (núcleo, con tests) reconoce «Unable to negotiate … Their offer: …»; en una sesión
+  guardada se ofrece activar «Equipo antiguo» y volver a conectar. Al importar no se puede saber sin conectar.
+- **Actualizaciones (W15, a medias):** el resultado de «Comprobar» sale también en la barra de estado. La sustitución
+  automática de la portable está parada: los instaladores de la Release no van firmados con Authenticode y el actualizador de
+  Windows los rechaza. Decisión pendiente del autor (firmar o aceptar sólo sha256 para la portable).
+- **REC (W16):** la marca ● REC pasa a la barra de estado (`MarcaRegistro`); sólo queda en la esquina en las pestañas sueltas.
+- **Sin hacer:** W3 (brillo neón como en el Mac).
+- **Mac:** cambian `SettingsView`, `AppModel` y `Sidebar` (historial, explicación del resaltado, «Mostrar en Finder»): hace
+  falta la pasada del Mac (`./test.sh` + demo) antes de fusionar.
+- **Comprobado:** `tools/privacidad.sh` y `tools/comprobar_paridad.sh` en verde; tests con `windows/scripts/test.ps1 --no-parallel`: 570 en verde (94 suites). Sin la
+  pasada del Mac todavía.
+
 ## 2026-12-01 · Mac · Terminal de Windows: cursor, doble clic y selección atascada (sin compilar en Windows)
 
 - **Cursor desalineado y difícil de leer** (avisado por usuarios): era una raya de 2 px pegada a la letra. Dos causas de que no

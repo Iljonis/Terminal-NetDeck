@@ -18,15 +18,25 @@ final class VistaTerminal {
     private let caret = Border()
     /// El carácter bajo el cursor, en el color del fondo, para que se siga leyendo dentro del bloque (como en macOS).
     private let caretTexto = TextBlock()
-    private let rec = Button()
-    private var logVisible: URL?
-    /// El ● de REC y lo que lo hace parpadear mientras se graba.
-    private var puntoRec: Grid?
-    private var parpadeo: Task<Void, Never>?
-    var estiloRegistro = EstiloMac(tema: nil) { didSet { vestirRegistro() } }
-    var abrirRegistro: ((URL) -> Void)?
-    var mostrarRegistro: ((URL) -> Void)?
-    var pararRegistro: (() -> Void)?
+    /// «● REC» en la esquina: sólo en las pestañas sueltas en su propia ventana (`registroEnLaVista`). En la ventana
+    /// principal va en la barra de estado, para no tapar el texto del terminal.
+    let marcaRegistro = MarcaRegistro()
+    var registroEnLaVista = false {
+        didSet { marcaRegistro.boton.visibility = registroEnLaVista && marcaRegistro.archivo != nil ? .visible : .collapsed }
+    }
+    var estiloRegistro = EstiloMac(tema: nil) { didSet { marcaRegistro.estilo = estiloRegistro } }
+    var abrirRegistro: ((URL) -> Void)? {
+        get { marcaRegistro.abrir }
+        set { marcaRegistro.abrir = newValue }
+    }
+    var mostrarRegistro: ((URL) -> Void)? {
+        get { marcaRegistro.mostrar }
+        set { marcaRegistro.mostrar = newValue }
+    }
+    var pararRegistro: (() -> Void)? {
+        get { marcaRegistro.parar }
+        set { marcaRegistro.parar = newValue }
+    }
     private let barraHistorial = Canvas()
     private let indicadorHistorial = Border()
     private var agarreHistorial: Double?
@@ -34,6 +44,8 @@ final class VistaTerminal {
     private var ruedaPendiente = 0
     private weak var tab: PestanaTerminal?
     var alDesplazar: (() -> Void)?
+    /// Clic derecho sobre el terminal; devuelve si lo ha usado (pegar, con «Pegar con clic derecho» activado).
+    var alClicDerecho: (() -> Bool)?
     var copiarAlSeleccionar: Bool {
         get { seleccion.copiarAlSeleccionar }
         set { seleccion.copiarAlSeleccionar = newValue }
@@ -77,15 +89,17 @@ final class VistaTerminal {
             desplazar(tab.historialFila - pasos * 3)
         }
         seleccion.alPulsar = { [weak self] in self?.alActivar?() }
+        seleccion.alAutodesplazar = { [weak self] paso in
+            guard let self, let tab = self.tab, tab.historialMaximo > 0 else { return }
+            self.desplazar(tab.historialFila + paso)
+        }
+        seleccion.alClicDerecho = { [weak self] in self?.alClicDerecho?() ?? false }
         seleccion.colorTema = { [weak self] in self?.estiloRegistro.tema.selection }
         seleccion.conectar(surface: surface, contenido: contenidoTerminal)
+        let rec = marcaRegistro.boton
         rec.horizontalAlignment = .right
         rec.verticalAlignment = .top
         rec.margin = Thickness(left: 0, top: 5, right: 20, bottom: 0)
-        rec.padding = Thickness(left: 8, top: 1, right: 8, bottom: 1)
-        rec.minHeight = 18
-        rec.cornerRadius = EstiloMac.radio(12)
-        rec.visibility = .collapsed
         layers.children.append(rec)
         surface.child = layers
         surface.isTabStop = true
@@ -99,7 +113,7 @@ final class VistaTerminal {
         // Si falta la elegida, también Cascadia Mono (sin ella, WinUI caía en Segoe UI, que no es monoespaciada; Ajustes
         // avisa como el Mac: «no está instalada: se usa Cascadia Mono»).
         let familiaWindows = ["Menlo", "Monaco", "SF Mono"].contains(familia) ? "Cascadia Mono" : familia
-        let fuente = FontFamily(familiaWindows == "Cascadia Mono" ? familiaWindows : familiaWindows + ", Cascadia Mono")
+        let fuente = Arranque.familia(familiaWindows == "Cascadia Mono" ? familiaWindows : familiaWindows + ", Cascadia Mono")
         // El ancho de celda sale de una tira larga: WinUI redondea `desiredSize` al píxel y, medido con pocas letras,
         // ese redondeo se acumulaba columna a columna y el cursor, la selección y los fondos acababan desplazados.
         let muestra = 256
@@ -150,7 +164,9 @@ final class VistaTerminal {
             invalidate()
         }
         actualizarBarra()
-        marcarRegistro(tab?.archivoRegistro)
+        seleccion.seguirDesplazamiento()
+        marcaRegistro.marcar(tab?.archivoRegistro)
+        if !registroEnLaVista { marcaRegistro.boton.visibility = .collapsed }
         if let tab, !tab.closed, !tab.viendoHistorial, tab.cursorVisible, let palette {
             pintarCursor(tab, palette: palette, activo: cursorActive, brush: brush)
         } else {
@@ -225,62 +241,6 @@ final class VistaTerminal {
         caret.visibility = .visible
     }
 
-    private func vestirRegistro() {
-        indicadorHistorial.background = estiloRegistro.apagado
-        // (el punto del Mac, de 8 y con su halo: el color de error entero, radio 4; parpadea con `parpadear`)
-        let contenido = StackPanel()
-        contenido.orientation = .horizontal
-        contenido.spacing = 5
-        let punto = estiloRegistro.punto(estiloRegistro.mal.color, diametro: 8, opacidad: 1, radio: 4)
-        puntoRec = punto
-        contenido.children.append(punto)
-        contenido.children.append(EstiloMac.letra(L("REC"), tamano: 11, peso: 700, color: estiloRegistro.mal))
-        rec.content = contenido
-        rec.background = estiloRegistro.fondo
-        rec.borderBrush = estiloRegistro.mal
-        rec.borderThickness = Thickness(left: 2, top: 2, right: 2, bottom: 2)
-    }
-
-    private func marcarRegistro(_ archivo: URL?) {
-        guard archivo != logVisible else { return }
-        logVisible = archivo
-        rec.visibility = archivo == nil ? .collapsed : .visible
-        parpadear(archivo != nil)
-        guard let archivo else { rec.flyout = nil; return }
-        ToolTipService.setToolTip(rec, L("Grabando en \(AppPaths.tilde(archivo.path))"))
-        let opciones = MenuFlyout()
-        let acciones: [(String, () -> Void)] = [
-            (L("Abrir el registro"), { [weak self] in self?.abrirRegistro?(archivo) }),
-            (L("Mostrar en el Explorador"), { [weak self] in self?.mostrarRegistro?(archivo) }),
-            (L("Parar el registro"), { [weak self] in self?.pararRegistro?() }),
-        ]
-        for (titulo, accion) in acciones {
-            let opcion = MenuFlyoutItem()
-            opcion.text = titulo
-            opcion.click.addHandler { _, _ in accion() }
-            opciones.items.append(opcion)
-        }
-        rec.flyout = opciones
-    }
-
-    /// El ● de REC como el del Mac (`TimelineView` de 1 s): entero en los segundos pares y al 35 % en los impares.
-    private func parpadear(_ encendido: Bool) {
-        parpadeo?.cancel()
-        parpadeo = nil
-        puntoRec?.opacity = 1
-        guard encendido else { return }
-        parpadeo = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard let self, !Task.isCancelled else { return }
-                _ = try? self.rec.dispatcherQueue?.tryEnqueue { [weak self] in
-                    guard let self, self.logVisible != nil else { return }
-                    self.puntoRec?.opacity = Int(Date().timeIntervalSince1970) % 2 == 0 ? 1 : 0.35
-                }
-            }
-        }
-    }
-
     private func configurarBarra() {
         barraHistorial.width = 11
         barraHistorial.horizontalAlignment = .right
@@ -337,8 +297,8 @@ final class VistaTerminal {
         desplazar(Int((fraccion * Double(tab.historialMaximo)).rounded()))
     }
 
+    /// (la selección se queda: va en filas absolutas y sigue a su texto, ver `SeleccionTerminal`)
     private func desplazar(_ fila: Int) {
-        seleccion.limpiar()
         tab?.irAlHistorial(fila)
         alDesplazar?()
     }

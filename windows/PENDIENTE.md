@@ -11,29 +11,36 @@ MultiExec con órdenes peligrosas. El resto sigue abierto.
 ### Prueba de la 1.2.1 portable en Windows (autor, 09-12) · rama `windows/arreglos-1-2-1`
 Probada la portable descargada de la Release (sha256 correcto) en un Windows 11 limpio. El MSI y el EXE se prueban después.
 Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
-- [ ] **W1 Fuentes:** el tamaño cambia, pero el tipo de letra no cambia ni en el terminal ni en la app.
-- [ ] **W2 Instalación (asistente):** los botones «Siguiente», «Atrás»… deben quedar fijos abajo; ahora hay que bajar
+- [~] **W1 Fuentes:** el tamaño cambia, pero el tipo de letra no cambia ni en el terminal ni en la app.
+- [x] **W2 Instalación (asistente):** los botones «Siguiente», «Atrás»… deben quedar fijos abajo; ahora hay que bajar
   con la rueda para verlos.
 - [ ] **W3 Tema general:** el ambiente neón no tiene el brillo (glow) que se ve en el Mac.
-- [ ] **W4 Resaltado:** el desplegable de reglas confunde («Automático», «Reglas incluidas», «Las de la app»,
+- [x] **W4 Resaltado:** el desplegable de reglas confunde («Automático», «Reglas incluidas», «Las de la app»,
   «Personalizados»): ¿qué es cada una? Revisar si sobran opciones y explicarlas.
-- [ ] **W5 Botones · distribución:** más difícil de usar que en el Mac; copiar la distribución del Mac.
-- [ ] **W6 Botones · ejemplos:** que vengan preconfigurados de ejemplo como en el Mac (Linux, etc.).
-- [ ] **W7 Botones · tecla asignada:** elegirla con un popup o desplegable (capturar la combinación), no escribiéndola.
-- [ ] **W8 Registro:** en el asistente de instalación, decir dónde se guardan los registros y poder cambiarlo ya.
-- [ ] **W9 Terminal · historial:** 5000 líneas por defecto en Mac y Windows; se puede subir, con aviso de que mucho
+- [x] **W5 Botones · distribución:** más difícil de usar que en el Mac; copiar la distribución del Mac.
+- [x] **W6 Botones · ejemplos:** que vengan preconfigurados de ejemplo como en el Mac (Linux, etc.).
+- [x] **W7 Botones · tecla asignada:** elegirla con un popup o desplegable (capturar la combinación), no escribiéndola.
+- [x] **W8 Registro:** en el asistente de instalación, decir dónde se guardan los registros y poder cambiarlo ya.
+- [x] **W9 Terminal · historial:** 5000 líneas por defecto en Mac y Windows; se puede subir, con aviso de que mucho
   historial puede ir lento.
-- [ ] **W10 Terminal · ratón:** copiar al seleccionar y pegar con clic derecho activados por defecto. La selección va a
+- [x] **W10 Terminal · ratón:** copiar al seleccionar y pegar con clic derecho activados por defecto. La selección va a
   trompicones: no se queda marcada, no sigue al subir o bajar y la rueda deja de ir; el pegado se desactiva solo.
-- [ ] **W11 Terminal · «Vista dividida»:** no se entiende qué hace ahí (¿la división de paneles?). Explicarlo o moverlo.
-- [ ] **W12 General · idioma:** «Español (España)» sobra: dejar «Español».
-- [ ] **W13 Sesiones:** además de «Recargar», un botón para abrir dónde está el archivo (Mac y Windows), que se vea
+- [x] **W11 Terminal · «Vista dividida»:** no se entiende qué hace ahí (¿la división de paneles?). Explicarlo o moverlo.
+- [x] **W12 General · idioma:** «Español (España)» sobra: dejar «Español».
+- [x] **W13 Sesiones:** además de «Recargar», un botón para abrir dónde está el archivo (Mac y Windows), que se vea
   aunque la carpeta esté oculta.
-- [ ] **W14 Sesiones · equipos antiguos:** al abrir algunas importadas sale `Unable to negotiate … no matching key
+- [x] **W14 Sesiones · equipos antiguos:** al abrir algunas importadas sale `Unable to negotiate … no matching key
   exchange method found. Their offer: diffie-hellman-group-exchange-sha1`. Detectarlo (al importar o al conectar) y
   ofrecer en un aviso activar la compatibilidad con equipos antiguos en esa sesión.
-- [ ] **W15 Actualizaciones (portable):** «Comprobar» no enseña nada. En la portable, actualizar sola sustituyendo la
+- [~] **W15 Actualizaciones (portable):** «Comprobar» no enseña nada. En la portable, actualizar sola sustituyendo la
   carpeta (conservando `datos`), sin mover carpetas a mano.
+- [x] **W16 Terminal · REC:** la marca de grabación (● REC) va encima del texto del terminal y tapa lo que hay detrás.
+  Moverla a un sitio que no moleste (la barra de estado de abajo o la cabecera del panel).
+- **Hecho el 09-12 (sin probar aún en pantalla, falta una portable nueva):** W1 con la fuente por URI de su archivo
+  (`FontFileNames` en el núcleo, `Arranque.familia`): queda por ver en la portable que WinUI la carga sin paquete
+  (`ms-appx:///Fonts/…`); si no, pasar a `file:///`. W15 a medias: el resultado de «Comprobar» sale ya en la barra de
+  estado, pero la sustitución automática de la portable espera una decisión del autor (los instaladores de la Release
+  no van firmados y el actualizador de Windows los rechaza). W3 (brillo neón) sin empezar: compararlo con capturas.
 
 ### Próxima versión (pedido por el autor el 27-11)
 - ~~**Botones · categorías en Windows**~~ hecho en la 1.1.1 (`PanelBotones.swift` + `categoriaBotones` en `NetDeckWindows.swift`). Falta probarlo
