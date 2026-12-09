@@ -12,6 +12,12 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [1.2.1] - 2026-12-09
 
+### Fixed
+
+- Windows terminal: the cursor is a block aligned to its cell (with the letter in the background colour; only an
+  outline in the inactive pane of a split), double-click selects the word (a whole IP, interface, MAC or path) and
+  triple-click the row, and a drag no longer sticks to the mouse when the button release is lost.
+
 ### Added
 
 - SFTP/FTP explorer with two panes, like FileZilla, on the Mac and Windows: your computer's folders on the left and the

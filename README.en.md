@@ -69,6 +69,8 @@ Rather build it? `git clone https://github.com/Iljonis/Terminal-NetDeck.git && c
 
 ## New in 1.2.1
 
+- **Windows terminal:** a properly aligned block cursor, double-click to select a word (an IP, an interface, a path)
+  and triple-click for the row, and the selection no longer sticks to the mouse.
 - **Two-pane SFTP/FTP explorer, like FileZilla** (Mac and Windows): your folders on the left and the server on the
   right. ← and →, dragging rows between the panes or double-clicking copy the selection, whole folders too. If
   something already exists, one question: replace, keep both or skip. «Local pane» hides it and remembers the last

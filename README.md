@@ -69,6 +69,8 @@ scripting completo: para eso están las macros, los botones y las listas de equi
 
 ## Novedades de 1.2.1
 
+- **Terminal de Windows:** cursor de bloque bien alineado, doble clic para elegir una palabra (una IP, una interfaz,
+  una ruta) y triple clic para la fila, y la selección ya no se queda pegada al ratón.
 - **Explorador SFTP/FTP de dos paneles, como FileZilla** (Mac y Windows): tus carpetas a la izquierda y el servidor a
   la derecha. Con ← y →, arrastrando filas entre los paneles o con doble clic se copia lo elegido, también carpetas
   enteras. Si algo ya existe, una sola pregunta: sustituir, mantener los dos o saltar. «Panel local» lo oculta y
