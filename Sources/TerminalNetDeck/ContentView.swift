@@ -1054,10 +1054,6 @@ struct MainArea: View {
             VStack(spacing: 0) {
                 SessionContent(session: s, focused: !model.showSettings, inset: 8, sidePanel: true)
                     .id(s.id)
-                    .overlay(alignment: .topLeading) {
-                        // (con el explorador lateral a la vista, el ● REC va a la izquierda: a la derecha estaría encima de él)
-                        if s.sidePanel?.visible == true { RecBadge(session: s, compact: true).padding(.top, 8).padding(.leading, 12) }
-                    }
                     .overlay(alignment: .topTrailing) {
                         if (s.browser == nil || s.showConsole) && s.sidePanel?.visible != true {
                             RecBadge(session: s).padding(.top, 8).padding(.trailing, 18)
@@ -1090,6 +1086,11 @@ struct SessionContent: View {
             GeometryReader { g in
                 HStack(spacing: 0) {
                     console
+                        .overlay(alignment: .topTrailing) {
+                            // (con el explorador lateral a la vista, el ● REC va en la esquina del terminal, no de la
+                            //  ventana: allí taparía el explorador, y a la izquierda, el texto)
+                            if session.sidePanel?.visible == true { RecBadge(session: session).padding(.top, 8).padding(.trailing, 18) }
+                        }
                     if let p = session.sidePanel, p.visible {
                         SFTPSidePanelView(session: session, panel: p, available: g.size.width)
                     }
