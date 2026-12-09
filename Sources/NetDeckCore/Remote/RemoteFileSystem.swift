@@ -18,6 +18,8 @@ public struct RemoteEntry: Hashable, Sendable, Identifiable {
     public var group: String?
     /// Enlace que apunta a una carpeta (se entra en él como en una carpeta).
     public var linkToDirectory = false
+    /// Oculto aunque no empiece por «.» (los marcados como ocultos o de sistema en Windows).
+    public var hidden = false
 
     public init(name: String, path: String, kind: Kind, size: Int64? = nil, permissions: UInt32? = nil,
                 modified: Date? = nil, owner: String? = nil, group: String? = nil) {
@@ -149,6 +151,9 @@ public protocol RemoteFileSystem: AnyObject, Sendable {
     func lookup(_ path: String) async throws -> RemoteEntry.Kind?
     /// Cambia los permisos (si el protocolo no sabe, no hace nada).
     func setPermissions(_ mode: UInt32, of path: String) async throws
+    /// Borrar desde el explorador lleva a la papelera (las carpetas de este equipo): `trash` con la carpeta entera.
+    var movesToTrash: Bool { get }
+    func trash(_ path: String) async throws
 }
 
 extension RemoteFileSystem {
@@ -166,4 +171,6 @@ extension RemoteFileSystem {
         return nil
     }
     public func setPermissions(_ mode: UInt32, of path: String) async throws {}
+    public var movesToTrash: Bool { false }
+    public func trash(_ path: String) async throws { throw RemoteError(L("Aquí no hay papelera")) }
 }

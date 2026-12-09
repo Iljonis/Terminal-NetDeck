@@ -17,6 +17,21 @@
   swift-winui). Falta probar en pantalla: cursor en columnas altas (100+) y con interlineado distinto de 1, doble y triple clic,
   Alt + arrastre, soltar fuera de la ventana y «Copiar al seleccionar».
 
+## 2026-11-30 · Mac · Explorador SFTP/FTP de dos paneles, como FileZilla (Windows sin probar a mano)
+
+- **Qué:** en la tarjeta del explorador, a la izquierda las carpetas de este equipo y a la derecha el servidor (`ExploradorDoble`). En medio,
+  → sube lo elegido a la izquierda y ← baja lo elegido a la derecha; también se copia arrastrando una fila de un panel al otro y con doble
+  clic en un archivo. Si algo ya existe, una barra pregunta una vez: «Sustituir», «Mantener los dos» («nombre 2») o «Saltar». Copia
+  carpetas enteras (antes, un archivo cada vez). «Panel local» en la barra del servidor lo oculta o lo enseña y se recuerda, igual que la
+  última carpeta local de cada conexión (`panel-sftp.json`, lo mismo que el Mac).
+- **Núcleo (lo mismo en las dos apps):** `LocalFileSystem` (el disco como un `RemoteFileSystem`: en Windows «/» son las unidades, «/C:» es
+  `C:\`; nombres que Windows no admite rechazados; borrar lleva a la papelera con `SHFileOperationW` y `FOF_ALLOWUNDO`), `TransferRunner`
+  (la copia del Mac: sin medio archivo ni tocar el origen), `TransferNames` y `SFTPPanelStore.local`. Tests en `PanelLocalTests`.
+- **Windows:** `ExploradorSFTP(local: true)` es el panel izquierdo (sin editar, con «Mostrar en el Explorador» y la papelera);
+  columnas estrechas (nombre, tamaño y fecha) con los dos paneles; arrastrar con `canDrag`/`dragStarting`/`allowDrop`/`drop` de WinUI.
+  `mostrarEnExplorador` pasa a `ArchivosExplorador` (la usan la ventana y el panel local).
+- **Sin verificar en Windows:** la compilación la dice la CI (`windows.yml` y `windows-release.yml`); falta probarlo a mano (arrastrar,
+  papelera, unidades). El borde entre los paneles se arrastra (`PaneSplit` del núcleo reparte el ancho respetando los mínimos; doble clic = mitad y mitad).
 ## 2026-11-30 · Mac · Explorador de Windows: transferencias, selección múltiple, árbol y contraseña FTP (sin compilar en Windows)
 
 - **Núcleo (con tests en `TransferRunTests.swift`):** lo que hacía la app del Mac sale a `Sources/NetDeckCore/Remote/TransferRun.swift`

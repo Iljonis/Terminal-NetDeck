@@ -10,6 +10,14 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- SFTP/FTP explorer with two panes, like FileZilla, on the Mac and Windows: your computer's folders on the left and the
+  server on the right. ← and → copy the selection (whole folders too), and so do dragging rows between the panes and
+  double-clicking a file. If something already exists, one question: replace, keep both («name 2») or skip. Deleting
+  in the local pane moves to the Trash / Recycle Bin. The local pane can be hidden with «Local pane» and remembers
+  the last folder used with each connection.
+
 ## [1.2.0] - 2026-11-30
 
 ### Added

@@ -108,17 +108,22 @@ public struct TransferReport: Sendable {
 /// lanza, las cancela y las pinta es cosa de cada interfaz. `@concurrent`: fuera del actor de quien llama (los planes,
 /// las lecturas locales y el MD5 no van por el hilo principal).
 public enum TransferRun {
-    /// Entre dos servidores (o el mismo): lectura y escritura a la vez, en memoria; nada pasa por el disco local.
+    /// Entre dos servidores (o el mismo, o el panel local y un servidor con `LocalFileSystem`): lectura y escritura a la
+    /// vez, en memoria; nada pasa por el disco local. `names`: con qué nombre va cada uno de `entries` en `dir` (el de
+    /// `TransferNames.plan`: «nombre 2» o nil, que no se copia); sin entrada, el suyo.
     @concurrent public static func bridge(_ entries: [RemoteEntry], from src: any RemoteFileSystem, to dst: any RemoteFileSystem,
-                                          dir: String, verify: Bool, report: TransferReport) async throws {
-        let items = try await plan(entries, in: src)
+                                          dir: String, names: [String: String?] = [:], verify: Bool,
+                                          report: TransferReport) async throws {
+        let roots = TransferNames.roots(entries.map(\.name), names)
+        let items = try await plan(entries.filter { roots[$0.name] != nil }, in: src)
         await report.planned(items.compactMap(\.size).reduce(0, +))
         let origin = SourceGuard.remote(src, to: dst)                           // (el origen, de sólo lectura)
         let tally = Tally()
         for it in items {
             try Task.checkCancellation()
-            guard RemoteOps.isSafeRelative(it.relative) else { continue }      // (nombres del origen que saldrían de `dir`)
-            let target = RemotePath.join(dir, it.relative)
+            let relative = TransferNames.renamed(it.relative, roots)
+            guard RemoteOps.isSafeRelative(relative) else { continue }         // (nombres del origen que saldrían de `dir`)
+            let target = RemotePath.join(dir, relative)
             if it.isDirectory {
                 try? await dst.makeDirectory(target)                           // (si ya existe, se sigue)
                 continue
