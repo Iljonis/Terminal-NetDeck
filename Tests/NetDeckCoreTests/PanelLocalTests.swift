@@ -188,6 +188,19 @@ import Testing
         #expect(try leer(d + "/a.txt") == "original")
     }
 
+    // MARK: el separador entre los paneles (Windows)
+
+    @Test func separadorRespetaLosMinimosYElSitioQueHay() {
+        let usable = 1000.0
+        #expect(PaneSplit.fraction(at: 500, usable: usable) == 0.5)
+        #expect(PaneSplit.fraction(at: 100, usable: usable) == PaneSplit.minLocal / usable)         // (no más estrecho)
+        #expect(PaneSplit.fraction(at: 990, usable: usable) == 1 - PaneSplit.minRemote / usable)    // (ni el otro)
+        #expect(PaneSplit.fraction(at: 400, usable: 500) == PaneSplit.fallback)                     // (no caben los dos)
+        #expect(PaneSplit.fraction(at: .nan, usable: usable) == PaneSplit.fallback)
+        #expect(PaneSplit.fraction(at: 300, usable: 0) == PaneSplit.fallback)
+        #expect(PaneSplit.clamp(.infinity, usable: usable) == PaneSplit.fallback)
+    }
+
     // MARK: lo recordado
 
     @Test func panelLocalRecordadoEnElMismoArchivo() throws {

@@ -12,7 +12,7 @@
   columnas estrechas (nombre, tamaño y fecha) con los dos paneles; arrastrar con `canDrag`/`dragStarting`/`allowDrop`/`drop` de WinUI.
   `mostrarEnExplorador` pasa a `ArchivosExplorador` (la usan la ventana y el panel local).
 - **Sin verificar en Windows:** la compilación la dice la CI (`windows.yml` y `windows-release.yml`); falta probarlo a mano (arrastrar,
-  papelera, unidades). Sin separador arrastrable entre los paneles (mitad y mitad) y una fila elegida cada vez.
+  papelera, unidades). El borde entre los paneles se arrastra (`PaneSplit` del núcleo reparte el ancho respetando los mínimos; doble clic = mitad y mitad).
 ## 2026-11-30 · Mac · Explorador de Windows: transferencias, selección múltiple, árbol y contraseña FTP (sin compilar en Windows)
 
 - **Núcleo (con tests en `TransferRunTests.swift`):** lo que hacía la app del Mac sale a `Sources/NetDeckCore/Remote/TransferRun.swift`

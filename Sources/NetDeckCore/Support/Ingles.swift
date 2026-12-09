@@ -2866,6 +2866,8 @@ enum Ingles {
         "A la papelera": "Move to Recycle Bin",
         "«%@» llevado a la papelera": "“%@” moved to the Recycle Bin",
         "¿Llevar %@ elementos a la papelera?": "Move %@ items to the Recycle Bin?",
-        "%@ elementos llevados a la papelera": "%@ items moved to the Recycle Bin"
+        "%@ elementos llevados a la papelera": "%@ items moved to the Recycle Bin",
+        "Arrastra para cambiar el ancho de los paneles (doble clic: mitad y mitad)":
+            "Drag to change the panes’ width (double-click: half and half)"
 ]
 }

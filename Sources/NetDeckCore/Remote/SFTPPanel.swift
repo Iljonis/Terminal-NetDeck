@@ -65,6 +65,30 @@ public struct SFTPPanelLayout: Codable, Equatable, Sendable {
     }
 }
 
+/// El reparto del ancho entre el panel local y el del servidor del explorador de dos paneles cuando se arrastra el
+/// separador (Windows; el Mac usa el `HSplitView` del sistema): qué parte del ancho que queda a los dos paneles se lleva
+/// el local, sin dejar a ninguno por debajo de su mínimo.
+public enum PaneSplit {
+    /// Lo mínimo de cada panel (nombre, tamaño y fecha, y la barra de iconos).
+    public static let minLocal = 280.0
+    public static let minRemote = 380.0
+    /// Mitad y mitad (al empezar y con doble clic en el separador).
+    public static let fallback = 0.5
+
+    /// La parte del local si su borde derecho está en `x` (desde el borde izquierdo de los paneles) y los dos paneles
+    /// se reparten `usable` de ancho (sin contar el separador ni las flechas).
+    public static func fraction(at x: Double, usable: Double) -> Double {
+        guard x.isFinite, usable.isFinite, usable > 0 else { return fallback }
+        return clamp(x / usable, usable: usable)
+    }
+
+    /// Entre lo que deja cada mínimo; si no hay sitio para los dos mínimos (ventana estrecha), mitad y mitad.
+    public static func clamp(_ f: Double, usable: Double) -> Double {
+        guard f.isFinite, usable.isFinite, usable >= minLocal + minRemote else { return fallback }
+        return min(max(f, minLocal / usable), 1 - minRemote / usable)
+    }
+}
+
 /// Lo recordado de los paneles (un JSON pequeño con versión en la carpeta de la app, 0600; nunca en el ssh_config).
 /// Si el archivo está roto, se empieza con lo de por defecto (y se guarda copia antes de sustituirlo); si es de una
 /// versión que no se conoce o no se puede leer, también, pero no se sobrescribe.

@@ -9,7 +9,9 @@ import WinUI
 /// sustituir, mantener los dos («nombre 2») o saltar (`TransferNames`). La copia va a la cola de todas las pestañas
 /// (`ColaTransferencias`, que se ve en «TRANSFERENCIAS» del panel del servidor) y la hace `TransferRun.bridge` (núcleo,
 /// la misma que el Mac): carpetas enteras, sin medio archivo en el destino y sin tocar el origen. El panel local se oculta
-/// con «Panel local» de la barra del servidor y se recuerda (`SFTPPanelStore`, como el Mac).
+/// con «Panel local» de la barra del servidor y se recuerda (`SFTPPanelStore`, como el Mac). El borde entre los dos
+/// paneles se arrastra (`PaneSplit`, del núcleo, reparte el ancho sin dejar a ninguno por debajo de su mínimo) y un
+/// doble clic lo vuelve a poner a mitad y mitad.
 /// `@unchecked Sendable`: como `ExploradorSFTP`, los controles sólo se tocan en el hilo de WinUI (`enqueue`).
 /// no verificado en Windows
 final class ExploradorDoble: @unchecked Sendable {
@@ -38,8 +40,16 @@ final class ExploradorDoble: @unchecked Sendable {
     /// La conexión del servidor (su `SFTPPanel.key`): con ella se recuerda la carpeta local.
     private var clave = ""
     private let contenido = Grid()
-    private let columnaLocal = ColumnDefinition()
+    private let columnaLocal = ColumnDefinition(), columnaAsa = ColumnDefinition(), columnaFlechas = ColumnDefinition()
+    private let columnaRemoto = ColumnDefinition()
     private let flechas = StackPanel()
+    // el borde que se arrastra entre los dos paneles (6 de ancho, con la raya de 2 en medio)
+    private let asa = Border()
+    private let rayaAsa = Border()
+    /// La parte del ancho que se lleva el panel local (`PaneSplit`).
+    private var fraccion = PaneSplit.fallback
+    private var arrastrando = false
+    private var conRaton = false
     private let subir = Button(), bajar = Button()
     // la pregunta de los nombres repetidos
     private let conflicto = StackPanel()
@@ -52,17 +62,15 @@ final class ExploradorDoble: @unchecked Sendable {
             fila.height = GridLength(value: 1, gridUnitType: alto)
             raiz.rowDefinitions.append(fila)
         }
-        columnaLocal.width = GridLength(value: 1, gridUnitType: .star)
-        contenido.columnDefinitions.append(columnaLocal)
-        for ancho in [GridUnitType.auto, .star] {
-            let c = ColumnDefinition()
-            c.width = GridLength(value: 1, gridUnitType: ancho)
-            contenido.columnDefinitions.append(c)
-        }
-        for (columna, pieza) in [(0, local.view as FrameworkElement), (1, flechas), (2, remoto.view)] {
+        columnaAsa.width = GridLength(value: 6, gridUnitType: .pixel)
+        columnaFlechas.width = GridLength(value: 1, gridUnitType: .auto)
+        for c in [columnaLocal, columnaAsa, columnaFlechas, columnaRemoto] { contenido.columnDefinitions.append(c) }
+        aplicarFraccion()
+        for (columna, pieza) in [(0, local.view as FrameworkElement), (1, asa), (2, flechas), (3, remoto.view)] {
             Grid.setColumn(pieza, Int32(columna))
             contenido.children.append(pieza)
         }
+        montarAsa()
         montarFlechas()
         montarConflicto()
         for (fila, pieza) in [(0, conflicto as FrameworkElement), (1, contenido)] {
@@ -74,8 +82,7 @@ final class ExploradorDoble: @unchecked Sendable {
         view.horizontalScrollBarVisibility = .disabled
         view.visibility = .collapsed                   // (lo enseña la ventana con `showPanel`, como los demás paneles)
         remoto.view.visibility = .visible               // (los dos nacen plegados; el local, hasta `prepararLocal`)
-        columnaLocal.width = GridLength(value: 0, gridUnitType: .pixel)
-        flechas.visibility = .collapsed
+        mostrarColumnas(false)
         local.estrecho = true
         local.alTransferir = { [weak self] in self?.copiar($0, de: self?.local, a: self?.remoto) }
         remoto.alTransferir = { [weak self] in self?.copiar($0, de: self?.remoto, a: self?.local) }
@@ -120,6 +127,7 @@ final class ExploradorDoble: @unchecked Sendable {
         remoto.aplicarEstilo()
         local.aplicarEstilo()
         flechas.background = e.barra
+        pintarAsa()
         e.vestirIcono(subir, Glifo.adelante, ayuda: L("Subir lo elegido al servidor"), id: "Doble_Subir")
         e.vestirIcono(bajar, Glifo.atras, ayuda: L("Bajar lo elegido a este equipo"), id: "Doble_Bajar")
         conflicto.background = e.panel(alfa: 0.6)
@@ -127,6 +135,82 @@ final class ExploradorDoble: @unchecked Sendable {
     }
 
     // MARK: - montaje
+
+    /// El borde arrastrable: pulsar y mover lo lleva (la regla, `PaneSplit`); doble clic, mitad y mitad.
+    private func montarAsa() {
+        asa.background = EstiloMac.actual.transparente             // (transparente pero con clic)
+        rayaAsa.width = 2
+        rayaAsa.horizontalAlignment = .center
+        asa.child = rayaAsa
+        ToolTipService.setToolTip(asa, L("Arrastra para cambiar el ancho de los paneles (doble clic: mitad y mitad)"))
+        AutomationProperties.setAutomationId(asa, "Doble_Separador")
+        asa.pointerEntered.addHandler { [weak self] _, _ in
+            self?.conRaton = true
+            self?.pintarAsa()
+        }
+        asa.pointerExited.addHandler { [weak self] _, _ in
+            self?.conRaton = false
+            self?.pintarAsa()
+        }
+        asa.pointerPressed.addHandler { [weak self] _, args in
+            guard let self, let args, let punto = try? args.getCurrentPoint(contenido),
+                  punto.properties.isLeftButtonPressed else { return }
+            arrastrando = true
+            _ = try? asa.capturePointer(args.pointer)
+            pintarAsa()
+            args.handled = true
+        }
+        asa.pointerMoved.addHandler { [weak self] _, args in
+            guard let self, arrastrando, let args, let punto = try? args.getCurrentPoint(contenido) else { return }
+            let usable = contenido.actualWidth - columnaAsa.width.value - flechas.actualWidth
+            fraccion = PaneSplit.fraction(at: Double(punto.position.x), usable: usable)
+            aplicarFraccion()
+            args.handled = true
+        }
+        asa.pointerReleased.addHandler { [weak self] _, args in
+            guard let self, arrastrando, let args else { return }
+            arrastrando = false
+            try? asa.releasePointerCapture(args.pointer)
+            pintarAsa()
+            args.handled = true
+        }
+        asa.pointerCaptureLost.addHandler { [weak self] _, _ in
+            self?.arrastrando = false
+            self?.pintarAsa()
+        }
+        asa.doubleTapped.addHandler { [weak self] _, args in
+            guard let self else { return }
+            fraccion = PaneSplit.fallback
+            aplicarFraccion()
+            args?.handled = true
+        }
+    }
+
+    /// La raya: del panel; en `acento` al pasar el ratón o al arrastrar.
+    private func pintarAsa() {
+        let e = EstiloMac.actual
+        rayaAsa.background = conRaton || arrastrando ? e.acento : e.panel
+    }
+
+    /// Los dos paneles se reparten el ancho por `fraccion` (en estrellas: al cambiar la ventana siguen la proporción).
+    private func aplicarFraccion() {
+        columnaLocal.width = GridLength(value: fraccion * 1000, gridUnitType: .star)
+        columnaRemoto.width = GridLength(value: (1 - fraccion) * 1000, gridUnitType: .star)
+    }
+
+    /// Con el panel local a la vista, sus dos columnas y el borde; sin él, el del servidor ocupa todo.
+    private func mostrarColumnas(_ visible: Bool) {
+        if visible {
+            aplicarFraccion()
+            columnaAsa.width = GridLength(value: 6, gridUnitType: .pixel)
+        } else {
+            columnaLocal.width = GridLength(value: 0, gridUnitType: .pixel)
+            columnaAsa.width = GridLength(value: 0, gridUnitType: .pixel)
+            columnaRemoto.width = GridLength(value: 1, gridUnitType: .star)
+        }
+        asa.visibility = visible ? .visible : .collapsed
+        flechas.visibility = visible ? .visible : .collapsed
+    }
 
     private func montarFlechas() {
         flechas.orientation = .vertical
@@ -175,9 +259,8 @@ final class ExploradorDoble: @unchecked Sendable {
     }
 
     private func mostrarLocal(_ visible: Bool, reconectar: Bool = false) {
-        columnaLocal.width = visible ? GridLength(value: 1, gridUnitType: .star) : GridLength(value: 0, gridUnitType: .pixel)
+        mostrarColumnas(visible)
         local.view.visibility = visible ? .visible : .collapsed
-        flechas.visibility = visible ? .visible : .collapsed
         remoto.localVisible = visible
         remoto.estrecho = visible
         if visible, reconectar || local.sistema == nil {
