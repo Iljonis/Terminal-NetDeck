@@ -8,6 +8,33 @@ macOS, en `docs/agentes/paridad.md`. Marca aquí (o borra la línea) lo que cier
 De la sección C ya están hechos: C10 (primera parte: tareas fuera del hilo de WinUI en `EdicionRemota`) y la prueba a mano de
 MultiExec con órdenes peligrosas. El resto sigue abierto.
 
+### Prueba de la 1.2.1 portable en Windows (autor, 09-12) · rama `windows/arreglos-1-2-1`
+Probada la portable descargada de la Release (sha256 correcto) en un Windows 11 limpio. El MSI y el EXE se prueban después.
+Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
+- [ ] **W1 Fuentes:** el tamaño cambia, pero el tipo de letra no cambia ni en el terminal ni en la app.
+- [ ] **W2 Instalación (asistente):** los botones «Siguiente», «Atrás»… deben quedar fijos abajo; ahora hay que bajar
+  con la rueda para verlos.
+- [ ] **W3 Tema general:** el ambiente neón no tiene el brillo (glow) que se ve en el Mac.
+- [ ] **W4 Resaltado:** el desplegable de reglas confunde («Automático», «Reglas incluidas», «Las de la app»,
+  «Personalizados»): ¿qué es cada una? Revisar si sobran opciones y explicarlas.
+- [ ] **W5 Botones · distribución:** más difícil de usar que en el Mac; copiar la distribución del Mac.
+- [ ] **W6 Botones · ejemplos:** que vengan preconfigurados de ejemplo como en el Mac (Linux, etc.).
+- [ ] **W7 Botones · tecla asignada:** elegirla con un popup o desplegable (capturar la combinación), no escribiéndola.
+- [ ] **W8 Registro:** en el asistente de instalación, decir dónde se guardan los registros y poder cambiarlo ya.
+- [ ] **W9 Terminal · historial:** 5000 líneas por defecto en Mac y Windows; se puede subir, con aviso de que mucho
+  historial puede ir lento.
+- [ ] **W10 Terminal · ratón:** copiar al seleccionar y pegar con clic derecho activados por defecto. La selección va a
+  trompicones: no se queda marcada, no sigue al subir o bajar y la rueda deja de ir; el pegado se desactiva solo.
+- [ ] **W11 Terminal · «Vista dividida»:** no se entiende qué hace ahí (¿la división de paneles?). Explicarlo o moverlo.
+- [ ] **W12 General · idioma:** «Español (España)» sobra: dejar «Español».
+- [ ] **W13 Sesiones:** además de «Recargar», un botón para abrir dónde está el archivo (Mac y Windows), que se vea
+  aunque la carpeta esté oculta.
+- [ ] **W14 Sesiones · equipos antiguos:** al abrir algunas importadas sale `Unable to negotiate … no matching key
+  exchange method found. Their offer: diffie-hellman-group-exchange-sha1`. Detectarlo (al importar o al conectar) y
+  ofrecer en un aviso activar la compatibilidad con equipos antiguos en esa sesión.
+- [ ] **W15 Actualizaciones (portable):** «Comprobar» no enseña nada. En la portable, actualizar sola sustituyendo la
+  carpeta (conservando `datos`), sin mover carpetas a mano.
+
 ### Próxima versión (pedido por el autor el 27-11)
 - ~~**Botones · categorías en Windows**~~ hecho en la 1.1.1 (`PanelBotones.swift` + `categoriaBotones` en `NetDeckWindows.swift`). Falta probarlo
   en pantalla: crear, renombrar, juntar, subir/bajar, borrar y cambiar la categoría de un botón.
