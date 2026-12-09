@@ -22,7 +22,11 @@ struct EntryDrag: Codable {
     let browser: UUID
     let paths: [String]
 
+    /// El explorador del que sale lo que se está arrastrando (para decir «mover» o «copiar» antes de soltar).
+    @MainActor static var source: UUID?
+
     @MainActor static func provider(_ browser: RemoteBrowser, _ entry: RemoteEntry) -> NSItemProvider {
+        source = browser.id
         let paths = browser.selection.contains(entry.path) ? browser.selectedEntries.map(\.path) : [entry.path]
         let data = (try? JSONEncoder().encode(EntryDrag(browser: browser.id, paths: paths))) ?? Data()
         let p = NSItemProvider()
@@ -34,16 +38,22 @@ struct EntryDrag: Codable {
         return p
     }
 
-    /// Soltado en `dir` de `browser`: se mueve si viene de ese mismo explorador (lo de otro servidor no se mueve).
+    /// Soltado en `dir` de `browser`: se mueve si viene de ese mismo explorador; si viene de otro (el otro panel u otra
+    /// pestaña), se copia (`AppModel.send`).
     @MainActor static func drop(_ providers: [NSItemProvider], on browser: RemoteBrowser, to dir: String) -> Bool {
         guard let p = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.netdeckEntries.identifier) })
         else { return false }
         Task { @MainActor in
             guard let data = try? await p.loadItem(forTypeIdentifier: UTType.netdeckEntries.identifier) as? Data,
-                  let drag = try? JSONDecoder().decode(EntryDrag.self, from: data), drag.browser == browser.id else { return }
-            let known = browser.rows.map(\.entry)
-            let list = drag.paths.compactMap { path in known.first { $0.path == path } }
-            browser.move(list, to: dir)
+                  let drag = try? JSONDecoder().decode(EntryDrag.self, from: data) else { return }
+            if drag.browser == browser.id {
+                let known = browser.rows.map(\.entry)
+                browser.move(drag.paths.compactMap { path in known.first { $0.path == path } }, to: dir)
+            } else if let model = browser.model,
+                      let from = model.core.everyBrowser.first(where: { $0.id == drag.browser && $0.state == .connected }) {
+                let known = from.rows.map(\.entry)
+                model.send(drag.paths.compactMap { path in known.first { $0.path == path } }, from: from, to: browser, dir: dir)
+            }
         }
         return true
     }
@@ -111,6 +121,14 @@ struct RemoteBrowserView: View {
     var compact = false
     var onRetry: (() -> Void)?
     var onClose: (() -> Void)?
+    /// Explorador de dos paneles: copiar lo elegido al otro panel (flechas, doble clic y menú). Con él, cada panel
+    /// va más estrecho: sin Permisos ni Propietario, y sin Subir ni Descargar en la barra (lo hacen las flechas).
+    var copyToOther: (([RemoteEntry]) -> Void)?
+    private var twoPane: Bool { copyToOther != nil }
+    /// La lista de copias, debajo (en los dos paneles, sólo en el del servidor).
+    var showsTransferPanel = true
+    /// El botón «Panel local» (en el explorador del servidor): si se ve y cómo se cambia.
+    var localPane: (visible: Bool, toggle: () -> Void)?
     @Stored private var editingPath: String?
     @Stored private var showTransfers = true
     /// Hay un aviso de borrar abierto (un segundo clic no abre otro).
@@ -144,7 +162,7 @@ struct RemoteBrowserView: View {
                 failed(why)
             }
             footer
-            if showTransfers, !model.transfers.jobs.isEmpty { TransferPanel() }
+            if showsTransferPanel, showTransfers, !model.transfers.jobs.isEmpty { TransferPanel() }
         }
         .background(SwiftUI.Color(t.layer))
         .overlay { if t.neon { Scanlines().opacity(0.5) } }
@@ -159,17 +177,37 @@ struct RemoteBrowserView: View {
         let sel = browser.selectedEntries
         if compact {
             compactToolbar(connected: connected, sel: sel)
+        } else if browser.isLocal {
+            localToolbar(connected: connected, sel: sel)
         } else {
             fullToolbar(connected: connected, sel: sel)
         }
     }
 
     private func fullToolbar(connected: Bool, sel: [RemoteEntry]) -> some View {
+        // (en un panel estrecho, como el del servidor con el panel local al lado, sin atrás/adelante ni renombrar: están
+        //  en el menú de la fila y en los gestos; así nada se sale de la barra ni tapa las flechas del medio)
+        ViewThatFits(in: .horizontal) {
+            fullToolbarRow(connected: connected, sel: sel, slim: false)
+            fullToolbarRow(connected: connected, sel: sel, slim: true)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(SwiftUI.Color(t.bar))
+    }
+
+    private func fullToolbarRow(connected: Bool, sel: [RemoteEntry], slim: Bool) -> some View {
         HStack(spacing: 6) {
+            if let localPane {
+                IconButton(icon: "sidebar.left", active: localPane.visible,
+                           help: localPane.visible ? L("Ocultar el panel local") : L("Panel local: las carpetas del Mac al lado")) { localPane.toggle() }
+            }
             RemoteModeSwitch(session: session)
             NeonLine(vertical: true, color: t.panel).frame(height: 20).padding(.horizontal, 2)
-            IconButton(icon: "chevron.left", help: L("Atrás")) { browser.goBack() }.disabled(browser.back.isEmpty)
-            IconButton(icon: "chevron.right", help: L("Adelante")) { browser.goForward() }.disabled(browser.forward.isEmpty)
+            if !slim {
+                IconButton(icon: "chevron.left", help: L("Atrás")) { browser.goBack() }.disabled(browser.back.isEmpty)
+                IconButton(icon: "chevron.right", help: L("Adelante")) { browser.goForward() }.disabled(browser.forward.isEmpty)
+            }
             IconButton(icon: "arrow.up",
                        help: L("Carpeta de arriba")) { browser.goUp() }.disabled(!connected || browser.path == "/")
             IconButton(icon: "house.fill",
@@ -178,15 +216,41 @@ struct RemoteBrowserView: View {
                        help: connected ? L("Actualizar") : L("Reconectar")) { connected ? browser.refresh() : browser.reconnect() }
             NeonLine(vertical: true, color: t.panel).frame(height: 20).padding(.horizontal, 2)
             IconButton(icon: "folder.badge.plus", help: L("Nueva carpeta")) { newFolder() }.disabled(!connected)
-            IconButton(icon: "square.and.arrow.up",
-                       help: L("Subir archivos o carpetas del Mac")) { upload() }.disabled(!connected)
-            IconButton(icon: "square.and.arrow.down", help: L("Descargar al Mac")) { download(sel) }.disabled(sel.isEmpty)
-            SendToMenu(browser: browser, entries: sel)
-            IconButton(icon: "pencil", help: L("Renombrar")) { if let e = sel.first { rename(e) } }.disabled(sel.count != 1)
+            if !twoPane {
+                IconButton(icon: "square.and.arrow.up",
+                           help: L("Subir archivos o carpetas del Mac")) { upload() }.disabled(!connected)
+                IconButton(icon: "square.and.arrow.down", help: L("Descargar al Mac")) { download(sel) }.disabled(sel.isEmpty)
+                SendToMenu(browser: browser, entries: sel)
+            }
+            if !slim {
+                IconButton(icon: "pencil", help: L("Renombrar")) { if let e = sel.first { rename(e) } }.disabled(sel.count != 1)
+            }
             editButton(sel)
             IconButton(icon: "trash", tint: t.bad, help: L("Borrar")) { delete(sel) }.disabled(sel.isEmpty)
             Spacer(minLength: 8)
-            SearchField(text: $browser.filter, prompt: L("Filtrar")).frame(maxWidth: 200)
+            SearchField(text: $browser.filter, prompt: L("Filtrar")).frame(minWidth: 110, maxWidth: twoPane ? 150 : 200)
+            IconButton(icon: browser.showHidden ? "eye.fill" : "eye.slash", active: browser.showHidden,
+                       help: L("Mostrar los archivos ocultos (.algo)")) { browser.showHidden.toggle() }
+        }
+    }
+
+    /// La del panel local (las carpetas del Mac): navegar y ordenar; subir y bajar van con las flechas del medio.
+    private func localToolbar(connected: Bool, sel: [RemoteEntry]) -> some View {
+        HStack(spacing: 6) {
+            IconButton(icon: "chevron.left", help: L("Atrás")) { browser.goBack() }.disabled(browser.back.isEmpty)
+            IconButton(icon: "chevron.right", help: L("Adelante")) { browser.goForward() }.disabled(browser.forward.isEmpty)
+            IconButton(icon: "arrow.up",
+                       help: L("Carpeta de arriba")) { browser.goUp() }.disabled(!connected || browser.path == "/")
+            IconButton(icon: "house.fill",
+                       help: L("Tu carpeta de inicio")) { browser.open(browser.home) }.disabled(!connected)
+            IconButton(icon: "arrow.clockwise", help: L("Actualizar")) { browser.refresh() }
+            NeonLine(vertical: true, color: t.panel).frame(height: 20).padding(.horizontal, 2)
+            IconButton(icon: "folder.badge.plus", help: L("Nueva carpeta")) { newFolder() }.disabled(!connected)
+            IconButton(icon: "pencil", help: L("Renombrar")) { if let e = sel.first { rename(e) } }.disabled(sel.count != 1)
+            IconButton(icon: "trash", tint: t.bad, help: L("Llevar a la Papelera")) { delete(sel) }.disabled(sel.isEmpty)
+            IconButton(icon: "macwindow", help: L("Mostrar en el Finder")) { revealInFinder(sel) }.disabled(!connected)
+            Spacer(minLength: 8)
+            SearchField(text: $browser.filter, prompt: L("Filtrar")).frame(maxWidth: 150)
             IconButton(icon: browser.showHidden ? "eye.fill" : "eye.slash", active: browser.showHidden,
                        help: L("Mostrar los archivos ocultos (.algo)")) { browser.showHidden.toggle() }
         }
@@ -237,9 +301,9 @@ struct RemoteBrowserView: View {
 
     private var pathBar: some View {
         HStack(spacing: 2) {
-            Image(systemName: browser.isFTP ? "externaldrive.connected.to.line.below" : "lock.fill")
-                .font(.system(size: 10)).foregroundStyle(SwiftUI.Color(browser.isFTP ? t.warning : t.good))
-                .help(browser.isFTP ? L("FTP: sin cifrar") : L("SFTP: cifrado (ssh)"))
+            Image(systemName: browser.isLocal ? "desktopcomputer" : browser.isFTP ? "externaldrive.connected.to.line.below" : "lock.fill")
+                .font(.system(size: 10)).foregroundStyle(SwiftUI.Color(browser.isLocal ? t.accent2 : browser.isFTP ? t.warning : t.good))
+                .help(browser.isLocal ? browser.label : browser.isFTP ? L("FTP: sin cifrar") : L("SFTP: cifrado (ssh)"))
                 .padding(.trailing, 4)
             if let p = editingPath {
                 TextField("", text: Binding(get: { p }, set: { editingPath = $0 }))
@@ -278,10 +342,12 @@ struct RemoteBrowserView: View {
         HStack(spacing: 0) {
             column(L("Nombre"), .name).frame(maxWidth: .infinity, alignment: .leading)
             column(L("Tamaño"), .size, trailing: true).frame(width: compact ? 70 : 90, alignment: .trailing)
-            if !compact {
+            if !compact, !twoPane {
                 column(L("Permisos"), .permissions).frame(width: 104, alignment: .leading).padding(.leading, 14)
                 Text(L("Propietario").uppercased()).frame(width: 130, alignment: .leading)
-                column(L("Modificado"), .modified).frame(width: 136, alignment: .leading)
+            }
+            if !compact {
+                column(L("Modificado"), .modified).frame(width: 136, alignment: .leading).padding(.leading, twoPane ? 14 : 0)
             }
         }
         .font(t.ui(10, .bold)).tracking(t.tracking / 2)
@@ -307,7 +373,7 @@ struct RemoteBrowserView: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.entry.path) { i, r in
                     EntryRow(browser: browser, entry: r.entry, depth: r.depth, odd: i % 2 == 1, compact: compact,
-                             open: { activate(r.entry) })
+                             narrow: twoPane, open: { activate(r.entry) })
                         .themedContextMenu { rowMenu(r.entry) }
                 }
                 if rows.isEmpty {
@@ -324,12 +390,14 @@ struct RemoteBrowserView: View {
             if let dropping {
                 RoundedRectangle(cornerRadius: t.corner ?? 6).strokeBorder(SwiftUI.Color(t.accent), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                     .padding(6)
-                    .overlay(Text(dropping == .upload ? L("Suelta para subir a \(browser.path)") : L("Suelta para mover a \(browser.path)"))
+                    .overlay(Text(dropping == .upload ? L("Suelta para subir a \(browser.path)")
+                                  : dropping == .copy ? L("Suelta para copiar a \(browser.path)") : L("Suelta para mover a \(browser.path)"))
                         .font(t.ui(13, .bold)).foregroundStyle(SwiftUI.Color(t.accent)))
                     .allowsHitTesting(false)
             }
         }
-        .onDrop(of: [.netdeckEntries, .fileURL], delegate: ListDrop(browser: browser, kind: $dropping, upload: uploadURLs))
+        .onDrop(of: browser.isLocal ? [.netdeckEntries] : [.netdeckEntries, .fileURL],
+                delegate: ListDrop(browser: browser, kind: $dropping, upload: uploadURLs))
     }
 
     @ViewBuilder private func rowMenu(_ e: RemoteEntry) -> some View {
@@ -340,8 +408,18 @@ struct RemoteBrowserView: View {
                 Label(browser.expanded.contains(e.path) ? L("Plegar") : L("Desplegar aquí"), systemImage: "list.bullet.indent")
             }
         }
-        Button { download(targets) } label: { Label(L("Descargar…"), systemImage: "square.and.arrow.down") }
-        SendToItems(browser: browser, entries: targets)
+        if let copyToOther {
+            Button { copyToOther(targets) } label: {
+                Label(browser.isLocal ? L("Subir al servidor") : L("Bajar al panel local"),
+                      systemImage: browser.isLocal ? "arrow.right" : "arrow.left")
+            }
+        }
+        if browser.isLocal {
+            Button { revealInFinder(targets) } label: { Label(L("Mostrar en el Finder"), systemImage: "macwindow") }
+        } else {
+            Button { download(targets) } label: { Label(L("Descargar…"), systemImage: "square.and.arrow.down") }
+            SendToItems(browser: browser, entries: targets)
+        }
         MenuDivider()
         Button { rename(e) } label: { Label(L("Renombrar…"), systemImage: "pencil") }.disabled(targets.count != 1)
         Button { move(targets) } label: { Label(L("Mover a…"), systemImage: "folder.badge.gearshape") }
@@ -352,16 +430,24 @@ struct RemoteBrowserView: View {
         } label: { Label(L("Copiar la ruta"), systemImage: "doc.on.doc") }
         if !e.isDirectory {                          // (el del archivo del clic, aunque haya otros elegidos)
             Button { browser.computeMD5(e) } label: { Label(L("Calcular / ver MD5…"), systemImage: "number.square") }
-            Button { browser.edits?.edit(e) } label: { Label(L("Editar…"), systemImage: "square.and.pencil") }
-                .disabled(!RemoteEdits.canEdit(e))
+            if !browser.isLocal {
+                Button { browser.edits?.edit(e) } label: { Label(L("Editar…"), systemImage: "square.and.pencil") }
+                    .disabled(!RemoteEdits.canEdit(e))
+            }
         }
         MenuDivider()
-        Button(role: .destructive) { delete(targets) } label: { Label(L("Borrar…"), systemImage: "trash") }
+        Button(role: .destructive) { delete(targets) } label: {
+            Label(browser.isLocal ? L("Llevar a la Papelera") : L("Borrar…"), systemImage: "trash")
+        }
     }
 
     @ViewBuilder private var folderMenu: some View {
         Button { newFolder() } label: { Label(L("Nueva carpeta…"), systemImage: "folder.badge.plus") }
-        Button { upload() } label: { Label(L("Subir aquí…"), systemImage: "square.and.arrow.up") }
+        if browser.isLocal {
+            Button { revealInFinder([]) } label: { Label(L("Mostrar en el Finder"), systemImage: "macwindow") }
+        } else {
+            Button { upload() } label: { Label(L("Subir aquí…"), systemImage: "square.and.arrow.up") }
+        }
         Button { browser.refresh() } label: { Label(L("Actualizar"), systemImage: "arrow.clockwise") }
         if let url = browser.route.ftpURL {
             MenuDivider()
@@ -369,8 +455,20 @@ struct RemoteBrowserView: View {
         }
     }
 
+    /// Doble clic: en una carpeta, entrar; en un archivo, al otro panel (con los dos) o a Descargas.
     private func activate(_ e: RemoteEntry) {
-        if e.isDirectory { browser.open(e.path) } else { download([e], ask: false) }
+        if e.isDirectory { browser.open(e.path) } else if let copyToOther { copyToOther([e]) } else if !browser.isLocal {
+            download([e], ask: false)
+        }
+    }
+
+    /// El panel local: lo elegido (o la carpeta abierta) en el Finder.
+    private func revealInFinder(_ list: [RemoteEntry]) {
+        if list.isEmpty {
+            NSWorkspace.shared.open(URL(fileURLWithPath: browser.path))
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting(list.map { URL(fileURLWithPath: $0.path) })
+        }
     }
 
     // MARK: pie
@@ -474,12 +572,16 @@ struct RemoteBrowserView: View {
         guard !list.isEmpty, !askingDelete else { return }          // (dos clics seguidos: un solo aviso)
         askingDelete = true
         let dirs = list.contains { $0.kind == .directory }
-        let title = list.count == 1 ? L("¿Borrar «\(list[0].name)»?") : L("¿Borrar \(list.count) elementos?")
+        let local = browser.isLocal
+        let title = local ? (list.count == 1 ? L("¿Llevar «\(list[0].name)» a la Papelera?") : L("¿Llevar \(list.count) elementos a la Papelera?"))
+                          : (list.count == 1 ? L("¿Borrar «\(list[0].name)»?") : L("¿Borrar \(list.count) elementos?"))
+        let message = local ? L("Se puede recuperar desde la Papelera del Mac.")
+                            : dirs ? L("Las carpetas se borran con todo lo que llevan dentro. No se puede deshacer.")
+                                   : L("Se borra del servidor. No se puede deshacer.")
         Task {
             defer { askingDelete = false }
-            guard await ThemedAlert.confirm(title, message: dirs ? L("Las carpetas se borran con todo lo que llevan dentro. No se puede deshacer.")
-                                                                : L("Se borra del servidor. No se puede deshacer."),
-                                            ok: L("Borrar"), destructive: true) else { return }
+            guard await ThemedAlert.confirm(title, message: message, ok: local ? L("A la Papelera") : L("Borrar"),
+                                            destructive: !local) else { return }
             browser.delete(list)
         }
     }
@@ -557,6 +659,8 @@ private struct EntryRow: View {
     let depth: Int
     let odd: Bool
     var compact = false
+    /// En el explorador de dos paneles: sin Permisos ni Propietario.
+    var narrow = false
     let open: () -> Void
     @Stored private var hover = false
     /// Hay filas arrastradas encima de esta carpeta.
@@ -591,13 +695,15 @@ private struct EntryRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(entry.isDirectory ? "—" : entry.size.map(RemoteBrowserView.bytes) ?? "?")
                 .frame(width: compact ? 70 : 90, alignment: .trailing)
-            if !compact {
+            if !compact, !narrow {
                 Text(entry.permissionString).frame(width: 104, alignment: .leading).padding(.leading, 14)
                     .foregroundStyle(SwiftUI.Color(t.dim))
                 Text([entry.owner, entry.group].compactMap { $0 }.joined(separator: ":")).lineLimit(1)
                     .frame(width: 120, alignment: .leading).padding(.trailing, 10).foregroundStyle(SwiftUI.Color(t.dim))
+            }
+            if !compact {
                 Text(entry.modified.map { Self.date.string(from: $0) } ?? "").frame(width: 136, alignment: .leading)
-                    .foregroundStyle(SwiftUI.Color(t.dim))
+                    .padding(.leading, narrow ? 14 : 0).foregroundStyle(SwiftUI.Color(t.dim))
             }
         }
         .font(t.mono(11.5))
@@ -670,14 +776,15 @@ private struct EntryRow: View {
 
 /// Soltar encima de la lista: archivos del Mac se suben a la carpeta abierta; filas del explorador se mueven a ella.
 private struct ListDrop: DropDelegate {
-    enum Kind { case upload, move }
+    enum Kind { case upload, move, copy }
 
     let browser: RemoteBrowser
     @Binding var kind: Kind?
     let upload: ([URL]) -> Void
 
     func dropEntered(info: DropInfo) {
-        kind = info.hasItemsConforming(to: [.netdeckEntries]) ? .move : .upload
+        guard info.hasItemsConforming(to: [.netdeckEntries]) else { kind = .upload; return }
+        kind = EntryDrag.source == browser.id ? .move : .copy
     }
 
     func dropExited(info: DropInfo) { kind = nil }

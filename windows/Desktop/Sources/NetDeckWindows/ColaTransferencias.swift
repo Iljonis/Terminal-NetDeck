@@ -82,6 +82,19 @@ final class ColaTransferencias: @unchecked Sendable {
         }
     }
 
+    /// Entre dos exploradores (el panel local y el servidor del explorador de dos paneles, o dos servidores), en
+    /// memoria. `nombres`: con qué nombre va cada uno (`TransferNames.plan`: «nombre 2» o nil, que se salta).
+    /// `alAcabar`: en el hilo de WinUI, bien, mal o cancelada (el destino vuelve a leer su carpeta).
+    func copiar(_ entries: [RemoteEntry], de src: any RemoteFileSystem, a dst: any RemoteFileSystem, carpeta dir: String,
+                nombres: [String: String?], alAcabar: @escaping () -> Void) {
+        let trabajo = TrabajoTransferencia(titulo: entries.count == 1 ? entries[0].name : L("\(entries.count) elementos"),
+                                           desde: src.label, hacia: "\(dst.label):\(dir)")
+        let verificar = verificar
+        lanzar(trabajo, alAcabar: alAcabar) { informe in
+            try await TransferRun.bridge(entries, from: src, to: dst, dir: dir, names: nombres, verify: verificar, report: informe)
+        }
+    }
+
     private func lanzar(_ trabajo: TrabajoTransferencia, alAcabar: (() -> Void)?,
                         _ cuerpo: @escaping @Sendable (TransferReport) async throws -> Void) {
         trabajos.insert(trabajo, at: 0)

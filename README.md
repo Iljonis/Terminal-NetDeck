@@ -12,7 +12,7 @@ y Nokia. En castellano o en inglés.
 [![Descargar para macOS](https://img.shields.io/badge/macOS-Terminal--NetDeck.dmg-ff2e88?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 [![Descargar para Windows](https://img.shields.io/badge/Windows-Setup.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-Versión actual: **[v1.2.0](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.0)** · macOS 15 o posterior
+Versión actual: **[v1.2.1](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.1)** · macOS 15 o posterior
 (Apple Silicon) · Windows 10 (2004) y Windows 11 x64 · código abierto (MIT)
 
 [![Última versión](https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?label=versi%C3%B3n&color=ff2e88)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
@@ -60,12 +60,21 @@ scripting completo: para eso están las macros, los botones y las listas de equi
 2. Autorízala una vez (no está notarizada): `sudo xattr -cr "/Applications/Terminal NetDeck.app"`.
 3. Ábrela: el asistente configura sesiones, tema, fuente, contraseñas y resaltado.
 
-**En Windows 10/11:** descarga `Terminal-NetDeck-1.2.0-Setup.exe` de la misma
+**En Windows 10/11:** descarga `Terminal-NetDeck-1.2.1-Setup.exe` de la misma
 [página](https://github.com/Iljonis/Terminal-NetDeck/releases/latest) y ejecútalo. Hay `.msi` y versión portable `.zip`
 (sin instalar ni ser administrador); los tres llevan dentro todo lo que necesitan. Detalles en [Windows](#windows).
 
 ¿Prefieres compilarla? `git clone https://github.com/Iljonis/Terminal-NetDeck.git && cd Terminal-NetDeck && ./install.sh`
 (macOS 15.6+ y Swift 6.2). Todos los detalles, en [Instalación](#instalación-y-primer-uso-en-macos-15-sequoia).
+
+## Novedades de 1.2.1
+
+- **Terminal de Windows:** cursor de bloque bien alineado, doble clic para elegir una palabra (una IP, una interfaz,
+  una ruta) y triple clic para la fila, y la selección ya no se queda pegada al ratón.
+- **Explorador SFTP/FTP de dos paneles, como FileZilla** (Mac y Windows): tus carpetas a la izquierda y el servidor a
+  la derecha. Con ← y →, arrastrando filas entre los paneles o con doble clic se copia lo elegido, también carpetas
+  enteras. Si algo ya existe, una sola pregunta: sustituir, mantener los dos o saltar. «Panel local» lo oculta y
+  recuerda la última carpeta de cada conexión.
 
 ## Novedades de 1.2.0
 

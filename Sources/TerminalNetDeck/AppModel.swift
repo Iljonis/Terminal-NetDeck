@@ -686,30 +686,72 @@ final class AppModel {
         }
     }
 
-    /// «Enviar a…»: de un explorador a la carpeta en la que está otro, de servidor a servidor (en memoria).
-    func send(_ entries: [RemoteEntry], from: RemoteBrowser, to: RemoteBrowser) {
-        guard let src = from.fs, let dst = to.fs, !entries.isEmpty else { return }
+    /// «Enviar a…», arrastrar de un explorador a otro y las flechas del explorador de dos paneles: a la carpeta `dir`
+    /// del otro (si no, en la que está), en memoria. Si algo ya existe allí, se pregunta una vez: sustituir, mantener
+    /// los dos («nombre 2») o saltar.
+    func send(_ entries: [RemoteEntry], from: RemoteBrowser, to: RemoteBrowser, dir: String? = nil) {
+        guard let src = from.fs, let dst = to.fs, !entries.isEmpty, from !== to else { return }
+        let dir = dir ?? to.path
         // (mismo servidor y misma carpeta: «sustituir» apartaría y borraría el original. Aviso rápido aquí; si se llega
         //  a la misma carpeta por otro camino —otro nombre del equipo, otro usuario, un enlace—, `SourceGuard` la para)
-        if from.route.target.host == to.route.target.host, from.route.target.port == to.route.target.port,
-           from.route.transport == to.route.transport, entries.contains(where: { RemotePath.parent($0.path) == to.path }) {
+        if from.isLocal == to.isLocal, from.route.target.host == to.route.target.host, from.route.target.port == to.route.target.port,
+           from.route.transport == to.route.transport, entries.contains(where: { RemotePath.parent($0.path) == dir }) {
             status = L("✗ Es la misma carpeta del mismo servidor: elige otra de destino")
             return
         }
-        let names = Set(to.entries.map(\.name))
-        let clash = entries.map(\.name).filter(names.contains)
-        let dir = to.path
+        let known = to.known(in: dir)?.map(\.name)
+        let names = entries.map(\.name)
         Task {
-            if !clash.isEmpty, !(await ThemedAlert.confirm(L("Ya existe en \(dir): \(clash.prefix(3).joined(separator: ", "))"),
-                                                           message: L("Se sustituirá lo que haya en el servidor de destino."),
-                                                           ok: L("Sustituir"), destructive: true)) {
+            // (soltado en una carpeta que no se ha leído: se lee ahora, para saber qué hay)
+            var there = known ?? []
+            if known == nil {
+                do { there = try await RemoteOps.withTimeout(RemoteOps.callTimeout) { try await dst.list(dir) }.map(\.name) } catch {
+                    status = "✗ \(error.localizedDescription)"
+                    return
+                }
+            }
+            let caseInsensitive = to.isLocal                 // (el disco del Mac no distingue mayúsculas)
+            let clash = TransferNames.clashes(names, existing: there, caseInsensitive: caseInsensitive)
+            guard let choice = await Self.askConflict(clash, in: dir) else { return }
+            // (mientras se preguntaba, alguno pudo desconectarse)
+            guard from.fs === src, to.fs === dst else { return }
+            let plan = TransferNames.plan(names, existing: there, choice: choice, caseInsensitive: caseInsensitive)
+            guard plan.values.contains(where: { $0 != nil }) else {
+                status = L("Nada que copiar: ya estaba todo en \(dir)")
                 return
             }
-            // (mientras se preguntaba, alguno pudo desconectarse o cambiar de carpeta)
-            guard from.fs === src, to.fs === dst, to.path == dir else { return }
-            transfers.bridge(entries, from: src, to: dst, dir: dir)
-            status = L("Copiando de «\(from.route.title)» a «\(to.route.title)»…")
+            transfers.bridge(entries, from: src, to: dst, dir: dir, names: plan)
+            status = L("Copiando de «\(from.title)» a «\(to.title)»…")
         }
+    }
+
+    /// Lo que ya existe en el destino: sustituir, mantener los dos o saltar (sin choques, sustituir sin preguntar;
+    /// nil: cancelado).
+    private static func askConflict(_ clash: [String], in dir: String) async -> ConflictChoice? {
+        guard !clash.isEmpty else { return .replace }
+        let r = await ThemedAlert.run(L("Ya existe en \(dir): \(clash.prefix(3).joined(separator: ", "))"),
+                                      message: L("Sustituir, copiar con otro nombre («nombre 2») o saltar los que ya están."),
+                                      buttons: [L("Sustituir"), L("Mantener los dos"), L("Saltar"), L("Cancelar")], destructive: 0)
+        let choices: [ConflictChoice] = [.replace, .keepBoth, .skip]      // (el 4.º botón, «Cancelar»: nil)
+        return choices.indices.contains(r.button) ? choices[r.button] : nil
+    }
+
+    /// El panel local de una pestaña SFTP/FTP (se crea la primera vez que se ve, en la última carpeta usada con esa
+    /// conexión; al cambiar de carpeta, se recuerda).
+    @discardableResult
+    func localBrowser(for s: TerminalSession) -> RemoteBrowser {
+        if let b = s.localBrowser { return b }
+        let key = SFTPPanel.key(for: s.route)
+        let b = RemoteBrowser(localStart: core.panelStore.localFolder(for: key), model: self)
+        if ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil {
+            b.onNavigate = { [weak core] path in
+                do { try core?.panelStore.setLocalFolder(path, for: key) } catch {
+                    ErrorLog.error("panel-sftp", "no se ha podido guardar la carpeta local: \(error.localizedDescription)")
+                }
+            }
+        }
+        s.localBrowser = b
+        return b
     }
 
     /// Refresca (una vez cada uno) los exploradores de ese servidor que enseñan alguna de esas carpetas, en cualquier ventana.
@@ -880,6 +922,7 @@ final class AppModel {
             return self.askpassEnvironment(for: s)
         }
         s.browser?.retarget(self)
+        s.localBrowser?.retarget(self)
         s.sidePanel?.retarget(self)
     }
 

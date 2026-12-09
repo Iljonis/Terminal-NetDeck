@@ -167,14 +167,25 @@ final class PestanaTerminal: TerminalDelegate {
         terminal.getScrollInvariantLine(row: terminal.buffer.totalLinesTrimmed + historialFila + fila)
     }
 
+    /// Una fila de pantalla como la piden `BlockSelection` y `WordSelection`: el texto y el ancho de cada celda.
+    func filaConAnchos(_ row: Int) -> (text: String, cellWidths: [Int]) {
+        guard let linea = lineaVisible(row) else { return ("", []) }
+        return (linea.textoWindows, (0..<terminal.cols).map { Int(linea[$0].width) })
+    }
+
+    /// El carácter bajo el cursor y las columnas que ocupa, para pintarlo invertido dentro del bloque del cursor.
+    func celdaCursor() -> (texto: String, columnas: Int) {
+        let punto = terminal.getCursorLocation()
+        guard punto.x >= 0, punto.x < terminal.cols, let linea = lineaVisible(punto.y) else { return (" ", 1) }
+        let celda = linea[punto.x]
+        let letra = celda.getCharacter()
+        return (letra == "\u{0}" ? " " : String(letra), max(1, Int(celda.width)))
+    }
+
     func textoSeleccion(desde: (row: Int, col: Int), hasta: (row: Int, col: Int), rectangular: Bool) -> String {
         if rectangular {
             let bloque = BlockSelection(from: desde, to: hasta)
-            let pantalla = (0..<terminal.rows).map { row -> (text: String, cellWidths: [Int]) in
-                guard let linea = lineaVisible(row) else { return ("", []) }
-                return (linea.textoWindows, (0..<terminal.cols).map { Int(linea[$0].width) })
-            }
-            return bloque.text(of: pantalla)
+            return bloque.text(of: (0..<terminal.rows).map(filaConAnchos))
         }
         let (a, b) = desde <= hasta ? (desde, hasta) : (hasta, desde)
         return terminal.getText(start: Position(col: a.col, row: historialFila + a.row),

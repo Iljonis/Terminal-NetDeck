@@ -12,7 +12,7 @@ or Spanish.
 [![Download for macOS](https://img.shields.io/badge/macOS-Terminal--NetDeck.dmg-ff2e88?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 [![Download for Windows](https://img.shields.io/badge/Windows-Setup.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-Current version: **[v1.2.0](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.0)** · macOS 15 or later
+Current version: **[v1.2.1](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.1)** · macOS 15 or later
 (Apple silicon) · Windows 10 (2004) and Windows 11 x64 · open source (MIT)
 
 [![Latest release](https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?label=version&color=ff2e88)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
@@ -60,12 +60,21 @@ scripting language: macros, buttons and device lists cover that ground.
 2. Allow it once (it isn't notarized): `sudo xattr -cr "/Applications/Terminal NetDeck.app"`.
 3. Open it: the setup assistant configures sessions, theme, font, passwords and highlighting.
 
-**On Windows 10/11:** download `Terminal-NetDeck-1.2.0-Setup.exe` from the same
+**On Windows 10/11:** download `Terminal-NetDeck-1.2.1-Setup.exe` from the same
 [page](https://github.com/Iljonis/Terminal-NetDeck/releases/latest) and run it. There's also an `.msi` and a portable
 `.zip` (no install, no administrator rights); all three carry everything they need. Details in [Windows](#windows).
 
 Rather build it? `git clone https://github.com/Iljonis/Terminal-NetDeck.git && cd Terminal-NetDeck && ./install.sh`
 (macOS 15.6+ and Swift 6.2). Full details in [Installation](#installation--first-run-on-macos-15-sequoia).
+
+## New in 1.2.1
+
+- **Windows terminal:** a properly aligned block cursor, double-click to select a word (an IP, an interface, a path)
+  and triple-click for the row, and the selection no longer sticks to the mouse.
+- **Two-pane SFTP/FTP explorer, like FileZilla** (Mac and Windows): your folders on the left and the server on the
+  right. ← and →, dragging rows between the panes or double-clicking copy the selection, whole folders too. If
+  something already exists, one question: replace, keep both or skip. «Local pane» hides it and remembers the last
+  folder used with each connection.
 
 ## New in 1.2.0
 

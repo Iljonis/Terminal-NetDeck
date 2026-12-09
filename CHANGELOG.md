@@ -18,6 +18,22 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   into the status bar. Terminal output, tab switching and panel widths are never animated. Everything respects
   macOS «Reduce motion» (fades only, no movement). Windows to follow.
 
+## [1.2.1] - 2026-12-09
+
+### Fixed
+
+- Windows terminal: the cursor is a block aligned to its cell (with the letter in the background colour; only an
+  outline in the inactive pane of a split), double-click selects the word (a whole IP, interface, MAC or path) and
+  triple-click the row, and a drag no longer sticks to the mouse when the button release is lost.
+
+### Added
+
+- SFTP/FTP explorer with two panes, like FileZilla, on the Mac and Windows: your computer's folders on the left and the
+  server on the right. ← and → copy the selection (whole folders too), and so do dragging rows between the panes and
+  double-clicking a file. If something already exists, one question: replace, keep both («name 2») or skip. Deleting
+  in the local pane moves to the Trash / Recycle Bin. The local pane can be hidden with «Local pane» and remembers
+  the last folder used with each connection.
+
 ## [1.2.0] - 2026-11-30
 
 ### Added
@@ -276,7 +292,8 @@ Paths shown with `~`, private permissions (0700/0600) for the app's data, and do
 First public release: background update checks (never installs without a click), standard `.dmg` install and
 rejection of names, hosts and users starting with `-`.
 
-[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.0.1...v1.1.0
