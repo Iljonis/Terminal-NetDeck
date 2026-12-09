@@ -10,6 +10,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-09
+
 ### Added
 
 - SFTP/FTP explorer with two panes, like FileZilla, on the Mac and Windows: your computer's folders on the left and the
@@ -276,7 +278,8 @@ Paths shown with `~`, private permissions (0700/0600) for the app's data, and do
 First public release: background update checks (never installs without a click), standard `.dmg` install and
 rejection of names, hosts and users starting with `-`.
 
-[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.0.1...v1.1.0
