@@ -382,6 +382,8 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     @ObservationIgnored var browser: RemoteBrowser?
     /// El explorador SFTP al lado del terminal (pestañas ssh); nil hasta que se abre la primera vez.
     var sidePanel: SFTPSidePanel?
+    /// SFTP/FTP: el panel local (las carpetas del Mac, a la izquierda del explorador); nil hasta que se ve.
+    var localBrowser: RemoteBrowser?
     /// Con explorador: se ve la consola en vez de la vista gráfica.
     var showConsole = false
     /// La consola ya ha arrancado (en SFTP espera a que se pida; así no se conecta dos veces).
@@ -581,6 +583,7 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
         gate.abortAll()
         hopTask?.cancel()
         browser?.shutdown()
+        localBrowser?.shutdown()
         sidePanel?.close()
         process?.terminate()
         serialPort?.close()

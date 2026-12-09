@@ -3,6 +3,16 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
+## Sin publicar
+
+### Añadido
+
+- **Explorador SFTP/FTP de dos paneles, como FileZilla y como el Mac:** a la izquierda las carpetas de este equipo (con
+  las unidades en «Este equipo») y a la derecha el servidor. ← y → copian lo elegido (también carpetas enteras), igual
+  que arrastrar filas de un panel al otro y el doble clic en un archivo. Si algo ya existe, una sola pregunta:
+  sustituir, mantener los dos («nombre 2») o saltar. Borrar en el panel local lleva a la papelera. «Panel local» lo
+  oculta y se recuerda, igual que la última carpeta local de cada conexión.
+
 ## 1.2.0 - 2026-11-30
 
 ### Añadido

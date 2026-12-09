@@ -54,24 +54,46 @@ final class RemoteBrowser {
     /// «Editar»: lo bajado para editar y su subida al guardarlo.
     @ObservationIgnored private(set) var edits: RemoteEdits?
 
+    /// El panel local del explorador de dos paneles: las carpetas del Mac (sin conexión ni edición remota).
+    let local: LocalFileSystem?
+    /// Se ha abierto otra carpeta (el panel local la recuerda para esa conexión).
+    @ObservationIgnored var onNavigate: ((String) -> Void)?
+
     init(route: ConnectionRoute, model: AppModel) {
         self.route = route
         self.model = model
+        local = nil
         edits = RemoteEdits(browser: self)
     }
+
+    /// El panel local, empezando en `start` (la última carpeta usada con esa conexión) o en Descargas.
+    init(localStart start: String?, model: AppModel) {
+        route = ConnectionRoute.local()
+        self.model = model
+        local = LocalFileSystem(start: start)
+        edits = nil
+    }
+
+    var isLocal: Bool { local != nil }
+    /// Cómo se nombra en los avisos: «Este Mac» o el de la pestaña.
+    var title: String { local?.label ?? route.title }
 
     /// Su pestaña ha pasado a otra ventana: los avisos y el Llavero, de ésa (la conexión sigue).
     func retarget(_ m: AppModel) { model = m }
 
     var isFTP: Bool { route.transport == .ftp }
     var user: String { model.map { FTPLogin.user(route, sessions: $0.sessions) } ?? route.target.user ?? AppPaths.userName }
-    var label: String { "\(route.transport.label) \(user)@\(route.target.host)" }
+    var label: String { local?.label ?? "\(route.transport.label) \(user)@\(route.target.host)" }
 
     // MARK: conexión
 
     func connect() {
         guard state != .connecting, state != .connected else { return }
-        if isFTP { connectFTP(password: nil, save: nil) } else { connectSFTP() }
+        if let local {
+            connectionGeneration &+= 1
+            let generation = connectionGeneration
+            connectTask = Task { try? await connected(local, generation: generation) }
+        } else if isFTP { connectFTP(password: nil, save: nil) } else { connectSFTP() }
     }
 
     func reconnect() {
@@ -226,6 +248,10 @@ final class RemoteBrowser {
         if ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] != nil,
            let d = ProcessInfo.processInfo.environment["NETDECK_SFTP_DIR"] { home = d }    // (capturas)
         state = .connected
+        if let local {
+            await go(local.start, record: false)
+            return
+        }
         DebugLog.log("explorador", "«\(route.title)» conectado en \(home)")
         await go(home, record: false)
     }
@@ -255,6 +281,7 @@ final class RemoteBrowser {
             let list = try await fs.list(p)
             guard !Task.isCancelled, connectionGeneration == generation, self.fs === fs else { return }
             if record { history.visit(from: path, to: p) }
+            if path != p { onNavigate?(p) }
             path = p
             entries = Self.forSnapshot(list)
             selection = []
@@ -569,8 +596,10 @@ final class TransferCenter {
 
     func clearFinished() { jobs.removeAll { $0.finished } }
 
-    /// Entre dos servidores (o el mismo): lectura y escritura a la vez, en memoria; nada pasa por el disco del Mac.
-    func bridge(_ entries: [RemoteEntry], from src: any RemoteFileSystem, to dst: any RemoteFileSystem, dir: String) {
+    /// Entre dos servidores (o el mismo, o el panel local y un servidor): lectura y escritura a la vez, en memoria; nada
+    /// pasa por el disco del Mac. `names`: con qué nombre va cada uno (`TransferNames.plan`; nil, se salta).
+    func bridge(_ entries: [RemoteEntry], from src: any RemoteFileSystem, to dst: any RemoteFileSystem, dir: String,
+                names: [String: String?] = [:]) {
         let job = TransferJob(title: entries.count == 1 ? entries[0].name : L("\(entries.count) elementos"),
                               from: src.label, to: "\(dst.label):\(dir)")
         let verify = verify()
@@ -578,7 +607,7 @@ final class TransferCenter {
         run(job, destination: (dst, dir)) { job in
             var report = job.report
             report.between = { await shown.tick() }
-            try await TransferRun.bridge(entries, from: src, to: dst, dir: dir, verify: verify, report: report)
+            try await TransferRun.bridge(entries, from: src, to: dst, dir: dir, names: names, verify: verify, report: report)
         }
     }
 

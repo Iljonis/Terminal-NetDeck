@@ -20,6 +20,20 @@ final class AppCore {
     let transfers = TransferCenter()
     /// Visible y ancho del explorador lateral de cada sesión (panel-sftp.json).
     @ObservationIgnored var panelStore = SFTPPanelStore()
+    /// El panel local del explorador SFTP/FTP (las carpetas del Mac a la izquierda): se ve o no, en todas las pestañas.
+    /// En las capturas, sólo en la de los dos paneles (las demás hacen clic donde estaba el explorador solo).
+    var localPaneVisible: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        if env["NETDECK_SNAPSHOT"] != nil { return env["NETDECK_SNAPSHOT_ACTION"] == "explorador:local" }
+        return SFTPPanelStore().local.visible
+    }() {
+        didSet {
+            guard ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil else { return }
+            do { try panelStore.setLocal(visible: localPaneVisible) } catch {
+                ErrorLog.error("panel-sftp", "no se ha podido guardar el panel local: \(error.localizedDescription)")
+            }
+        }
+    }
     /// ★ favoritas y ↻ recientes: los mismos archivos que NetDeck (~/.config/netdeck/favoritas, recientes).
     var favorites: [String] = []
     var recents: [String] = []
@@ -323,9 +337,12 @@ final class AppCore {
         allTabs.compactMap { s in (s.browser ?? s.sidePanel?.browser).map { (s, $0) } }
     }
 
+    /// Los de `allBrowsers` y los paneles locales de las pestañas SFTP/FTP (para refrescar y arrastrar entre ellos).
+    var everyBrowser: [RemoteBrowser] { allBrowsers.map(\.1) + allTabs.compactMap(\.localBrowser) }
+
     /// Refresca (una vez cada uno) los exploradores de ese servidor que enseñan alguna de esas carpetas.
     func refreshBrowsers(showing dirs: Set<String>, of fs: any RemoteFileSystem, except: RemoteBrowser? = nil) {
-        for (_, b) in allBrowsers where b !== except && dirs.contains(where: { b.shows($0, of: fs) }) { b.refresh() }
+        for b in everyBrowser where b !== except && dirs.contains(where: { b.shows($0, of: fs) }) { b.refresh() }
     }
 
     /// El tema para la interfaz, con la letra elegida en Ajustes → Fuentes (si no, la del tema).
