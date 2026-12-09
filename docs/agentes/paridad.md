@@ -37,7 +37,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Pestañas: arrastre, mover entre ventanas, devolver | 🟡 | Windows reordena y separa; falta mover a una ventana abierta |
 | Reabrir pestañas y ventanas, posición de ventana | ❌ | `OpenWindows` y `WindowPlacement` ya en el núcleo ⚙️ |
 | Aviso al cerrar con conexiones abiertas | ❌ | Regla pura por extraer (`CloseGuard`) |
-| Menú contextual del terminal, selección por palabra o línea, reporte de ratón | ❌ | Selección y decisión de clic, por extraer al núcleo |
+| Menú contextual del terminal, selección por palabra o línea, reporte de ratón | 🟡 | Windows ya hace doble clic (palabra, `WordSelection` ⚙️) y triple clic (fila) con `ClickCounter` ⚙️; faltan el menú contextual y el reporte de ratón |
 | Efecto CRT en la portada | ❌ | Windows aún no tiene la portada (`Welcome` del Mac); el ajuste llega con ella. El trazo fino, en «Distinto a propósito» |
 | Gestión de grupos (renombrar, quitar, contraseña de grupo, reordenar) | ❌ | `SessionFile.move` ya en el núcleo ⚙️; el resto, por extraer |
 | Exportar sesiones JSON/CSV | ⚙️ | `SessionExport` |

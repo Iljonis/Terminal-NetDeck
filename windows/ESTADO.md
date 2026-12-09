@@ -1,3 +1,22 @@
+## 2026-12-01 · Mac · Terminal de Windows: cursor, doble clic y selección atascada (sin compilar en Windows)
+
+- **Cursor desalineado y difícil de leer** (avisado por usuarios): era una raya de 2 px pegada a la letra. Dos causas de que no
+  cuadrara: el ancho de celda se medía con 16 «M» y WinUI redondea `desiredSize` al píxel, así que el error se acumulaba columna a
+  columna (ahora 256 «M»); y con `LineStackingStrategy` por defecto (`MaxHeight`) `lineHeight` es sólo un mínimo, así que las filas
+  podían medir más que la celda y el texto se separaba del cursor hacia abajo (ahora `.blockLineHeight` en el texto y el cursor).
+  El cursor pasa a bloque como en macOS, con el carácter debajo en el color del fondo (`PestanaTerminal.celdaCursor`), y sólo el
+  contorno en el panel no activo de una división.
+- **Doble clic no hacía nada:** no había código. Doble clic elige la palabra (`WordSelection` en el núcleo, con tests: una IP, una
+  interfaz, una MAC o una ruta salen enteras, sin el punto final) y triple clic la fila. WinUI no da el número de clics:
+  `ClickCounter` (núcleo) los cuenta con `GetDoubleClickTime`. Respetan «Copiar al seleccionar».
+- **Selección que se quedaba pegada al ratón:** si la suelta del botón no llegaba (fuera de la ventana o captura perdida), el
+  arrastre seguía activo. Ahora `pointerMoved` comprueba que el botón siga pulsado y, si no, cierra el arrastre; la pérdida de
+  captura también lo cierra (y copia si toca).
+- La selección sale de `VistaTerminal` a `SeleccionTerminal.swift` (la clase pasaba el límite de SwiftLint).
+- **Sin verificar:** no compilado en Windows (los nombres de la API de WinUI se han comprobado en los bindings fijados de
+  swift-winui). Falta probar en pantalla: cursor en columnas altas (100+) y con interlineado distinto de 1, doble y triple clic,
+  Alt + arrastre, soltar fuera de la ventana y «Copiar al seleccionar».
+
 ## 2026-11-30 · Mac · Explorador de Windows: transferencias, selección múltiple, árbol y contraseña FTP (sin compilar en Windows)
 
 - **Núcleo (con tests en `TransferRunTests.swift`):** lo que hacía la app del Mac sale a `Sources/NetDeckCore/Remote/TransferRun.swift`
