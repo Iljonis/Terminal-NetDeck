@@ -3,7 +3,13 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
-## Sin publicar
+## 1.2.1 - 2026-12-09
+
+### Corregido
+
+- **Terminal:** el cursor es un bloque alineado con su celda, con la letra en el color del fondo (sólo contorno en el
+  panel no activo de una división); doble clic elige la palabra (una IP, interfaz, MAC o ruta enteras) y triple clic
+  la fila; y el arrastre ya no se queda pegado al ratón si se pierde la suelta del botón.
 
 ### Añadido
 

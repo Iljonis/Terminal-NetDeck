@@ -2,7 +2,6 @@ import Foundation
 import NetDeckCore
 import WinSDK
 import struct UWP.FontWeight
-import struct WindowsFoundation.Point
 import struct WindowsFoundation.Size
 import WinUI
 
@@ -14,13 +13,11 @@ final class VistaTerminal {
     private let fondos = Canvas()
     private let cursorLayer = Canvas()
     private let contenidoTerminal = Grid()
-    private let fondoSeleccion = Canvas()
-    private var desde: (row: Int, col: Int)?
-    private var hasta: (row: Int, col: Int)?
-    private var arrastrandoSeleccion = false
-    private var seleccionRectangular = false
+    private let seleccion = SeleccionTerminal()
     var alActivar: (() -> Void)?
     private let caret = Border()
+    /// El carácter bajo el cursor, en el color del fondo, para que se siga leyendo dentro del bloque (como en macOS).
+    private let caretTexto = TextBlock()
     private let rec = Button()
     private var logVisible: URL?
     /// El ● de REC y lo que lo hace parpadear mientras se graba.
@@ -37,17 +34,16 @@ final class VistaTerminal {
     private var ruedaPendiente = 0
     private weak var tab: PestanaTerminal?
     var alDesplazar: (() -> Void)?
-    var copiarAlSeleccionar = false
-    var tieneSeleccion: Bool {
-        guard let desde, let hasta else { return false }
-        return desde != hasta
+    var copiarAlSeleccionar: Bool {
+        get { seleccion.copiarAlSeleccionar }
+        set { seleccion.copiarAlSeleccionar = newValue }
     }
+    var tieneSeleccion: Bool { seleccion.tieneSeleccion }
     private var cellWidth = 8.25
     private var cellHeight = 19.0
     private var fuenteActual = ""
     private var tamanoActual = 0.0
     private var interlineadoActual = 0.0
-    private var colorSeleccion: RGB?
     var columnas: Int { max(2, Int((surface.actualWidth - 22) / cellWidth)) }
     var filas: Int { max(2, Int((surface.actualHeight - 16) / cellHeight)) }
     private var pintado: [[SegmentoColor]]?
@@ -58,12 +54,12 @@ final class VistaTerminal {
         let layers = Grid()
         fondos.isHitTestVisible = false
         cursorLayer.isHitTestVisible = false
-        caret.width = 2
+        caretTexto.isHitTestVisible = false
+        caret.child = caretTexto
         cursorLayer.children.append(caret)
         contenidoTerminal.margin = Thickness(left: 10, top: 8, right: 12, bottom: 8)
         contenidoTerminal.children.append(fondos)
-        fondoSeleccion.isHitTestVisible = false
-        contenidoTerminal.children.append(fondoSeleccion)
+        contenidoTerminal.children.append(seleccion.capa)
         contenidoTerminal.children.append(screen)
         contenidoTerminal.children.append(cursorLayer)
         layers.children.append(contenidoTerminal)
@@ -80,7 +76,9 @@ final class VistaTerminal {
             ruedaPendiente %= 120
             desplazar(tab.historialFila - pasos * 3)
         }
-        configurarSeleccion()
+        seleccion.alPulsar = { [weak self] in self?.alActivar?() }
+        seleccion.colorTema = { [weak self] in self?.estiloRegistro.tema.selection }
+        seleccion.conectar(surface: surface, contenido: contenidoTerminal)
         rec.horizontalAlignment = .right
         rec.verticalAlignment = .top
         rec.margin = Thickness(left: 0, top: 5, right: 20, bottom: 0)
@@ -102,32 +100,40 @@ final class VistaTerminal {
         // avisa como el Mac: «no está instalada: se usa Cascadia Mono»).
         let familiaWindows = ["Menlo", "Monaco", "SF Mono"].contains(familia) ? "Cascadia Mono" : familia
         let fuente = FontFamily(familiaWindows == "Cascadia Mono" ? familiaWindows : familiaWindows + ", Cascadia Mono")
+        // El ancho de celda sale de una tira larga: WinUI redondea `desiredSize` al píxel y, medido con pocas letras,
+        // ese redondeo se acumulaba columna a columna y el cursor, la selección y los fondos acababan desplazados.
+        let muestra = 256
         let medidor = TextBlock()
         medidor.fontFamily = fuente
         medidor.fontSize = tamano
-        medidor.text = String(repeating: "M", count: 16)
-        try? medidor.measure(Size(width: 1000, height: 200))
-        let medida = Double(medidor.desiredSize.width) / 16
+        medidor.text = String(repeating: "M", count: muestra)
+        try? medidor.measure(Size(width: 100_000, height: 1000))
+        let medida = Double(medidor.desiredSize.width) / Double(muestra)
         let alto = (tamano * 19 / 15 * interlineado).rounded()
         cellSize(width: medida > 0 ? medida : 8.25 * tamano / 15, height: alto)
-        screen.fontFamily = fuente
-        screen.fontSize = tamano
-        screen.lineHeight = alto
+        // Con el modo por defecto (MaxHeight) `lineHeight` es sólo un mínimo y cada fila podía medir más que la
+        // celda: el texto se iba separando del cursor hacia abajo. Así cada fila mide exactamente `alto`.
+        for texto in [screen, caretTexto] {
+            texto.fontFamily = fuente
+            texto.fontSize = tamano
+            texto.lineHeight = alto
+            texto.lineStackingStrategy = .blockLineHeight
+        }
     }
 
     func aplicarSeleccion(_ color: RGB?) {
-        guard color != colorSeleccion else { return }
-        colorSeleccion = color
-        pintarSeleccion()
+        seleccion.color = color
     }
 
     func cellSize(width: Double, height: Double) {
         if width != cellWidth || height != cellHeight {
             invalidate()
-            limpiarSeleccion()
+            seleccion.limpiar()
         }
         cellWidth = width
         cellHeight = height
+        seleccion.anchoCelda = width
+        seleccion.altoCelda = height
     }
 
     func invalidate() {
@@ -138,19 +144,15 @@ final class VistaTerminal {
     func render(_ tab: PestanaTerminal?, palette: PaletaTerminal?, cursorActive: Bool, brush: (RGB) -> SolidColorBrush) {
         if self.tab !== tab {
             self.tab = tab
+            seleccion.tab = tab
             ruedaPendiente = 0
-            limpiarSeleccion()
+            seleccion.limpiar()
             invalidate()
         }
         actualizarBarra()
         marcarRegistro(tab?.archivoRegistro)
-        if cursorActive, let tab, !tab.closed, !tab.viendoHistorial, tab.cursorVisible, let palette {
-            let punto = tab.terminal.getCursorLocation()
-            Canvas.setLeft(caret, Double(min(punto.x, tab.terminal.cols - 1)) * cellWidth)
-            Canvas.setTop(caret, Double(punto.y) * cellHeight)
-            caret.height = cellHeight
-            caret.background = brush(palette.cursor)
-            caret.visibility = .visible
+        if let tab, !tab.closed, !tab.viendoHistorial, tab.cursorVisible, let palette {
+            pintarCursor(tab, palette: palette, activo: cursorActive, brush: brush)
         } else {
             caret.visibility = .collapsed
         }
@@ -197,6 +199,32 @@ final class VistaTerminal {
             }
         }
     }
+
+    /// Cursor de bloque como en macOS: relleno con el carácter invertido en el panel activo y sólo el contorno en los
+    /// demás paneles de una división (antes era una raya de 2 px pegada a la letra, difícil de ver y de leer).
+    private func pintarCursor(_ tab: PestanaTerminal, palette: PaletaTerminal, activo: Bool,
+                              brush: (RGB) -> SolidColorBrush) {
+        let punto = tab.terminal.getCursorLocation()
+        let celda = tab.celdaCursor()
+        let columna = min(max(0, punto.x), tab.terminal.cols - 1)
+        Canvas.setLeft(caret, Double(columna) * cellWidth)
+        Canvas.setTop(caret, Double(punto.y) * cellHeight)
+        caret.width = Double(min(celda.columnas, tab.terminal.cols - columna)) * cellWidth
+        caret.height = cellHeight
+        if activo {
+            caret.background = brush(palette.cursor)
+            caret.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
+            caretTexto.text = celda.texto
+            caretTexto.foreground = brush(palette.fondo)
+        } else {
+            caret.background = nil
+            caret.borderBrush = brush(palette.cursor)
+            caret.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
+            caretTexto.text = ""
+        }
+        caret.visibility = .visible
+    }
+
     private func vestirRegistro() {
         indicadorHistorial.background = estiloRegistro.apagado
         // (el punto del Mac, de 8 y con su halo: el color de error entero, radio 4; parpadea con `parpadear`)
@@ -310,83 +338,13 @@ final class VistaTerminal {
     }
 
     private func desplazar(_ fila: Int) {
-        limpiarSeleccion()
+        seleccion.limpiar()
         tab?.irAlHistorial(fila)
         alDesplazar?()
     }
 
-    private func configurarSeleccion() {
-        surface.pointerPressed.addHandler { [weak self] _, args in
-            guard let self, let args, let punto = try? args.getCurrentPoint(contenidoTerminal),
-                  punto.properties.isLeftButtonPressed else { return }
-            alActivar?()
-            limpiarSeleccion()
-            seleccionRectangular = GetKeyState(Int32(VK_MENU)) < 0
-            guard let celda = celda(en: punto.position) else { return }
-            desde = celda
-            hasta = celda
-            arrastrandoSeleccion = true
-            _ = try? surface.capturePointer(args.pointer)
-            args.handled = true
-        }
-        surface.pointerMoved.addHandler { [weak self] _, args in
-            guard let self, arrastrandoSeleccion, let args,
-                  let punto = try? args.getCurrentPoint(contenidoTerminal) else { return }
-            hasta = celda(en: punto.position)
-            pintarSeleccion()
-        }
-        surface.pointerReleased.addHandler { [weak self] _, args in
-            guard let self, arrastrandoSeleccion, let args else { return }
-            arrastrandoSeleccion = false
-            try? surface.releasePointerCapture(args.pointer)
-            if copiarAlSeleccionar { copiarSeleccion() }
-            args.handled = true
-        }
-        surface.pointerCaptureLost.addHandler { [weak self] _, _ in self?.arrastrandoSeleccion = false }
-    }
-
-    private func celda(en punto: Point) -> (row: Int, col: Int)? {
-        guard let tab else { return nil }
-        let y = Int((Double(punto.y) / cellHeight).rounded(.down))
-        let x = Double(punto.x) / cellWidth
-        let col = Int(seleccionRectangular ? x.rounded(.down) : x.rounded())
-        let limite = tab.terminal.cols - (seleccionRectangular ? 1 : 0)
-        return (min(max(0, y), tab.terminal.rows - 1), min(max(0, col), limite))
-    }
-
-    private func limpiarSeleccion() {
-        desde = nil
-        hasta = nil
-        arrastrandoSeleccion = false
-        fondoSeleccion.children.clear()
-    }
-
-    private func pintarSeleccion() {
-        fondoSeleccion.children.clear()
-        guard tieneSeleccion, let desde, let hasta, let tab else { return }
-        let (a, b) = desde <= hasta ? (desde, hasta) : (hasta, desde)
-        let bloque = BlockSelection(from: a, to: b)
-        let pincel = EstiloMac.pincel(colorSeleccion ?? estiloRegistro.tema.selection, alfa: 0.7)
-        for fila in a.row...b.row {
-            let inicio = seleccionRectangular ? bloque.cols.lowerBound : (fila == a.row ? a.col : 0)
-            let fin = seleccionRectangular ? bloque.cols.upperBound + 1 : (fila == b.row ? b.col : tab.terminal.cols)
-            guard fin > inicio else { continue }
-            let marca = Border()
-            marca.width = Double(fin - inicio) * cellWidth
-            marca.height = cellHeight
-            marca.background = pincel
-            Canvas.setLeft(marca, Double(inicio) * cellWidth)
-            Canvas.setTop(marca, Double(fila) * cellHeight)
-            fondoSeleccion.children.append(marca)
-        }
-    }
-
     @discardableResult
-    func copiarSeleccion() -> Bool {
-        guard tieneSeleccion, let desde, let hasta, let tab else { return false }
-        let texto = tab.textoSeleccion(desde: desde, hasta: hasta, rectangular: seleccionRectangular)
-        return Self.escribirPortapapeles(texto)
-    }
+    func copiarSeleccion() -> Bool { seleccion.copiar() }
 
     @discardableResult
     static func escribirPortapapeles(_ texto: String) -> Bool {
