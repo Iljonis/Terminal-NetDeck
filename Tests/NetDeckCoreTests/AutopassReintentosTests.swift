@@ -183,7 +183,7 @@ private final class AlmacenAutopassDemorado: CredentialStore, @unchecked Sendabl
     func continuar() { condition.lock(); permitido = true; condition.broadcast(); condition.unlock() }
 
     private func esperarSiHaceFalta(_ demorar: Bool) {
-        let limite = Date().addingTimeInterval(2)
+        let limite = Date().addingTimeInterval(PlazosDePrueba.guardaDeSeguridad)
         while demorar && !permitido {
             if !condition.wait(until: limite) { break }
         }
