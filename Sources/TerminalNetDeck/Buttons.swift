@@ -146,9 +146,6 @@ struct ButtonFillSheet: View {
     @Environment(\.theme) private var t
     @Stored private var values: [String: String] = [:]
 
-    static let interface = try! NSRegularExpression(pattern: #"(?i)\b(?:(?:xe|ge|et|mge|ae|irb|lo)-\d+(?:/\d+)*(?:\.\d+)?|(?:\d+|x|xx|ten|twenty five|forty|hundred)?g(?:ig(?:abit)?)?e?(?:thernet)?\d+(?:/\d+)+(?:\.\d+)?|(?:gi|te|tw|fo|hu|xg|ge|fa|eth|xge|mge|25ge|100ge|10ge|40ge)\d+(?:/\d+)+(?:\.\d+)?|eth-trunk\d+(?:\.\d+)?|vlanif\d+|bundle-ether\d+(?:\.\d+)?|port-channel\d+|ae\d+(?:\.\d+)?)\b"#)
-    static let ip = try! NSRegularExpression(pattern: #"\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?\b"#)
-
     var body: some View {
         let b = model.pendingButton
         VStack(alignment: .leading, spacing: 14) {
@@ -192,41 +189,14 @@ struct ButtonFillSheet: View {
         model.runButton(b, values: filled)
     }
 
-    /// Lo copiado (si encaja), lo de la pantalla y lo usado otras veces, según el nombre del hueco.
+    /// Lo copiado (si encaja), lo de la pantalla y lo usado otras veces, según el nombre del hueco (`ButtonHoles`).
     private func suggestions(for name: String) -> [String] {
-        let n = name.lowercased()
-        let wantsIP = ["ip", "peer", "vecino", "neighbor", "next", "gw", "gateway", "destino", "host", "prefijo", "red"]
-            .contains { n.hasPrefix($0) || n.contains("_\($0)") || n.contains("-\($0)") }
-        let wantsIf = ["int", "if", "puerto", "port", "eth", "ge", "xe", "trunk"].contains { n.hasPrefix($0) }
-        var regs: [NSRegularExpression] = wantsIP ? [Self.ip] : (wantsIf ? [Self.interface] : [Self.interface, Self.ip])
-        if !wantsIP, !wantsIf, n.contains("vlan") { regs = [] }
-        var out: [String] = []
-        if let clip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !clip.isEmpty, clip.count < 60, !clip.contains("\n"),
-           regs.isEmpty || regs.contains(where: { $0.firstMatch(in: clip, range: NSRange(clip.startIndex..., in: clip)) != nil }) {
-            out.append(clip)
-        }
-        if let s = model.current {
-            let text = s.lines(from: max(0, s.cursorRow - 300)).joined(separator: "\n")
-            for r in regs {
-                for m in r.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
-                    if let rr = Range(m.range, in: text) { out.append(String(text[rr])) }
-                }
-            }
-        }
-        out += UserDefaults.standard.stringArray(forKey: "hueco.\(n)") ?? []
-        var seen = Set<String>()
-        return out.filter { seen.insert($0).inserted }.prefix(15).map { $0 }
+        let screen = model.current.map { s in s.lines(from: max(0, s.cursorRow - 300)).joined(separator: "\n") } ?? ""
+        return ButtonHoles.suggestions(for: name, clipboard: NSPasteboard.general.string(forType: .string),
+                                       screen: screen, remembered: ButtonHoles.remembered(name))
     }
 
-    static func remember(_ name: String, _ v: String) {
-        guard !v.isEmpty else { return }
-        let k = "hueco.\(name.lowercased())"
-        var l = UserDefaults.standard.stringArray(forKey: k) ?? []
-        l.removeAll { $0 == v }
-        l.insert(v, at: 0)
-        UserDefaults.standard.set(Array(l.prefix(10)), forKey: k)
-    }
+    static func remember(_ name: String, _ v: String) { ButtonHoles.remember(name, v) }
 }
 
 /// Editor de botones (Ajustes → Botones): el mismo botones.txt que NetDeck.

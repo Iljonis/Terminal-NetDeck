@@ -1,3 +1,23 @@
+## 2026-12-10 · Windows · Botones como en el Mac, arrastrar para ordenar y fuentes (rama `windows/arreglos-1-2-1`)
+
+Lo que el autor vio en la portable de eff7316 («los botones no son como en el mac», «no se pueden mover», «sigue estando
+la fuente que puse antes»):
+- **Editor de botones:** `PanelBotones` rehecho como el `ButtonEditor` del Mac: posición de la barra y «Por grupos», menú
+  «…» de cada categoría (renombrar, subir/bajar, borrar pasando o con sus botones), menú contextual de cada botón, modos
+  con su formulario (credencial del Llavero, sesión, tecla), «Probar en la pestaña activa», importar/exportar, quitar
+  repetidos y «Guardar» sólo con cambios (trabaja sobre una copia hasta guardar).
+- **Barra:** chips como en el Mac (color del modo, tecla, ayuda, menú contextual) y pulsar hace lo mismo que `runButton`:
+  huecos → `PanelHuecos` (sugerencias de `ButtonHoles`, núcleo, ahora común con el Mac), MultiExec, órdenes peligrosas
+  confirmadas, varias líneas como macro y contraseñas sólo ante un prompt.
+- **Arrastrar:** `ArrastreOrden` ordena botones y categorías en el editor y los botones de la barra (sondeo del ratón, como
+  las pestañas: `Button` se queda los eventos). El clic que llega al soltar no cuenta.
+- **Fuentes:** al cambiar la fuente de la interfaz se recorre el árbol visual y se cambia también en lo ya pintado
+  (`EstiloMac.cambiarFuente`), salvo el terminal.
+- **Mac:** `Buttons.swift` usa `ButtonHoles` (mismo comportamiento). Hace falta la pasada del Mac antes de publicar.
+- **Comprobado en pantalla (demo, portable nueva):** editor, arrastre de botones y categorías, arrastre en la barra,
+  panel de huecos. `privacidad.sh` y `comprobar_paridad.sh` en verde; `test.ps1 --no-parallel` 571 en verde (94 suites)
+  y las 6 suites de fuera de la lista con `--filter` (35). Falta Ctrl+S en el editor.
+
 ## 2026-12-09 · Windows · Arreglos de la prueba de la 1.2.1 portable (rama `windows/arreglos-1-2-1`)
 
 El autor probó la portable de la Release en Windows 11 y anotó W1–W16 en `PENDIENTE.md`. Hecho en esta rama (compila en

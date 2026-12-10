@@ -61,8 +61,12 @@ final class VistaTerminal {
     private var pintado: [[SegmentoColor]]?
     private var plano: String?
 
+    /// El nombre de `surface`: `EstiloMac.cambiarFuente` no entra en ella (el terminal lleva su propia letra).
+    static let nombreSuperficie = "NetDeckSuperficieTerminal"
+
     init(id: String) {
         AutomationProperties.setAutomationId(screen, id)
+        surface.name = Self.nombreSuperficie
         let layers = Grid()
         fondos.isHitTestVisible = false
         cursorLayer.isHitTestVisible = false

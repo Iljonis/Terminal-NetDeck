@@ -239,6 +239,24 @@ struct EstiloMac {
         return t
     }
 
+    /// Cambia en caliente la letra de la interfaz en todo lo que ya está en pantalla bajo `raiz`: los textos de `letra`
+    /// la fijan al crearse y los controles la toman de `ContentControlThemeFontFamily`, que no se vuelve a leer al
+    /// cambiarlo (el autor, el 09-12: «en algún sitio sigue estando la que puse antes de cerrar»). Sólo cambia lo que
+    /// tenía la letra `vieja`, y nunca dentro del terminal, que lleva la suya (`VistaTerminal.nombreSuperficie`).
+    static func cambiarFuente(en raiz: DependencyObject, de vieja: String, a nueva: FontFamily) {
+        if let elemento = raiz as? FrameworkElement, elemento.name == VistaTerminal.nombreSuperficie { return }
+        if let texto = raiz as? TextBlock, texto.fontFamily?.source == vieja {
+            texto.fontFamily = nueva
+        } else if let control = raiz as? Control, control.fontFamily?.source == vieja {
+            control.fontFamily = nueva
+        }
+        let hijos = VisualTreeHelper.getChildrenCount(raiz)
+        guard hijos > 0 else { return }
+        for i in 0..<hijos {
+            if let hijo = VisualTreeHelper.getChild(raiz, i) { cambiarFuente(en: hijo, de: vieja, a: nueva) }
+        }
+    }
+
     static func letra(_ texto: String, tamano: Double, peso: UInt16 = 400, color: Brush? = nil) -> TextBlock {
         let t = TextBlock()
         t.text = texto

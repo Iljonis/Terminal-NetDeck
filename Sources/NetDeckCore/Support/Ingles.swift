@@ -2933,6 +2933,13 @@ enum Ingles {
             "It will be downloaded from github.com and its sha256 checked. When you click “Update now”, Terminal NetDeck closes, is replaced by the new version keeping your “datos” folder, and opens again. Save any unfinished work first.",
         "esta copia no es la portable": "this copy is not the portable version",
         "no se ha podido lanzar la sustitución": "couldn’t start the replacement",
-        "Actualizando: Terminal NetDeck se cierra y se vuelve a abrir…": "Updating: Terminal NetDeck will close and open again…"
+        "Actualizando: Terminal NetDeck se cierra y se vuelve a abrir…": "Updating: Terminal NetDeck will close and open again…",
+        // Botones de Windows como los del Mac
+        "✓ Contraseña «%@» guardada en el Llavero": "✓ Password “%@” saved in the Keychain",
+        "pulsa «Guardar»": "click “Save”",
+        "Sugerencias": "Suggestions",
+        "Cierra el editor de botones para ordenarlos en la barra": "Close the button editor to reorder them in the bar",
+        "El archivo de botones cambió. Vuelve a intentarlo.": "The buttons file changed. Try again.",
+        "«%@»: el nombre y la categoría no pueden estar vacíos ni llevar «::»": "“%@”: the name and category can’t be empty or contain “::”"
 ]
 }
