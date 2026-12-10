@@ -18,6 +18,14 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   into the status bar. Terminal output, tab switching and panel widths are never animated. Everything respects
   macOS «Reduce motion» (fades only, no movement). Windows to follow.
 
+### Fixed
+
+- Split view with two SFTP explorers: each pane drops the Permissions and Owner columns (and Modified, if it still does
+  not fit) instead of squeezing the name down to «s…fg». The same rule applies to the single explorer and to the
+  two-pane one (`ExplorerColumns`, in the core).
+- With the SFTP side panel open next to an ssh tab, the ● REC badge sits at the top-right corner of the terminal and
+  no longer covers the first characters of the first line.
+
 ## [1.2.1] - 2026-12-09
 
 ### Fixed
