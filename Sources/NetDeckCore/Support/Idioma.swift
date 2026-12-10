@@ -12,7 +12,7 @@ public enum Idioma: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
     /// Su nombre en su propio idioma (en el selector no se traduce).
-    public var nombre: String { self == .es ? "Español (España)" : "English" }
+    public var nombre: String { self == .es ? "Español" : "English" }
 
     /// Clave en UserDefaults (la app y su askpass, que es el mismo ejecutable, leen la misma).
     public static let clave = "idioma"

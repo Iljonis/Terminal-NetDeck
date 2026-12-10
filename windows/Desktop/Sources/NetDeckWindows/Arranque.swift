@@ -132,7 +132,36 @@ enum Arranque {
         URL(fileURLWithPath: CommandLine.arguments.first ?? "").deletingLastPathComponent().appendingPathComponent("Fonts", isDirectory: true)
     }
 
-    /// Las fuentes redistribuibles se cargan en privado para esta app, sin registrarlas en Windows.
+    /// Familia (en minúsculas) → su archivo en la carpeta `Fonts`, leído una vez.
+    static let indiceFuentes: [String: URL] = FontFileNames.index(folder: carpetaFuentes)
+
+    /// La `FontFamily` de WinUI para «A, B, C». WinUI dibuja con DirectWrite, que NO ve las fuentes cargadas con
+    /// `AddFontResourceExW` (eso es GDI): con sólo el nombre, toda fuente de la carpeta `Fonts` que no estuviera instalada en
+    /// Windows salía en Cascadia Mono o Segoe UI. Cada familia que está en `Fonts` apunta a su archivo
+    /// («ms-appx:///Fonts/JetBrainsMono%5Bwght%5D.ttf#JetBrains Mono») y detrás va su nombre, por si está instalada.
+    static func familia(_ lista: String) -> FontFamily {
+        FontFamily(familiaWinUI(lista))
+    }
+
+    static func familiaWinUI(_ lista: String) -> String {
+        lista.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            .flatMap { nombre -> [String] in
+                guard let archivo = indiceFuentes[nombre.lowercased()] else { return [nombre] }
+                return [uriFuente(archivo) + "#" + nombre, nombre]
+            }
+            .joined(separator: ", ")
+    }
+
+    /// La ruta de un archivo de `Fonts` como la entiende XAML: relativa a la carpeta de la app, con los corchetes de las
+    /// fuentes variables escapados.
+    private static func uriFuente(_ archivo: URL) -> String {
+        let nombre = archivo.lastPathComponent.replacingOccurrences(of: "[", with: "%5B").replacingOccurrences(of: "]", with: "%5D")
+            .replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: ",", with: "%2C")
+        return "ms-appx:///Fonts/" + nombre
+    }
+
+    /// Las fuentes redistribuibles se cargan en privado para esta app, sin registrarlas en Windows (para lo que dibuja
+    /// GDI; WinUI las toma por su archivo con `familia`).
     private static func cargarFuentesIncluidas() {
         guard let archivos = try? FileManager.default.contentsOfDirectory(at: carpetaFuentes, includingPropertiesForKeys: nil) else { return }
         for archivo in archivos where archivo.pathExtension.lowercased() == "ttf" {

@@ -368,6 +368,19 @@ final class AppModel {
 
     var current: TerminalSession? { tabs.first { $0.id == selection } }
 
+    /// El Finder con el ssh_config de las sesiones marcado (el que se ha leído; si no hay, el de la app). Se ve aunque
+    /// esté en una carpeta oculta como ~/.config, sin tener que enseñar los ocultos.
+    func revealSessionsFile() {
+        let file = sessions.source ?? SessionFile.defaultURL
+        if FileManager.default.fileExists(atPath: file.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+        } else {
+            let folder = file.deletingLastPathComponent()
+            AppPaths.ensure(folder)
+            NSWorkspace.shared.activateFileViewerSelecting([folder])
+        }
+    }
+
     func reloadSessions() {
         if FileManager.default.fileExists(atPath: settings.sshConfigURL.path) {
             sessions.load(from: settings.sshConfigURL)

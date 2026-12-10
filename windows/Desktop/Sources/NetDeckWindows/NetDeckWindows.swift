@@ -32,9 +32,13 @@ final class NetDeckWindows: SwiftApplication {
     private let dividir = Button()
     private let status = TextBlock()
     private let sugerirClave = Button()
+    /// «● REC» de la pestaña elegida, en la barra de estado (no encima del texto del terminal).
+    private let marcaEstado = MarcaRegistro()
     private var clavesTerminal: [ObjectIdentifier: ContrasenasTerminal] = [:]
     private lazy var ledgerClaves = CredentialLedger.shared()
     private var volverAContrasenas = false
+    /// El Llavero se abrió desde el editor de botones («Nueva…», «Gestionar…»): al cerrarlo se vuelve a él.
+    private var volverABotones = false
     private var credencialesDisponibles: [String] = []
     private let closeButton = Button()
     private var terminals: [PestanaTerminal] = []
@@ -97,6 +101,8 @@ final class NetDeckWindows: SwiftApplication {
     private lazy var ajustesSFTP = SFTPPanelStore()
     private let botones = PanelBotones()
     private let confirmarBoton = PanelTexto(idPrefix: "Botones_Confirmar")
+    /// Los huecos {{…}} de un botón, antes de enviarlo (la hoja «Rellenar» del Mac).
+    private let huecos = PanelHuecos()
     private var archivoBotones = ButtonFile()
     private let llavero = PanelLlavero()
     private let borrarSesion = PanelTexto(idPrefix: "BorrarSesion")
@@ -189,6 +195,9 @@ final class NetDeckWindows: SwiftApplication {
     private var halosPestanas: [Halo] = []
     private var halosPaneles: [Halo] = []
     private var halosBotones: [Halo] = []
+    /// Arrastrar los botones de la barra para cambiarlos de sitio (y de categoría), como en el Mac.
+    private let arrastreBarra = ArrastreOrden(horizontal: true)
+    private var elementosBarra: [(vista: FrameworkElement, clave: AnyHashable)] = []
 
     private func actualizarIconosActivos() {
         let e = estilo
@@ -397,11 +406,19 @@ final class NetDeckWindows: SwiftApplication {
         // Barra de estado: mensajes a la izquierda; el tema y la hora a la derecha, como en el Mac.
         let barraEstado = Grid()
         barraEstado.height = 26
-        for ancho in [GridUnitType.star, .auto, .auto, .auto, .auto] {
+        for ancho in [GridUnitType.star, .auto, .auto, .auto, .auto, .auto] {
             let columna = ColumnDefinition()
             columna.width = GridLength(value: 1, gridUnitType: ancho)
             barraEstado.columnDefinitions.append(columna)
         }
+        marcaEstado.boton.verticalAlignment = .center
+        marcaEstado.boton.margin = Thickness(left: 0, top: 0, right: 12, bottom: 0)
+        marcaEstado.abrir = { [weak self] in self?.abrirRuta($0) }
+        marcaEstado.mostrar = { ArchivosExplorador.mostrarEnExplorador($0) }
+        marcaEstado.parar = { [weak self] in
+            if let tab = self?.selected, tab.archivoRegistro != nil { self?.alternarRegistro(tab) }
+        }
+        barraEstado.children.append(marcaEstado.boton)
         etiquetas.orientation = .horizontal
         etiquetas.spacing = 10
         etiquetas.verticalAlignment = .center
@@ -422,9 +439,10 @@ final class NetDeckWindows: SwiftApplication {
         sugerirClave.visibility = .collapsed
         sugerirClave.click.addHandler { [weak self] _, _ in self?.usarSugerenciaClave() }
         Grid.setColumn(sugerirClave, 1)
-        Grid.setColumn(etiquetas, 2)
-        Grid.setColumn(temaEtiqueta, 3)
-        Grid.setColumn(reloj, 4)
+        Grid.setColumn(marcaEstado.boton, 2)
+        Grid.setColumn(etiquetas, 3)
+        Grid.setColumn(temaEtiqueta, 4)
+        Grid.setColumn(reloj, 5)
         barraEstado.children.append(status)
         barraEstado.children.append(sugerirClave)
         barraEstado.children.append(etiquetas)
@@ -605,24 +623,53 @@ final class NetDeckWindows: SwiftApplication {
         botonMulti.contextFlyout = masOpciones
         multi.onConfirm = { [weak self] text in self?.confirmMultiExec(text) }
         actualizacion.onConfirm = { [weak self] _ in self?.installUpdate() }
-        for view in [espacios.view, buscarTerminal.view, botones.view] {
+        for view in [espacios.view, buscarTerminal.view, botones.view, huecos.view] {
             Grid.setRow(view, Int32(2))
             contenidoTarjeta.children.append(view)
         }
         botones.onUse = { [weak self] in self?.useCommandButton($0) }
-        botones.onSave = { [weak self] button, replacing in self?.saveCommandButton(button, replacing: replacing) }
-        botones.onCategoria = { [weak self] in self?.categoriaBotones($0) }
-        botones.onQuitarRepetidos = { [weak self] in
-            guard let self else { return }
-            var quitados = 0
-            self.cambiarBotones(categoria: nil) { file in
-                quitados = file.removeIdenticalRepeats()
-                return quitados > 0
+        botones.onGuardar = { [weak self] file in self?.guardarBotones(file) }
+        botones.onRecargar = { [weak self] in
+            guard let self else { return nil }
+            do { return try self.readCommandButtons() } catch {
+                self.estado = "\u{2717} " + error.localizedDescription
+                return nil
             }
-            self.estado = L("\(quitados) botones repetidos quitados")
         }
-        botones.onClose = { [weak self] in self?.showPanel(nil) }
-        confirmarBoton.onCancel = { [weak self] in self?.showCommandButtons() }
+        botones.onPosicion = { [weak self] p in
+            guard let self else { return }
+            var s = self.settings
+            s.posicionBotones = p
+            self.saveAjustes(s)
+        }
+        botones.onPorGrupos = { [weak self] g in
+            guard let self else { return }
+            var s = self.settings
+            s.botonesPorGrupos = g
+            self.saveAjustes(s)
+        }
+        botones.onImportar = {
+            guard let owner = GetActiveWindow() else { return nil }
+            return try? SelectorArchivos.abrir(titulo: L("Elige el botones.txt que quieres importar"), tipo: "botones.txt",
+                                             patron: "*.txt", owner: owner)
+        }
+        botones.onExportar = {
+            guard let owner = GetActiveWindow() else { return nil }
+            return SelectorArchivos.guardar(titulo: L("Exportar…"), tipo: "botones.txt", patron: "*.txt",
+                                            nombre: "botones.txt", owner: owner)
+        }
+        botones.onLlavero = { [weak self] nombre in
+            guard let self else { return }
+            self.volverABotones = true
+            self.showLlavero(cuenta: nombre, nueva: nombre != nil)
+        }
+        huecos.onCancelar = { [weak self] in self?.showPanel(nil) }
+        arrastreBarra.elementos = { [weak self] in self?.elementosBarra ?? [] }
+        arrastreBarra.alSoltar = { [weak self] desde, sobre in
+            guard let desde = desde.base as? CommandButton.ID, let sobre = sobre.base as? CommandButton.ID else { return }
+            self?.reordenarBarra { $0.moveButton(desde, onto: sobre) }
+        }
+        confirmarBoton.onCancel = { [weak self] in self?.showPanel(nil) }
         espacios.onOpen = { [weak self] in self?.restoreWorkspace($0) }
         espacios.onSave = { [weak self] in self?.saveWorkspace($0) }
         espacios.onClose = { [weak self] in self?.showPanel(nil) }
@@ -639,7 +686,12 @@ final class NetDeckWindows: SwiftApplication {
         llavero.onNombres = { [weak self] cuentas in self?.credencialesDisponibles = cuentas.filter { $0 != "-" } }
         llavero.onClose = { [weak self] in
             guard let self else { return }
-            if volverAContrasenas { volverAContrasenas = false; showAjustes() } else { showPanel(nil) }
+            if volverAContrasenas { volverAContrasenas = false; showAjustes() }
+            else if volverABotones {
+                volverABotones = false
+                botones.actualizarCredenciales(nombresCredenciales())
+                showPanel(botones.view)
+            } else { showPanel(nil) }
         }
         llavero.ledger = ledgerClaves
         llavero.usoDe = { [weak self] ref in self?.usoCredencial(ref) }
@@ -823,6 +875,7 @@ final class NetDeckWindows: SwiftApplication {
             self?.showLlavero(cuenta: cuenta, nueva: cuenta == nil, volverAAjustes: true)
         }
         ajustes.onEditButtons = { [weak self] in self?.showCommandButtons() }
+        ajustes.onRevealSessions = { [weak self] in self?.mostrarArchivoSesiones() }
         ajustes.onReloadSessions = { [weak self] in
             self?.recargarSesiones()
             self?.ajustes.refrescar(self?.settings ?? AjustesTerminal(), estilo: self?.estilo ?? EstiloMac(tema: nil))
@@ -925,13 +978,21 @@ final class NetDeckWindows: SwiftApplication {
     private func aplicarMarco(_ tema: Theme, fuente: String) {
         estilo = EstiloMac(tema: tema)
         EstiloMac.actual = estilo
-        EstiloMac.fuenteInterfaz = FontFamily(fuente)
+        let fuenteVieja = EstiloMac.fuenteInterfaz.source
+        EstiloMac.fuenteInterfaz = Arranque.familia(fuente)
         let e = estilo
         marco.background = e.fondo
         marco.requestedTheme = ElementTheme(rawValue: e.tema.isLight ? 1 : 2)
         // Todos los controles de WinUI (botones, campos, desplegables, interruptores, casillas, menús) con los colores
         // del tema, como los controles «themed» del Mac, y no con los de Windows: se cambian los recursos en el marco.
         if let recursos = marco.resources { e.vestirControles(recursos) }
+        // (y la letra nueva en lo que ya está en pantalla: el recurso sólo lo leen los controles que se creen después)
+        if fuenteVieja != EstiloMac.fuenteInterfaz.source {
+            EstiloMac.cambiarFuente(en: marco, de: fuenteVieja, a: EstiloMac.fuenteInterfaz)
+            for separada in ventanasPestana.values {
+                if let contenido = separada.window.content { EstiloMac.cambiarFuente(en: contenido, de: fuenteVieja, a: EstiloMac.fuenteInterfaz) }
+            }
+        }
         bordeSuperior.background = e.barra
         bordeSuperior.borderBrush = e.pestana
         barraBotonesFondo.background = e.barra
@@ -1173,7 +1234,8 @@ final class NetDeckWindows: SwiftApplication {
         let e = estilo
         pieLateral.children.clear()
         pieLateral.columnDefinitions.clear()
-        for unidad in [GridUnitType.auto, .auto, .auto, .auto, .star, .auto] {
+        // (4 botones, el origen de las sesiones, que estira, y «Recargar» y «Mostrar en el Explorador» a la derecha)
+        for unidad in [GridUnitType.auto, .auto, .auto, .auto, .star, .auto, .auto] {
             let columna = ColumnDefinition()
             columna.width = GridLength(value: 1, gridUnitType: unidad)
             pieLateral.columnDefinitions.append(columna)
@@ -1187,6 +1249,8 @@ final class NetDeckWindows: SwiftApplication {
              { [weak self] in self?.mostrarListas() }),
             (Glifo.recargar, L("Recargar el ssh_config (Ctrl+Alt+Mayús+R)"), "RecargarSesiones",
              { [weak self] in self?.recargarSesiones() }),
+            (Glifo.carpetaAbierta, L("Mostrar el archivo de sesiones en el Explorador"), "MostrarArchivoSesiones",
+             { [weak self] in self?.mostrarArchivoSesiones() }),
         ]
         origenSesiones.fontFamily = EstiloMac.fuenteInterfaz
         origenSesiones.fontSize = 10
@@ -1208,6 +1272,7 @@ final class NetDeckWindows: SwiftApplication {
         let e = estilo
         barraBotonesGrid.children.clear()
         halosBotones = []
+        elementosBarra = []
         let fila = StackPanel()
         fila.orientation = .horizontal
         fila.spacing = 6
@@ -1245,33 +1310,12 @@ final class NetDeckWindows: SwiftApplication {
             // (sin «Por grupos», todos los botones seguidos y sin desplegable)
             if settings.botonesPorGrupos { fila.children.append(selector) }
             for boton in archivoBotones.buttons where !settings.botonesPorGrupos || boton.group == actual {
-                let tono = colorModo(boton.mode)
-                let chip = Button()
-                chip.content = EstiloMac.letra(boton.name, tamano: 11, peso: 600, color: EstiloMac.pincel(tono))
-                chip.background = e.panel(alfa: 0.55)
-                chip.borderBrush = EstiloMac.pincel(tono, alfa: 0.75)
-                chip.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-                chip.cornerRadius = EstiloMac.radio(6)
-                chip.height = 24
-                chip.padding = Thickness(left: 9, top: 0, right: 9, bottom: 0)
-                // (sólo el modo: el comando de un botón «clave» lleva la contraseña)
-                ToolTipService.setToolTip(chip, boton.hotkey.map { "\(boton.mode.title) \u{00B7} \($0)" } ?? boton.mode.title)
-                AutomationProperties.setName(chip, boton.name)
-                chip.click.addHandler { [weak self] _, _ in self?.useCommandButton(boton) }
-                // (al pasar el ratón, el halo del Mac: el color del modo al 50 %, radio 5)
-                let halo = Halo(envolviendo: chip)
-                halosBotones.append(halo)
-                chip.pointerEntered.addHandler { [weak halo] _, _ in
-                    if let halo { e.halo(para: halo, color: EstiloMac.color(tono), opacidad: 0.5, radio: 5) }
-                }
-                chip.pointerExited.addHandler { [weak halo] _, _ in
-                    if let halo { e.halo(para: halo, color: EstiloMac.color(tono), opacidad: 0.5, radio: 5, encendido: false) }
-                }
-                fila.children.append(halo.vista)
+                let chip = chipBoton(boton, estilo: e)
+                fila.children.append(chip.vista)
+                elementosBarra.append((chip.vista, AnyHashable(boton.id)))
             }
         } else {
-            fila.children.append(EstiloMac.letra(L("Sin botones de \u{00F3}rdenes: cr\u{00E9}alos con el l\u{00E1}piz"),
-                                                 tamano: 11, color: e.apagado))
+            fila.children.append(EstiloMac.letra(L("Sin botones · ✎ para crear"), tamano: 10.5, color: e.apagado))
         }
         let desliza = ScrollViewer()
         desliza.content = fila
@@ -1287,6 +1331,143 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setColumn(lapiz, Int32(1))
         barraBotonesGrid.children.append(desliza)
         barraBotonesGrid.children.append(lapiz)
+    }
+
+    /// Un botón de la barra como el `CommandChip` del Mac: el nombre (y su tecla) en el color del modo sobre el panel; con
+    /// el ratón encima se rellena de ese color con su halo. Clic derecho: «Editar…», «Copiar la orden» y «Mover a la
+    /// categoría». Se arrastra para cambiarlo de sitio (`arrastreBarra`).
+    private func chipBoton(_ boton: CommandButton, estilo e: EstiloMac) -> Halo {
+        let tono = colorModo(boton.mode)
+        let esquina = e.tema.style == .neon ? 3.0 : 6.0
+        let color = EstiloMac.pincel(tono), legible = EstiloMac.pincel(tono.readable)
+        let contenido = StackPanel()
+        contenido.orientation = .horizontal
+        contenido.spacing = 5
+        let nombre = EstiloMac.letra(boton.name, tamano: 11, peso: 600, color: color)
+        contenido.children.append(nombre)
+        var tecla: TextBlock?
+        var marcoTecla: Border?
+        if let k = boton.hotkey {
+            let t = EstiloMac.letra(PanelBotones.nombreTecla(k), tamano: 8.5, peso: 700, color: color)
+            t.opacity = 0.75
+            let marco = Border()
+            marco.child = t
+            marco.padding = Thickness(left: 3, top: 0, right: 3, bottom: 0)
+            marco.cornerRadius = EstiloMac.radio(3)
+            marco.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
+            marco.borderBrush = EstiloMac.pincel(tono, alfa: 0.5)
+            marco.verticalAlignment = .center
+            contenido.children.append(marco)
+            tecla = t
+            marcoTecla = marco
+        }
+        let chip = Button()
+        chip.content = contenido
+        chip.background = e.panel(alfa: 0.55)
+        chip.borderBrush = EstiloMac.pincel(tono, alfa: 0.35)
+        chip.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
+        chip.cornerRadius = EstiloMac.radio(esquina)
+        chip.height = 22
+        chip.padding = Thickness(left: 9, top: 0, right: 9, bottom: 0)
+        EstiloMac.conservarColores(chip, encima: color, pulsado: color, borde: color)
+        ToolTipService.setToolTip(chip, ayudaBoton(boton))
+        AutomationProperties.setName(chip, boton.name)
+        chip.click.addHandler { [weak self] _, _ in
+            guard let self, !self.arrastreBarra.acabaDeArrastrar else { return }
+            self.useCommandButton(boton)
+        }
+        chip.contextFlyout = menuBoton(boton)
+        let halo = Halo(envolviendo: chip)
+        halosBotones.append(halo)
+        let normal = e.panel(alfa: 0.55), borde = EstiloMac.pincel(tono, alfa: 0.35), bordeTecla = EstiloMac.pincel(tono, alfa: 0.5)
+        chip.pointerEntered.addHandler { [weak halo, weak chip] _, _ in
+            chip?.background = color
+            chip?.borderBrush = color
+            nombre.foreground = legible
+            tecla?.foreground = legible
+            marcoTecla?.borderBrush = legible
+            if let halo { e.halo(para: halo, color: EstiloMac.color(tono), opacidad: 0.5, radio: 5) }
+        }
+        chip.pointerExited.addHandler { [weak halo, weak chip] _, _ in
+            chip?.background = normal
+            chip?.borderBrush = borde
+            nombre.foreground = color
+            tecla?.foreground = color
+            marcoTecla?.borderBrush = bordeTecla
+            if let halo { e.halo(para: halo, color: EstiloMac.color(tono), opacidad: 0.5, radio: 5, encendido: false) }
+        }
+        return halo
+    }
+
+    /// Lo que se enseña al pasar el ratón, como en el Mac: de una contraseña, sólo su nombre si está en el Llavero (lo
+    /// demás podría ser la contraseña escrita a la vista).
+    private func ayudaBoton(_ boton: CommandButton) -> String {
+        let guardadas = nombresCredenciales()
+        func nombrada(_ n: String) -> String { guardadas.contains(n) ? L("contraseña «\(n)»") : "••••" }
+        let detalle: String
+        switch boton.mode {
+        case .clave: detalle = L("escrita en el botón")
+        case .pass: detalle = nombrada(boton.command)
+        case .login:
+            if let p = CommandButton.loginParts(boton.command) { detalle = "\(p.user) / \(nombrada(p.credential))" } else { detalle = "••••" }
+        default: detalle = boton.command
+        }
+        return "\(boton.mode.title): \(detalle)" + (multiActivo ? L(" · en todas (MultiExec)") : "")
+    }
+
+    private func menuBoton(_ boton: CommandButton) -> MenuFlyout {
+        let menu = MenuFlyout()
+        func item(_ texto: String, _ accion: @escaping () -> Void) -> MenuFlyoutItem {
+            let i = MenuFlyoutItem()
+            i.text = texto
+            i.click.addHandler { _, _ in accion() }
+            return i
+        }
+        menu.items.append(item(L("Editar…")) { [weak self] in self?.showCommandButtons(seleccionar: boton) })
+        if !boton.mode.isPassword, boton.mode != .login {
+            menu.items.append(item(L("Copiar la orden")) { _ = VistaTerminal.escribirPortapapeles(boton.command) })
+        }
+        let otras = archivoBotones.groups.filter { $0 != boton.group }
+        if !otras.isEmpty {
+            let sub = MenuFlyoutSubItem()
+            sub.text = L("Mover a la categoría")
+            for g in otras {
+                sub.items.append(item(g) { [weak self] in self?.reordenarBarra { $0.moveButton(boton.id, toGroup: g) } })
+            }
+            menu.items.append(sub)
+        }
+        return menu
+    }
+
+    /// Arrastrar en la barra o «Mover a la categoría»: se guarda al momento, como `saveButtonOrder` del Mac. No se toca si
+    /// botones.txt tiene líneas mal escritas, si ha cambiado por fuera o si el editor está abierto (tiene su propia copia).
+    private func reordenarBarra(_ cambio: (inout ButtonFile) -> Bool) {
+        guard archivoBotones.problems.isEmpty else {
+            estado = L("✗ botones.txt tiene líneas mal escritas: arréglalas en Ajustes → Botones para poder ordenar arrastrando")
+            return
+        }
+        guard botones.view.visibility != .visible else {
+            estado = L("Cierra el editor de botones para ordenarlos en la barra")
+            return
+        }
+        do {
+            // (en demo no se guarda en disco: lo de memoria manda y no se compara)
+            let enDisco = isDemo ? archivoBotones : try readCommandButtons()
+            guard enDisco.render() == archivoBotones.render() else {
+                archivoBotones = enDisco
+                construirBarraBotones()
+                estado = L("El archivo de botones cambió. Vuelve a intentarlo.")
+                return
+            }
+            var file = archivoBotones
+            guard cambio(&file) else { return }
+            if !isDemo { try file.save() }
+            archivoBotones = file
+            construirBarraBotones()
+        } catch {
+            ErrorLog.error("botones", "ordenar: \(error.localizedDescription)")
+            estado = "\u{2717} " + error.localizedDescription
+        }
     }
 
     private func colorModo(_ modo: CommandButton.Mode) -> RGB {
@@ -1341,6 +1522,7 @@ final class NetDeckWindows: SwiftApplication {
     /// verla), MultiExec con cuántas pestañas recibe y el modo de las contraseñas de sesión y de equipos.
     private func refrescarEtiquetas() {
         let e = estilo
+        marcaEstado.marcar(selected?.archivoRegistro)
         etiquetas.children.clear()
         func etiqueta(_ texto: String, _ color: SolidColorBrush, _ rgb: RGB, ayuda: String? = nil,
                       accion: (() -> Void)? = nil) {
@@ -1789,6 +1971,23 @@ final class NetDeckWindows: SwiftApplication {
         estado = L("Sesi\u{00F3}n \u{00AB}\(perfil.displayName)\u{00BB} borrada")
     }
 
+    /// Abre el Explorador con el ssh_config de las sesiones marcado: se ve aunque su carpeta (`.config`) esté oculta, sin
+    /// tener que activar «Elementos ocultos». Si aún no existe, la carpeta donde se creará.
+    private func mostrarArchivoSesiones() {
+        guard !isDemo else {
+            estado = L("En la demo las sesiones están sólo en memoria: no hay archivo")
+            return
+        }
+        let archivo = SessionFile.defaultURL
+        if FileManager.default.fileExists(atPath: archivo.path) {
+            ArchivosExplorador.mostrarEnExplorador(archivo)
+        } else {
+            let carpeta = archivo.deletingLastPathComponent()
+            AppPaths.ensure(carpeta)
+            ArchivosExplorador.mostrarEnExplorador(carpeta)
+        }
+    }
+
     private func recargarSesiones() {
         guard !isDemo else { return }
         if FileManager.default.fileExists(atPath: SessionFile.defaultURL.path) {
@@ -1806,7 +2005,7 @@ final class NetDeckWindows: SwiftApplication {
         capaEmergente.visibility = panel == nil ? .collapsed : .visible
         // (los avisos y confirmaciones, como las alertas del Mac: la tarjeta del tamaño de lo que dice, no de 900)
         let avisos = [borrarSesion, macroConfirm, confirmarMulti, renombrar, actualizacion, pegado, confirmarGrupo,
-                      confirmarBoton, multi, reglas].map(\.view)
+                      confirmarBoton, multi, reglas].map(\.view) + [huecos.view]
         tarjeta.horizontalAlignment = avisos.contains { $0 === panel } ? .center : .stretch
         // Ajustes, como en el Mac: hasta 1000×720, sin márgenes y con su propio «Cerrar».
         let sonAjustes = panel === ajustes.view
@@ -1836,6 +2035,7 @@ final class NetDeckWindows: SwiftApplication {
         asistente.view.visibility = panel === asistente.view ? .visible : .collapsed
         actualizacion.view.visibility = panel === actualizacion.view ? .visible : .collapsed
         botones.view.visibility = panel === botones.view ? .visible : .collapsed
+        huecos.view.visibility = panel === huecos.view ? .visible : .collapsed
         confirmarBoton.view.visibility = panel === confirmarBoton.view ? .visible : .collapsed
         if panel !== confirmarBoton.view { confirmarBoton.onConfirm = nil }
         espacios.view.visibility = panel === espacios.view ? .visible : .collapsed
@@ -1950,6 +2150,7 @@ final class NetDeckWindows: SwiftApplication {
 
     private func multiExec() {
         multiActivo.toggle()
+        construirBarraBotones()        // (la ayuda de cada botón dice si va a todas)
         refrescarEtiquetas()
         actualizarMultiExec()
         construirPestanas()
@@ -2115,146 +2316,35 @@ final class NetDeckWindows: SwiftApplication {
         return ButtonFile(text: text)
     }
 
-    private func showCommandButtons() {
+    private func showCommandButtons(seleccionar boton: CommandButton? = nil) {
         do {
             archivoBotones = try readCommandButtons()
             construirBarraBotones()
-            botones.show(archivoBotones)
-            estado = archivoBotones.problems.first ?? ""
+            let lista = MainActor.assumeIsolated { sessions.profiles.map { (nombre: $0.name, visible: $0.displayName) } }
+            botones.show(archivoBotones, select: boton, posicion: settings.posicionBotones, porGrupos: settings.botonesPorGrupos,
+                         credenciales: nombresCredenciales(), sesiones: lista)
+            estado = ""
             showPanel(botones.view)
         } catch {
-            estado = error.localizedDescription
+            estado = "\u{2717} " + error.localizedDescription
         }
     }
 
-    private func saveCommandButton(_ button: CommandButton, replacing id: CommandButton.ID?) {
-        let fields = [button.group, button.name, button.command]
-        guard fields.allSatisfy(Self.esUnaLinea),
-              !button.group.contains(" :: "), !button.name.contains(" :: ") else {
-            estado = L("Completa el grupo, el nombre y la orden en una sola línea")
-            return
+    /// «Guardar» del editor: botones.txt entero (SafeFile, copia .anterior), y la barra con lo nuevo.
+    private func guardarBotones(_ file: ButtonFile) -> String? {
+        if let malo = file.buttons.first(where: { $0.group.contains("::") || $0.name.contains("::")
+            || $0.name.trimmingCharacters(in: .whitespaces).isEmpty || !ButtonFile.validGroup($0.group) }) {
+            return L("«\(malo.name)»: el nombre y la categoría no pueden estar vacíos ni llevar «::»")
         }
         do {
-            // Los UUID se generan al leer botones.txt. Se resuelve la edición por el valor original.
-            let original = id.flatMap { key in archivoBotones.buttons.first { $0.id == key } }
-            var file = try readCommandButtons()
-            guard file.problems.isEmpty else { throw RemoteError(file.problems[0]) }
-            // Repetidos (la regla del núcleo, como en el Mac): uno igual a otro de su categoría no se guarda; con el mismo
-            // nombre, se guarda y se avisa (en la barra no se distinguirían).
-            let editando = original.flatMap { o in file.buttons.first { $0 == o }?.id }
-            var avisoRepetido: String?
-            switch file.repeatKind(of: button, editing: editando) {
-            case .identical?:
-                throw RemoteError(L("Ya hay un botón igual en «\(button.group)»: «\(button.name)»"))
-            case .sameName?:
-                avisoRepetido = L("Ojo: ya hay otro «\(button.name)» en «\(button.group)»")
-            case nil:
-                break
-            }
-            if let original {
-                let indices = file.buttons.indices.filter { file.buttons[$0] == original }
-                guard indices.count == 1, let index = indices.first else {
-                    throw RemoteError(L("El archivo de botones cambió. Vuelve a abrir el panel."))
-                }
-                // (con otra categoría, al final de la suya, como «Mover a la categoría» del Mac: el bloque no se parte)
-                var enSuSitio = button
-                enSuSitio.group = file.buttons[index].group
-                file.buttons[index] = enSuSitio
-                if enSuSitio.group != button.group { file.moveButton(button.id, toGroup: button.group) }
-            } else {
-                let at = (file.buttons.lastIndex { $0.group == button.group }).map { $0 + 1 } ?? file.buttons.count
-                file.buttons.insert(button, at: at)
-            }
             if !isDemo { try file.save() }
             archivoBotones = file
             construirBarraBotones()
-            botones.show(file, select: button)
-            estado = avisoRepetido.map { L("Botón «\(button.name)» guardado") + " · " + $0 } ?? L("Botón «\(button.name)» guardado")
+            return nil
         } catch {
-            estado = L("No se puede guardar: \(error.localizedDescription)")
+            ErrorLog.error("botones", "guardar: \(error.localizedDescription)")
+            return error.localizedDescription
         }
-    }
-
-    // MARK: categorías de botones (lo mismo que el menú de categoría del Mac; las operaciones, de ButtonFile)
-
-    private func categoriaBotones(_ accion: PanelBotones.AccionCategoria) {
-        switch accion {
-        case .nueva:
-            pedirCategoria(L("Nombre de la categoría nueva"), valor: "", confirmar: L("Crear")) { [weak self] n in
-                guard let self else { return }
-                if self.archivoBotones.groups.contains(n) {
-                    self.estado = L("Ya hay una categoría «\(n)»")
-                    self.showPanel(self.botones.view)
-                    return
-                }
-                self.botones.nuevoEn(n)
-                self.showPanel(self.botones.view)
-            }
-        case .renombrar(let g):
-            pedirCategoria(L("Renombrar la categoría «\(g)»"), valor: g, confirmar: L("Renombrar")) { [weak self] n in
-                guard let self else { return }
-                guard n != g else { self.showPanel(self.botones.view); return }
-                let renombrar = { [weak self] in
-                    guard let self else { return }
-                    // (antes de cambiar: construirBarraBotones pasa a la primera categoría si la elegida ya no existe)
-                    if self.grupoBotones == g { self.grupoBotones = n }
-                    self.cambiarBotones(categoria: n) { $0.renameGroup(g, to: n) }
-                }
-                guard self.archivoBotones.groups.contains(n) else { renombrar(); return }
-                self.confirmarBoton.show(title: L("Ya hay una categoría «\(n)»: ¿juntarlas?"), hint: L("Queda una copia en botones.txt.anterior."),
-                                         text: "", editable: false, confirmTitle: L("Juntar"))
-                self.confirmarBoton.onConfirm = { _ in renombrar() }
-                self.showPanel(self.confirmarBoton.view)
-            }
-        case .mover(let g, let paso):
-            cambiarBotones(categoria: g) { $0.moveGroup(g, by: paso) }
-        case .borrar(let g):
-            let n = archivoBotones.buttons.filter { $0.group == g }.count
-            confirmarBoton.show(title: L("¿Borrar la categoría «\(g)» y sus \(n) botones?"), hint: L("Queda una copia en botones.txt.anterior."),
-                                text: "", editable: false, confirmTitle: L("Borrar"), destructivo: true)
-            confirmarBoton.onConfirm = { [weak self] _ in
-                self?.cambiarBotones(categoria: nil) { file in
-                    guard file.groups.contains(g) else { return false }
-                    file.removeGroup(g)
-                    return true
-                }
-            }
-            showPanel(confirmarBoton.view)
-        }
-    }
-
-    /// Pide el nombre de una categoría en una línea; sólo sigue con uno válido para botones.txt (`ButtonFile.validGroup`).
-    private func pedirCategoria(_ titulo: String, valor: String, confirmar: String, _ seguir: @escaping (String) -> Void) {
-        confirmarBoton.show(title: titulo, hint: "", text: valor, editable: true, confirmTitle: confirmar, unaLinea: true)
-        confirmarBoton.onConfirm = { [weak self] texto in
-            guard let self else { return }
-            let n = texto.trimmingCharacters(in: .whitespaces)
-            guard !n.isEmpty else { self.showPanel(self.botones.view); return }
-            guard ButtonFile.validGroup(n) else {
-                self.estado = L("Nombre no válido (sin «::» ni «#» delante)")
-                self.showPanel(self.botones.view)
-                return
-            }
-            seguir(n)
-        }
-        showPanel(confirmarBoton.view)
-    }
-
-    /// Cambia botones.txt leído de nuevo (como `saveCommandButton`), lo guarda y vuelve al panel con `categoria` elegida.
-    private func cambiarBotones(categoria: String?, _ cambio: (inout ButtonFile) -> Bool) {
-        do {
-            var file = try readCommandButtons()
-            guard file.problems.isEmpty else { throw RemoteError(file.problems[0]) }
-            if cambio(&file) {
-                if !isDemo { try file.save() }
-                archivoBotones = file
-                construirBarraBotones()
-            }
-            botones.show(archivoBotones, categoria: categoria)
-        } catch {
-            estado = L("No se puede guardar: \(error.localizedDescription)")
-        }
-        showPanel(botones.view)
     }
 
     private func dispatchButtonHotkey(_ sequence: String, tab: PestanaTerminal) -> Bool {
@@ -2264,7 +2354,10 @@ final class NetDeckWindows: SwiftApplication {
         return true
     }
 
-    private func useCommandButton(_ button: CommandButton, on target: PestanaTerminal? = nil) {
+    /// Clic en un botón (o su tecla), como `runButton` del Mac: con MultiExec, en todas las pestañas que lo aceptan; si
+    /// no, en la activa (o la de la tecla). Sin ventana de «Revisar»: los huecos {{…}} se rellenan antes (`PanelHuecos`)
+    /// y sólo se pregunta si lleva órdenes peligrosas. El autor, el 09-12: «los botones no son como en el mac».
+    private func useCommandButton(_ button: CommandButton, on target: PestanaTerminal? = nil, valores: [String: String]? = nil) {
         if button.mode == .session {
             guard let profile = MainActor.assumeIsolated({ sessions.profile(named: button.command) }) else {
                 estado = L("No existe la sesión «\(button.command)»")
@@ -2275,109 +2368,207 @@ final class NetDeckWindows: SwiftApplication {
             return
         }
 
+        if valores == nil, !button.holes.isEmpty, button.mode == .run || button.mode == .type {
+            let pantalla = (target ?? selected).map { tab -> String in
+                let io = makeTerminalInput(tab)
+                return MainActor.assumeIsolated { io.lines(from: max(0, io.cursorRow - 300)).joined(separator: "\n") }
+            } ?? ""
+            let copiado = pasteboardText()
+            huecos.show(button, multiExec: multiActivo) { nombre in
+                ButtonHoles.suggestions(for: nombre, clipboard: copiado, screen: pantalla, remembered: ButtonHoles.remembered(nombre))
+            }
+            huecos.onEnviar = { [weak self] boton, v in
+                self?.showPanel(nil)
+                self?.useCommandButton(boton, on: target, valores: v)
+            }
+            showPanel(huecos.view)
+            return
+        }
+        let orden = valores.map(button.filled) ?? button.command
+        switch button.mode {
+        case .run, .type:
+            let destinos = destinosBoton(target)
+            guard !destinos.contains(where: { reservada($0) }) else {
+                estado = L("⏳ La pestaña ya tiene una secuencia en marcha; pulsa Esc para cortarla")
+                return
+            }
+            guard !destinos.isEmpty else { estado = porQueNoBoton(button, target); return }
+            if button.mode == .type {
+                showPanel(nil)
+                destinos.forEach { $0.write(orden) }
+                estado = "▶ \(button.name)" + (destinos.count > 1 ? " ×\(destinos.count)" : "")
+                return
+            }
+            let lineas = orden.components(separatedBy: " ;; ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard !lineas.isEmpty else { return }
+            let peligrosas = lineas.filter(PasteRules.dangerous.matches)
+            guard peligrosas.isEmpty else {
+                // (cada pulsación pregunta; al confirmar se vuelve a mirar a quién va: pueden haberse cerrado)
+                let nombres = destinos.map(\.title).joined(separator: ", ")
+                confirmarMulti.show(title: L("«\(button.name)» lleva órdenes peligrosas"), hint: "",
+                                    text: peligrosas.prefix(5).map { SecretMask.masked(PasteRules.visible($0)) }.joined(separator: "\n")
+                                        + L("\n\nEn: \(nombres)"),
+                                    editable: false, confirmTitle: L("Enviar igualmente"), destructivo: true)
+                confirmarMulti.onConfirm = { [weak self] _ in
+                    guard let self else { return }
+                    self.showPanel(nil)
+                    let vivos = self.destinosBoton(target)
+                    guard !vivos.isEmpty, !vivos.contains(where: { self.reservada($0) }) else {
+                        self.estado = L("✗ Botón «\(button.name)»: ninguna pestaña puede recibirlo ahora")
+                        return
+                    }
+                    self.enviarOrdenes(lineas, de: button, a: vivos)
+                }
+                showPanel(confirmarMulti.view)
+                return
+            }
+            enviarOrdenes(lineas, de: button, a: destinos)
+            return
+        case .session:
+            return
+        case .pass, .clave, .login:
+            break
+        }
+
+        // Contraseñas y login: en la pestaña activa (o la de la tecla), sólo cuando la piden.
+        guard let tab = target ?? selected, !tab.closed, tab.route.transport != .sftp, tab.route.transport != .ftp else {
+            estado = L("No hay ningún terminal abierto")
+            return
+        }
+        guard !reservada(tab) else {
+            estado = L("⏳ La pestaña ya tiene una secuencia en marcha; pulsa Esc para cortarla")
+            return
+        }
+        let io = makeTerminalInput(tab)
+        let linea = MainActor.assumeIsolated { io.cursorLine }
         if button.mode == .clave {
-            guard let tab = target ?? selected, !tab.closed, !tab.route.isLocal,
-                  [.ssh, .telnet].contains(tab.route.transport) else {
-                estado = L("No hay pestañas SSH o Telnet abiertas")
+            guard !orden.isEmpty else {
+                estado = L("🔑 Botón «\(button.name)»: no tiene contraseña; escríbela en Ajustes → Botones")
                 return
             }
-            let io = makeTerminalInput(tab)
-            guard MainActor.assumeIsolated({ SecretPrompt.asks(io.cursorLine) }) else {
-                estado = L("Espera a que la sesión pida «Password:»")
-                return
-            }
+            guard SecretPrompt.asks(linea) else { estado = L("🔑 Ahí no piden contraseña ahora"); return }
             showPanel(nil)
-            tab.write(button.command + "\r")
+            tab.write(orden + "\r")
             estado = L("Contraseña enviada")
             return
         }
-
         if button.mode == .pass {
-            guard let tab = target ?? selected, !tab.closed, !tab.route.isLocal,
-                  [.ssh, .telnet].contains(tab.route.transport) else {
-                estado = L("No hay pestañas SSH o Telnet abiertas")
+            guard SecretPrompt.asks(linea) else { estado = L("🔑 Ahí no piden contraseña ahora"); return }
+            enviarClaveBoton(button, nombre: orden, a: tab)
+            return
+        }
+        // login
+        guard let (user, credName) = CommandButton.loginParts(orden), !user.isEmpty, !credName.isEmpty else {
+            estado = L("✗ Botón «\(button.name)»: el login es «usuario / nombre-de-la-contraseña»")
+            return
+        }
+        // (ya piden la contraseña: sólo si es la de su usuario, como en el Mac)
+        if PasswordPrompt.acceptsManual(linea) {
+            let arriba = MainActor.assumeIsolated { io.linesAbove(3) }
+            if let otro = PasswordPrompt.otherUser(than: user, cursorLine: linea, above: arriba) {
+                estado = L("✗ Botón «\(button.name)»: piden la contraseña de «\(otro)», no la de «\(user)»")
                 return
             }
+            enviarClaveBoton(button, nombre: credName, a: tab)
+            return
+        }
+        guard automatizacionActiva == nil else {
+            estado = L("Ya hay un envío en curso")
+            return
+        }
+        let ref = CredentialRef(service: .named, account: credName)
+        let bname = button.name
+        Task { @MainActor [weak self, weak tab] in
+            guard let self, let tab, !tab.closed else { return }
+            do {
+                guard let password = try KeychainStore().password(for: ref) else {
+                    self.estado = L("🔑 Botón «\(bname)»: su contraseña no está en el Llavero; edítalo en Ajustes → Botones")
+                    return
+                }
+                let abort = AbortSwitch()
+                self.automatizacionActiva = ([tab], abort)
+                self.pararAutomatizacion.visibility = .visible
+                self.showPanel(nil)
+                self.estado = L("Login «\(bname)»") + L(" · Esc para cortar")
+                let io = self.makeTerminalInput(tab)
+                let result = await self.loginSequence(user: user, password: password, io: io, abort: abort)
+                self.automatizacionActiva = nil
+                self.pararAutomatizacion.visibility = .collapsed
+                self.estado = L("🔑 Login «\(bname)»: \(result)")
+            } catch {
+                self.estado = L("Llavero: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Escribe la contraseña con nombre `nombre` del Llavero (fuera del hilo principal) + Intro en `tab`.
+    private func enviarClaveBoton(_ button: CommandButton, nombre: String, a tab: PestanaTerminal) {
+        let ref = CredentialRef(service: .named, account: nombre)
+        let bname = button.name
+        Task { @MainActor [weak self, weak tab] in
+            guard let self, let tab, !tab.closed else { return }
+            do {
+                guard let password = try KeychainStore().password(for: ref) else {
+                    self.estado = L("🔑 Botón «\(bname)»: su contraseña no está en el Llavero; edítalo en Ajustes → Botones")
+                    return
+                }
+                self.showPanel(nil)
+                tab.write(password + "\r")
+                self.estado = L("Contraseña enviada")
+            } catch {
+                self.estado = L("Llavero: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// A quién va un botón (`buttonTargets` del Mac): con MultiExec, las pestañas del grupo que aceptan lo repartido; si
+    /// no, la activa (o la de la tecla) si puede recibirlo: abierta, con su terminal, ya dentro del equipo y sin pedir
+    /// contraseña (una orden ahí iría como contraseña). Las pestañas locales también, como en el Mac.
+    private func destinosBoton(_ target: PestanaTerminal?) -> [PestanaTerminal] {
+        if multiActivo {
+            return MainActor.assumeIsolated {
+                grupoMulti.terminals.filter { grupoMulti.accepts($0) }.compactMap { ($0 as? EntradaMacro)?.tab }
+                    .filter { !$0.closed && $0.route.acceptsMultiExec }
+            }
+        }
+        guard let tab = target ?? selected, !tab.closed, tab.route.transport != .sftp, tab.route.transport != .ftp,
+              grabando?.tab !== tab else { return [] }
+        let id = ObjectIdentifier(tab)
+        let fuera = MainActor.assumeIsolated { clavesTerminal[id].map { !$0.conectado } ?? false }
+        if fuera || entrandoPorLista.contains(id) { return [] }
+        let io = makeTerminalInput(tab)
+        return MainActor.assumeIsolated { SecretPrompt.asks(io.cursorLine) } ? [] : [tab]
+    }
+
+    /// Por qué un botón no va a ninguna pestaña (como el Mac: nunca una orden donde piden una contraseña).
+    private func porQueNoBoton(_ button: CommandButton, _ target: PestanaTerminal?) -> String {
+        if !multiActivo, let tab = target ?? selected, !tab.closed {
             let io = makeTerminalInput(tab)
-            guard MainActor.assumeIsolated({ SecretPrompt.asks(io.cursorLine) }) else {
-                estado = L("Espera a que la sesión pida «Password:»")
-                return
+            if MainActor.assumeIsolated({ SecretPrompt.asks(io.cursorLine) }) {
+                return L("✗ Botón «\(button.name)»: «\(tab.title)» pide una contraseña; no escribo órdenes ahí (usa un botón de contraseña)")
             }
-            let credName = button.command
-            let ref = CredentialRef(service: .named, account: credName)
-            Task { @MainActor [weak self, weak tab] in
-                guard let self, let tab, !tab.closed else { return }
-                do {
-                    guard let password = try KeychainStore().password(for: ref) else {
-                        self.estado = L("🔑 «\(credName)» no está en el Llavero")
-                        return
-                    }
-                    self.showPanel(nil)
-                    tab.write(password + "\r")
-                    self.estado = L("Contraseña enviada")
-                } catch {
-                    self.estado = L("Llavero: \(error.localizedDescription)")
-                }
+            if MainActor.assumeIsolated({ clavesTerminal[ObjectIdentifier(tab)]?.conectado == false }) {
+                return L("✗ Botón «\(button.name)»: «\(tab.title)» aún no ha entrado en el equipo")
             }
-            return
         }
+        return L("✗ Botón «\(button.name)»: ninguna pestaña puede recibirlo ahora")
+    }
 
-        if button.mode == .login {
-            guard let tab = target ?? selected, !tab.closed, !tab.route.isLocal,
-                  [.ssh, .telnet].contains(tab.route.transport) else {
-                estado = L("No hay pestañas SSH o Telnet abiertas")
-                return
-            }
-            guard let (user, credName) = CommandButton.loginParts(button.command) else {
-                estado = L("El botón login necesita «usuario / nombre-de-la-contraseña»")
-                return
-            }
-            guard automatizacionActiva == nil else {
-                estado = L("Ya hay un envío en curso")
-                return
-            }
-            let ref = CredentialRef(service: .named, account: credName)
-            let bname = button.name
-            Task { @MainActor [weak self, weak tab] in
-                guard let self, let tab, !tab.closed else { return }
-                do {
-                    guard let password = try KeychainStore().password(for: ref) else {
-                        self.estado = L("🔑 «\(credName)» no está en el Llavero")
-                        return
-                    }
-                    let abort = AbortSwitch()
-                    self.automatizacionActiva = ([tab], abort)
-                    self.pararAutomatizacion.visibility = .visible
-                    self.showPanel(nil)
-                    self.estado = L("Login «\(bname)»") + L(" · Esc para cortar")
-                    let io = self.makeTerminalInput(tab)
-                    let result = await self.loginSequence(user: user, password: password, io: io, abort: abort)
-                    self.automatizacionActiva = nil
-                    self.pararAutomatizacion.visibility = .collapsed
-                    self.estado = result
-                } catch {
-                    self.estado = L("Llavero: \(error.localizedDescription)")
-                }
-            }
+    /// Las órdenes de un botón «run»: una sola, tal cual con su Intro; varias, una a una esperando al equipo (se para si
+    /// da error, como el pegado seguro del Mac). Con MultiExec, en todas a la vez.
+    private func enviarOrdenes(_ lineas: [String], de button: CommandButton, a destinos: [PestanaTerminal]) {
+        showPanel(nil)
+        if lineas.count == 1 {
+            for tab in destinos where !tab.closed { tab.write(lineas[0] + "\r") }
+            estado = "▶ \(button.name)" + (destinos.count > 1 ? " ×\(destinos.count)" : "")
             return
         }
-
-        guard let tab = target ?? selected, !tab.closed, !tab.route.isLocal,
-              [.ssh, .telnet].contains(tab.route.transport) else {
-            estado = L("No hay pestañas SSH o Telnet abiertas")
-            return
+        let macro = Macro(name: button.name, steps: Macro.recorded(lineas))
+        if multiActivo {
+            runMacro(macro, on: destinos, enMultiExec: true, allowDangerous: true)
+        } else if let tab = destinos.first {
+            runMacro(macro, on: [tab], enMultiExec: false, allowDangerous: true)
         }
-        let values = Dictionary(uniqueKeysWithValues: button.holes.map { ($0.name, $0.value) })
-        let preview = button.filled(values)
-        confirmarBoton.show(title: button.name, hint: tab.title, text: preview, editable: true,
-                           confirmTitle: button.mode == .type ? L("Escribir") : L("Revisar"))
-        confirmarBoton.onConfirm = { [weak self, weak tab] command in
-            guard let self, let tab, !tab.closed,
-                  self.selected === tab || self.ventanasPestana[ObjectIdentifier(tab)] != nil else { return }
-            self.applyCommandButton(button, text: command, to: tab)
-        }
-        showPanel(confirmarBoton.view)
-        if ventanasPestana[ObjectIdentifier(tab)] != nil { try? window?.activate() }
     }
 
     @MainActor
@@ -2397,32 +2588,6 @@ final class NetDeckWindows: SwiftApplication {
         }
         io.send(bytes: Array((password + "\r").utf8))
         return L("✓ login completado")
-    }
-
-    private static func esUnaLinea(_ value: String) -> Bool {
-        !value.trimmingCharacters(in: .whitespaces).isEmpty
-            && !value.contains(where: \.isNewline)
-            && value.rangeOfCharacter(from: .controlCharacters) == nil
-    }
-
-    private func applyCommandButton(_ button: CommandButton, text: String, to tab: PestanaTerminal) {
-        guard Self.esUnaLinea(text) else {
-            estado = L("Escribe un comando válido de una línea")
-            return
-        }
-        if button.mode == .type {
-            let io = makeTerminalInput(tab)
-            guard !reservada(tab), grabando?.tab !== tab,
-                  MainActor.assumeIsolated({ PromptRule.isPrompt(io.cursorLine, custom: io.promptRule) }) else {
-                estado = L("Espera al prompt de la sesión antes de enviar órdenes")
-                return
-            }
-            showPanel(nil)
-            tab.paste(text)
-        } else {
-            let command = CommandButton(group: button.group, mode: .run, name: button.name, command: text)
-            playMacro(Macro(name: button.name, steps: Macro.recorded(command.lines)), on: tab)
-        }
     }
 
     // MARK: - macros
@@ -2747,7 +2912,7 @@ final class NetDeckWindows: SwiftApplication {
            now.timeIntervalSince(last) >= 0, now.timeIntervalSince(last) < 24 * 60 * 60 { return }
         defaults.set(now, forKey: key)
         Task { [weak self] in
-            guard let found = try? await UpdateChecker.shared.check() else { return }
+            guard let found = try? await UpdateChecker.shared.check(portable: PortableUpdate.appFolder() != nil) else { return }
             self?.onUI { app in
                 guard !app.manualUpdateRequested else { return }
                 app.startupUpdate = found
@@ -2775,16 +2940,26 @@ final class NetDeckWindows: SwiftApplication {
                                    releaseNotes: "Notas de prueba de la 9.9.9"))
             return
         }
+        // (el resultado va a Ajustes y también a la barra de estado: lanzada desde el menú, con Ajustes cerrado, antes
+        // no se veía nada)
+        estado = L("Buscando actualizaciones\u{2026}")
         Task { [weak self] in
             do {
-                let found = try await UpdateChecker.shared.check()
+                let found = try await UpdateChecker.shared.check(portable: PortableUpdate.appFolder() != nil)
                 self?.onUI { me in
                     if let found { me.offerUpdate(found) }
-                    else { me.ajustes.setUpdateStatus(L("Est\u{00E1}s al d\u{00ED}a (versi\u{00F3}n \(UpdateChecker.currentVersion))")) }
+                    else {
+                        let texto = L("Est\u{00E1}s al d\u{00ED}a (versi\u{00F3}n \(UpdateChecker.currentVersion))")
+                        me.ajustes.setUpdateStatus(texto)
+                        me.estado = "\u{2713} " + texto
+                    }
                 }
             } catch {
                 let reason = error.localizedDescription
-                self?.onUI { $0.ajustes.setUpdateStatus(L("No se puede comprobar: \(reason)")) }
+                self?.onUI { me in
+                    me.ajustes.setUpdateStatus(L("No se puede comprobar: \(reason)"))
+                    me.estado = "\u{2717} " + L("No se puede comprobar: \(reason)")
+                }
             }
         }
     }
@@ -2792,6 +2967,15 @@ final class NetDeckWindows: SwiftApplication {
     private func offerUpdate(_ info: UpdateInfo) {
         pendingUpdate = info
         ajustes.setUpdateStatus("")
+        if info.portable {
+            // (la portable: se sustituye sola la carpeta, conservando «datos»; sólo con este clic)
+            actualizacion.show(title: L("Actualizaci\u{00F3}n disponible: \(info.version)"),
+                               hint: L("Se descargará de github.com y se comprobará su sha256. Al pulsar «Actualizar ahora», Terminal NetDeck se cierra, se sustituye por la versión nueva conservando tu carpeta «datos» y se vuelve a abrir. Guarda antes lo que tengas a medias."),
+                               text: info.releaseNotes.isEmpty ? L("Sin notas de la versi\u{00F3}n") : info.releaseNotes,
+                               editable: false, confirmTitle: L("Actualizar ahora"))
+            showPanel(actualizacion.view)
+            return
+        }
         actualizacion.show(title: L("Actualizaci\u{00F3}n disponible: \(info.version)"),
                            hint: L("Se descargar\u{00E1} de github.com, se comprobar\u{00E1}n el sha256 y la firma y Windows pedir\u{00E1} permisos de administrador. No se instala nada sin tu clic."),
                            text: info.releaseNotes.isEmpty ? L("Sin notas de la versi\u{00F3}n") : info.releaseNotes,
@@ -2806,6 +2990,21 @@ final class NetDeckWindows: SwiftApplication {
         Task { [weak self] in
             do {
                 let installer = try await UpdateChecker.shared.downloadAndVerify(info)
+                if info.portable {
+                    guard let app = PortableUpdate.appFolder() else { throw UpdateFailure(L("esta copia no es la portable")) }
+                    let nueva = try PortableUpdate.prepare(zip: installer)
+                    guard try PortableUpdate.launchReplacement(new: nueva, app: app) else {
+                        throw UpdateFailure(L("no se ha podido lanzar la sustitución"))
+                    }
+                    // (el script espera a que este proceso termine: se cierra todo como al cerrar la ventana)
+                    self?.onUI { me in
+                        me.pendingUpdate = nil
+                        me.estado = L("Actualizando: Terminal NetDeck se cierra y se vuelve a abrir\u{2026}")
+                        for detached in me.ventanasPestana.values { try? detached.window.close() }
+                        try? me.window?.close()
+                    }
+                    return
+                }
                 let launched = UpdateChecker.shared.launchInstaller(at: installer)
                 self?.onUI { me in
                     me.pendingUpdate = nil
@@ -2838,6 +3037,7 @@ final class NetDeckWindows: SwiftApplication {
         asistente.settings = { [weak self] in self?.settings ?? AjustesTerminal() }
         asistente.onChange = { [weak self] nuevo in self?.saveAjustes(nuevo) }
         asistente.estilo = { [weak self] in self?.estilo ?? EstiloMac(tema: nil) }
+        asistente.elegirCarpeta = { [weak self] in self?.ajustes.onElegirCarpetaRegistro?() }
         asistente.reglasDeVistaPrevia = { [weak self] in
             guard let self else { return HighlightConfig() }
             return configResaltado(para: temaGlobal ?? estilo.tema)
@@ -3465,6 +3665,7 @@ final class NetDeckWindows: SwiftApplication {
             fuenteMarco = fuente
             aplicarMarco(temaInterfaz, fuente: fuente)
             for vista in vistas { vista.estiloRegistro = estilo }
+            marcaEstado.estilo = estilo
             actualizarCabecerasDivision()
         }
         // Botones de órdenes: arriba (bajo las pestañas), abajo (sobre la barra de estado) u ocultos.
@@ -3780,6 +3981,36 @@ final class NetDeckWindows: SwiftApplication {
         open(ConnectionRoute(title: target.description, target: target))
     }
 
+    /// ssh no se entiende con un equipo viejo («no matching key exchange method found. Their offer: …»). Si es una sesión
+    /// guardada sin «Equipo antiguo» y eso lo arregla, se ofrece activarlo en esa sesión (sólo en ella) y volver a conectar.
+    private func ofrecerEquipoAntiguo(_ route: ConnectionRoute, _ rechazo: LegacySSH.Refusal) {
+        guard !rechazo.fixable else {
+            ofrecerEquipoAntiguoGuardado(route, rechazo)
+            return
+        }
+        estado = "\u{2717} " + L("\(route.title) sólo ofrece \(rechazo.offer): ni con «Equipo antiguo» lo acepta este ssh")
+    }
+
+    private func ofrecerEquipoAntiguoGuardado(_ route: ConnectionRoute, _ rechazo: LegacySSH.Refusal) {
+        guard !isDemo, let nombre = route.sessionName,
+              var guardada = archivoEditable()?.sessions.first(where: { $0.name == nombre }) else {
+            estado = "\u{2717} " + L("\(route.title) es un equipo antiguo (\(rechazo.offer)): guárdalo como sesión y activa «Equipo antiguo»")
+            return
+        }
+        guard !guardada.legacy, !hayEmergente else { return }
+        confirmarGrupo.show(title: L("«\(route.title)» es un equipo antiguo"),
+                            hint: L("Sólo acepta algoritmos SSH que ya no se usan de serie (\(rechazo.offer)). Con «Equipo antiguo» esta sesión los permite; las demás no cambian. Se puede quitar en el editor de la sesión."),
+                            text: "", editable: false, confirmTitle: L("Activar y volver a conectar"))
+        confirmarGrupo.onConfirm = { [weak self] _ in
+            guard let self else { return }
+            self.showPanel(nil)
+            guardada.legacy = true
+            guard self.saveSession(guardada, replacing: nombre) else { return }
+            if let perfil = MainActor.assumeIsolated({ self.sessions.profile(named: nombre) }) { _ = self.openProfile(perfil) }
+        }
+        showPanel(confirmarGrupo.view)
+    }
+
     @discardableResult
     private func open(_ route: ConnectionRoute, perfil: TerminalProfile? = nil) -> PestanaTerminal? {
         if !isDemo { SessionFile.repairPermissions() }
@@ -3819,6 +4050,7 @@ final class NetDeckWindows: SwiftApplication {
                                               contrasenaAutomatica: settings.contrasenaAutomatica, ofrecerGuardar: settings.ofrecerGuardar,
                                               enviarIdioma: settings.enviarIdioma)
             let queue = window?.dispatcherQueue
+            session.alRechazoAntiguo = { [weak self] rechazo in self?.ofrecerEquipoAntiguo(route, rechazo) }
             aplicarPerfil(session)
             terminals.append(session)
             prepararClaves(session)
@@ -4224,6 +4456,14 @@ final class NetDeckWindows: SwiftApplication {
     private func sondearArrastre() {
         let abajo = (GetAsyncKeyState(Int32(VK_LBUTTON)) & Int16(bitPattern: 0x8000)) != 0
         defer { botonIzquierdoAbajo = abajo }
+        // (los botones de la barra y los del editor se ordenan arrastrando con este mismo sondeo)
+        var cursorOrden = POINT(x: 0, y: 0)
+        if GetCursorPos(&cursorOrden) {
+            let punto = puntoEnVentana(cursorOrden)
+            for arrastre in [arrastreBarra, botones.arrastre] {
+                arrastre.sondear(punto: punto, abajo: abajo, acabaDePulsar: abajo && !botonIzquierdoAbajo)
+            }
+        }
         if animacionArrastre?.soltando == true { avanzarSoltado(); return }
         var cursor = POINT(x: 0, y: 0)
         guard GetCursorPos(&cursor) else { return }
@@ -4287,6 +4527,7 @@ final class NetDeckWindows: SwiftApplication {
         let id = ObjectIdentifier(tab)
         let window = Window()
         let vista = VistaTerminal(id: "PantallaTerminalSeparada")
+        vista.registroEnLaVista = true            // (esta ventana no tiene barra de estado)
         let detached = VentanaPestana(window: window, vista: vista, session: tab)
         let e = estilo
         let root = StackPanel()
@@ -4552,11 +4793,12 @@ final class NetDeckWindows: SwiftApplication {
             self.focusTerminal()
         }
         // Ajustes → Terminal → «Pegar con clic derecho» (como PuTTY o SecureCRT): pega como Ctrl+Mayús+V.
-        surface.rightTapped.addHandler { [weak self] _, args in
-            guard let self, self.settings.pegarClicDerecho, let tab = self.terminalEn(index) else { return }
-            args?.handled = true
+        // (al pulsar, desde `SeleccionTerminal`: el gesto `rightTapped` a veces no llegaba y el pegado «se desactivaba solo»)
+        vista.alClicDerecho = { [weak self] in
+            guard let self, self.settings.pegarClicDerecho, let tab = self.terminalEn(index) else { return false }
             if tab !== self.selected { self.select(tab) }
             self.safePaste()
+            return true
         }
         surface.gotFocus.addHandler { [weak self] _, _ in
             guard let self, index != self.panelActivo, let tab = self.terminalEn(index) else { return }
@@ -4822,6 +5064,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func render(_ index: Int) {
+        marcaEstado.marcar(selected?.archivoRegistro)
         guard terminalesVisibles.indices.contains(index) else { return }
         let tab = terminalEn(index)
         vestirTerminal(vistas[index], tab)

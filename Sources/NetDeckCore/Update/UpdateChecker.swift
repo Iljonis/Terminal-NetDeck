@@ -11,12 +11,16 @@ public struct UpdateInfo: Sendable, Equatable {
     public let downloadURL: URL
     public let sha256: String
     public let releaseNotes: String
+    /// La versión portable (.zip): se comprueba sólo el sha256 (decisión del autor, 09-12: los .zip no llevan firma
+    /// Authenticode) y no se ejecuta como instalador, sino que `PortableUpdate` sustituye la carpeta.
+    public let portable: Bool
 
-    public init(version: String, downloadURL: URL, sha256: String, releaseNotes: String) {
+    public init(version: String, downloadURL: URL, sha256: String, releaseNotes: String, portable: Bool = false) {
         self.version = version
         self.downloadURL = downloadURL
         self.sha256 = sha256
         self.releaseNotes = releaseNotes
+        self.portable = portable
     }
 }
 
@@ -85,9 +89,10 @@ public actor UpdateChecker {
     }
 
     /// Como `checkForUpdates`, pero lanza el motivo si no se ha podido comprobar.
-    public func check(current: String = UpdateChecker.currentVersion) async throws -> UpdateInfo? {
+    /// `portable`: buscar el .zip de la versión portable en vez del instalador.
+    public func check(current: String = UpdateChecker.currentVersion, portable: Bool = false) async throws -> UpdateInfo? {
         guard let data = try await Self.get("https://api.github.com/repos/\(Self.repo)/releases/latest") else { return nil }
-        guard let candidate = Self.candidate(from: data, repo: Self.repo),
+        guard let candidate = Self.candidate(from: data, repo: Self.repo, portable: portable),
               UpdateCheck.isNewer(candidate.version, than: current) else { return nil }
         // (el sha256: el «digest» que publica GitHub y/o el archivo «.sha256» de la release; si hay los dos tienen que coincidir)
         var published: String?
@@ -100,7 +105,8 @@ public actor UpdateChecker {
         guard let sha = candidate.digest ?? published else {
             throw UpdateFailure(L("la release no publica el sha256 del instalador: no se ofrece"))
         }
-        return UpdateInfo(version: candidate.version, downloadURL: candidate.installer, sha256: sha, releaseNotes: candidate.notes)
+        return UpdateInfo(version: candidate.version, downloadURL: candidate.installer, sha256: sha, releaseNotes: candidate.notes,
+                          portable: portable)
     }
 
     // MARK: - descargar y comprobar
@@ -124,7 +130,9 @@ public actor UpdateChecker {
             guard actual == info.sha256.lowercased() else {
                 throw UpdateFailure(L("el sha256 del instalador no es el publicado"))
             }
-            switch Self.signatureStatus(of: target) {
+            // (el .zip de la portable no lleva firma: basta el sha256 publicado en la release, que es lo que el autor
+            // aceptó el 09-12; los instaladores, que se lanzan con administrador, siguen exigiendo la firma)
+            switch info.portable ? .valid : Self.signatureStatus(of: target) {
             case .valid:
                 break
             case .unsigned where Self.allowUnsigned:
@@ -176,14 +184,18 @@ public actor UpdateChecker {
     /// La respuesta de `GET /repos/{repo}/releases/latest`: el instalador de Windows y su sha256. Primero el `…-Setup.exe` (el bundle de
     /// Burn con el runtime: lanzar el .msi suelto sobre una instalación hecha con él dejaría dos entradas en «Aplicaciones instaladas»),
     /// después el .msi y, si no, cualquier .exe.
-    static func candidate(from data: Data, repo: String) -> UpdateCandidate? {
+    /// Con `portable`, sólo el `…-portable-x64.zip` (nunca un instalador: la portable no se instala).
+    static func candidate(from data: Data, repo: String, portable: Bool = false) -> UpdateCandidate? {
         guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tag = j["tag_name"] as? String else { return nil }
         let assets = j["assets"] as? [[String: Any]] ?? []
         func url(_ a: [String: Any]) -> URL? { (a["browser_download_url"] as? String).flatMap(URL.init(string:)) }
         func name(_ a: [String: Any]) -> String { (a["name"] as? String ?? "").lowercased() }
-        guard let installer = assets.first(where: { name($0).hasSuffix("-setup.exe") })
-                ?? assets.first(where: { name($0).hasSuffix(".msi") }) ?? assets.first(where: { name($0).hasSuffix(".exe") }),
+        let elegido = portable
+            ? assets.first(where: { name($0).hasSuffix("-portable-x64.zip") })
+            : assets.first(where: { name($0).hasSuffix("-setup.exe") })
+                ?? assets.first(where: { name($0).hasSuffix(".msi") }) ?? assets.first(where: { name($0).hasSuffix(".exe") })
+        guard let installer = elegido,
               let installerURL = url(installer), isAllowedDownload(installerURL, repo: repo) else { return nil }
         let digest = (installer["digest"] as? String).flatMap { d -> String? in
             d.hasPrefix("sha256:") ? checksum(in: String(d.dropFirst(7))) : nil

@@ -76,7 +76,7 @@ import Testing
     }
 
     @Test func laVersionTieneQueSerMasNueva() {
-        #expect(UpdateCheck.isNewer("1.2.0", than: UpdateChecker.currentVersion))
+        #expect(UpdateCheck.isNewer("99.0.0", than: UpdateChecker.currentVersion))   // (no una versión fija: caducaba al publicar)
         #expect(!UpdateCheck.isNewer(UpdateChecker.currentVersion, than: UpdateChecker.currentVersion))
         #expect(!UpdateCheck.isNewer("0.8.9", than: UpdateChecker.currentVersion))
     }

@@ -57,9 +57,9 @@ struct AjustesTerminal: Equatable {
     /// Reglas apagadas y de serie quitadas (por su descripción), con las claves del Mac (`HighlightKeys`).
     var reglasApagadas: Set<String> = []
     var reglasDescartadas: Set<String> = []
-    var pegarClicDerecho = false
+    var pegarClicDerecho = true
     var scrollback = TerminalHistory.defaultLines
-    var copiarAlSeleccionar = false
+    var copiarAlSeleccionar = true
     var contrasenaAutomatica = true
     var ofrecerGuardar = true
     var modoClaveEquipo = PasswordAutomation.Mode.suggest
@@ -122,9 +122,11 @@ struct AjustesTerminal: Equatable {
         a.coloresResaltado = (defaults.dictionary(forKey: HighlightKeys.colors) as? [String: [String: String]]) ?? [:]
         a.reglasApagadas = Set(defaults.stringArray(forKey: HighlightKeys.disabled) ?? [])
         a.reglasDescartadas = Set(defaults.stringArray(forKey: HighlightKeys.dismissed) ?? [])
-        a.pegarClicDerecho = bool("ndPegarClicDerecho", false)
+        // (copiar al seleccionar y pegar con clic derecho, activados de serie como en PuTTY o SecureCRT: lo que espera
+        // quien viene de ellos; quien ya los apagó los sigue teniendo apagados)
+        a.pegarClicDerecho = bool("ndPegarClicDerecho", true)
         a.scrollback = TerminalHistory.lines(defaults.object(forKey: TerminalHistory.key))
-        a.copiarAlSeleccionar = bool("copyOnSelect", false)
+        a.copiarAlSeleccionar = bool("copyOnSelect", true)
         a.contrasenaAutomatica = bool("sessionAutoPassword", true)
         a.ofrecerGuardar = bool("offerSaveTyped", true)
         a.modoClaveEquipo = defaults.string(forKey: "devicePasswordMode").flatMap(PasswordAutomation.Mode.init(rawValue:)) ?? .suggest
@@ -213,6 +215,7 @@ final class PanelAjustes {
     var onManagePasswords: (() -> Void)?
     var onEditButtons: (() -> Void)?
     var onReloadSessions: (() -> Void)?
+    var onRevealSessions: (() -> Void)?
     // Sesiones
     var grupos: (() -> [(String, [SessionProfile])])?
     var rutaSesiones: (() -> String)?
@@ -1138,7 +1141,7 @@ final class PanelAjustes {
         let automatico = min(AjustesTerminal.tamanos.upperBound, max(AjustesTerminal.tamanos.lowerBound, tema.size - 1))
         let muestra = TextBlock()
         muestra.text = "core-01(config)# interface xe-0/0/1\nadmin@core-01> show bgp summary | match Estab"
-        muestra.fontFamily = FontFamily(settings.fuente)
+        muestra.fontFamily = Arranque.familia(settings.fuente)
         muestra.fontSize = Double(settings.tamano)
         muestra.foreground = EstiloMac.pincel(tema.solid.text)
         let caja = Border()
@@ -1179,7 +1182,7 @@ final class PanelAjustes {
         // no verificado en Windows
         let catalogo: [FrameworkElement] = Theme.fontCatalog(TemasTerminal.disponibles()).map { fuente in
             let nombre = texto(fuente, tamano: 13)
-            nombre.fontFamily = FontFamily(fuente)
+            nombre.fontFamily = Arranque.familia(fuente)
             nombre.width = 220
             var partes: [FrameworkElement] = [nombre]
             if fuente == tema.fonts.first { partes.append(nota(L("oficial de \(tema.name)"))) }
@@ -1216,6 +1219,8 @@ final class PanelAjustes {
             fila(L("Reglas"), selector(HighlightSource.allCases.map { ($0.rawValue, $0.label) }, settings.origenResaltado) {
                 $0.origenResaltado = $1
             }),
+            // (qué hace la opción elegida: antes sólo había cuatro nombres y no se sabía cuál era cuál)
+            nota((HighlightSource(rawValue: settings.origenResaltado) ?? .auto).explanation),
             interruptor(L("Con los colores del tema"), settings.coloresResaltadoDelTema,
                         id: "Resaltado_ColoresDelTema") { $0.coloresResaltadoDelTema = $1 },
             fila(ruta, enLinea([
@@ -1230,7 +1235,7 @@ final class PanelAjustes {
 
         let tema = settings.temaPersonalizado() ?? estilo.tema
         let muestra = TextBlock()
-        muestra.fontFamily = FontFamily(settings.fuente)
+        muestra.fontFamily = Arranque.familia(settings.fuente)
         muestra.fontSize = Double(settings.tamano)
         muestra.isTextSelectionEnabled = true
         muestra.textWrapping = .wrap
@@ -1324,7 +1329,8 @@ final class PanelAjustes {
                  selector(cantidades.map { (String($0), TerminalHistory.label($0)) }, String(settings.scrollback)) {
                      $0.scrollback = TerminalHistory.lines($1)
                  }, id: "Ajustes_Historial"),
-        ], pie: L("Las que puedes volver a ver subiendo con la rueda o la barra. Se aplica también a las pestañas abiertas: si bajas el número, se pierden las más antiguas que no quepan."), en: f)
+        ] + (TerminalHistory.mayBeSlow(settings.scrollback) ? [nota("\u{26A0} " + TerminalHistory.warning(settings.scrollback))] : []),
+           pie: L("Las que puedes volver a ver subiendo con la rueda o la barra. Se aplica también a las pestañas abiertas: si bajas el número, se pierden las más antiguas que no quepan."), en: f)
         apartado(L("Ratón"), [
             interruptor(L("Copiar al seleccionar"), settings.copiarAlSeleccionar, id: "Ajustes_CopiarSeleccion") {
                 $0.copiarAlSeleccionar = $1
@@ -1334,11 +1340,11 @@ final class PanelAjustes {
             },
             nota(L("Como en PuTTY o SecureCRT. El clic derecho pega igual que Ctrl+May\u{00FA}s+V.")),
         ], en: f)
-        apartado(L("Vista dividida"), [
-            fila(L("Orientaci\u{00F3}n"), selector([("lado", L("Lado a lado")), ("apilada", L("Arriba y abajo"))],
-                                                  settings.divisionApilada ? "apilada" : "lado") { $0.divisionApilada = $1 == "apilada" },
+        apartado(L("Pantalla dividida"), [
+            fila(L("Con dos paneles, ponerlos"), selector([("lado", L("Uno al lado del otro")), ("apilada", L("Uno encima del otro"))],
+                                                         settings.divisionApilada ? "apilada" : "lado") { $0.divisionApilada = $1 == "apilada" },
                  id: "Ajustes_Orientacion"),
-        ], en: f)
+        ], pie: L("El botón «Pantalla dividida» de la barra de arriba enseña dos o más pestañas a la vez en la misma ventana, por ejemplo para comparar dos equipos. Aquí eliges cómo se colocan cuando son dos."), en: f)
         let tema = settings.temaPersonalizado() ?? estilo.tema
         var opciones: [(valor: String, texto: String)] = [
             (ScreenFilter.automatic, L("Autom\u{00E1}tico: el del tema (\((tema.screenFilter ?? .none).name))")),
@@ -1385,9 +1391,10 @@ final class PanelAjustes {
         let perfiles = (grupos?() ?? []).flatMap { $0.1 }
         let ruta = rutaSesiones?() ?? ""
         apartado(L("Sesiones"), [
-            fila(L("ssh_config: \(ruta)"), boton(L("Recargar"), id: "Ajustes_RecargarSesiones") { [weak self] in
-                self?.onReloadSessions?()
-            }),
+            fila(L("ssh_config: \(ruta)"), enLinea([
+                boton(L("Mostrar en el Explorador"), id: "Ajustes_MostrarSesiones") { [weak self] in self?.onRevealSessions?() },
+                boton(L("Recargar"), id: "Ajustes_RecargarSesiones") { [weak self] in self?.onReloadSessions?() },
+            ])),
             nota(L("\(perfiles.count) sesiones \u{00B7} anotaciones: # @grupo, # @clave, # @clave-grupo, # @desc, # @telnet")),
         ], en: f)
         var inicio: [(valor: String, texto: String)] = [("", L("(ninguna)"))]

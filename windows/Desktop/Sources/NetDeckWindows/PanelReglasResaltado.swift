@@ -360,7 +360,7 @@ final class PanelReglaResaltado {
         exclusiva.isChecked = regla?.exclusive ?? false
         // (la muestra: primero las líneas que ya colorea, para verla al momento)
         textoMuestra.text = regla.map(HighlightSample.ordered(for:)) ?? HighlightSample.text
-        muestra.fontFamily = FontFamily(fuente)
+        muestra.fontFamily = Arranque.familia(fuente)
         muestra.fontSize = tamano
         muestra.foreground = EstiloMac.pincel(tema.solid.text)
         fondoMuestra.background = EstiloMac.pincel(tema.solid.background)

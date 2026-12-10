@@ -1,3 +1,62 @@
+## 2026-12-10 · Windows · Botones como en el Mac, arrastrar para ordenar y fuentes (rama `windows/arreglos-1-2-1`)
+
+Lo que el autor vio en la portable de eff7316 («los botones no son como en el mac», «no se pueden mover», «sigue estando
+la fuente que puse antes»):
+- **Editor de botones:** `PanelBotones` rehecho como el `ButtonEditor` del Mac: posición de la barra y «Por grupos», menú
+  «…» de cada categoría (renombrar, subir/bajar, borrar pasando o con sus botones), menú contextual de cada botón, modos
+  con su formulario (credencial del Llavero, sesión, tecla), «Probar en la pestaña activa», importar/exportar, quitar
+  repetidos y «Guardar» sólo con cambios (trabaja sobre una copia hasta guardar).
+- **Barra:** chips como en el Mac (color del modo, tecla, ayuda, menú contextual) y pulsar hace lo mismo que `runButton`:
+  huecos → `PanelHuecos` (sugerencias de `ButtonHoles`, núcleo, ahora común con el Mac), MultiExec, órdenes peligrosas
+  confirmadas, varias líneas como macro y contraseñas sólo ante un prompt.
+- **Arrastrar:** `ArrastreOrden` ordena botones y categorías en el editor y los botones de la barra (sondeo del ratón, como
+  las pestañas: `Button` se queda los eventos). El clic que llega al soltar no cuenta.
+- **Fuentes:** al cambiar la fuente de la interfaz se recorre el árbol visual y se cambia también en lo ya pintado
+  (`EstiloMac.cambiarFuente`), salvo el terminal.
+- **Mac:** `Buttons.swift` usa `ButtonHoles` (mismo comportamiento). Hace falta la pasada del Mac antes de publicar.
+- **Comprobado en pantalla (demo, portable nueva):** editor, arrastre de botones y categorías, arrastre en la barra,
+  panel de huecos. `privacidad.sh` y `comprobar_paridad.sh` en verde; `test.ps1 --no-parallel` 571 en verde (94 suites)
+  y las 6 suites de fuera de la lista con `--filter` (35). Falta Ctrl+S en el editor.
+
+## 2026-12-09 · Windows · Arreglos de la prueba de la 1.2.1 portable (rama `windows/arreglos-1-2-1`)
+
+El autor probó la portable de la Release en Windows 11 y anotó W1–W16 en `PENDIENTE.md`. Hecho en esta rama (compila en
+Windows; sin probar todavía en pantalla: falta una portable nueva):
+- **Fuentes (W1):** WinUI (DirectWrite) no ve las fuentes privadas de GDI, así que el tipo de letra elegido no se aplicaba.
+  Ahora la familia va con la URI de su archivo (`ms-appx:///Fonts/<archivo>#Nombre`): `FontFileNames` (núcleo, con tests) lee
+  el nombre de familia de cada .ttf y `Arranque.familia` lo usa en el terminal, la interfaz, Ajustes y el asistente.
+  **Por comprobar** que `ms-appx` funciona sin paquete; si no, `file:///`.
+- **Asistente (W2, W8):** «Atrás/Siguiente» fijos abajo (sólo se desplaza el contenido) y un paso nuevo «Registro de las
+  sesiones» con la carpeta, «Elegir carpeta…» y «La predeterminada».
+- **Resaltado (W4, Mac y Windows):** nombres claros («Automático (recomendado)», «Las de un chromaterm.yml», «Sólo las de
+  serie de NetDeck», «Sólo las mías») y una explicación de la opción elegida (`HighlightSource.explanation`).
+- **Botones (W5–W7):** `PanelBotones` con la distribución del Mac (lista por categorías a la izquierda, formulario a la
+  derecha), la tecla en un desplegable (F1–F12 con Mayús, Alt o Ctrl; avisa si otro botón ya la usa) y «Empezar con los de
+  ejemplo» con la lista vacía. Los ejemplos del núcleo traen ahora Linux (salen igual en el Mac).
+- **Historial (W9, Mac y Windows):** 5000 líneas por defecto, opciones hasta 50 000 y aviso de lentitud por encima de 10 000.
+- **Ratón (W10):** «Copiar al seleccionar» y «Pegar con clic derecho» activados de serie. La selección va en filas absolutas
+  (`PestanaTerminal.primeraFilaAbsoluta`): se queda al usar la rueda o al llegar salida, y al arrastrar fuera del terminal éste se
+  desplaza solo. El clic derecho se atiende al pulsar (el gesto `rightTapped` a veces no llegaba).
+- **W11–W13:** «Pantalla dividida» explicada en Ajustes; «Español» a secas; botón para ver el archivo de sesiones en el
+  Explorador/Finder (barra lateral y Ajustes, también en el Mac).
+- **Equipos antiguos (W14):** `LegacySSH` (núcleo, con tests) reconoce «Unable to negotiate … Their offer: …»; en una sesión
+  guardada se ofrece activar «Equipo antiguo» y volver a conectar. Al importar no se puede saber sin conectar.
+- **Actualizaciones (W15):** el resultado de «Comprobar» sale también en la barra de estado. La portable se actualiza
+  sola (decisión del autor: basta el sha256, sin firma Authenticode): `UpdateChecker.check(portable:)` elige el
+  `…-portable-x64.zip`; `PortableUpdate` mira que el .zip no saque rutas fuera, lo descomprime con el `tar.exe` de Windows y,
+  tras «Actualizar ahora», un script (sólo ASCII) espera a que la app se cierre, aparta lo viejo en `.actualizacion-anterior`,
+  copia lo nuevo sin tocar `datos` ni `NetDeck.portable`, deshace todo si algo falla y la vuelve a abrir. Probado de punta a
+  punta en `PortableUpdateTests` (sin abrir la app); falta probarlo con una Release de verdad. Los instaladores siguen
+  exigiendo firma.
+- **REC (W16):** la marca ● REC pasa a la barra de estado (`MarcaRegistro`); sólo queda en la esquina en las pestañas sueltas.
+- **Brillo neón (W3):** brillan los mismos temas que en el Mac (`Theme.glows`). En Windows `NeonGlow` tomaba la sombra de
+  SwiftUI con σ = r/2 y el halo salía la mitad de ancho y más flojo; ahora σ = r y llega a 3r (las líneas finas, igual).
+  Sin comparar todavía al lado del Mac.
+- **Mac:** cambian `SettingsView`, `AppModel` y `Sidebar` (historial, explicación del resaltado, «Mostrar en Finder»): hace
+  falta la pasada del Mac (`./test.sh` + demo) antes de fusionar.
+- **Comprobado:** `tools/privacidad.sh` y `tools/comprobar_paridad.sh` en verde; tests con `windows/scripts/test.ps1 --no-parallel`: 570 en verde (94 suites), y con `--filter` las que la lista no incluye (35 tests, 6 suites, ver `PENDIENTE.md`). Sin la
+  pasada del Mac todavía.
+
 ## 2026-12-01 · Mac · Terminal de Windows: cursor, doble clic y selección atascada (sin compilar en Windows)
 
 - **Cursor desalineado y difícil de leer** (avisado por usuarios): era una raya de 2 px pegada a la letra. Dos causas de que no
