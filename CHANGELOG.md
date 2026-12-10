@@ -10,6 +10,14 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Mac: short, quiet motion where it helps and none where it would get in the way. Password prompts and the status
+  notice slide in from their corner, the button bar and toolbar icons respond when pressed, a dragged tab or button
+  lifts and settles, the split-view divider shows a resize cursor and lights up, and «⬆ update» / «🔒 unlock» fade
+  into the status bar. Terminal output, tab switching and panel widths are never animated. Everything respects
+  macOS «Reduce motion» (fades only, no movement). Windows to follow.
+
 ### Fixed
 
 - Split view with two SFTP explorers: each pane drops the Permissions and Owner columns (and Modified, if it still does
