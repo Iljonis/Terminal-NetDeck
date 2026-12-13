@@ -28,10 +28,11 @@ import Testing
         try before.write(to: target)
         let inner = try await connect()
         defer { Task { await inner.close() } }
-        let fs = EdicionFallosFS(inner, path: target.path, failure: failure)
-        // (2 s y no 1: en el runner de GitHub, con la máquina cargada, un paso normal llegó a pasar de 1 s y salía
-        // RemoteTimeout en vez del ReplaceStuckError que se prueba; Release de la 0.9.13)
-        let w = try await AtomicRemoteWriter.open(fs, target.path, verify: true, replacementSeconds: 2)
+        // (la respuesta perdida se simula al instante con RemoteTimeout, lo que produce el plazo real: con un plazo corto
+        // de verdad, un paso normal con el sftp-server real llegó a pasarse en el runner de GitHub y salía RemoteTimeout
+        // en vez del ReplaceStuckError que se prueba; el corte por el plazo se prueba en `unaRespuestaPerdidaSeCortaPorSuPlazo`)
+        let fs = EdicionFallosFS(inner, path: target.path, failure: failure, lostAnswerIsImmediate: true)
+        let w = try await AtomicRemoteWriter.open(fs, target.path, verify: true, replacementSeconds: PlazosDePrueba.pasoReal)
         let start = ContinuousClock.now
         var failureResult: ReplaceStuckError?
         do { try await Transfer.copy(from: DataReader(after), to: w) } catch let error as ReplaceStuckError {
@@ -57,7 +58,7 @@ import Testing
         let inner = try await connect()
         defer { Task { await inner.close() } }
         let fs = EdicionFallosFS(inner, path: target.path, failure: .publishMute)
-        let w = try await AtomicRemoteWriter.open(fs, target.path, verify: true, replacementSeconds: 30)
+        let w = try await AtomicRemoteWriter.open(fs, target.path, verify: true, replacementSeconds: PlazosDePrueba.pasoReal)
         let copy = Task { try await Transfer.copy(from: DataReader(Data("nuevo".utf8)), to: w) }
         defer { copy.cancel() }
         for _ in 0..<400 where !fs.hanging { try await Task.sleep(for: .milliseconds(5)) }
@@ -72,6 +73,26 @@ import Testing
         #expect(try Data(contentsOf: URL(fileURLWithPath: error.new)) == Data("nuevo".utf8))
     }
 
+    /// Lo único que sí depende del reloj: una respuesta que no llega se corta por el plazo del reemplazo (no se queda
+    /// esperando) y se conservan las dos copias. En memoria, para que un paso normal no pueda pasarse del plazo ni con
+    /// el runner cargado.
+    @Test func unaRespuestaPerdidaSeCortaPorSuPlazo() async throws {
+        let inner = SFTPLikeFileSystem(), path = "/d/core-01.cfg"
+        inner.files[path] = Data("anterior".utf8)
+        let fs = EdicionFallosFS(inner, path: path, failure: .publishMute)
+        let w = try await AtomicRemoteWriter.open(fs, path, verify: true, replacementSeconds: 3)
+        let start = ContinuousClock.now
+        var stuck: ReplaceStuckError?
+        do { try await Transfer.copy(from: DataReader(Data("nuevo".utf8)), to: w) } catch let error as ReplaceStuckError {
+            stuck = error
+        }
+        let error = try #require(stuck)
+        #expect(fs.hanging)
+        #expect(ContinuousClock.now - start < .seconds(20))                    // (el plazo de 3 s, no la hora que espera el doble)
+        #expect(inner.files[error.previous] == Data("anterior".utf8))
+        #expect(inner.files[error.new] == Data("nuevo".utf8))
+    }
+
     @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: server)))
     func falloConfirmadoRestauraAntesDeLimpiar() async throws {
         let dir = try folder(), target = dir.appendingPathComponent("core-01.cfg")
@@ -80,7 +101,7 @@ import Testing
         let inner = try await connect()
         defer { Task { await inner.close() } }
         let fs = EdicionFallosFS(inner, path: target.path, failure: .reject)
-        let w = try await AtomicRemoteWriter.open(fs, target.path, verify: true, replacementSeconds: 2)
+        let w = try await AtomicRemoteWriter.open(fs, target.path, verify: true, replacementSeconds: PlazosDePrueba.pasoReal)
         await #expect(throws: RemoteError.self) { try await Transfer.copy(from: DataReader(Data("nuevo".utf8)), to: w) }
         #expect(try Data(contentsOf: target) == Data("anterior".utf8))
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["core-01.cfg"])
@@ -187,6 +208,8 @@ final class EdicionFallosFS: RemoteFileSystem, @unchecked Sendable {
     let path: String
     let failure: Failure
     let writeGate: EdicionPause?
+    /// Una respuesta perdida falla al instante con `RemoteTimeout` en vez de esperar a que la corte el plazo.
+    let lostAnswerIsImmediate: Bool
     let renameDoesNotOverwrite: Bool
     private let lock = NSLock()
     private var moved = false
@@ -194,13 +217,16 @@ final class EdicionFallosFS: RemoteFileSystem, @unchecked Sendable {
     var hanging: Bool { lock.withLock { mute } }
     var label: String { inner.label }
 
-    init(_ inner: any RemoteFileSystem, path: String, failure: Failure, writeGate: EdicionPause? = nil, noReplace: Bool? = nil) {
+    init(_ inner: any RemoteFileSystem, path: String, failure: Failure, writeGate: EdicionPause? = nil, noReplace: Bool? = nil,
+         lostAnswerIsImmediate: Bool = false) {
         self.inner = inner; self.path = path; self.failure = failure; self.writeGate = writeGate
+        self.lostAnswerIsImmediate = lostAnswerIsImmediate
         renameDoesNotOverwrite = noReplace ?? inner.renameDoesNotOverwrite
     }
 
     private func silence() async throws {
         lock.withLock { mute = true }
+        if lostAnswerIsImmediate { throw RemoteTimeout(seconds: 1) }
         try await Task.sleep(for: .seconds(3600))
     }
 

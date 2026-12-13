@@ -63,10 +63,7 @@ struct SplitPane: View {
         VStack(spacing: 0) {
             header(selected: selected, excluded: excluded, multi: multi)
             SessionContent(session: session, focused: selected && !model.showSettings, inset: 6)
-                .overlay(alignment: .topTrailing) {
-                    if let e = model.notices[session.id] { PasswordNotice(session: session, event: e).padding(10) }
-                    else if let o = model.typedOffers[session.id] { TypedOfferNotice(session: session, offer: o).padding(10) }
-                }
+                .overlay(alignment: .topTrailing) { SessionNotices(session: session, padding: 10).id(session.id) }
         }
         .background(SwiftUI.Color(t.layer))
         .overlay(Rectangle().strokeBorder(SwiftUI.Color(edge).opacity(selected || multi ? 0.9 : 0.5), lineWidth: selected ? 2 : 1))
@@ -162,7 +159,6 @@ struct EmptyPane: View {
 /// Los tamaños se expresan como proporciones: la misma disposición sirve en otra pantalla.
 private struct WeightedSplit<Content: View>: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var t
     let key: String
     let count: Int
     let vertical: Bool
@@ -178,21 +174,52 @@ private struct WeightedSplit<Content: View>: View {
                     content(i).frame(width: vertical ? nil : length * weights[i], height: vertical ? length * weights[i] : nil)
                         .frame(maxWidth: vertical ? .infinity : nil, maxHeight: vertical ? nil : .infinity).clipped()
                     if i + 1 < count {
-                        Rectangle().fill(SwiftUI.Color(t.panel)).frame(width: vertical ? nil : 6, height: vertical ? 6 : nil)
-                            .contentShape(Rectangle())
-                            .gesture(DragGesture(minimumDistance: 1).onChanged { v in
-                                let start = initial ?? weights; initial = start
-                                let delta = Double(vertical ? v.translation.height : v.translation.width) / Double(length)
-                                let pair = start[i] + start[i + 1], minimum = min(0.12, pair / 3)
-                                var next = start
-                                next[i] = min(max(start[i] + delta, minimum), pair - minimum)
-                                next[i + 1] = pair - next[i]
-                                model.setSplitWeights(next, key: key)
-                            }.onEnded { _ in initial = nil })
-                            .accessibilityLabel(L("Separador de paneles"))
+                        SplitDivider(vertical: vertical, changed: { translation in
+                            let start = initial ?? weights; initial = start
+                            let delta = Double(translation) / Double(length)
+                            let pair = start[i] + start[i + 1], minimum = min(0.12, pair / 3)
+                            var next = start
+                            next[i] = min(max(start[i] + delta, minimum), pair - minimum)
+                            next[i + 1] = pair - next[i]
+                            model.setSplitWeights(next, key: key)
+                        }, ended: { initial = nil })
                     }
                 }
             }
         }
+    }
+}
+
+/// El separador entre dos paneles de la vista: como el del explorador SFTP (`SFTPSidePanelView`), con el cursor de
+/// redimensionar y la línea en el acento al pasar por encima o arrastrar. El arrastre en sí va 1:1, sin animar (cada
+/// cambio redimensiona los terminales).
+private struct SplitDivider: View {
+    @Environment(\.theme) private var t
+    /// Paneles uno encima de otro: el separador es horizontal y se arrastra en vertical.
+    let vertical: Bool
+    /// Lo arrastrado desde que se cogió (en el eje del separador).
+    let changed: (CGFloat) -> Void
+    let ended: () -> Void
+    @Stored private var hover = false
+    /// (`GestureState`: se apaga solo si el arrastre se cancela sin `onEnded`, y el separador no se queda iluminado)
+    @GestureState private var dragging = false
+
+    var body: some View {
+        let lit = hover || dragging
+        ZStack {
+            SwiftUI.Color(t.panel)
+            NeonLine(vertical: !vertical, color: lit ? t.accent : t.panel)
+        }
+        .frame(width: vertical ? nil : 6, height: vertical ? 6 : nil)
+        .contentShape(Rectangle())
+        .animation(Motion.hover, value: lit)
+        .onHover { hover = $0 }
+        .pointerStyle(vertical ? .rowResize : .columnResize)
+        .gesture(DragGesture(minimumDistance: 1)
+            .updating($dragging) { _, state, _ in state = true }
+            .onChanged { v in changed(vertical ? v.translation.height : v.translation.width) }
+            .onEnded { _ in ended() })
+        .accessibilityElement()
+        .accessibilityLabel(L("Separador de paneles"))
     }
 }

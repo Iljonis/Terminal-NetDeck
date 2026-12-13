@@ -130,6 +130,10 @@ struct RemoteBrowserView: View {
     /// El botón «Panel local» (en el explorador del servidor): si se ve y cómo se cambia.
     var localPane: (visible: Bool, toggle: () -> Void)?
     @Stored private var editingPath: String?
+    /// El ancho de la lista, para quitar columnas antes de aplastar el nombre (ver `ExplorerColumns`). Hasta medirlo,
+    /// el de una ventana normal: así no parpadean las columnas al aparecer.
+    @Stored private var listWidth = 900.0
+    private var columns: ExplorerColumns { .fit(width: listWidth, compact: compact, twoPane: twoPane) }
     @Stored private var showTransfers = true
     /// Hay un aviso de borrar abierto (un segundo clic no abre otro).
     @Stored private var askingDelete = false
@@ -165,6 +169,7 @@ struct RemoteBrowserView: View {
             if showsTransferPanel, showTransfers, !model.transfers.jobs.isEmpty { TransferPanel() }
         }
         .background(SwiftUI.Color(t.layer))
+        .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { listWidth = $0 }
         .overlay { if t.neon { Scanlines().opacity(0.5) } }
         .overlay { if let check = browser.md5 { MD5Panel(browser: browser, check: check) } }
         .onAppear { if !compact { browser.connect() } }
@@ -342,12 +347,12 @@ struct RemoteBrowserView: View {
         HStack(spacing: 0) {
             column(L("Nombre"), .name).frame(maxWidth: .infinity, alignment: .leading)
             column(L("Tamaño"), .size, trailing: true).frame(width: compact ? 70 : 90, alignment: .trailing)
-            if !compact, !twoPane {
+            if columns.permissions {
                 column(L("Permisos"), .permissions).frame(width: 104, alignment: .leading).padding(.leading, 14)
                 Text(L("Propietario").uppercased()).frame(width: 130, alignment: .leading)
             }
-            if !compact {
-                column(L("Modificado"), .modified).frame(width: 136, alignment: .leading).padding(.leading, twoPane ? 14 : 0)
+            if columns.modified {
+                column(L("Modificado"), .modified).frame(width: 136, alignment: .leading).padding(.leading, columns.permissions ? 0 : ExplorerColumns.modifiedGap)
             }
         }
         .font(t.ui(10, .bold)).tracking(t.tracking / 2)
@@ -373,7 +378,7 @@ struct RemoteBrowserView: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.entry.path) { i, r in
                     EntryRow(browser: browser, entry: r.entry, depth: r.depth, odd: i % 2 == 1, compact: compact,
-                             narrow: twoPane, open: { activate(r.entry) })
+                             columns: columns, open: { activate(r.entry) })
                         .themedContextMenu { rowMenu(r.entry) }
                 }
                 if rows.isEmpty {
@@ -659,8 +664,8 @@ private struct EntryRow: View {
     let depth: Int
     let odd: Bool
     var compact = false
-    /// En el explorador de dos paneles: sin Permisos ni Propietario.
-    var narrow = false
+    /// Qué columnas caben (las mismas que enseña la cabecera).
+    let columns: ExplorerColumns
     let open: () -> Void
     @Stored private var hover = false
     /// Hay filas arrastradas encima de esta carpeta.
@@ -695,15 +700,15 @@ private struct EntryRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(entry.isDirectory ? "—" : entry.size.map(RemoteBrowserView.bytes) ?? "?")
                 .frame(width: compact ? 70 : 90, alignment: .trailing)
-            if !compact, !narrow {
+            if columns.permissions {
                 Text(entry.permissionString).frame(width: 104, alignment: .leading).padding(.leading, 14)
                     .foregroundStyle(SwiftUI.Color(t.dim))
                 Text([entry.owner, entry.group].compactMap { $0 }.joined(separator: ":")).lineLimit(1)
                     .frame(width: 120, alignment: .leading).padding(.trailing, 10).foregroundStyle(SwiftUI.Color(t.dim))
             }
-            if !compact {
+            if columns.modified {
                 Text(entry.modified.map { Self.date.string(from: $0) } ?? "").frame(width: 136, alignment: .leading)
-                    .padding(.leading, narrow ? 14 : 0).foregroundStyle(SwiftUI.Color(t.dim))
+                    .padding(.leading, columns.permissions ? 0 : ExplorerColumns.modifiedGap).foregroundStyle(SwiftUI.Color(t.dim))
             }
         }
         .font(t.mono(11.5))

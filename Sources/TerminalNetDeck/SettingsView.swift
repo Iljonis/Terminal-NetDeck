@@ -9,6 +9,10 @@ struct SettingsOverlay: View {
     @Environment(\.theme) private var t
     /// Preguntando si se guardan los cambios de la sección: los clics seguidos no lo repiten.
     @Stored private var leaving = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    /// Ya a la vista: el panel entra de 0,98 a su tamaño mientras el velo funde (el velo no se escala, que dejaría
+    /// ver los bordes).
+    @Stored private var shown = false
 
     static var sections: [(id: String, title: String, icon: String)] { [
         ("contraseñas", L("Contraseñas"), "key.fill"), ("sesiones", L("Sesiones"), "server.rack"),
@@ -38,12 +42,14 @@ struct SettingsOverlay: View {
                 .strokeBorder(SwiftUI.Color(t.accent).opacity(t.neon ? 0.6 : 0.25)))
             .shadow(color: SwiftUI.Color(t.accent).opacity(0.3), radius: t.glow(20))
             .shadow(color: .black.opacity(0.4), radius: 30)
+            .scaleEffect(shown || reduce ? 1 : 0.98)
             .padding(30)
         }
         .tint(SwiftUI.Color(t.accent))
         .foregroundStyle(SwiftUI.Color(t.text))
         .onExitCommand { leave(to: nil) }
-        .transition(.opacity)
+        .onAppear { withAnimation(Motion.enter) { shown = true } }
+        // (funde al entrar y al salir: la transición y la animación las pone `ContentView`, con «Reducir movimiento»)
     }
 
     private var nav: some View {
@@ -212,7 +218,7 @@ struct ThemeSettings: View {
                             .padding(14)
                     }
                 }
-                .onChange(of: colorsOpen) { if colorsOpen { withAnimation { proxy.scrollTo("colores", anchor: .top) } } }
+                .onChange(of: colorsOpen) { if colorsOpen { withAnimation(Motion.move(.default, reduce: Motion.reduced)) { proxy.scrollTo("colores", anchor: .top) } } }
                 // (captura «settings:temas:colores»: el editor ya desplegado)
                 .onAppear {
                     if ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT_ACTION"] == "settings:temas:colores" { colorsOpen = true }

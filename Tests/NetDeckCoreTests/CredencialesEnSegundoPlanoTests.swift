@@ -7,7 +7,8 @@ import Testing
     enum Operacion: String, CaseIterable, Sendable { case leer, consultar, listar, crear, guardar, borrar }
 
     /// Con LIBDISPATCH_COOPERATIVE_POOL_STRICT=1, un Task.detached bloqueado impediría continuar esta misma prueba.
-    /// El doble vence a los dos segundos para que esa regresión falle sin dejar el runner colgado.
+    /// El doble vence a los `PlazosDePrueba.guardaDeSeguridad` para que esa regresión falle sin dejar el runner colgado:
+    /// con el ejecutor bloqueado nada lo libera y agota el plazo entero; una máquina lenta, que libera tarde, no.
     @Test(arguments: Operacion.allCases) func unaEsperaNoRetieneElEjecutor(_ operation: Operacion) async throws {
         let (events, started) = AsyncStream.makeStream(of: Void.self)
         let store = CredencialesBloqueantes(started: started), ref = CredentialRef.named("AD")
@@ -59,7 +60,7 @@ private final class CredencialesBloqueantes: CredentialStore, @unchecked Sendabl
         condition.lock()
         defer { condition.unlock() }
         started.yield()
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(PlazosDePrueba.guardaDeSeguridad)
         while !permitido && condition.wait(until: deadline) {}
         agotado = !permitido
     }
