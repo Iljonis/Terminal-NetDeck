@@ -5,8 +5,9 @@ import WinSDK
 /// La actualización de la versión portable de Windows (el autor, el 09-12: «si es portable haga un replace o algo
 /// automático en vez de que sea manual»). El .zip ya descargado y comprobado con su sha256 (`UpdateChecker`) se
 /// descomprime en una carpeta temporal y, tras el clic en «Actualizar ahora» y con la app ya cerrada, un script de
-/// PowerShell sustituye la carpeta de la app por la nueva: aparta lo viejo, copia lo nuevo, conserva `datos` y
-/// `NetDeck.portable`, deshace todo si algo falla y vuelve a abrir la app.
+/// PowerShell pone la versión nueva en la carpeta de la app: aparta los archivos de la anterior, copia los nuevos,
+/// deshace todo si algo falla y vuelve a abrir la app. Sólo toca archivos de la app (los que trae la versión nueva y los
+/// que `NetDeck.files` dice que trajo la anterior): lo que haya guardado ahí quien la usa se queda como está.
 public enum PortableUpdate {
     /// Lo que la sustitución nunca toca de la carpeta de la app.
     static let preserved = [PortableMode.dataFolderName, PortableMode.markerName, ".actualizacion-anterior"]
@@ -96,35 +97,86 @@ public enum PortableUpdate {
     $copia = Join-Path $App '.actualizacion-anterior'
     $exe = Join-Path $App 'NetDeckWindows.exe'
     function Abrir { if (-not $SinAbrir) { Start-Process -FilePath $exe } }
+    # una ruta relativa que no sale de la carpeta ni entra en lo que se conserva
+    function Propia($r) {
+        if (-not $r -or $r.Contains(':') -or $r.StartsWith('\') -or $r.StartsWith('/')) { return $false }
+        $partes = $r.Split([char[]]@('\', '/'))
+        if ($partes -contains '..' -or $partes -contains '.') { return $false }
+        return -not ($guardar -contains $partes[0].TrimEnd([char[]]@(' ', '.')))
+    }
+    function Archivos($raiz, $rel) {
+        $dir = if ($rel) { Join-Path $raiz $rel } else { $raiz }
+        foreach ($i in @(Get-ChildItem -LiteralPath $dir -Force)) {
+            $r = if ($rel) { Join-Path $rel $i.Name } else { $i.Name }
+            if ($i.PSIsContainer) { Archivos $raiz $r } else { $r }
+        }
+    }
+    function HacerCarpeta($f) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($f)) }
     try { Wait-Process -Id $Proceso -Timeout 120 -ErrorAction Stop } catch { }
     if (Get-Process -Id $Proceso -ErrorAction SilentlyContinue) { Anotar 'la app no se ha cerrado: no se toca nada'; exit 1 }
     if (Test-Path -LiteralPath (Join-Path $copia 'completa')) { Remove-Item -LiteralPath $copia -Recurse -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $copia) { Anotar 'queda una copia anterior sin terminar: no se toca nada'; Abrir; exit 2 }
     if (-not (Test-Path -LiteralPath (Join-Path $Nueva 'NetDeckWindows.exe'))) { Anotar 'falta la version nueva'; Abrir; exit 3 }
-    New-Item -ItemType Directory -Path $copia | Out-Null
+    # lo que se ha movido y lo que se ha copiado: si algo falla, solo se deshace eso
+    $apartados = New-Object System.Collections.Generic.List[string]
+    $puestos = New-Object System.Collections.Generic.List[string]
     try {
-        foreach ($i in @(Get-ChildItem -LiteralPath $App -Force)) {
-            if ($guardar -contains $i.Name) { continue }
-            Move-Item -LiteralPath $i.FullName -Destination (Join-Path $copia $i.Name)
+        [void][IO.Directory]::CreateDirectory($copia)
+        $nuevos = @(Archivos $Nueva '' | Where-Object { Propia $_ })
+        $lista = Join-Path $App 'NetDeck.files'
+        $viejos = @()
+        if (Test-Path -LiteralPath $lista -PathType Leaf) {
+            $viejos = @(Get-Content -LiteralPath $lista -Encoding UTF8 | Where-Object { Propia $_ })
         }
-        foreach ($i in @(Get-ChildItem -LiteralPath $Nueva -Force)) {
-            if ($guardar -contains $i.Name) { continue }
-            Copy-Item -LiteralPath $i.FullName -Destination (Join-Path $App $i.Name) -Recurse -Force
+        foreach ($r in @(@($nuevos) + @($viejos) | Sort-Object -Unique)) {
+            $f = Join-Path $App $r
+            if (Test-Path -LiteralPath $f -PathType Container) {
+                if ($nuevos -contains $r) { throw ('hay una carpeta donde va un archivo: ' + $r) }
+                continue
+            }
+            if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { continue }
+            $g = Join-Path $copia $r
+            HacerCarpeta $g
+            Move-Item -LiteralPath $f -Destination $g
+            $apartados.Add($r)
         }
-        New-Item -ItemType File -Path (Join-Path $copia 'completa') | Out-Null
+        foreach ($r in $nuevos) {
+            $f = Join-Path $App $r
+            HacerCarpeta $f
+            $puestos.Add($r)
+            Copy-Item -LiteralPath (Join-Path $Nueva $r) -Destination $f -Force
+        }
+        [IO.File]::WriteAllText((Join-Path $copia 'completa'), '')
+        # las carpetas de la version anterior que se han quedado vacias
+        foreach ($r in $apartados) {
+            $d = [IO.Path]::GetDirectoryName($r)
+            while ($d) {
+                $p = Join-Path $App $d
+                if ((Test-Path -LiteralPath $p -PathType Container) -and -not @(Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue)) {
+                    Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+                }
+                $d = [IO.Path]::GetDirectoryName($d)
+            }
+        }
         Remove-Item -LiteralPath $copia -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $Nueva -Recurse -Force -ErrorAction SilentlyContinue
         Anotar 'actualizada'
     } catch {
         Anotar ('fallo: ' + $_.Exception.Message + '; se deja como estaba')
-        foreach ($i in @(Get-ChildItem -LiteralPath $App -Force)) {
-            if ($guardar -contains $i.Name) { continue }
-            Remove-Item -LiteralPath $i.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        foreach ($r in $puestos) {
+            $f = Join-Path $App $r
+            if (Test-Path -LiteralPath $f -PathType Leaf) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
         }
-        foreach ($i in @(Get-ChildItem -LiteralPath $copia -Force)) {
-            Move-Item -LiteralPath $i.FullName -Destination (Join-Path $App $i.Name) -Force
+        $pendientes = 0
+        foreach ($r in $apartados) {
+            try {
+                $f = Join-Path $App $r
+                HacerCarpeta $f
+                Move-Item -LiteralPath (Join-Path $copia $r) -Destination $f -Force
+            } catch { $pendientes++; Anotar ('sin devolver: ' + $r) }
         }
-        Remove-Item -LiteralPath $copia -Recurse -Force -ErrorAction SilentlyContinue
+        # si algo no ha vuelto, su unica copia esta ahi: no se borra
+        if ($pendientes -eq 0) { Remove-Item -LiteralPath $copia -Recurse -Force -ErrorAction SilentlyContinue }
     }
     Abrir
     """#

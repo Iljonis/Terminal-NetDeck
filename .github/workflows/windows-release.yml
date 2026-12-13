@@ -172,9 +172,12 @@ jobs:
             '3. Sin firma de código: Windows SmartScreen puede avisar al abrirlo ("Más información" > "Ejecutar de todas formas").'
             '   Para que no avise con cada archivo, antes de descomprimir: clic derecho en el .zip > Propiedades > "Desbloquear".'
             '4. Se actualiza sola: al avisar de una versión nueva (o con "Buscar actualizaciones..."), descarga el .zip, comprueba su'
-            '   sha256 y, al pulsar "Actualizar ahora", se cierra, sustituye esta carpeta conservando "datos" y se vuelve a abrir.'
+            '   sha256 y, al pulsar "Actualizar ahora", se cierra, sustituye los archivos de la app y se vuelve a abrir. "datos" y lo que hayas guardado tú se quedan.'
           )
           [System.IO.File]::WriteAllLines((Join-Path $raiz 'LEEME.txt'), $leeme, (New-Object System.Text.UTF8Encoding $true))
+          # La lista de lo que es de la app: al actualizarse sola sólo sustituye o borra eso (PortableUpdate)
+          $propios = [string[]](@(Get-ChildItem -LiteralPath $raiz -Recurse -File -Force | ForEach-Object { [IO.Path]::GetRelativePath($raiz, $_.FullName) }) + 'NetDeck.files')
+          [System.IO.File]::WriteAllLines((Join-Path $raiz 'NetDeck.files'), $propios, (New-Object System.Text.UTF8Encoding $false))
           $zip = Join-Path $carpeta "$nombre.zip"
           Compress-Archive -Path $raiz -DestinationPath $zip -CompressionLevel Optimal
           Add-Content -Encoding utf8 -Path $env:GITHUB_OUTPUT -Value "zip=$zip"

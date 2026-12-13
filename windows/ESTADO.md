@@ -1,3 +1,11 @@
+## 2026-12-13 · desde el Mac · La actualización de la portable ya no borra archivos ajenos (rama `windows/arreglos-1-2-1`)
+
+- El script apartaba **todo** lo de la carpeta de la app (salvo `datos` y el marcador) y lo borraba: se perdía lo que se
+  hubiera guardado ahí. Y si un archivo no se podía mover, el deshacer borraba también lo que aún no se había apartado.
+- Ahora sólo toca archivos de la app: los que trae la versión nueva y los que `NetDeck.files` (lo escribe
+  `windows-release.yml` en el .zip) dice que trajo la anterior. Al fallar, sólo deshace lo que él mismo movió o copió.
+- `windows.yml` ejecuta además `PortableUpdateTests` (no están en la lista de `test.ps1`, que no se ha tocado).
+
 ## 2026-12-10 · Windows · Botones como en el Mac, arrastrar para ordenar y fuentes (rama `windows/arreglos-1-2-1`)
 
 Lo que el autor vio en la portable de eff7316 («los botones no son como en el mac», «no se pueden mover», «sigue estando
