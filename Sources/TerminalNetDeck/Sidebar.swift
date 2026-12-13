@@ -70,7 +70,8 @@ struct Sidebar: View {
                 .padding(.bottom, 12)
             }
             NeonLine(color: t.panel)
-            HStack(spacing: 6) {
+            // (con seis botones, a 6 pt y con un Spacer la ruta se quedaba en «…ig»: todo el hueco que sobra es suyo)
+            HStack(spacing: 3) {
                 IconButton(icon: "plus", help: L("Nueva sesión")) { model.editSessions(.new(group: nil)) }
                 IconButton(icon: "slider.horizontal.3", help: L("Gestionar sesiones y grupos")) { model.editSessions() }
                 IconButton(icon: "square.and.arrow.down",
@@ -81,7 +82,7 @@ struct Sidebar: View {
                      ?? (model.sessions.profiles.isEmpty ? L("sin sesiones todavía") : L("sesiones de ejemplo")))
                     .lineLimit(1).truncationMode(.head)
                     .foregroundStyle(SwiftUI.Color(t.dim))
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 IconButton(icon: "arrow.clockwise",
                            help: L("Recargar el ssh_config (⇧⌘R)")) { model.reloadSessions(); model.loadFavorites() }
                 IconButton(icon: "folder",
