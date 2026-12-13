@@ -216,4 +216,21 @@ import Testing
         #expect(k("\u{1b}[24;3~") == "M-F12")
         #expect(k("\u{1b}[A") == nil)
     }
+
+    /// Las sugerencias de un hueco (las comparten el Mac y Windows): lo copiado sólo si encaja, lo de la pantalla con lo
+    /// más reciente primero y lo usado otras veces, sin repetir.
+    @Test func sugerenciasDeLosHuecos() {
+        let pantalla = "core-01#show ip int brief\nGi0/0/1   192.0.2.1   up\nGi0/0/2   198.51.100.7   up\n"
+        let ips = ButtonHoles.suggestions(for: "peer", clipboard: "203.0.113.9", screen: pantalla, remembered: ["192.0.2.1"])
+        #expect(ips == ["203.0.113.9", "198.51.100.7", "192.0.2.1"])
+        let ints = ButtonHoles.suggestions(for: "interfaz", clipboard: "hola", screen: pantalla, remembered: [])
+        #expect(ints == ["Gi0/0/2", "Gi0/0/1"])
+        // (un nombre con «vlan»: no se busca nada en la pantalla, sólo lo copiado y lo de otras veces)
+        #expect(ButtonHoles.suggestions(for: "vlan", clipboard: "100", screen: pantalla, remembered: ["200"]) == ["100", "200"])
+        let suite = "netdeck-huecos-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for v in ["a", "b", "a"] { ButtonHoles.remember("Peer", v, defaults: defaults) }
+        #expect(ButtonHoles.remembered("peer", defaults: defaults) == ["a", "b"])
+    }
 }

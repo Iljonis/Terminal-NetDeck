@@ -2868,6 +2868,78 @@ enum Ingles {
         "¿Llevar %@ elementos a la papelera?": "Move %@ items to the Recycle Bin?",
         "%@ elementos llevados a la papelera": "%@ items moved to the Recycle Bin",
         "Arrastra para cambiar el ancho de los paneles (doble clic: mitad y mitad)":
-            "Drag to change the panes’ width (double-click: half and half)"
+            "Drag to change the panes’ width (double-click: half and half)",
+        // Arreglos de la prueba de la 1.2.1 en Windows
+        "Cada sesión puede grabarse en un archivo de texto con todo lo que sale en el terminal, para buscar después o guardar las evidencias de un cambio. Se puede cambiar cuando quieras en Ajustes → Registro.":
+            "Each session can be recorded to a text file with everything the terminal shows, to search it later or keep evidence of a change. You can change this any time in Settings → Logging.",
+        "Carpeta de los registros": "Log folder",
+        "La predeterminada": "Default",
+        "Los registros se guardan sólo en este equipo. Si contienen configuraciones o contraseñas escritas a mano, guárdalos en una carpeta tuya, no en una compartida.":
+            "Logs are saved only on this PC. If they contain configurations or passwords typed by hand, keep them in a folder of your own, not a shared one.",
+        "Con más de %@ líneas por pestaña la app puede ir más lenta y gastar más memoria, sobre todo con muchas pestañas abiertas.":
+            "With more than %@ lines per tab the app may run slower and use more memory, especially with many tabs open.",
+        "Con dos paneles, ponerlos": "With two panes, place them",
+        "Uno al lado del otro": "Side by side",
+        "Uno encima del otro": "One above the other",
+        "El botón «Pantalla dividida» de la barra de arriba enseña dos o más pestañas a la vez en la misma ventana, por ejemplo para comparar dos equipos. Aquí eliges cómo se colocan cuando son dos.":
+            "The “Split screen” button in the top bar shows two or more tabs at once in the same window, for example to compare two devices. Here you choose how they are placed when there are two.",
+        "Mostrar el archivo de sesiones en el Explorador": "Show the sessions file in File Explorer",
+        "Mostrar el archivo de sesiones en el Finder": "Show the sessions file in Finder",
+        "En la demo las sesiones están sólo en memoria: no hay archivo": "In the demo, sessions are only in memory: there is no file",
+        "«%@» es un equipo antiguo": "“%@” is a legacy device",
+        "Sólo acepta algoritmos SSH que ya no se usan de serie (%@). Con «Equipo antiguo» esta sesión los permite; las demás no cambian. Se puede quitar en el editor de la sesión.":
+            "It only accepts SSH algorithms that are no longer enabled by default (%@). With “Legacy device” this session allows them; other sessions don’t change. You can turn it off in the session editor.",
+        "Activar y volver a conectar": "Turn on and reconnect",
+        "%@ es un equipo antiguo (%@): guárdalo como sesión y activa «Equipo antiguo»":
+            "%@ is a legacy device (%@): save it as a session and turn on “Legacy device”",
+        "%@ sólo ofrece %@: ni con «Equipo antiguo» lo acepta este ssh":
+            "%@ only offers %@: this ssh doesn’t accept it even with “Legacy device”",
+        "Automático (recomendado)": "Automatic (recommended)",
+        "Las de un chromaterm.yml": "From a chromaterm.yml",
+        "Sólo las de serie de NetDeck": "NetDeck’s built-in only",
+        "Sólo las mías": "Mine only",
+        "Usa las tuyas si has cambiado alguna aquí; si no, las de un chromaterm.yml si lo tienes; y si no, las de serie. Es lo que conviene casi siempre.":
+            "Uses yours if you’ve changed any here; otherwise a chromaterm.yml if you have one; otherwise the built-in ones. This is almost always the right choice.",
+        "Las del archivo chromaterm.yml de la carpeta de NetDeck, por si ya usabas ChromaTerm y quieres sus mismas reglas.":
+            "The ones in the chromaterm.yml file in the NetDeck folder, in case you already used ChromaTerm and want the same rules.",
+        "Las que trae la app, sin tus cambios. Útil para comparar o para volver a empezar.":
+            "The ones that come with the app, without your changes. Useful to compare or to start over.",
+        "Las que has añadido o cambiado aquí (se guardan en resaltado.yml).":
+            "The ones you’ve added or changed here (saved in resaltado.yml).",
+        "Botón nuevo": "New button",
+        "Todavía no hay botones. Crea uno con «Nuevo» o empieza con los de ejemplo y edítalos a tu gusto.":
+            "No buttons yet. Create one with “New” or start with the examples and edit them as you like.",
+        "Unos botones de muestra (Cisco, Juniper, Huawei, Linux, ping…) para editarlos a tu gusto":
+            "Some sample buttons (Cisco, Juniper, Huawei, Linux, ping…) to edit as you like",
+        "Ctrl+": "Ctrl+",
+        "Alt+": "Alt+",
+        "Mayús+": "Shift+",
+        "La tecla %@ ya la usa «%@»": "Key %@ is already used by “%@”",
+        "Escribe la orden y pulsa Intro. Huecos como {{interfaz}} te los pregunta al pulsarlo.":
+            "Types the command and presses Enter. Placeholders like {{interfaz}} are asked for when you press it.",
+        "Sólo lo escribe, sin pulsar Intro: para terminarlo tú a mano.": "Only types it, without pressing Enter, so you can finish it by hand.",
+        "Escribe esa contraseña guardada, sin enseñarla.": "Types that saved password without showing it.",
+        "La contraseña va escrita en botones.txt: mejor guárdala en el Llavero.":
+            "The password is written in botones.txt: better save it in the Keychain.",
+        "Escribe el usuario, Intro, y la contraseña guardada.": "Types the user, Enter, and the saved password.",
+        "Abre esa sesión en una pestaña nueva.": "Opens that session in a new tab.",
+        // Actualización de la versión portable
+        "el .zip de la actualización trae rutas que salen de su carpeta": "the update .zip contains paths outside its folder",
+        "el .zip de la actualización no es la versión portable de Terminal NetDeck":
+            "the update .zip is not the portable version of Terminal NetDeck",
+        "ruta no válida": "invalid path",
+        "no se ha podido descomprimir la actualización (tar %@)": "couldn’t extract the update (tar %@)",
+        "Se descargará de github.com y se comprobará su sha256. Al pulsar «Actualizar ahora», Terminal NetDeck se cierra, se sustituye por la versión nueva conservando tu carpeta «datos» y se vuelve a abrir. Guarda antes lo que tengas a medias.":
+            "It will be downloaded from github.com and its sha256 checked. When you click “Update now”, Terminal NetDeck closes, is replaced by the new version keeping your “datos” folder, and opens again. Save any unfinished work first.",
+        "esta copia no es la portable": "this copy is not the portable version",
+        "no se ha podido lanzar la sustitución": "couldn’t start the replacement",
+        "Actualizando: Terminal NetDeck se cierra y se vuelve a abrir…": "Updating: Terminal NetDeck will close and open again…",
+        // Botones de Windows como los del Mac
+        "✓ Contraseña «%@» guardada en el Llavero": "✓ Password “%@” saved in the Keychain",
+        "pulsa «Guardar»": "click “Save”",
+        "Sugerencias": "Suggestions",
+        "Cierra el editor de botones para ordenarlos en la barra": "Close the button editor to reorder them in the bar",
+        "El archivo de botones cambió. Vuelve a intentarlo.": "The buttons file changed. Try again.",
+        "«%@»: el nombre y la categoría no pueden estar vacíos ni llevar «::»": "“%@”: the name and category can’t be empty or contain “::”"
 ]
 }

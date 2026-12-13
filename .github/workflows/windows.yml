@@ -104,6 +104,12 @@ jobs:
           # --no-parallel: en paralelo había bloqueos de escritura en archivos temporales (Win32Error 32); en serie, 553 en verde.
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/scripts/test.ps1 --no-parallel 2>&1 | Tee-Object (Join-Path $env:RUNNER_TEMP 'tests.txt')
           exit $LASTEXITCODE
+      - name: La actualización de la portable (no está en la lista de test.ps1)
+        if: always()
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/scripts/test.ps1 --no-parallel --filter PortableUpdateTests 2>&1 | Tee-Object -Append (Join-Path $env:RUNNER_TEMP 'tests.txt')
+          exit $LASTEXITCODE
       - name: Guardar el resultado
         if: always()
         uses: actions/upload-artifact@v7

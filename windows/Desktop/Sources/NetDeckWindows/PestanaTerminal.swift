@@ -25,6 +25,11 @@ final class PestanaTerminal: TerminalDelegate {
     private(set) var revision = 0
     private(set) var closed = false
     private(set) var cursorVisible = true
+    /// Una vez, si ssh no se entiende con un equipo viejo (`LegacySSH`): la ventana ofrece «Equipo antiguo».
+    var alRechazoAntiguo: ((LegacySSH.Refusal) -> Void)?
+    /// Lo primero que sale (hasta 8 KB): el rechazo de algoritmos llega al conectar, nunca después.
+    private var salidaInicial = ""
+    private var rechazoVisto = false
     // Fila absoluta anclada mientras el usuario lee el historial. nil sigue la salida en vivo.
     private var historialAncla: Int?
     private var historialLimite = 0
@@ -106,6 +111,7 @@ final class PestanaTerminal: TerminalDelegate {
                     let anterior = self.terminal.isCurrentBufferAlternate
                     self.terminal.feed(byteArray: self.resaltador?.process(data) ?? Array(data))
                     if self.terminal.isCurrentBufferAlternate != anterior { self.historialAncla = nil }
+                    self.mirarRechazoAntiguo(data)
                     self.revision &+= 1
                     changed()
                 }) else { return }
@@ -118,6 +124,15 @@ final class PestanaTerminal: TerminalDelegate {
                 }
             }
         }
+    }
+
+    private func mirarRechazoAntiguo(_ data: Data) {
+        guard !rechazoVisto, salidaInicial.utf8.count < 8192 else { return }
+        salidaInicial += String(decoding: data, as: UTF8.self)
+        guard let rechazo = LegacySSH.refusal(in: salidaInicial) else { return }
+        rechazoVisto = true
+        salidaInicial = ""
+        alRechazoAntiguo?(rechazo)
     }
 
     var screen: String {
@@ -182,14 +197,31 @@ final class PestanaTerminal: TerminalDelegate {
         return (letra == "\u{0}" ? " " : String(letra), max(1, Int(celda.width)))
     }
 
+    /// La fila absoluta (la invariante de SwiftTerm, que no cambia al desplazar ni al llegar salida) de la primera fila de
+    /// pantalla. La selección se guarda así para que siga en su texto al mover la rueda o al llegar más salida.
+    var primeraFilaAbsoluta: Int { terminal.buffer.totalLinesTrimmed + historialFila }
+
+    /// Como `filaConAnchos`, pero de una fila absoluta.
+    func filaAbsolutaConAnchos(_ fila: Int) -> (text: String, cellWidths: [Int]) {
+        guard let linea = terminal.getScrollInvariantLine(row: fila) else { return ("", []) }
+        return (linea.textoWindows, (0..<terminal.cols).map { Int(linea[$0].width) })
+    }
+
+    /// El texto entre dos celdas en filas absolutas. Lo que ya ha salido del historial (más viejo que su límite) no está.
     func textoSeleccion(desde: (row: Int, col: Int), hasta: (row: Int, col: Int), rectangular: Bool) -> String {
+        let recorte = terminal.buffer.totalLinesTrimmed
         if rectangular {
             let bloque = BlockSelection(from: desde, to: hasta)
-            return bloque.text(of: (0..<terminal.rows).map(filaConAnchos))
+            let filas = max(bloque.rows.lowerBound, recorte)...max(bloque.rows.upperBound, recorte)
+            let relativo = BlockSelection(from: (0, bloque.cols.lowerBound),
+                                          to: (filas.count - 1, bloque.cols.upperBound))
+            return relativo.text(of: filas.map(filaAbsolutaConAnchos))
         }
-        let (a, b) = desde <= hasta ? (desde, hasta) : (hasta, desde)
-        return terminal.getText(start: Position(col: a.col, row: historialFila + a.row),
-                                end: Position(col: b.col, row: historialFila + b.row))
+        var (a, b) = desde <= hasta ? (desde, hasta) : (hasta, desde)
+        if a.row < recorte { a = (recorte, 0) }
+        guard b.row >= a.row else { return "" }
+        return terminal.getText(start: Position(col: a.col, row: a.row - recorte),
+                                end: Position(col: b.col, row: b.row - recorte))
     }
 
     /// Agrupa celdas contiguas con el mismo estilo de texto.

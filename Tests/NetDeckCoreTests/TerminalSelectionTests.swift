@@ -39,12 +39,15 @@ private func fila(_ s: String, cols: Int = 40) -> (text: String, cellWidths: [In
     }
 
     @Test func historial() {
-        #expect(TerminalHistory.defaultLines == 2_500)
-        #expect(TerminalHistory.options == [1_000, 2_500, 5_000, 10_000])
-        #expect(TerminalHistory.lines(nil) == 2_500)
+        #expect(TerminalHistory.defaultLines == 5_000)
+        #expect(TerminalHistory.options == [1_000, 2_500, 5_000, 10_000, 20_000, 50_000])
+        #expect(TerminalHistory.options.allSatisfy(TerminalHistory.range.contains))
+        #expect(!TerminalHistory.mayBeSlow(TerminalHistory.defaultLines) && !TerminalHistory.mayBeSlow(10_000))
+        #expect(TerminalHistory.mayBeSlow(20_000) && TerminalHistory.warning(5_000).isEmpty && !TerminalHistory.warning(50_000).isEmpty)
+        #expect(TerminalHistory.lines(nil) == 5_000)
         #expect(TerminalHistory.lines(5_000) == 5_000)
         #expect(TerminalHistory.lines("10000") == 10_000)                // («-scrollback 10000» llega como texto)
-        #expect(TerminalHistory.lines("muchas") == 2_500)
+        #expect(TerminalHistory.lines("muchas") == 5_000)
         #expect(TerminalHistory.lines(5) == 100)
         #expect(TerminalHistory.lines(10_000_000) == 100_000)
         #expect(TerminalHistory.grouped(2_500, idioma: .es) == "2.500")

@@ -18,11 +18,11 @@ import Testing
         #expect(cristal.glows)
     }
 
-    /// Los aros cubren 2r sin solaparse, se apagan hacia fuera y no pasan de la mitad del color en el borde.
+    /// Los aros cubren 3r (σ = r) sin solaparse, se apagan hacia fuera y no pasan de la mitad del color en el borde.
     @Test func arosComoLaSombra() {
         let aros = NeonGlow.rings(radius: 8, opacity: 0.6)
-        #expect(aros.count == 4)
-        #expect(abs(aros.map(\.width).reduce(0, +) - 16) < 1e-9)
+        #expect(aros.count == 6)
+        #expect(abs(aros.map(\.width).reduce(0, +) - 24) < 1e-9)
         for (a, b) in zip(aros, aros.dropFirst()) {
             #expect(abs(a.inner + a.width - b.inner) < 1e-9)
             #expect(b.alpha < a.alpha)
@@ -31,7 +31,7 @@ import Testing
         #expect((aros.last?.alpha ?? 1) < 0.01)
         #expect(NeonGlow.rings(radius: 0, opacity: 0.6).isEmpty)
         #expect(NeonGlow.rings(radius: 3, opacity: 0).isEmpty)
-        #expect(NeonGlow.rings(radius: 0.4, opacity: 1).isEmpty)        // (menos de 1 px: nada)
+        #expect(NeonGlow.rings(radius: 0.3, opacity: 1).isEmpty)        // (menos de 1 px de halo, 3r: nada)
         #expect(abs(NeonGlow.edge(0, radius: 4) - 0.5) < 1e-9)
     }
 
@@ -41,7 +41,7 @@ import Testing
         #expect(paradas.first == NeonGlow.Stop(offset: 0, alpha: 0.8))
         #expect(paradas.last?.offset == 1 && paradas.last?.alpha == 0)
         #expect(zip(paradas, paradas.dropFirst()).allSatisfy { $0.offset <= $1.offset && $0.alpha >= $1.alpha })
-        #expect(abs(paradas[1].offset - 3.5 / 9.5) < 1e-9 && abs(paradas[1].alpha - 0.4) < 1e-9)
+        #expect(abs(paradas[1].offset - 3.5 / 12.5) < 1e-9 && abs(paradas[1].alpha - 0.4) < 1e-9)
         #expect(NeonGlow.dotStops(diameter: 7, radius: 0, opacity: 0.8).isEmpty)
     }
 

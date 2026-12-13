@@ -9,13 +9,24 @@ public enum HighlightSource: String, CaseIterable, Sendable {
 
     public static let key = "highlightSource"
 
-    /// El texto del selector «Reglas».
+    /// El texto del selector «Reglas» (el autor, el 09-12: «Automático, Reglas incluidas, Las de la app, Personalizadas»
+    /// no decían qué era cada una).
     public var label: String {
         switch self {
-        case .auto: L("Automático")
-        case .netdeck: L("Reglas incluidas (chromaterm.yml)")
-        case .app: L("Las de la app")
-        case .custom: L("Personalizadas")
+        case .auto: L("Automático (recomendado)")
+        case .netdeck: L("Las de un chromaterm.yml")
+        case .app: L("Sólo las de serie de NetDeck")
+        case .custom: L("Sólo las mías")
+        }
+    }
+
+    /// Qué hace cada opción, para la nota bajo el selector.
+    public var explanation: String {
+        switch self {
+        case .auto: L("Usa las tuyas si has cambiado alguna aquí; si no, las de un chromaterm.yml si lo tienes; y si no, las de serie. Es lo que conviene casi siempre.")
+        case .netdeck: L("Las del archivo chromaterm.yml de la carpeta de NetDeck, por si ya usabas ChromaTerm y quieres sus mismas reglas.")
+        case .app: L("Las que trae la app, sin tus cambios. Útil para comparar o para volver a empezar.")
+        case .custom: L("Las que has añadido o cambiado aquí (se guardan en resaltado.yml).")
         }
     }
 }

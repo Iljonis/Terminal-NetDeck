@@ -119,7 +119,7 @@ struct EstiloMac {
     func lineaNeon(_ banda: Border, color: Color, opacidad: Double = 0.6, radio: Double = 3, grosor: Double = 1,
                    orilla: Orilla = .arriba) {
         let paradas = NeonGlow.lineStops(width: grosor, radius: halo(radio), opacity: opacidad)
-        let alcance = NeonGlow.extent(halo(radio))
+        let alcance = NeonGlow.lineExtent(halo(radio))
         banda.isHitTestVisible = false
         banda.visibility = paradas.isEmpty ? .collapsed : .visible
         let pincel = LinearGradientBrush()
@@ -239,6 +239,24 @@ struct EstiloMac {
         return t
     }
 
+    /// Cambia en caliente la letra de la interfaz en todo lo que ya está en pantalla bajo `raiz`: los textos de `letra`
+    /// la fijan al crearse y los controles la toman de `ContentControlThemeFontFamily`, que no se vuelve a leer al
+    /// cambiarlo (el autor, el 09-12: «en algún sitio sigue estando la que puse antes de cerrar»). Sólo cambia lo que
+    /// tenía la letra `vieja`, y nunca dentro del terminal, que lleva la suya (`VistaTerminal.nombreSuperficie`).
+    static func cambiarFuente(en raiz: DependencyObject, de vieja: String, a nueva: FontFamily) {
+        if let elemento = raiz as? FrameworkElement, elemento.name == VistaTerminal.nombreSuperficie { return }
+        if let texto = raiz as? TextBlock, texto.fontFamily?.source == vieja {
+            texto.fontFamily = nueva
+        } else if let control = raiz as? Control, control.fontFamily?.source == vieja {
+            control.fontFamily = nueva
+        }
+        let hijos = VisualTreeHelper.getChildrenCount(raiz)
+        guard hijos > 0 else { return }
+        for i in 0..<hijos {
+            if let hijo = VisualTreeHelper.getChild(raiz, i) { cambiarFuente(en: hijo, de: vieja, a: nueva) }
+        }
+    }
+
     static func letra(_ texto: String, tamano: Double, peso: UInt16 = 400, color: Brush? = nil) -> TextBlock {
         let t = TextBlock()
         t.text = texto
@@ -355,6 +373,9 @@ struct EstiloMac {
         for (pincel, claves) in valores {
             for clave in claves { _ = recursos.insert(clave, pincel) }
         }
+        // La letra de la interfaz también en los controles de WinUI (botones, campos, desplegables, menús): sin esto sólo la
+        // usaban los textos hechos con `letra` y el resto seguía en Segoe UI.
+        _ = recursos.insert("ContentControlThemeFontFamily", Self.fuenteInterfaz)
     }
 
     /// Con el ratón encima o pulsado, la plantilla de Button pone su gris y pisa el color del tema (la pestaña elegida se

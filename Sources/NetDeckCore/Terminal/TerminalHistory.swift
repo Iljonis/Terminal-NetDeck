@@ -5,8 +5,20 @@ import Foundation
 public enum TerminalHistory {
     /// Clave en UserDefaults (la vista la lee al crearse).
     public static let key = "scrollback"
-    public static let defaultLines = 2_500
-    public static let options = [1_000, 2_500, 5_000, 10_000]
+    /// 5.000 en las dos apps (pedido por el autor el 09-12: 2.500 se quedaba corto para un `show tech` o un `show run`).
+    public static let defaultLines = 5_000
+    public static let options = [1_000, 2_500, 5_000, 10_000, 20_000, 50_000]
+    /// Desde aquí, Ajustes avisa: cada pestaña guarda y repinta más líneas y, con muchas pestañas abiertas o salidas
+    /// muy largas, la app puede ir más lenta y gastar más memoria.
+    public static let slowThreshold = 10_000
+
+    /// Si `n` líneas merecen el aviso de que puede ir lento.
+    public static func mayBeSlow(_ n: Int) -> Bool { n > slowThreshold }
+
+    /// El aviso de Ajustes para `n` líneas (vacío si no hace falta).
+    public static func warning(_ n: Int) -> String {
+        mayBeSlow(n) ? L("Con más de \(grouped(slowThreshold)) líneas por pestaña la app puede ir más lenta y gastar más memoria, sobre todo con muchas pestañas abiertas.") : ""
+    }
     /// Lo que se acepta de UserDefaults o de «-scrollback N» (menos no deja ver ni un `show run`; más gasta memoria por
     /// pestaña sin necesidad).
     public static let range = 100...100_000
