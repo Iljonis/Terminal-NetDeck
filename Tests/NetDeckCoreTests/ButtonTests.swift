@@ -93,6 +93,8 @@ import Testing
         #expect(b.holes.map(\.name) == ["filtro", "interfaz"])
         #expect(b.holes.first?.value == "down")
         #expect(b.filled(["interfaz": "GE0/0/1"]) == "dis int desc | e down GE0/0/1 down")
+        // (un valor con salto de línea no manda una segunda orden)
+        #expect(b.filled(["interfaz": "GE0/0/1\r\nreload\n"]) == "dis int desc | e down GE0/0/1 reload down")
     }
 
     @Test func escribirYLeer() {
@@ -223,6 +225,7 @@ import Testing
         let pantalla = "core-01#show ip int brief\nGi0/0/1   192.0.2.1   up\nGi0/0/2   198.51.100.7   up\n"
         let ips = ButtonHoles.suggestions(for: "peer", clipboard: "203.0.113.9", screen: pantalla, remembered: ["192.0.2.1"])
         #expect(ips == ["203.0.113.9", "198.51.100.7", "192.0.2.1"])
+        #expect(ButtonHoles.suggestions(for: "peer", clipboard: "203.0.113.9\r\nreload", screen: "", remembered: []) == [])
         let ints = ButtonHoles.suggestions(for: "interfaz", clipboard: "hola", screen: pantalla, remembered: [])
         #expect(ints == ["Gi0/0/2", "Gi0/0/1"])
         // (un nombre con «vlan»: no se busca nada en la pantalla, sólo lo copiado y lo de otras veces)

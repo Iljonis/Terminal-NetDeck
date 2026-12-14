@@ -2446,14 +2446,15 @@ final class NetDeckWindows: SwiftApplication {
                 estado = L("🔑 Botón «\(button.name)»: no tiene contraseña; escríbela en Ajustes → Botones")
                 return
             }
-            guard SecretPrompt.asks(linea) else { estado = L("🔑 Ahí no piden contraseña ahora"); return }
+            // (sólo donde piden contraseña, como el Mac: nunca en un «yes/no», que la enseñaría en pantalla)
+            guard PasswordPrompt.acceptsManual(linea) else { estado = L("🔑 Ahí no piden contraseña ahora"); return }
             showPanel(nil)
             tab.write(orden + "\r")
             estado = L("Contraseña enviada")
             return
         }
         if button.mode == .pass {
-            guard SecretPrompt.asks(linea) else { estado = L("🔑 Ahí no piden contraseña ahora"); return }
+            guard PasswordPrompt.acceptsManual(linea) else { estado = L("🔑 Ahí no piden contraseña ahora"); return }
             enviarClaveBoton(button, nombre: orden, a: tab)
             return
         }
@@ -2505,11 +2506,18 @@ final class NetDeckWindows: SwiftApplication {
     private func enviarClaveBoton(_ button: CommandButton, nombre: String, a tab: PestanaTerminal) {
         let ref = CredentialRef(service: .named, account: nombre)
         let bname = button.name
+        let io = makeTerminalInput(tab)
+        let sitio = MainActor.assumeIsolated { "\(io.cursorRow):\(io.cursorLine)" }
         Task { @MainActor [weak self, weak tab] in
             guard let self, let tab, !tab.closed else { return }
             do {
                 guard let password = try KeychainStore().password(for: ref) else {
                     self.estado = L("🔑 Botón «\(bname)»: su contraseña no está en el Llavero; edítalo en Ajustes → Botones")
+                    return
+                }
+                // (mientras se leía, la pantalla puede haber cambiado)
+                guard "\(io.cursorRow):\(io.cursorLine)" == sitio else {
+                    self.estado = L("🔑 Ahí no piden contraseña ahora")
                     return
                 }
                 self.showPanel(nil)

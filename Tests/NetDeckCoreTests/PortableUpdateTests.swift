@@ -54,6 +54,10 @@ import WinSDK
                                               new: tmp.appendingPathComponent("nueva"), app: tmp.appendingPathComponent("app"), open: false)
         #expect(p.contains("-Proceso 42") && p.hasSuffix("-SinAbrir") && p.contains("-ExecutionPolicy Bypass"))
         #expect(p.contains("con espacios\\a.ps1\"") && p.contains("-App \""))
+        // en la raíz de una unidad, la barra final no se come la comilla
+        let raiz = try PortableUpdate.parameters(script: tmp.appendingPathComponent("a.ps1"), process: 42,
+                                                 new: tmp, app: URL(fileURLWithPath: "E:\\"), open: true)
+        #expect(!raiz.hasSuffix("\\\""), "\(raiz)")
     }
 
     /// Una carpeta temporal con la app vieja en `app` y la versión nueva ya descomprimida.
@@ -75,7 +79,7 @@ import WinSDK
         func existe(_ ruta: String) -> Bool { FileManager.default.fileExists(atPath: base.appendingPathComponent(ruta).path) }
 
         /// Comprime `nuevos` como el .zip de la release, lo prepara y lanza el script. Devuelve lo que ha apuntado.
-        func actualizar(_ nuevos: [String: String]) throws -> String {
+        func actualizar(_ nuevos: [String: String], sale: Int32 = 0) throws -> String {
             let version = "Terminal-NetDeck-1.3.0-portable-x64"
             for (ruta, texto) in nuevos { try escribir(texto, "fuente/\(version)/\(ruta)") }
             try FileManager.default.createDirectory(at: descarga, withIntermediateDirectories: true)
@@ -103,7 +107,7 @@ import WinSDK
             try ps.run()
             ps.waitUntilExit()
             let registro = leer("descarga/actualizar.log") ?? "sin registro"
-            #expect(ps.terminationStatus == 0, "\(registro)")
+            #expect(ps.terminationStatus == sale, "\(registro)")
             return registro
         }
 
@@ -170,6 +174,36 @@ import WinSDK
         #expect(m.existe("\(app)/viejo.dll"))
         #expect(m.leer("\(app)/zz-notas.txt") == "mis notas")
         #expect(!m.existe("\(app)/Temas/tema.json"))
+        #expect(!m.existe("\(app)/.actualizacion-anterior"))
+    }
+
+    /// Con otra ventana abierta, lo apartado se puede mover pero no borrar: la copia sigue marcada como completa y la
+    /// siguiente actualización, ya cerrada, la quita en vez de quedarse atascada.
+    @Test func unaCopiaCompletaQueNoSePuedeBorrarNoAtascaLasSiguientes() throws {
+        let m = Montaje()
+        defer { m.borrar() }
+        let app = "NetDeck [portable]"
+        try m.escribir("viejo", "\(app)/NetDeckWindows.exe")
+        try m.escribir("", "\(app)/NetDeck.portable")
+        try m.escribir("", "\(app)/.actualizacion-anterior/completa")
+        try m.escribir("en uso", "\(app)/.actualizacion-anterior/viejo.dll")
+        let ocupado = try #require(PortableUpdate.ruta(m.app.appendingPathComponent(".actualizacion-anterior/viejo.dll"))
+            .withCString(encodedAs: UTF16.self) {
+                CreateFileW($0, 0x8000_0000 /* GENERIC_READ */, 0x1 /* FILE_SHARE_READ */, nil, 3 /* OPEN_EXISTING */, 0, nil)
+            })
+        #expect(ocupado != INVALID_HANDLE_VALUE)
+
+        let primero = try m.actualizar(Self.version130, sale: 2)
+
+        #expect(primero.contains("sigue en uso"), "\(primero)")
+        #expect(m.leer("\(app)/NetDeckWindows.exe") == "viejo")
+        #expect(m.existe("\(app)/.actualizacion-anterior/completa"))
+
+        CloseHandle(ocupado)
+        let segundo = try m.actualizar(Self.version130)
+
+        #expect(segundo.contains("actualizada"), "\(segundo)")
+        #expect(m.leer("\(app)/NetDeckWindows.exe") == "nuevo")
         #expect(!m.existe("\(app)/.actualizacion-anterior"))
     }
 

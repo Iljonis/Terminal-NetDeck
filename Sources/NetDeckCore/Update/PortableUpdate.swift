@@ -68,7 +68,7 @@ public enum PortableUpdate {
         let script = nueva.deletingLastPathComponent().appendingPathComponent("actualizar-portable.ps1")
         try Data(self.script.utf8).write(to: script, options: .atomic)
         let parametros = try parameters(script: script, process: Int(GetCurrentProcessId()), new: nueva, app: app, open: true)
-        let r: Int = "powershell.exe".withCString(encodedAs: UTF16.self) { file in
+        let r: Int = powershell.withCString(encodedAs: UTF16.self) { file in
             "open".withCString(encodedAs: UTF16.self) { verb in
                 parametros.withCString(encodedAs: UTF16.self) { args in
                     Int(bitPattern: ShellExecuteW(nil, verb, file, args, nil, SW_HIDE))
@@ -78,9 +78,16 @@ public enum PortableUpdate {
         return r > 32
     }
 
+    /// El PowerShell de Windows, por su ruta (no el primero que aparezca en la búsqueda).
+    static var powershell: String {
+        let sistema = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
+        return sistema + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+    }
+
     /// Los argumentos de powershell.exe en una línea (las rutas entre comillas: en Windows no pueden llevarlas).
     static func parameters(script: URL, process: Int, new nueva: URL, app: URL, open: Bool) throws -> String {
-        let rutas = [ruta(script), ruta(nueva), ruta(app)]
+        // (una ruta acabada en «\» —la portable en la raíz de un USB— se comería la comilla de cierre)
+        let rutas = [ruta(script), ruta(nueva), ruta(app)].map { $0.hasSuffix("\\") ? $0 + "." : $0 }
         guard rutas.allSatisfy({ !$0.contains("\"") && !$0.isEmpty }) else { throw UpdateFailure(L("ruta no válida")) }
         return "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"\(rutas[0])\" -Proceso \(process)"
             + " -Nueva \"\(rutas[1])\" -App \"\(rutas[2])\"" + (open ? "" : " -SinAbrir")
@@ -112,10 +119,24 @@ public enum PortableUpdate {
         }
     }
     function HacerCarpeta($f) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($f)) }
+    # borra una copia ya completa. La marca 'completa' se va la ultima: si algo sigue en uso (otra ventana con la
+    # version vieja), la proxima vez se sabe que esa copia sobra y no que quedo a medias
+    function QuitarCopia {
+        foreach ($i in @(Get-ChildItem -LiteralPath $copia -Force -ErrorAction SilentlyContinue)) {
+            if ($i.Name -ne 'completa') { Remove-Item -LiteralPath $i.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+        if (@(Get-ChildItem -LiteralPath $copia -Force -ErrorAction SilentlyContinue).Count -le 1) {
+            Remove-Item -LiteralPath $copia -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
     try { Wait-Process -Id $Proceso -Timeout 120 -ErrorAction Stop } catch { }
     if (Get-Process -Id $Proceso -ErrorAction SilentlyContinue) { Anotar 'la app no se ha cerrado: no se toca nada'; exit 1 }
-    if (Test-Path -LiteralPath (Join-Path $copia 'completa')) { Remove-Item -LiteralPath $copia -Recurse -Force -ErrorAction SilentlyContinue }
-    if (Test-Path -LiteralPath $copia) { Anotar 'queda una copia anterior sin terminar: no se toca nada'; Abrir; exit 2 }
+    if (Test-Path -LiteralPath (Join-Path $copia 'completa')) { QuitarCopia }
+    if (Test-Path -LiteralPath $copia) {
+        if (Test-Path -LiteralPath (Join-Path $copia 'completa')) { Anotar 'la version anterior sigue en uso (otra ventana?): no se toca nada' }
+        else { Anotar 'queda una copia anterior sin terminar: no se toca nada' }
+        Abrir; exit 2
+    }
     if (-not (Test-Path -LiteralPath (Join-Path $Nueva 'NetDeckWindows.exe'))) { Anotar 'falta la version nueva'; Abrir; exit 3 }
     # lo que se ha movido y lo que se ha copiado: si algo falla, solo se deshace eso
     $apartados = New-Object System.Collections.Generic.List[string]
@@ -158,7 +179,7 @@ public enum PortableUpdate {
                 $d = [IO.Path]::GetDirectoryName($d)
             }
         }
-        Remove-Item -LiteralPath $copia -Recurse -Force -ErrorAction SilentlyContinue
+        QuitarCopia
         Remove-Item -LiteralPath $Nueva -Recurse -Force -ErrorAction SilentlyContinue
         Anotar 'actualizada'
     } catch {
@@ -197,7 +218,7 @@ public enum PortableUpdate {
         proceso.arguments = argumentos
         let salida = Pipe()
         proceso.standardOutput = salida
-        proceso.standardError = Pipe()
+        proceso.standardError = FileHandle.nullDevice   // (sin leerlo, muchos errores llenarían la tubería)
         try proceso.run()
         let datos = salida.fileHandleForReading.readDataToEndOfFile()
         proceso.waitUntilExit()
