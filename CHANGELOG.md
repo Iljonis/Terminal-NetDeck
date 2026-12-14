@@ -10,6 +10,19 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-13
+
+### Added
+
+- Windows: the portable version updates itself. It downloads the new `.zip`, checks its sha256 and, on «Update now»,
+  replaces the app's own files; your data folder and anything else you keep in that folder stay where they are.
+- Windows: the button editor and the button bar work like the Mac ones, buttons and categories can be dragged to
+  reorder them, the shortcut key is picked from a list and the {{placeholders}} panel suggests values.
+- Windows: when ssh cannot agree on algorithms with an old device, the app offers to turn on «Old device» for that
+  session and reconnect.
+- Mac and Windows: a button shows the sessions file in Finder or Explorer, even when its folder is hidden, and Linux
+  example buttons come with the default set.
+
 ### Changed
 
 - Mac: short, quiet motion where it helps and none where it would get in the way. Password prompts and the status
@@ -17,14 +30,29 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   lifts and settles, the split-view divider shows a resize cursor and lights up, and «⬆ update» / «🔒 unlock» fade
   into the status bar. Terminal output, tab switching and panel widths are never animated. Everything respects
   macOS «Reduce motion» (fades only, no movement). Windows to follow.
+- Mac and Windows: the scrollback default is 5,000 lines, up to 50,000, with a warning above 10,000. The highlighting
+  rule sources have clearer names and an explanation under the picker.
+- Windows: «Copy on select» and «Paste on right click» are on by default, the ● REC badge moves to the status bar,
+  the neon glow is as wide as on the Mac and the setup assistant keeps Back / Next in view and asks where to save
+  session logs.
+- SwiftTerm 1.99.5 on the Mac and swift-crypto 5.2.0 on Windows.
 
 ### Fixed
 
+- Windows: the chosen font applies to the terminal and the interface, and a selection stays put while you scroll or
+  new output arrives.
 - Split view with two SFTP explorers: each pane drops the Permissions and Owner columns (and Modified, if it still does
   not fit) instead of squeezing the name down to «s…fg». The same rule applies to the single explorer and to the
   two-pane one (`ExplorerColumns`, in the core).
 - With the SFTP side panel open next to an ssh tab, the ● REC badge sits at the top-right corner of the terminal and
   no longer covers the first characters of the first line.
+
+### Security
+
+- Mac and Windows: a line break inside a button {{placeholder}} value (for example, a two-line clipboard) no longer
+  splits the command in two, which would have sent the second one without the dangerous-command confirmation.
+- Windows: password buttons only type where a password is asked for, as on the Mac, never at a yes/no question, and
+  check the line again after reading the saved password.
 
 ## [1.2.1] - 2026-12-09
 
@@ -300,7 +328,8 @@ Paths shown with `~`, private permissions (0700/0600) for the app's data, and do
 First public release: background update checks (never installs without a click), standard `.dmg` install and
 rejection of names, hosts and users starting with `-`.
 
-[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.1.0...v1.1.1

@@ -7,7 +7,7 @@ Huawei y Nokia. Gratis y de código abierto (MIT): una alternativa a SecureCRT y
 
 [![Descargar para Windows](https://img.shields.io/badge/Descargar-Setup.exe_para_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-> **Versión 1.2.1** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador.
+> **Versión 1.2.2** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador.
 > Consulta el [estado del port](ESTADO.md) y el [informe de verificación](resultados/escritorio-2026-11-19.md) para ver
 > qué se ha probado en la ventana y qué queda pendiente.
 
@@ -41,7 +41,8 @@ Otras descargas de la misma Release:
   El acceso del escritorio es opcional (`ADDLOCAL=Principal,AccesoEscritorio`).
 - En silencio con el Setup.exe: `Terminal-NetDeck-<versión>-Setup.exe /quiet` (con `/log archivo.txt` para el registro).
 
-El actualizador de la app descarga el Setup.exe de la versión nueva y comprueba su SHA-256 y su firma.
+El actualizador de la app descarga el Setup.exe de la versión nueva y comprueba su SHA-256 y su firma. La portable se
+actualiza sola desde la 1.2.2: descarga su `.zip`, comprueba el SHA-256 y sustituye sólo los archivos de la app.
 
 Mientras no haya firma, Windows (SmartScreen) puede avisar de que el instalador es de un editor desconocido.
 

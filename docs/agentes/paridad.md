@@ -55,12 +55,15 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Asistente de primer arranque (7 pasos) | 🟡 | Falta la vista previa al pasar el ratón |
 | Credenciales, listas, vista dividida, MultiExec en vivo | ✅ | |
 | Accesibilidad | 🟡 | Windows no detecta el alto contraste del sistema |
+| «Equipo antiguo» ofrecido al fallar la negociación de algoritmos (`LegacySSH`) | 🟡 | Sólo Windows lo ofrece en un aviso (1.2.2); en el Mac hay que activarlo a mano en la sesión. La detección ya está en el núcleo ⚙️ |
+| Marca ● REC del registro | 🟡 | Windows la lleva en la barra de estado (1.2.2); el Mac, en la esquina del terminal |
 | Jump List de la barra de tareas | ❌ | Equivalente al menú del Dock |
 | Movimiento: avisos de contraseña y de estado, pulsado de botones e iconos, levantar al reordenar, separador de la vista, Ajustes y «Reducir movimiento» | ❌ | Hecho en el Mac (`Motion.swift`, docs/agentes/propuesta-movimiento.md). En Windows, con `OpacityTransition`/`ScaleTransition`/`RepositionThemeTransition` y `UISettings.animationsEnabled` si swift-winui 0.1.1 los expone (sin comprobar); el aviso flotante no aplica: Windows pinta el estado en la barra |
 
 ## Distinto a propósito
 - Reutilizar la conexión al salto (`ControlMaster`/`JumpSharing`): el OpenSSH de Windows no lo admite.
-- Firma y actualizaciones: `codesign`/`.dmg` frente a Authenticode/MSI.
+- Firma y actualizaciones: `codesign`/`.dmg` frente a Authenticode/MSI. La portable de Windows se actualiza sola comprobando
+  sólo el sha256 (`PortableUpdate`); en el Mac no hay versión portable.
 - Opacidad del fondo de los temas de cristal («Personalizar colores»): Windows pinta siempre opaco (`EstiloMac` usa `Theme.solid` y la
   ventana va sin `systemBackdrop`), así que no se ofrece.
 - Credenciales: Llavero (`/usr/bin/security`) frente al Administrador de credenciales.

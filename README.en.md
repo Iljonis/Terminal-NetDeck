@@ -12,7 +12,7 @@ or Spanish.
 [![Download for macOS](https://img.shields.io/badge/macOS-Terminal--NetDeck.dmg-ff2e88?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 [![Download for Windows](https://img.shields.io/badge/Windows-Setup.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-Current version: **[v1.2.1](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.1)** · macOS 15 or later
+Current version: **[v1.2.2](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.2)** · macOS 15 or later
 (Apple silicon) · Windows 10 (2004) and Windows 11 x64 · open source (MIT)
 
 [![Latest release](https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?label=version&color=ff2e88)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
@@ -27,7 +27,7 @@ Current version: **[v1.2.1](https://github.com/Iljonis/Terminal-NetDeck/releases
 
 ![Terminal NetDeck with the Liquid Glass theme: an SSH client for macOS with router and switch sessions in folders, a hop through the bastion and Cisco router output highlighted in colour](docs/capturas/portada-liquid-glass-en.png)
 
-[What's new](#new-in-110) · [Features](#features-for-network-engineers) · [Windows](#windows) ·
+[What's new](#new-in-122) · [Features](#features-for-network-engineers) · [Windows](#windows) ·
 [Themes](#-85-themes-screen-filters-and-your-own-colours) ·
 [Comparison](#comparison-with-securecrt-mobaxterm-iterm2-and-royal-tsx) ·
 [Install](#installation--first-run-on-macos-15-sequoia) · [Getting started](#getting-started) · [FAQ](#faq) ·
@@ -60,12 +60,23 @@ scripting language: macros, buttons and device lists cover that ground.
 2. Allow it once (it isn't notarized): `sudo xattr -cr "/Applications/Terminal NetDeck.app"`.
 3. Open it: the setup assistant configures sessions, theme, font, passwords and highlighting.
 
-**On Windows 10/11:** download `Terminal-NetDeck-1.2.1-Setup.exe` from the same
+**On Windows 10/11:** download `Terminal-NetDeck-1.2.2-Setup.exe` from the same
 [page](https://github.com/Iljonis/Terminal-NetDeck/releases/latest) and run it. There's also an `.msi` and a portable
 `.zip` (no install, no administrator rights); all three carry everything they need. Details in [Windows](#windows).
 
 Rather build it? `git clone https://github.com/Iljonis/Terminal-NetDeck.git && cd Terminal-NetDeck && ./install.sh`
 (macOS 15.6+ and Swift 6.2). Full details in [Installation](#installation--first-run-on-macos-15-sequoia).
+
+## New in 1.2.2
+
+- **Windows, closer to the Mac:** the same button editor and bar, drag to reorder, 5,000 lines of scrollback, copy on
+  select and right-click paste by default, and the font you pick applies to
+  the terminal and the interface.
+- **The Windows portable version updates itself** after checking the sha256, without touching your data or your files.
+- **Old devices on Windows:** when ssh cannot agree with one, the app offers to turn on compatibility and reconnect.
+- **Quiet motion on the Mac:** notices slide in from their corner and buttons respond when pressed; with «Reduce
+  motion», fades only.
+- **Split explorer:** file names are no longer squeezed, and the ● REC badge stays out of the way of the text.
 
 ## New in 1.2.1
 
