@@ -17,7 +17,7 @@ public enum ButtonHoles {
         if !wantsIP, !wantsIf, n.contains("vlan") { regs = [] }
         var out: [String] = []
         if let clip = clipboard?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !clip.isEmpty, clip.count < 60, !clip.contains("\n"),
+           !clip.isEmpty, clip.count < 60, !clip.contains(where: \.isNewline),
            regs.isEmpty || regs.contains(where: { $0.firstMatch(in: clip, range: NSRange(clip.startIndex..., in: clip)) != nil }) {
             out.append(clip)
         }

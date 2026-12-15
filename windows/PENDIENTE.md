@@ -45,6 +45,12 @@ Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
 - **Aviso para Codex:** `windows/scripts/test.ps1` no ejecuta `PortableUpdateTests`, `LegacySSHTests`, `FontFileNamesTests`,
   `NeonGlowTests`, `UpdateCheckerWindowsTests` ni `PortableModeTests` (no están en `$suitesWindows`). Pasan con `--filter`.
 
+### De la revisión de seguridad de la 1.2.2 (13-12, desde el Mac; sin arreglar, gravedad baja)
+- [ ] **Portable · script que no arranca:** la app se cierra en cuanto lanza `powershell.exe`; con una directiva de equipo
+  `AllSigned` el script no corre y la app no vuelve. Que el script deje una marca al empezar y cerrar sólo al verla.
+- [ ] **«Equipo antiguo» con salto:** se ofrece aunque el rechazo venga del bastión, y activarlo en el destino no lo
+  arregla. Ofrecerlo sólo si el equipo del mensaje de ssh es el destino (`LegacySSH`).
+
 ### Próxima versión (pedido por el autor el 27-11)
 - ~~**Botones · categorías en Windows**~~ hecho en la 1.1.1 (`PanelBotones.swift` + `categoriaBotones` en `NetDeckWindows.swift`). Falta probarlo
   en pantalla: crear, renombrar, juntar, subir/bajar, borrar y cambiar la categoría de un botón.

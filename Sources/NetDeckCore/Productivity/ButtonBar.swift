@@ -75,13 +75,15 @@ public struct CommandButton: Hashable, Sendable, Identifiable {
         }
     }
 
-    /// La orden con los huecos rellenos.
+    /// La orden con los huecos rellenos. Un valor nunca parte la línea: con un salto dentro, el equipo recibiría dos
+    /// órdenes y la segunda no pasaría por la confirmación de las peligrosas.
     public func filled(_ values: [String: String]) -> String {
         var out = command
         let defaults = Dictionary(holes.map { ($0.name, $0.value) }, uniquingKeysWith: { a, _ in a })
         for m in ButtonFile.hole.matchGroups(in: command).reversed() {
             guard let n = m.groups[0], let r = Range(m.range, in: out) else { continue }
-            out.replaceSubrange(r, with: values[n] ?? defaults[n] ?? "")
+            let v = values[n] ?? defaults[n] ?? ""
+            out.replaceSubrange(r, with: v.split(whereSeparator: \.isNewline).joined(separator: " "))
         }
         return out
     }

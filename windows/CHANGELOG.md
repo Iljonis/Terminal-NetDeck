@@ -3,6 +3,35 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
+## 1.2.2 - 2026-12-15
+
+### Añadido
+
+- **La portable se actualiza sola:** descarga el `.zip` nuevo, comprueba su sha256 y, con «Actualizar ahora», sustituye
+  los archivos de la app. La carpeta `datos` y lo que hayas guardado tú ahí se quedan.
+- **Botones como en el Mac:** editor y barra, ordenar botones y categorías arrastrando, tecla elegida de una lista y
+  panel de huecos con sugerencias. Botones de ejemplo para Linux.
+- **Equipos antiguos:** si ssh no se entiende con un equipo viejo, ofrece activar «Equipo antiguo» y volver a conectar.
+- Botón para ver el archivo de sesiones en el Explorador.
+
+### Cambiado
+
+- Historial de 5000 líneas por defecto, hasta 50 000, con aviso a partir de 10 000.
+- «Copiar al seleccionar» y «Pegar con clic derecho» activados de serie; ● REC en la barra de estado; el brillo de neón
+  tan ancho como en el Mac; el asistente deja «Atrás/Siguiente» fijos y pregunta dónde guardar los registros.
+- Las opciones de reglas de resaltado tienen nombres claros y una explicación.
+
+### Corregido
+
+- La fuente elegida se aplica al terminal y a la interfaz; la selección se queda al usar la rueda o al llegar salida.
+
+### Seguridad
+
+- Un salto de línea dentro del valor de un hueco de botón ya no parte la orden en dos (la segunda iba sin la
+  confirmación de órdenes peligrosas).
+- Los botones de contraseña sólo escriben donde piden contraseña, como en el Mac (nunca en una pregunta «yes/no»), y
+  vuelven a mirar la línea después de leer la guardada.
+
 ## 1.2.1 - 2026-12-09
 
 ### Corregido

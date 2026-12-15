@@ -12,7 +12,7 @@ y Nokia. En castellano o en inglés.
 [![Descargar para macOS](https://img.shields.io/badge/macOS-Terminal--NetDeck.dmg-ff2e88?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 [![Descargar para Windows](https://img.shields.io/badge/Windows-Setup.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-Versión actual: **[v1.2.1](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.1)** · macOS 15 o posterior
+Versión actual: **[v1.2.2](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.2)** · macOS 15 o posterior
 (Apple Silicon) · Windows 10 (2004) y Windows 11 x64 · código abierto (MIT)
 
 [![Última versión](https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?label=versi%C3%B3n&color=ff2e88)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
@@ -27,7 +27,7 @@ Versión actual: **[v1.2.1](https://github.com/Iljonis/Terminal-NetDeck/releases
 
 ![Terminal NetDeck con el tema Liquid Glass: cliente SSH para macOS con sesiones de routers y switches por carpetas, un salto por el bastión y la salida de un router Cisco resaltada en color](docs/capturas/portada-liquid-glass.png)
 
-[Novedades](#novedades-de-110) · [Funciones](#funciones-para-ingenieros-de-red) · [Windows](#windows) ·
+[Novedades](#novedades-de-122) · [Funciones](#funciones-para-ingenieros-de-red) · [Windows](#windows) ·
 [Temas](#-85-temas-filtros-de-pantalla-y-colores-a-tu-gusto) ·
 [Comparación](#comparación-con-securecrt-mobaxterm-iterm2-y-royal-tsx) ·
 [Instalación](#instalación-y-primer-uso-en-macos-15-sequoia) · [Primeros pasos](#primeros-pasos) ·
@@ -60,12 +60,23 @@ scripting completo: para eso están las macros, los botones y las listas de equi
 2. Autorízala una vez (no está notarizada): `sudo xattr -cr "/Applications/Terminal NetDeck.app"`.
 3. Ábrela: el asistente configura sesiones, tema, fuente, contraseñas y resaltado.
 
-**En Windows 10/11:** descarga `Terminal-NetDeck-1.2.1-Setup.exe` de la misma
+**En Windows 10/11:** descarga `Terminal-NetDeck-1.2.2-Setup.exe` de la misma
 [página](https://github.com/Iljonis/Terminal-NetDeck/releases/latest) y ejecútalo. Hay `.msi` y versión portable `.zip`
 (sin instalar ni ser administrador); los tres llevan dentro todo lo que necesitan. Detalles en [Windows](#windows).
 
 ¿Prefieres compilarla? `git clone https://github.com/Iljonis/Terminal-NetDeck.git && cd Terminal-NetDeck && ./install.sh`
 (macOS 15.6+ y Swift 6.2). Todos los detalles, en [Instalación](#instalación-y-primer-uso-en-macos-15-sequoia).
+
+## Novedades de 1.2.2
+
+- **Windows, más cerca del Mac:** editor y barra de botones iguales, ordenar arrastrando, historial de 5000 líneas,
+  copiar al seleccionar y pegar con clic derecho de serie, y la fuente que elijas
+  se aplica al terminal y a la interfaz.
+- **La portable de Windows se actualiza sola** tras comprobar el sha256, sin tocar tus datos ni tus archivos.
+- **Equipos antiguos en Windows:** si ssh no se entiende con uno, ofrece activar la compatibilidad y reconectar.
+- **Movimiento discreto en el Mac:** avisos que entran desde su esquina y botones que responden al pulsarlos; con
+  «Reducir movimiento», sólo fundidos.
+- **Explorador dividido:** el nombre del archivo ya no se aplasta, y la marca ● REC no tapa el texto.
 
 ## Novedades de 1.2.1
 
