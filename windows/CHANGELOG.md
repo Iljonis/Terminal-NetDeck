@@ -3,7 +3,7 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
-## 1.2.2 - 2026-12-14
+## 1.2.2 - 2026-12-15
 
 ### Añadido
 

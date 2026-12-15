@@ -10,7 +10,7 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
-## [1.2.2] - 2026-12-14
+## [1.2.2] - 2026-12-15
 
 ### Added
 
