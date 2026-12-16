@@ -212,8 +212,17 @@ function Recorrer-App {
     $env:NETDECK_DESKTOP_DEMO = '1'
     Abrir-App
     Guardar-Paso 'ver-principal'
-    foreach ($b in 'Nuevo', 'NuevaLocal', 'PegarSeguro', 'Macros', 'Tuneles', 'DividirTerminal', 'Llavero', 'BuscarTerminal', 'Espacios') {
-        if ($b -eq 'PegarSeguro') { Set-Clipboard "show version`r`nreload" }
+    # El aviso de pegado ensena TODAS las lineas, tambien la primera vez que sale
+    try {
+        Set-Clipboard "show version`r`nreload"
+        Pulsar 'PegarSeguro'
+        Guardar-Paso 'ver-PegarSeguro'
+        $caja = Buscar 'PegarSeguro_Texto'
+        $valor = if ($caja) { $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { '' }
+        Comprobar ($valor.Contains('show version') -and $valor.Contains('reload')) 'el aviso de pegado ensena todas las lineas'
+    } catch { Comprobar $false "recorrido: PegarSeguro ($($_.Exception.Message))" }
+    Cerrar-Paneles
+    foreach ($b in 'Nuevo', 'NuevaLocal', 'Macros', 'Tuneles', 'DividirTerminal', 'Llavero', 'BuscarTerminal', 'Espacios') {
         Visitar $b $b
     }
     foreach ($b in 'MultiExec', 'MostrarSesiones') {
@@ -223,6 +232,8 @@ function Recorrer-App {
     try {
         Pulsar 'NuevaSesion'
         Guardar-Paso 'ver-editor'
+        $guardar = Buscar 'Editor_Guardar'
+        Comprobar ($guardar -and -not $guardar.Current.IsOffscreen) '«Guardar» del editor se ve sin desplazarse'
         Pulsar 'Editor_MasOpciones'
         Guardar-Paso 'ver-editor-mas-opciones'
     } catch { Comprobar $false "recorrido: editor de sesion ($($_.Exception.Message))" }

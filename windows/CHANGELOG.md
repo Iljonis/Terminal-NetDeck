@@ -7,6 +7,9 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ### Corregido
 
+- **La revisión antes de pegar sólo enseñaba la primera línea** la primera vez que salía: el resto no se veía, órdenes
+  peligrosas incluidas (desde la 1.2.0). Lo mismo pasaba con las notas de una versión nueva.
+- **«Guardar» del editor de sesión quedaba fuera de la vista:** los botones van ahora fijos abajo, como en el Mac.
 - **La credencial predeterminada no se escribía nunca:** «Usuario exacto» nacía vacío. Ahora nace con tu usuario, como
   en el Mac, y Ajustes → Contraseñas avisa si falta. Si ya habías elegido una con el campo vacío, rellénalo.
 - **«Guardar» de una credencial se quedaba apagado sin decir por qué** (por ejemplo, si faltaba «Repítela»). Ahora dice

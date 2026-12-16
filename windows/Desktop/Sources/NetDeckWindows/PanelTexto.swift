@@ -118,9 +118,11 @@ final class PanelTexto {
         icon.text = glifo ?? ""
         icon.foreground = destructivo ? e.mal : e.acento
         icon.visibility = glifo == nil ? .collapsed : .visible
+        // (`acceptsReturn` ANTES del texto: sin él, WinUI corta en el primer salto de línea y el pegado sólo enseñaba
+        // la primera)
+        box.acceptsReturn = !unaLinea
         box.text = text
         box.isReadOnly = !editable
-        box.acceptsReturn = !unaLinea
         box.minHeight = unaLinea ? 0 : 180
         box.maxHeight = unaLinea ? 40 : 420
         box.visibility = text.isEmpty && !editable ? .collapsed : .visible

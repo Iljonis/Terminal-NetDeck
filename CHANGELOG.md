@@ -21,6 +21,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 - Windows: the default credential was never typed because «Exact user» started out empty. It now starts with your
   user name, as on the Mac, and Settings warns when it is missing.
+- Windows: the paste review showed only the first line the first time it opened, hiding the rest (dangerous commands
+  included). The session editor keeps its Save buttons in view.
 
 ## [1.2.2] - 2026-12-15
 

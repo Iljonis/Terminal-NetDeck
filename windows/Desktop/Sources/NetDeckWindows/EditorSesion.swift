@@ -11,6 +11,8 @@ final class PanelEditorSesion {
     var onElegirClave: (() -> URL?)?
 
     private let form = StackPanel()
+    /// Los botones (y el fallo al guardar), siempre a la vista: fuera de lo que se desplaza, como en el Mac.
+    private let pie = StackPanel()
     private let name = TextBox()
     private let group = TextBox()
     private let summary = TextBox()
@@ -69,8 +71,25 @@ final class PanelEditorSesion {
         form.maxWidth = 660
         form.padding = Thickness(left: 20, top: 12, right: 20, bottom: 20)
         for panel in [conexion, saltos, ssh, passwords, serie, perfil, extra] { panel.spacing = 6 }
-        view.content = form
-        view.verticalScrollBarVisibility = .auto
+        let cuerpo = ScrollViewer()
+        cuerpo.content = form
+        cuerpo.verticalScrollBarVisibility = .auto
+        cuerpo.horizontalScrollBarVisibility = .disabled
+        pie.spacing = 6
+        pie.maxWidth = 660
+        pie.padding = Thickness(left: 20, top: 10, right: 20, bottom: 4)
+        let marco = Grid()
+        for unidad in [GridUnitType.star, .auto] {
+            let fila = RowDefinition()
+            fila.height = GridLength(value: 1, gridUnitType: unidad)
+            marco.rowDefinitions.append(fila)
+        }
+        Grid.setRow(pie, Int32(1))
+        marco.children.append(cuerpo)
+        marco.children.append(pie)
+        view.content = marco
+        // (sin desplazamiento propio: así `marco` mide lo que la tarjeta y sólo se desplaza el formulario)
+        view.verticalScrollBarVisibility = .disabled
         view.horizontalScrollBarVisibility = .disabled
         view.visibility = .collapsed
         // El TextBox no acepta el foco hasta tener tamaño; además el menú «+» lo devuelve al botón al cerrarse.
@@ -106,7 +125,7 @@ final class PanelEditorSesion {
         draft = session
         self.original = original
         otrosAlias = Set(disponiblesSaltos.map { $0.lowercased() })
-        for panel in [form, conexion, saltos, ssh, passwords, serie, perfil, extra] { panel.children.clear() }
+        for panel in [form, pie, conexion, saltos, ssh, passwords, serie, perfil, extra] { panel.children.clear() }
 
         func seccion(_ titulo: String, en panel: StackPanel) {
             panel.children.append(EstiloMac.letra(titulo, tamano: 10, peso: 700, color: estilo.acento2))
@@ -218,7 +237,7 @@ final class PanelEditorSesion {
         form.children.append(notas)
         error.text = ""
         error.foreground = estilo.mal
-        form.children.append(error)
+        pie.children.append(error)
 
         let acciones = StackPanel()
         acciones.orientation = .horizontal
@@ -226,12 +245,14 @@ final class PanelEditorSesion {
         acciones.spacing = 8
         acciones.children.append(boton(L("Cancelar"), estilo: estilo) { [weak self] in self?.onCancel?() })
         acciones.children.append(boton(L("Conectar"), estilo: estilo) { [weak self] in self?.conectar(guardar: false) })
-        acciones.children.append(boton(L("Guardar"), estilo: estilo) { [weak self] in
+        let guardar = boton(L("Guardar"), estilo: estilo) { [weak self] in
             guard let self, let session = leer() else { return }
             _ = onSave?(session, self.original)
-        })
+        }
+        AutomationProperties.setAutomationId(guardar, "Editor_Guardar")
+        acciones.children.append(guardar)
         acciones.children.append(boton(L("Guardar y conectar"), estilo: estilo) { [weak self] in self?.conectar(guardar: true) })
-        form.children.append(acciones)
+        pie.children.append(acciones)
 
         name.text = session.displayName
         name.placeholderText = L("core-01 o Core 01 Madrid")
