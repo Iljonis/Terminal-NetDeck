@@ -46,7 +46,7 @@ struct ButtonBarView: View {
                         }
                     }
                     if shown.isEmpty {
-                        Text(L("Sin botones · ✎ para crear")).font(t.ui(10.5)).foregroundStyle(SwiftUI.Color(t.dim))
+                        Text(L("Aquí puedes tener órdenes a un clic (por ejemplo, «show interfaces»). Pulsa ✎ para crear una.")).font(t.ui(10.5)).foregroundStyle(SwiftUI.Color(t.dim))
                     }
                 }
                 .padding(.vertical, 4)

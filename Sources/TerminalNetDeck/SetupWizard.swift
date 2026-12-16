@@ -8,11 +8,12 @@ import SwiftUI
 @MainActor @Observable
 final class SetupWizard {
     enum Step: Int, CaseIterable, Identifiable {
-        case welcome, place, themes, fonts, passwords, highlight, install
+        case welcome, howto, place, themes, fonts, passwords, highlight, install
         var id: Int { rawValue }
         var title: String {
             switch self {
             case .welcome: L("Bienvenida")
+            case .howto: L("Cómo funciona")
             case .place: L("Ubicación")
             case .themes: L("Temas")
             case .fonts: L("Fuentes")
@@ -24,6 +25,7 @@ final class SetupWizard {
         var icon: String {
             switch self {
             case .welcome: "sparkles"
+            case .howto: "questionmark.circle.fill"
             case .place: "folder.fill"
             case .themes: "paintpalette.fill"
             case .fonts: "textformat"
@@ -287,10 +289,11 @@ struct SetupContent: View {
     private var subtitle: String {
         switch wizard.step {
         case .welcome: L("Terminal nativo para ingenieros de red")
+        case .howto: L("Tres cosas, y ya está")
         case .place: L("Dónde se instala la app")
         case .themes: L("Todos vienen con la app: pasa por encima para verlo, clic para usarlo (se cambia cuando quieras)")
         case .fonts: L("Aparte de los temas: se pueden cambiar cuando quieras en Ajustes → Fuentes")
-        case .passwords: L("Siempre en el Llavero de macOS")
+        case .passwords: L("Las contraseñas se guardan cifradas en este Mac, en el Llavero, no en un archivo de la app.")
         case .highlight: L("Colores en la salida de los equipos, como ChromaTerm")
         case .install: wizard.finished ? L("Listo") : L("Revisa y pulsa «Instalar»")
         }
@@ -301,6 +304,7 @@ struct SetupContent: View {
     @ViewBuilder private var page: some View {
         switch wizard.step {
         case .welcome: welcome
+        case .howto: howto
         case .place: place
         case .themes: themes
         case .fonts: fonts
@@ -314,11 +318,10 @@ struct SetupContent: View {
         VStack(alignment: .leading, spacing: 22) {
             PixelBanner(text: L("NETDECK"), cell: 13).padding(.top, 10)
             VStack(alignment: .leading, spacing: 9) {
-                bullet("bolt.horizontal.fill", L("Sesiones de tu ssh_config, con saltos y contraseña automática"))
-                bullet("paintpalette.fill", L("Todas las temáticas incluidas, con vista previa"))
-                bullet("highlighter", L("Resaltado de la salida tipo ChromaTerm"))
-                bullet("square.grid.2x2.fill", L("MultiExec, pegado seguro y listas por salto"))
+                Text(L("Esta app sirve para entrar en tus equipos de red y servidores. Los guardas una vez y después entras con un clic, sin escribir la IP ni el usuario."))
+                Text(L("Ahora eliges cómo se ve y cómo se guardan las contraseñas. Si no sabes qué poner, pulsa «Siguiente»: lo que viene marcado funciona."))
             }
+            .font(t.ui(13))
             if FileManager.default.fileExists(atPath: AppPaths.netdeck.path) {
                 card(L("Configuración existente encontrada"), L("Se respetan el Llavero, el ssh_config, los temas y los ajustes que ya tenías ")
                      + L("(\(model.sessions.profiles.count) sesiones · tema «\(model.themes.current.name)»)."), t.good)
@@ -326,6 +329,25 @@ struct SetupContent: View {
             if !model.sessions.profiles.isEmpty {
                 card(L("Sesiones de este Mac"), L("\(model.sessions.profiles.count) sesiones leídas de \(AppPaths.tilde(model.settings.sshConfigURL.path)) ")
                      + L("(y lo que incluye): son las tuyas, la app no trae ninguna."), t.good)
+            }
+        }
+    }
+
+    /// Las tres cosas del primer día, antes de elegir nada.
+    private var howto: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            howtoStep("plus.circle.fill", L("1. Añade un equipo"), L("Pulsa «+» y escribe su IP y tu usuario."))
+            howtoStep("cursorarrow.click", L("2. Conecta"), L("Haz clic en su nombre, a la izquierda."))
+            howtoStep("key.fill", L("3. Guarda la contraseña"), L("La primera vez la escribes; si la guardas, la app la pone por ti."))
+        }
+    }
+
+    private func howtoStep(_ icon: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.system(size: 20)).foregroundStyle(SwiftUI.Color(t.accent2)).frame(width: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(t.ui(14, .bold))
+                Text(detail).font(t.ui(13))
             }
         }
     }
@@ -426,17 +448,17 @@ struct SetupContent: View {
 
     private var passwords: some View {
         VStack(alignment: .leading, spacing: 14) {
-            toggleCard(L("Contraseña de las sesiones automática"),
+            toggleCard(L("Poner mi contraseña guardada al conectar"),
                        L("Al abrir SSH o SFTP, usa sólo la contraseña asignada a esa sesión y a cada salto. Si falta, te la pide; Telnet se inicia a mano. ")
                        + L("No espera a otras pestañas. Si no vale, te la pide a ti (no se bloquea)."), $wizard.sessionAuto)
             VStack(alignment: .leading, spacing: 8) {
-                Text(L("EQUIPOS (ssh / telnet desde una sesión)")).font(t.ui(10, .bold)).tracking(2).foregroundStyle(SwiftUI.Color(t.accent2))
+                Text(L("Cuando ya estás en un equipo y saltas a otro escribiendo «ssh» o «telnet»")).font(t.ui(11.5, .bold)).foregroundStyle(SwiftUI.Color(t.accent2))
                 ThemedSegmented("", selection: $wizard.deviceMode) { o in
-                    o.append((PasswordAutomation.Mode.autoType, L("Escribirla sola")))
-                    o.append((PasswordAutomation.Mode.suggest, L("Sugerirla")))
-                    o.append((PasswordAutomation.Mode.off, L("Nada")))
+                    o.append((PasswordAutomation.Mode.autoType, L("Ponerla sola")))
+                    o.append((PasswordAutomation.Mode.suggest, L("Preguntarme antes (sale un botón)")))
+                    o.append((PasswordAutomation.Mode.off, L("No hacer nada")))
                 }
-                Text(L("Nunca la de otro usuario: con «ssh root@…» o «Username: pepe», sólo una guardada de ese usuario."))
+                Text(L("La app nunca pone la contraseña de un usuario distinto del que te piden."))
                     .font(t.ui(11)).foregroundStyle(SwiftUI.Color(t.dim))
             }
             .padding(14)
@@ -472,7 +494,7 @@ struct SetupContent: View {
     }
 
     private var modeName: String {
-        switch wizard.deviceMode { case .autoType: L("escribirla sola"); case .suggest: L("sugerirla"); case .off: L("nada") }
+        switch wizard.deviceMode { case .autoType: L("ponerla sola"); case .suggest: L("preguntarme antes"); case .off: L("no hacer nada") }
     }
 
     // MARK: piezas
@@ -481,13 +503,6 @@ struct SetupContent: View {
         HStack {
             Text(s).font(t.ui(10, .bold)).tracking(2.5).foregroundStyle(SwiftUI.Color(t.accent2))
             Rectangle().fill(SwiftUI.Color(t.accent2).opacity(0.25)).frame(height: 1)
-        }
-    }
-
-    private func bullet(_ icon: String, _ s: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).foregroundStyle(SwiftUI.Color(t.accent2)).frame(width: 20)
-            Text(s).font(t.ui(13))
         }
     }
 

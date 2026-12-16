@@ -22,17 +22,18 @@ final class AsistenteInicio {
     var elegirCarpeta: (() -> URL?)?
 
     private enum Paso: Int, CaseIterable {
-        case bienvenida, tema, fuentes, contrasenas, registro, resaltado, sesion, listo
+        case bienvenida, como, tema, fuentes, contrasenas, registro, resaltado, sesion, listo
 
         var titulo: String {
             switch self {
             case .bienvenida: L("Bienvenida")
+            case .como: L("Cómo funciona")
             case .tema: L("Tema")
             case .fuentes: L("Fuentes")
             case .contrasenas: L("Contraseñas")
             case .registro: L("Registro de las sesiones")
             case .resaltado: L("Resaltado")
-            case .sesion: L("Tu primera sesión")
+            case .sesion: L("Tu primer equipo")
             case .listo: L("Listo")
             }
         }
@@ -166,6 +167,7 @@ final class AsistenteInicio {
         fondoMuestra = nil
         switch nuevo {
         case .bienvenida: buildWelcome()
+        case .como: buildComo()
         case .tema: buildTema()
         case .fuentes: buildFuentes()
         case .contrasenas: buildContrasenas()
@@ -399,8 +401,23 @@ final class AsistenteInicio {
     private func buildWelcome() {
         if let logo = logo(96) { contenido.children.append(logo) }
         contenido.children.append(heading(L("Bienvenido a Terminal NetDeck")))
-        contenido.children.append(paragraph(L("Aqu\u{00ED} tienes tus servidores y equipos de red en la barra lateral: haz clic en uno para abrir una conexi\u{00F3}n, o en + para a\u{00F1}adir otro. Puedes abrir varias pesta\u{00F1}as, usar un explorador de archivos SFTP y crear t\u{00FA}neles SSH.")))
-        contenido.children.append(paragraph(L("En unos pasos eliges el tema, las fuentes, c\u{00F3}mo se tratan las contrase\u{00F1}as y el resaltado de la salida. Todo se aplica al momento y se puede cambiar despu\u{00E9}s en Ajustes.")))
+        contenido.children.append(paragraph(L("Esta app sirve para entrar en tus equipos de red y servidores. Los guardas una vez y después entras con un clic, sin escribir la IP ni el usuario.")))
+        contenido.children.append(paragraph(L("Ahora eliges cómo se ve y cómo se guardan las contraseñas. Si no sabes qué poner, pulsa «Siguiente»: lo que viene marcado funciona.")))
+    }
+
+    /// Las tres cosas del primer día, antes de elegir nada.
+    private func buildComo() {
+        contenido.children.append(heading(L("Cómo funciona")))
+        let pasos = [(L("1. Añade un equipo"), L("Pulsa «+» y escribe su IP y tu usuario.")),
+                     (L("2. Conecta"), L("Haz clic en su nombre, a la izquierda.")),
+                     (L("3. Guarda la contraseña"), L("La primera vez la escribes; si la guardas, la app la pone por ti."))]
+        for (titulo, explicacion) in pasos {
+            let nombre = paragraph(titulo)
+            nombre.fontSize = 16
+            nombre.margin = Thickness(left: 0, top: 6, right: 0, bottom: 2)
+            contenido.children.append(nombre)
+            contenido.children.append(paragraph(explicacion))
+        }
     }
 
     private func buildTema() {
@@ -532,21 +549,21 @@ final class AsistenteInicio {
     private func buildContrasenas() {
         let ajustes = settings()
         contenido.children.append(heading(L("Contraseñas")))
-        contenido.children.append(paragraph(L("Siempre en el llavero de la app. Se pueden cambiar cuando quieras en Ajustes \u{2192} Contraseñas.")))
-        contenido.children.append(interruptor(L("Escribir sola la contraseña al abrir una sesión"), ajustes.contrasenaAutomatica,
+        contenido.children.append(paragraph(L("Las contraseñas se guardan cifradas en este ordenador, en el Administrador de credenciales de Windows, no en un archivo de la app.")))
+        contenido.children.append(interruptor(L("Poner mi contraseña guardada al conectar"), ajustes.contrasenaAutomatica,
                                               id: "Asistente_ContrasenaAutomatica") { $0.contrasenaAutomatica = $1 })
         contenido.children.append(small(L("Al abrir SSH o SFTP usa solo la contraseña asignada a esa sesión y a cada salto. Si falta, te la pide; Telnet se inicia a mano. Si no vale, te la pide a ti (no se bloquea).")))
-        contenido.children.append(sectionTitle(L("Equipos (ssh / telnet desde una sesión)")))
+        contenido.children.append(sectionTitle(L("Cuando ya estás en un equipo y saltas a otro escribiendo «ssh» o «telnet»")))
         let opciones: [(valor: String, texto: String)] = [
-            (PasswordAutomation.Mode.autoType.rawValue, L("Escribirla sola")),
-            (PasswordAutomation.Mode.suggest.rawValue, L("Sugerirla")),
-            (PasswordAutomation.Mode.off.rawValue, L("Nada")),
+            (PasswordAutomation.Mode.autoType.rawValue, L("Ponerla sola")),
+            (PasswordAutomation.Mode.suggest.rawValue, L("Preguntarme antes (sale un botón)")),
+            (PasswordAutomation.Mode.off.rawValue, L("No hacer nada")),
         ]
         contenido.children.append(segmentos(opciones, ajustes.modoClaveEquipo.rawValue, id: "Asistente_ModoClave") { [weak self] valor in
             guard let modo = PasswordAutomation.Mode(rawValue: valor) else { return }
             self?.aplicar { $0.modoClaveEquipo = modo }
         })
-        contenido.children.append(small(L("Nunca la de otro usuario: con «ssh root@…» o «Username: pepe», sólo una guardada de ese usuario.")))
+        contenido.children.append(small(L("La app nunca pone la contraseña de un usuario distinto del que te piden.")))
     }
 
     /// Dónde se guardan los registros de las sesiones, y poder cambiarlo ya (lo mismo que Ajustes → Registro).
@@ -618,8 +635,8 @@ final class AsistenteInicio {
     }
 
     private func buildFirst() {
-        contenido.children.append(heading(L("Tu primera sesi\u{00F3}n")))
-        contenido.children.append(paragraph(L("Nombre y equipo son obligatorios; usuario y puerto, no. Puedes saltarte este paso y a\u{00F1}adir sesiones m\u{00E1}s tarde.")))
+        contenido.children.append(heading(L("Añade tu primer equipo")))
+        contenido.children.append(paragraph(L("Sólo hacen falta un nombre y la IP. Si no tienes uno a mano, pulsa «Omitir».")))
         name = TextBox()
         host = TextBox()
         user = TextBox()
@@ -629,10 +646,10 @@ final class AsistenteInicio {
         user.text = valores[2]
         port.text = valores[3]
         let fields: [(String, TextBox, String)] = [
-            (L("Nombre"), name, "Asistente_Nombre"),
-            (L("Equipo"), host, "Asistente_Equipo"),
-            (L("Usuario"), user, "Asistente_Usuario"),
-            (L("Puerto"), port, "Asistente_Puerto"),
+            (L("Nombre para reconocerlo (por ejemplo, core-01)"), name, "Asistente_Nombre"),
+            (L("IP o nombre del equipo (192.0.2.10)"), host, "Asistente_Equipo"),
+            (L("Tu usuario en ese equipo (vacío: \(AppPaths.userName))"), user, "Asistente_Usuario"),
+            (L("Puerto (vacío: el 22, el normal)"), port, "Asistente_Puerto"),
         ]
         for (label, box, id) in fields {
             let caption = TextBlock()
@@ -662,9 +679,9 @@ final class AsistenteInicio {
         let tema = TemasTerminal.tema(id: ajustes.idTemaActual)?.name ?? ajustes.idTemaActual
         let modo: String
         switch ajustes.modoClaveEquipo {
-        case .autoType: modo = L("escribirla sola")
-        case .suggest: modo = L("sugerirla")
-        case .off: modo = L("nada")
+        case .autoType: modo = L("ponerla sola")
+        case .suggest: modo = L("preguntarme antes")
+        case .off: modo = L("no hacer nada")
         }
         contenido.children.append(small(L("Tema") + ": \(tema)"))
         contenido.children.append(small(L("Fuente del terminal") + ": \(ajustes.fuente)"))
@@ -673,7 +690,7 @@ final class AsistenteInicio {
         contenido.children.append(small(L("Registro de las sesiones") + ": "
                                         + (ajustes.grabarSesiones ? AppPaths.tilde(ajustes.urlRegistro.path) : L("no"))))
         contenido.children.append(small(L("Resaltado") + ": " + (ajustes.resaltado ? L("sí") : L("no"))))
-        contenido.children.append(paragraph(L("Todo se ha aplicado ya. Haz clic en tu sesi\u{00F3}n para conectar.")))
+        contenido.children.append(paragraph(L("Ya está. Tu equipo está a la izquierda: haz clic en él para entrar. Todo esto se cambia en Ajustes.")))
     }
 
     private func create() {

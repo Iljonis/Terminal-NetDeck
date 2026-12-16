@@ -20,6 +20,7 @@ struct SessionEditor: View {
     @Stored private var importing = false
     @Stored private var changing: CredentialRef?
     @Stored private var creatingCredential = false
+    @Stored private var moreOptions = false
     /// Puertos /dev/cu.* de este Mac (se buscan al abrir y con ↻).
     @Stored private var ports: [String] = []
     /// Fuentes monoespaciadas instaladas (para el perfil; se buscan al abrir).
@@ -226,11 +227,16 @@ struct SessionEditor: View {
 
     // MARK: formulario
 
+    /// Con algo ya puesto en «Más opciones», se enseñan siempre.
+    private func hasAdvanced(_ s: EditableSession) -> Bool { !s.extra.isEmpty || s.terminal != TerminalProfile() }
+
     private func form(_ i: Int) -> some View {
         let s = $file.sessions[i]
         let others = file.sessions.filter { $0.name != file.sessions[i].name }
+        let advanced = hasAdvanced(file.sessions[i])
         return Form {
             Section {
+                Text(L("Una sesión es un equipo guardado: con un clic entras en él.")).font(.caption).foregroundStyle(.secondary)
                 HStack {
                     LabeledContent(L("Grupo")) { TextField("", text: s.group, prompt: Text(L("Grupo"))).frame(maxWidth: 380) }
                     ThemedMenu {
@@ -267,27 +273,27 @@ struct SessionEditor: View {
                     for x in SessionProfile.Transport.allCases { o.append((x, x.label)) }
                 }
                 if k.isNetwork {
-                    LabeledContent(L("Equipo (nombre o IP)")) { TextField("", text: s.host, prompt: Text("192.0.2.1")).frame(maxWidth: 380) }
-                    LabeledContent(L("Usuario")) { TextField("", text: s.user, prompt: Text(AppPaths.userName)).frame(maxWidth: 380) }
-                    LabeledContent(L("Puerto")) { TextField("", text: s.port, prompt: Text(EditableSession.defaultPort(k))).frame(maxWidth: 380) }
+                    LabeledContent(L("IP o nombre del equipo")) { TextField("", text: s.host, prompt: Text("192.0.2.10")).frame(maxWidth: 380) }
+                    LabeledContent(L("Tu usuario en ese equipo (vacío: \(AppPaths.userName))")) { TextField("", text: s.user, prompt: Text(AppPaths.userName)).frame(maxWidth: 380) }
+                    LabeledContent(L("Puerto (vacío: el normal)")) { TextField("", text: s.port, prompt: Text(EditableSession.defaultPort(k))).frame(maxWidth: 380) }
                 }
                 if k.isNetwork, k != .ftp {
-                    ThemedPicker(L("Saltar por"), selection: s.jump) { o in
-                        o.append(("", L("Directo")))
+                    ThemedPicker(L("¿Hay que pasar por otro equipo para llegar?"), selection: s.jump) { o in
+                        o.append(("", L("No, voy directo")))
                         if !file.sessions[i].jump.isEmpty, !others.contains(where: { $0.name == file.sessions[i].jump }) { o.append((file.sessions[i].jump, file.sessions[i].jump)) }
                         for x in others { o.append((x.name, x.displayName)) }
                     }
                 }
-                if k == .ssh, !file.sessions[i].jump.isEmpty {
-                    Text(L("Si el salto no deja reenviar (-J), la app entra en él y escribe «ssh equipo»."))
+                if k.isNetwork, k != .ftp {
+                    Text(L("Elige el equipo intermedio (bastión). Tiene que estar guardado como sesión. La app pasa por él sola."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if k == .ssh || k == .sftp {
                     HStack {
-                        LabeledContent(L("Clave privada")) { TextField("", text: s.keyFile, prompt: Text(L("(ninguna)"))).frame(maxWidth: 380) }
+                        LabeledContent(L("Clave SSH (sólo si te han dado un archivo de clave)")) { TextField("", text: s.keyFile, prompt: Text(L("(ninguna)"))).frame(maxWidth: 380) }
                         Button(L("Elegir…")) { chooseKey(i) }
                     }
-                    Toggle(L("Equipo antiguo (algoritmos ssh viejos)"), isOn: s.legacy)
+                    Toggle(L("Equipo antiguo: márcalo si al conectar sale un error de «no matching…»"), isOn: s.legacy)
                 }
                 switch k {
                 case .sftp: note(L("Se abre en el explorador gráfico (con el mismo alias, salto, puerto y usuario que ssh); la consola sftp, con un clic. La contraseña, como en ssh."))
@@ -300,7 +306,13 @@ struct SessionEditor: View {
 
             if [.ssh, .telnet, .sftp].contains(file.sessions[i].kind) { passwordSection(i) }
 
-            if [.ssh, .sftp].contains(file.sessions[i].kind) {
+            if !advanced, file.sessions[i].kind != .ftp {
+                Section {
+                    Button(moreOptions ? L("Ocultar las opciones de más") : L("Más opciones (no hace falta tocarlas)")) { moreOptions.toggle() }
+                }
+            }
+
+            if advanced || moreOptions, [.ssh, .sftp].contains(file.sessions[i].kind) {
                 Section {
                     TextEditor(text: Binding(get: { file.sessions[i].extra.joined(separator: "\n") },
                                              set: { file.sessions[i].extra = $0.components(separatedBy: .newlines)
@@ -312,7 +324,7 @@ struct SessionEditor: View {
                 }
             }
 
-            if file.sessions[i].kind != .sftp, file.sessions[i].kind != .ftp { profileSection(i) }
+            if advanced || moreOptions, file.sessions[i].kind != .sftp, file.sessions[i].kind != .ftp { profileSection(i) }
 
             Section {
                 TextEditor(text: Binding(get: { file.sessions[i].notes.joined(separator: "\n") },
@@ -437,9 +449,9 @@ struct SessionEditor: View {
                 HStack {
                     ThemedPicker(L("Contraseña"), selection: s.credential) { o in
                         o.append(("", !group.isEmpty ? L("La del grupo: \(group)")
-                                      : hasDevice ? L("La guardada para \(user)@\(host)") : L("Ninguna (te la pide)")))
+                                      : hasDevice ? L("La propia de este equipo") : L("Ninguna: la escribo yo al entrar")))
                         if file.sessions[i].credential == "-" || (!group.isEmpty && hasDevice) {
-                            o.append(("-", hasDevice ? L("La guardada para \(user)@\(host)") : L("Ninguna (sin la del grupo)")))
+                            o.append(("-", hasDevice ? L("La propia de este equipo") : L("Ninguna del grupo")))
                         }
                         if !file.sessions[i].credential.isEmpty, file.sessions[i].credential != "-",
                            !namedCredentials.contains(file.sessions[i].credential) { o.append((file.sessions[i].credential, L("\(file.sessions[i].credential) (no está en el Llavero)"))) }
@@ -456,8 +468,8 @@ struct SessionEditor: View {
                     for x in namedCredentials { o.append((x, "🔑 \(x)")) }
                 }
                 inUse(file.sessions[i], user: user, host: host, hasDevice: hasDevice)
-            } header: { header(L("CONTRASEÑA (LLAVERO)")) } footer: {
-                Text(L("Nunca se escribe sola la de otro usuario: sólo la de ese mismo usuario.")).font(.caption)
+            } header: { header(L("CONTRASEÑA DE ESTE EQUIPO")) } footer: {
+                Text(L("La app nunca pone la contraseña de un usuario distinto del que te piden.")).font(.caption)
             }
     }
 

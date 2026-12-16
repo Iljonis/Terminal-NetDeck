@@ -1075,7 +1075,7 @@ final class NetDeckWindows: SwiftApplication {
             (.nuevaLocal, Glifo.terminal, L("Nueva terminal local"), nil, { [weak self] in self?.open(.local()) }),
             (.pegarSeguro, Glifo.pegar, L("Pegado seguro: revisa l\u{00ED}neas peligrosas antes de enviarlas"), nil,
              { [weak self] in self?.safePaste() }),
-            (.macros, Glifo.grabar, L("Macros: grabar, reproducir y editar"), nil, { [weak self] in self?.showMacros() }),
+            (.macros, Glifo.grabar, L("Macros: grabar lo que escribes para repetirlo"), nil, { [weak self] in self?.showMacros() }),
         ]
         for (boton, glifo, ayuda, tinte, accion) in botones where barra.isVisible(boton) {
             iconos.children.append(e.botonIcono(glifo, ayuda: ayuda, id: boton.rawValue, tinte: tinte, accion: accion))
@@ -1083,7 +1083,7 @@ final class NetDeckWindows: SwiftApplication {
         e.vestirIcono(pararGrabacion, Glifo.grabar, ayuda: L("Parar la grabaci\u{00F3}n"), id: "Macros_PararGrabacion", tinte: e.mal)
         iconos.children.append(pararGrabacion)
         if barra.isVisible(.tuneles) {
-            iconos.children.append(e.botonIcono(Glifo.tuneles, ayuda: L("T\u{00FA}neles SSH: locales, remotos y SOCKS"),
+            iconos.children.append(e.botonIcono(Glifo.tuneles, ayuda: L("Túneles: llegar a una web o servicio de dentro a través de un equipo"),
                                                 id: ToolbarButton.tuneles.rawValue) { [weak self] in self?.showTuneles() })
         }
         iconosActivables = [:]
@@ -1097,7 +1097,7 @@ final class NetDeckWindows: SwiftApplication {
             })
         }
         iconosActivables[.multiExec] = (botonMulti, e.vestirIcono(botonMulti, Glifo.multiExec,
-                      ayuda: L("MultiExec: lo que escribes va a la vez a los paneles (Ctrl+Mayús+M). Clic derecho en un panel → excluirlo"),
+                      ayuda: L("Escribir en varias pestañas a la vez (MultiExec, Ctrl+Mayús+M). Clic derecho en un panel para dejarlo fuera"),
                       id: ToolbarButton.multiExec.rawValue, tinte: e.aviso), e.aviso, haloMulti)
         if barra.isVisible(.multiExec) { iconos.children.append(haloMulti.vista) }
         actualizarMultiExec()
@@ -1115,9 +1115,9 @@ final class NetDeckWindows: SwiftApplication {
         buscar.flyout = menuBuscar.flyout
         if barra.isVisible(.buscarTerminal) { iconos.children.append(buscar) }
         let resto: [(ToolbarButton, String, String, () -> Void)] = [
-            (.espacios, Glifo.espacios, L("Espacios de trabajo"), { [weak self] in self?.showWorkspaces() }),
+            (.espacios, Glifo.espacios, L("Guardar estas pestañas para abrirlas otro día"), { [weak self] in self?.showWorkspaces() }),
             // (el del Mac: el explorador SFTP al lado de la pestaña ssh actual; editar un archivo se hace desde él)
-            (.exploradorSFTP, Glifo.carpeta, L("Explorador SFTP"), { [weak self] in
+            (.exploradorSFTP, Glifo.carpeta, L("Ver y copiar archivos de este equipo"), { [weak self] in
                 if let self, let selected, SFTPPanel.offers(selected.route) { alternarLateralSFTP(selected) }
             }),
             (.mostrarSesiones, Glifo.barraLateral, L("Mostrar/ocultar sesiones"), { [weak self] in self?.alternarLateral() }),
@@ -1332,7 +1332,7 @@ final class NetDeckWindows: SwiftApplication {
                 elementosBarra.append((chip.vista, AnyHashable(boton.id)))
             }
         } else {
-            fila.children.append(EstiloMac.letra(L("Sin botones · ✎ para crear"), tamano: 10.5, color: e.apagado))
+            fila.children.append(EstiloMac.letra(L("Aquí puedes tener órdenes a un clic (por ejemplo, «show interfaces»). Pulsa ✎ para crear una."), tamano: 10.5, color: e.apagado))
         }
         let desliza = ScrollViewer()
         desliza.content = fila

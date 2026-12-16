@@ -190,6 +190,56 @@ function Comprobar([bool]$bien, [string]$que) {
     if ($bien) { Write-Host "BIEN  $que" } else { Write-Host "FALLA $que"; $script:fallos += $que }
 }
 
+function Cerrar-Paneles {
+    [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep -Milliseconds 500
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep -Milliseconds 500
+}
+
+# Pulsa un control, saca la captura de lo que abre y lo cierra; si no esta, se apunta y se sigue
+function Visitar([string]$id, [string]$nombre) {
+    try {
+        Pulsar $id
+        Guardar-Paso "ver-$nombre"
+    } catch { Comprobar $false "recorrido: $nombre ($($_.Exception.Message))" }
+    Cerrar-Paneles
+}
+
+# Toda la app con las sesiones de ejemplo (las mismas de la demo del Mac), para mirarlas y compararlas
+function Recorrer-App {
+    $env:NETDECK_DESKTOP_DEMO = '1'
+    Abrir-App
+    Guardar-Paso 'ver-principal'
+    foreach ($b in 'Nuevo', 'NuevaLocal', 'PegarSeguro', 'Macros', 'Tuneles', 'DividirTerminal', 'Llavero', 'BuscarTerminal', 'Espacios') {
+        if ($b -eq 'PegarSeguro') { Set-Clipboard "show version`r`nreload" }
+        Visitar $b $b
+    }
+    foreach ($b in 'MultiExec', 'MostrarSesiones') {
+        try { Pulsar $b; Guardar-Paso "ver-$b"; Pulsar $b } catch { Comprobar $false "recorrido: $b ($($_.Exception.Message))" }
+    }
+    foreach ($b in 'Botones', 'GestionarSesiones', 'ImportarSesiones', 'ListasEquipos') { Visitar $b $b }
+    try {
+        Pulsar 'NuevaSesion'
+        Guardar-Paso 'ver-editor'
+        Pulsar 'Editor_MasOpciones'
+        Guardar-Paso 'ver-editor-mas-opciones'
+    } catch { Comprobar $false "recorrido: editor de sesion ($($_.Exception.Message))" }
+    Cerrar-Paneles
+    Visitar 'Ajustes' 'menu-ajustes'
+    foreach ($seccion in 'contrasenas', 'sesiones', 'listas', 'temas', 'fuentes', 'resaltado', 'botones', 'registro', 'terminal', 'general') {
+        try {
+            if (!(Buscar "Ajustes_Seccion_$seccion" 1)) { Abrir-Ajustes }
+            Pulsar "Ajustes_Seccion_$seccion"
+            Guardar-Paso "ver-ajustes-$seccion"
+        } catch { Comprobar $false "recorrido: ajustes $seccion ($($_.Exception.Message))" }
+    }
+    Cerrar-Paneles
+    Cerrar-App
+    Remove-Item Env:NETDECK_DESKTOP_DEMO
+}
+
 # (valor de prueba de este script; la credencial se borra al acabar)
 $nombrePrueba = 'prueba-interfaz'
 $valorPrueba = 'Prueba1234'
@@ -204,7 +254,7 @@ try {
     [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
     Comprobar ([bool](Buscar 'Asistente_Paso' 2)) 'Esc no cierra el asistente'
-    for ($i = 2; $i -le 7 -and (Buscar 'Asistente_Siguiente' 3); $i++) {
+    for ($i = 2; $i -le 8 -and (Buscar 'Asistente_Siguiente' 3); $i++) {
         Pulsar 'Asistente_Siguiente'
         Guardar-Paso "asistente-$i"
     }
@@ -267,6 +317,8 @@ try {
         $enLista = Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $nombrePrueba)) | Select-Object -First 1
         Comprobar ([bool]$enLista) 'la credencial sale en la lista al volver a abrir la app'
     } else { Comprobar $false 'se ve la lista de credenciales' }
+    Cerrar-App
+    Recorrer-App
 } catch {
     Guardar-Paso 'error'
     $script:fallos += $_.Exception.Message

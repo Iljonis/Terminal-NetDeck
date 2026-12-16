@@ -6,6 +6,12 @@
   `windows-release.yml` en el .zip) dice que trajo la anterior. Al fallar, sólo deshace lo que él mismo movió o copió.
 - `windows.yml` ejecuta además `PortableUpdateTests` (no están en la lista de `test.ps1`, que no se ha tocado).
 
+## 2026-12-16 · Textos para el primer día (rama `windows/textos-primer-dia`, sobre `windows/asistente-pantalla`)
+- Mac y Windows: paso «Cómo funciona» en el asistente, editor con lo avanzado plegado, salto como lista y textos de
+  contraseñas e iconos en lenguaje corriente. En Windows el botón de la llave conserva «Contraseñas y Llavero».
+- `probar-interfaz.ps1` recorre además toda la app en modo demo (barra de iconos, Ajustes, editor) para compararla con el Mac.
+- **Falta antes de fusionar:** las pruebas de clics de pestañas de la demo del Mac (fallaron por estar el Mac en uso).
+
 ## 2026-12-16 · Asistente a ventana entera (rama `windows/asistente-pantalla`, sobre `windows/autopass-credencial`)
 - `AsistenteInicio` es su propia capa bajo la barra de título (ya no va en la tarjeta); con ella se esconden pestañas e
   iconos, los atajos no hacen nada y el inicio (sesión o terminal local) espera a que se termine (`abrirInicio`).

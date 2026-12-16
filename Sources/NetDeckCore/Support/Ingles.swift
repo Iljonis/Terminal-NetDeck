@@ -13,7 +13,6 @@ enum Ingles {
         "; se han restaurado los archivos modificados": "; modified files have been restored",
         "Al renombrarla se actualizan sus asignaciones en sesiones, grupos, botones, listas y la predeterminada.": "Renaming updates its assignments in sessions, groups, buttons, lists and the default credential.",
         "Contraseña nueva (opcional)": "New password (optional)",
-        "Credencial predeterminada": "Default credential",
         "Credencial renombrada: %@": "Credential renamed: %@",
         "Deja ambos campos vacíos para conservar la contraseña. Renombrar conserva también su bloqueo por fallo.": "Leave both fields empty to keep the password. Renaming also preserves its failure block.",
         "Editar credencial": "Edit credential",
@@ -28,17 +27,13 @@ enum Ingles {
         "La credencial que quieres renombrar ya no está en el Llavero": "The credential you want to rename is no longer in Keychain",
         "La cuenta propia corresponde a ese usuario y equipo. Para contraseñas distintas según el servicio, usa credenciales con nombre.": "A device account belongs to that user and device. Use named credentials for different passwords on different services.",
         "Las asignaciones que la usen quedarán sin contraseña guardada.": "Assignments using it will have no stored password.",
-        "Ninguna (preguntar)": "None (ask)",
         "No se ha completado el renombrado: %@. Se conservan las dos entradas del Llavero": "Renaming was not completed: %@. Both Keychain entries are kept",
         "No se puede cambiar el tipo de una credencial al renombrarla": "A credential’s type cannot change when renaming it",
         "Nueva credencial": "New credential",
         "Por ejemplo: Red principal": "For example: Main network",
         "Se guarda únicamente en el Llavero de macOS.": "Stored only in macOS Keychain.",
-        "Se usa si el equipo no tiene otra asignada y pide exactamente ese usuario. Las sesiones guardadas usan su propia asignación.": "Used if the device has no other assigned credential and asks for that exact user. Saved sessions use their own assignment.",
         "Sin coincidencias": "No matches",
         "Una lista usa una cuenta compartida por dos tipos de credencial: revísala antes de renombrar": "A list uses an account shared by two credential types: review it before renaming",
-        "Usuario exacto": "Exact user",
-        "Usuario y equipo": "User and device",
         "Ya existe una contraseña con ese nombre o cuenta": "A password with that name or account already exists",
         "Ya existe una credencial con ese nombre o cuenta": "A credential with that name or account already exists",
         "Ya se está modificando una credencial": "A credential is already being modified",
@@ -415,8 +410,6 @@ enum Ingles {
             "All (grid)",
         "Cambiar de grupo de botones":
             "Switch button group",
-        "Sin botones · ✎ para crear":
-            "No buttons · ✎ to create",
         "Editar los botones":
             "Edit buttons",
         "contraseña «%@»":
@@ -521,10 +514,6 @@ enum Ingles {
             "Type in “%@”",
         "Contraseñas y Llavero…":
             "Passwords & Keychain…",
-        "Escribir una contraseña del Llavero en la pestaña actual":
-            "Type a Keychain password in the current tab",
-        "MultiExec: lo que escribes va a la vez a los paneles (⇧⌘M). Clic derecho en un panel → excluirlo":
-            "MultiExec: what you type goes to all panes at once (⇧⌘M). Right-click a pane → exclude it",
         "Corta cualquier secuencia automática (Esc o Ctrl+C en el terminal, ⌘.)":
             "Stops any automatic sequence (Esc or Ctrl+C in the terminal, ⌘.)",
         "Mostrar/ocultar sesiones (⌃⌘S)":
@@ -661,32 +650,18 @@ enum Ingles {
             "SSH",
         "Telnet":
             "Telnet",
-        "Equipo (nombre o IP)":
-            "Device (name or IP)",
         "Usuario":
             "User",
-        "Puerto":
-            "Port",
-        "Saltar por":
-            "Jump via",
         "Directo":
             "Direct",
-        "Si el salto no deja reenviar (-J), la app entra en él y escribe «ssh equipo».":
-            "If the jump host doesn't allow forwarding (-J), the app logs into it and types “ssh device”.",
         "Clave privada":
             "Private key",
         "Elegir…":
             "Choose…",
-        "Equipo antiguo (algoritmos ssh viejos)":
-            "Legacy device (old ssh algorithms)",
         "CONEXIÓN":
             "CONNECTION",
         "%@ (no está en el Llavero)":
             "%@ (not in the Keychain)",
-        "CONTRASEÑA (LLAVERO)":
-            "PASSWORD (KEYCHAIN)",
-        "Nunca se escribe sola la de otro usuario: sólo la de ese mismo usuario.":
-            "Another user's password is never typed automatically: only that same user's.",
         "OPCIONES DE SSH (AVANZADO)":
             "SSH OPTIONS (ADVANCED)",
         "Una por línea: LocalForward 8080 192.0.2.1:80 · ServerAliveInterval 30 · …":
@@ -741,20 +716,12 @@ enum Ingles {
             "SETTINGS",
         "Ajustes":
             "Settings",
-        "Escribir sola la contraseña al abrir una sesión":
-            "Type the password automatically when opening a session",
         "Al abrir SSH o SFTP, usa sólo la contraseña asignada a esa sesión y a cada salto. Si falta, te la pide; Telnet se inicia a mano. ":
             "When opening SSH or SFTP, only the password assigned to that session and each jump host is used. If missing, you are asked; Telnet starts manually. ",
         "Sesiones":
             "Sessions",
         "Cuando un equipo pide contraseña":
             "When a device asks for a password",
-        "Escribirla sola":
-            "Type it automatically",
-        "Sugerirla (un clic)":
-            "Suggest it (one click)",
-        "Nada":
-            "Nothing",
         "Por defecto":
             "Default",
         "🔒 «%@» · Desbloquear": "🔒 “%@” · Unlock",
@@ -763,8 +730,6 @@ enum Ingles {
             "A device rejected it: it is not typed automatically for 15 min. Click to have it typed automatically again.",
         "Desbloquear":
             "Unlock",
-        "Con nombre":
-            "Named",
         "Guardada ✓ (%@)":
             "Saved ✓ (%@)",
         "¿Borrar «%@» del Llavero?":
@@ -915,20 +880,10 @@ enum Ingles {
             "All of them come with the app: hover to preview, click to use it (change it whenever you like)",
         "Aparte de los temas: se pueden cambiar cuando quieras en Ajustes → Fuentes":
             "Separate from themes: you can change them anytime in Settings → Fonts",
-        "Siempre en el Llavero de macOS":
-            "Always in the macOS Keychain",
         "Colores en la salida de los equipos, como ChromaTerm":
             "Colors in device output, like ChromaTerm",
         "Revisa y pulsa «Instalar»":
             "Review and press “Install”",
-        "Sesiones de tu ssh_config, con saltos y contraseña automática":
-            "Sessions from your ssh_config, with jump hosts and automatic password",
-        "Todas las temáticas incluidas, con vista previa":
-            "All themes included, with preview",
-        "Resaltado de la salida tipo ChromaTerm":
-            "ChromaTerm-style output highlighting",
-        "MultiExec, pegado seguro y listas por salto":
-            "MultiExec, safe paste and lists via jump host",
         "Configuración existente encontrada":
             "Existing configuration found",
         "Omitir":
@@ -967,14 +922,6 @@ enum Ingles {
             "will be installed with Homebrew",
         "falta Homebrew":
             "Homebrew missing",
-        "Contraseña de las sesiones automática":
-            "Automatic session password",
-        "EQUIPOS (ssh / telnet desde una sesión)":
-            "DEVICES (ssh / telnet from a session)",
-        "Sugerirla":
-            "Suggest it",
-        "Nunca la de otro usuario: con «ssh root@…» o «Username: pepe», sólo una guardada de ese usuario.":
-            "Never another user's: with “ssh root@…” or “Username: pepe”, only one saved for that user.",
         "Resaltar la salida":
             "Highlight output",
         "Reglas incluidas (o las tuyas): interfaces, IPs, estados, dBm, errores, prompts…":
@@ -991,12 +938,6 @@ enum Ingles {
             "automatic",
         "a mano":
             "manual",
-        "escribirla sola":
-            "type it automatically",
-        "sugerirla":
-            "suggest it",
-        "nada":
-            "nothing",
         "sin permiso de escritura":
             "no write permission",
         "Equipo":
@@ -1192,8 +1133,6 @@ enum Ingles {
             "default",
         "Contraseña nueva":
             "New password",
-        "Repítela":
-            "Repeat it",
         "No coinciden":
             "They don't match",
         "Cambiar «%@»":
@@ -2076,7 +2015,6 @@ enum Ingles {
             "“%@” contains a line break: in botones.txt each button goes on a single line (several commands, with “ ;; ”)",
         "«%@» no se ha subido: el servidor y tu copia siguen como estaban": "“%@” hasn't been uploaded: the server and your copy are unchanged",
         "Mostrar/ocultar el explorador SFTP": "Show/hide the SFTP browser",
-        "Explorador SFTP al lado del terminal ssh: mismo equipo, usuario y saltos (⇧⌘B)": "SFTP browser next to the ssh terminal: same host, user and jumps (⇧⌘B)",
         "Ocultar el explorador SFTP": "Hide the SFTP browser",
         "Explorador SFTP al lado (⇧⌘B)": "SFTP browser alongside (⇧⌘B)",
         "«%@» no es un archivo normal: no se edita": "“%@” isn't a regular file: it can't be edited",
@@ -2117,7 +2055,6 @@ enum Ingles {
         "Macros…": "Macros…",
         "Grabar macro": "Record macro",
         "Parar la grabación": "Stop recording",
-        "Macros: grabar, reproducir (en la pestaña o en MultiExec) y editar": "Macros: record, play (in the tab or in MultiExec) and edit",
         "MACROS": "MACROS",
         "%@ órdenes": "%@ commands",
         "Grabar una macro en la pestaña activa": "Record a macro in the active tab",
@@ -2253,7 +2190,6 @@ enum Ingles {
         "Remoto (-R)": "Remote (-R)",
         "SOCKS (-D)": "SOCKS (-D)",
         "Túneles SSH…": "SSH Tunnels…",
-        "Túneles SSH: locales, remotos y SOCKS; iniciar, parar y su estado": "SSH tunnels: local, remote and SOCKS; start, stop and their status",
         "Los espacios ocuparían más de 5 MB: quita alguno o algunas pestañas (no se ha guardado)": "The workspaces would take more than 5 MB: remove some of them or some tabs (nothing was saved)",
         "Aún no hay espacios: abre las pestañas que quieras, ponle un nombre y pulsa «Guardar disposición actual».": "No workspaces yet: open the tabs you want, give it a name and press “Save current layout”.",
         "No se ha podido copiar %@ antes de cambiar la app: no se cambia nada": "Couldn't back up %@ before replacing the app: nothing was changed",
@@ -2354,16 +2290,11 @@ enum Ingles {
         "🔑 Botón «%@»: no tiene contraseña; escríbela en Ajustes → Botones":
             "🔑 Button “%@”: it has no password; type it in Settings → Buttons",
         "botón «%@»": "button “%@”",
-        "Aún no hay ninguna: pulsa «Nueva…» o escríbela al conectar y te ofrecerá guardarla.":
-            "None yet: press “New…”, or type one when connecting and you will be offered to save it.",
         "De usuario y equipo (%@)": "Per user and device (%@)",
-        "Se guardan sólo en el Llavero de macOS. Elígelas por su nombre en sesiones, grupos, botones y listas.":
-            "Stored only in the macOS Keychain. Pick them by name in sessions, groups, buttons and lists.",
         "Ofrecer guardar la que escribo yo": "Offer to save the ones I type",
         "Al conectar": "When connecting",
         "Sólo la del mismo usuario que piden. Si escribes tú la de una sesión y entra, te pregunta si la guardas (no la de un ssh que lanzas desde ella). Los códigos de un solo uso, siempre a mano.":
             "Only the one for the exact user asked. If you type a session's password yourself and it works, you are asked whether to save it (not for an ssh you start from inside it). One-time codes are always typed by hand.",
-        "Sin usar": "Unused",
         "Para guardar, rellena el usuario y el equipo.": "To save, fill in the user and the device.",
         "Para guardar, ponle un nombre.": "To save, give it a name.",
         "Para guardar, escribe la contraseña.": "To save, type the password.",
@@ -2372,6 +2303,134 @@ enum Ingles {
         "Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.":
             "Not used yet: choose it when editing a session, or make it the default.",
         "Usar como predeterminada": "Use as default",
+        "Aquí puedes tener órdenes a un clic (por ejemplo, «show interfaces»). Pulsa ✎ para crear una.":
+            "Keep commands one click away here (for example, “show interfaces”). Press ✎ to add one.",
+        "Macros: grabar lo que escribes para repetirlo":
+            "Macros: record what you type and play it again",
+        "Túneles: llegar a una web o servicio de dentro a través de un equipo":
+            "Tunnels: reach an internal website or service through one of your devices",
+        "Poner una contraseña guardada en esta pestaña":
+            "Type a saved password into this tab",
+        "Escribir en varias pestañas a la vez (MultiExec, ⇧⌘M). Clic derecho en un panel para dejarlo fuera":
+            "Type in several tabs at once (MultiExec, ⇧⌘M). Right-click a pane to leave it out",
+        "Guardar estas pestañas para abrirlas otro día":
+            "Save these tabs to open them another day",
+        "Ver y copiar archivos de este equipo (⇧⌘B)":
+            "Browse and copy this device's files (⇧⌘B)",
+        "Todavía no has guardado ninguna. Pulsa «Nueva…».":
+            "You have not saved any yet. Press “New…”.",
+        "Guarda aquí una contraseña con un nombre (por ejemplo, «Red») y elígela en los equipos que la usen. Si cambia, la cambias sólo aquí.":
+            "Save a password here under a name (for example, “Network”) and pick it on the devices that use it. If it changes, you change it only here.",
+        "Poner mi contraseña guardada al conectar":
+            "Type my saved password when connecting",
+        "Ponerla sola":
+            "Type it for me",
+        "Preguntarme antes (sale un botón)":
+            "Ask me first (a button appears)",
+        "No hacer nada":
+            "Do nothing",
+        "Contraseña para los equipos que no tengan una propia":
+            "Password for devices without one of their own",
+        "Ninguna (preguntarme)":
+            "None (ask me)",
+        "Usuario, tal cual lo pide el equipo":
+            "User name, exactly as the device asks for it",
+        "Sólo se usa cuando el equipo pide ese mismo usuario. Si has elegido otra en una sesión, manda la de la sesión.":
+            "Only used when the device asks for that same user name. A password chosen in a session takes priority.",
+        "Para varios equipos":
+            "For several devices",
+        "Sólo para un equipo":
+            "For one device only",
+        "Ponle un nombre que reconozcas, por ejemplo «Red»":
+            "A name you will recognise, for example “Network”",
+        "Escríbela otra vez":
+            "Type it again",
+        "Una sesión es un equipo guardado: con un clic entras en él.":
+            "A session is a saved device: one click and you are in.",
+        "IP o nombre del equipo":
+            "Device IP or host name",
+        "Tu usuario en ese equipo (vacío: %@)":
+            "Your user name on that device (empty: %@)",
+        "Puerto (vacío: el normal)":
+            "Port (empty: the usual one)",
+        "¿Hay que pasar por otro equipo para llegar?":
+            "Do you have to go through another device to get there?",
+        "No, voy directo":
+            "No, I connect directly",
+        "Elige el equipo intermedio (bastión). Tiene que estar guardado como sesión. La app pasa por él sola.":
+            "Pick the device in between (jump host). It has to be saved as a session. The app goes through it for you.",
+        "Clave SSH (sólo si te han dado un archivo de clave)":
+            "SSH key (only if you were given a key file)",
+        "Equipo antiguo: márcalo si al conectar sale un error de «no matching…»":
+            "Old device: tick this if connecting fails with a “no matching…” error",
+        "Ocultar las opciones de más":
+            "Hide the extra options",
+        "Más opciones (no hace falta tocarlas)":
+            "More options (you do not need them)",
+        "La propia de este equipo":
+            "This device's own",
+        "Ninguna: la escribo yo al entrar":
+            "None: I type it when I log in",
+        "Ninguna del grupo":
+            "Not the group's",
+        "CONTRASEÑA DE ESTE EQUIPO":
+            "PASSWORD FOR THIS DEVICE",
+        "La app nunca pone la contraseña de un usuario distinto del que te piden.":
+            "The app never types the password of a user other than the one being asked for.",
+        "Cómo funciona":
+            "How it works",
+        "Tres cosas, y ya está":
+            "Three things and you are set",
+        "Las contraseñas se guardan cifradas en este Mac, en el Llavero, no en un archivo de la app.":
+            "Passwords are stored encrypted on this Mac, in the Keychain, not in a file of the app.",
+        "Esta app sirve para entrar en tus equipos de red y servidores. Los guardas una vez y después entras con un clic, sin escribir la IP ni el usuario.":
+            "This app logs you in to your network devices and servers. Save each one once, then connect with one click, without typing the IP or user name.",
+        "Ahora eliges cómo se ve y cómo se guardan las contraseñas. Si no sabes qué poner, pulsa «Siguiente»: lo que viene marcado funciona.":
+            "Next you choose how it looks and how passwords are kept. If in doubt, press “Next”: the preselected choices work.",
+        "1. Añade un equipo":
+            "1. Add a device",
+        "Pulsa «+» y escribe su IP y tu usuario.":
+            "Press “+” and type its IP and your user name.",
+        "2. Conecta":
+            "2. Connect",
+        "Haz clic en su nombre, a la izquierda.":
+            "Click its name, on the left.",
+        "3. Guarda la contraseña":
+            "3. Save the password",
+        "La primera vez la escribes; si la guardas, la app la pone por ti.":
+            "You type it the first time; if you save it, the app types it for you.",
+        "Cuando ya estás en un equipo y saltas a otro escribiendo «ssh» o «telnet»":
+            "When you are on a device and jump to another by typing “ssh” or “telnet”",
+        "ponerla sola":
+            "type it for me",
+        "preguntarme antes":
+            "ask me first",
+        "no hacer nada":
+            "do nothing",
+        "Tu primer equipo":
+            "Your first device",
+        "Las contraseñas se guardan cifradas en este ordenador, en el Administrador de credenciales de Windows, no en un archivo de la app.":
+            "Passwords are stored encrypted on this computer, in Windows Credential Manager, not in a file of the app.",
+        "Añade tu primer equipo":
+            "Add your first device",
+        "Sólo hacen falta un nombre y la IP. Si no tienes uno a mano, pulsa «Omitir».":
+            "You only need a name and the IP. If you do not have one at hand, press “Skip”.",
+        "Nombre para reconocerlo (por ejemplo, core-01)":
+            "A name to recognise it (for example, core-01)",
+        "IP o nombre del equipo (192.0.2.10)":
+            "Device IP or host name (192.0.2.10)",
+        "Puerto (vacío: el 22, el normal)":
+            "Port (empty: 22, the usual one)",
+        "Ya está. Tu equipo está a la izquierda: haz clic en él para entrar. Todo esto se cambia en Ajustes.":
+            "Done. Your device is on the left: click it to connect. You can change all of this in Settings.",
+        "La del grupo o la propia de este equipo":
+            "The group's or this device's own",
+        "Escribir en varias pestañas a la vez (MultiExec, Ctrl+Mayús+M). Clic derecho en un panel para dejarlo fuera":
+            "Type in several tabs at once (MultiExec, Ctrl+Shift+M). Right-click a pane to leave it out",
+        "Ver y copiar archivos de este equipo":
+            "Browse and copy this device's files",
+        "Contraseñas guardadas":
+            "Saved passwords",
         "Se usará en los equipos que pidan el usuario «%@» y no tengan contraseña propia.":
             "It will be used on devices that ask for the user “%@” and have no password of their own.",
         "Cambiar…": "Change…",
@@ -2379,9 +2438,6 @@ enum Ingles {
         "botones: %@%@": "buttons: %@%@",
         "Se usa en: ": "Used in: ",
         "La del grupo: %@": "The group's: %@",
-        "La guardada para %@@%@": "The one saved for %@@%@",
-        "Ninguna (te la pide)": "None (asks you)",
-        "Ninguna (sin la del grupo)": "None (not the group's)",
         "Guardar una contraseña nueva en el Llavero y usarla en esta sesión":
             "Save a new password in the Keychain and use it in this session",
         "Para todo el grupo «%@»": "For the whole group “%@”",
@@ -2603,9 +2659,6 @@ enum Ingles {
         "No se pueden guardar los túneles: %@": "Can’t save the tunnels: %@",
         "No se puede iniciar el túnel «%@»: %@": "Can’t start tunnel “%@”: %@",
         "Bienvenido a Terminal NetDeck": "Welcome to Terminal NetDeck",
-        "Aquí tienes tus servidores y equipos de red en la barra lateral: haz clic en uno para abrir una conexión, o en + para añadir otro. Puedes abrir varias pestañas, usar un explorador de archivos SFTP y crear túneles SSH.": "Your servers and network devices live in the sidebar: click one to open a connection, or + to add another. You can open several tabs, use an SFTP file browser and create SSH tunnels.",
-        "Tu primera sesión": "Your first session",
-        "Nombre y equipo son obligatorios; usuario y puerto, no. Puedes saltarte este paso y añadir sesiones más tarde.": "Name and host are required; user and port are optional. You can skip this step and add sessions later.",
         "Crear sesión": "Create session",
         "¡Todo listo!": "All set!",
         "¡Todo listo! Haz clic en tu sesión para conectar.": "All set! Click your session to connect.",
@@ -2670,7 +2723,6 @@ enum Ingles {
         "✗ sin prompt de usuario en 30s": "✗ no user prompt in 30 s",
         "✗ sin prompt de contraseña en 30s": "✗ no password prompt in 30 s",
         "✓ login completado": "✓ login completed",
-        "Llavero de Windows": "Windows Credential Store",
         "Gestionar contrase\u{00F1}as\u{2026}": "Manage passwords\u{2026}",
         "Nombre de la credencial": "Credential name",
         "Guardar credencial": "Save credential",
@@ -2694,7 +2746,6 @@ enum Ingles {
         "Conexi\u{00F3}n r\u{00E1}pida": "Quick connect",
         "Buscar en la salida de la pestaña (⌘F) o en todos los registros (⇧⌘F)":
             "Find in the tab’s output (⌘F) or in all logs (⇧⌘F)",
-        "Espacios de trabajo: guarda y recupera un conjunto de pestañas": "Workspaces: save and restore a set of tabs",
         "Importadas %@ sesiones": "Imported %@ sessions",
         "Equipo / host": "Host / address",
         "Salto SSH (opcional)": "SSH jump (optional)",
@@ -2768,7 +2819,6 @@ enum Ingles {
         "ssh_config: %@": "ssh_config: %@",
         "Contraseñas y Llavero": "Passwords and keychain",
         "Este equipo": "This PC",
-        "Macros: grabar, reproducir y editar": "Macros: record, play and edit",
         "MultiExec: lo que escribes va a la vez a varias pesta\u{00F1}as": "MultiExec: what you type goes to several tabs at once",
         "Pegado seguro: revisa l\u{00ED}neas peligrosas antes de enviarlas": "Safe paste: review dangerous lines before sending them",
         "Recargar las sesiones": "Reload sessions",
@@ -2791,8 +2841,6 @@ enum Ingles {
         "Todos los archivos": "All files",
         "Heredar": "Inherit",
         "Sólo la del mismo usuario que piden. Los códigos de un solo uso, siempre a mano.": "Use only the password for the requested user. One-time codes are always entered manually.",
-        "MultiExec: lo que escribes va a la vez a los paneles (Ctrl+Mayús+M). Clic derecho en un panel → excluirlo":
-            "MultiExec: what you type goes to the panes at once (Ctrl+Shift+M). Right-click a pane to exclude it.",
         "Explorador SFTP al lado (Ctrl+Mayús+B)": "SFTP side panel (Ctrl+Shift+B)",
         "Archivos de texto y CSV": "Text and CSV files",
         "Ctrl+Mayús+K": "Ctrl+Shift+K",
@@ -2816,18 +2864,13 @@ enum Ingles {
 
 
         // Windows · textos propios de la app de Windows que no tenían inglés (asistente de inicio y pegado seguro)
-        "En unos pasos eliges el tema, las fuentes, cómo se tratan las contraseñas y el resaltado de la salida. Todo se aplica al momento y se puede cambiar después en Ajustes.":
-            "In a few steps you choose the theme, the fonts, how passwords are handled and output highlighting. Everything applies at once and can be changed later in Settings.",
         "Haz clic en uno para usarlo: toda la app lo adopta al momento. Puedes cambiarlo cuando quieras en Ajustes.":
             "Click one to use it: the whole app switches to it at once. You can change it any time in Settings.",
         "La del terminal y la de la interfaz. Se pueden cambiar cuando quieras en Ajustes → Fuentes.":
             "The terminal font and the interface font. You can change them any time in Settings → Fonts.",
         "Recomendadas por tus temas": "Recommended by your themes",
-        "Siempre en el llavero de la app. Se pueden cambiar cuando quieras en Ajustes → Contraseñas.":
-            "Always in the app's keychain. You can change them any time in Settings → Passwords.",
         "Al abrir SSH o SFTP usa solo la contraseña asignada a esa sesión y a cada salto. Si falta, te la pide; Telnet se inicia a mano. Si no vale, te la pide a ti (no se bloquea).":
             "When opening SSH or SFTP, only the password assigned to that session and each jump host is used. If missing, you are asked; Telnet starts manually. If it is wrong, you are asked (nothing gets locked).",
-        "Equipos (ssh / telnet desde una sesión)": "Devices (ssh / telnet from a session)",
         "Colores en la salida de los equipos, como ChromaTerm: interfaces, IPs, estados, dBm, errores, prompts…":
             "Colors in device output, like ChromaTerm: interfaces, IPs, states, dBm, errors, prompts…",
         "sesión automática": "automatic for sessions",
@@ -2835,8 +2878,6 @@ enum Ingles {
         "equipos": "devices",
         "sí": "yes",
         "no": "no",
-        "Todo se ha aplicado ya. Haz clic en tu sesión para conectar.":
-            "Everything has been applied. Click your session to connect.",
         "En «%@», línea a línea.": "In “%@”, line by line.",
         "En «%@». Las marcadas con ⚠ son órdenes peligrosas: revísalas antes de continuar.":
             "In “%@”. Lines marked ⚠ are dangerous commands: review them before continuing.",

@@ -56,7 +56,7 @@ final class PanelLlavero {
         form.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
 
         let titulo = TextBlock()
-        titulo.text = L("Llavero de Windows")
+        titulo.text = L("Contraseñas guardadas")
         titulo.fontSize = 20
 
         lista.minWidth = 340
@@ -71,8 +71,8 @@ final class PanelLlavero {
 
         tipo.header = L("Tipo")
         tipo.minWidth = 220
-        tipo.items.append(L("Con nombre"))
-        tipo.items.append(L("Usuario y equipo"))
+        tipo.items.append(L("Para varios equipos"))
+        tipo.items.append(L("Sólo para un equipo"))
         tipo.selectedIndex = 0
         nombre.header = L("Nombre")
         nombre.placeholderText = L("Por ejemplo: Red principal")
@@ -82,7 +82,7 @@ final class PanelLlavero {
         for campo in [nombre, usuario, equipo] { campo.minWidth = 340 }
         clave.minWidth = 340
         repetir.minWidth = 340
-        repetir.header = L("Repítela")
+        repetir.header = L("Escríbela otra vez")
         aviso.textWrapping = .wrap
         falta.textWrapping = .wrap
         porDefecto.content = L("Usar como predeterminada")

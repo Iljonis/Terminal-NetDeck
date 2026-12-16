@@ -13,6 +13,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   qué falta, y una recién creada se puede hacer la predeterminada con un clic.
 - **El asistente de la primera vez ocupa la ventana entera**, con la lista de pasos a la izquierda, como en el Mac: no se
   ve el terminal detrás ni se cierra con Esc. La terminal local se abre al terminarlo.
+- **Textos para quien no conoce la app:** asistente con un paso «Cómo funciona», editor de sesión con lo avanzado
+  plegado y el salto como lista, y explicaciones más claras en Ajustes → Contraseñas y en los iconos.
 - El LEEME de la portable avisa arriba de que hay que extraer el .zip antes de abrirla.
 
 ## 1.2.2 - 2026-12-15
