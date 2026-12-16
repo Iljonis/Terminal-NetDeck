@@ -2372,7 +2372,7 @@ enum Ingles {
         "Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.":
             "Not used yet: choose it when editing a session, or make it the default.",
         "Usar como predeterminada": "Use as default",
-        "Se escribirá en los equipos que pidan el usuario «%@» y no tengan contraseña propia.":
+        "Se usará en los equipos que pidan el usuario «%@» y no tengan contraseña propia.":
             "It will be used on devices that ask for the user “%@” and have no password of their own.",
         "Cambiar…": "Change…",
         "Cambiar el nombre o la contraseña": "Change the name or the password",

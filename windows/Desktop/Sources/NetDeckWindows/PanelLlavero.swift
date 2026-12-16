@@ -274,7 +274,7 @@ final class PanelLlavero {
         guard let ref = origen, ref.service == .named, let usuario = onUsarPorDefecto?(ref.account) else { return }
         porDefecto.visibility = .collapsed
         usoTexto.text = usoDe?(ref) ?? ""
-        aviso.text = L("Se escribirá en los equipos que pidan el usuario «\(usuario)» y no tengan contraseña propia.")
+        aviso.text = L("Se usará en los equipos que pidan el usuario «\(usuario)» y no tengan contraseña propia.")
     }
 
     // MARK: - acciones (como `guardarCredencial` del Mac)
