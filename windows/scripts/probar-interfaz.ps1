@@ -72,18 +72,29 @@ function Buscar([string]$id, [int]$segundos = 10) {
 
 # Que ve UI Automation en este momento: para entender un «no esta el control»
 function Diagnostico([string]$base) {
-    $todo = [System.Windows.Automation.Condition]::TrueCondition
+    $cualquiera = [System.Windows.Automation.Condition]::TrueCondition
     $script:app.Refresh()
     $lineas = @("responde=$($script:app.Responding) principal=$($script:app.MainWindowHandle) titulo=$($script:app.MainWindowTitle)")
     foreach ($v in Ventanas-App) {
         $c = $v.Current
-        try { $n = $v.FindAll($Todo, $todo).Count } catch { $n = "error: $($_.Exception.Message)" }
+        try { $n = $v.FindAll($Todo, $cualquiera).Count; $h = $v.FindAll([System.Windows.Automation.TreeScope]::Children, $cualquiera).Count; $n = "$n hijos=$h" }
+        catch { $n = "error: $($_.Exception.Message)" }
         $lineas += "ventana hwnd=$($c.NativeWindowHandle) clase=$($c.ClassName) nombre=$($c.Name) descendientes=$n"
     }
     foreach ($punto in (New-Object System.Windows.Point 561, 255), (New-Object System.Windows.Point 1060, 700)) {
         try { $c = $AE::FromPoint($punto).Current; $lineas += "en $punto : $($c.ControlType.ProgrammaticName) id=$($c.AutomationId) nombre=$($c.Name) pid=$($c.ProcessId) app=$($script:app.Id)" }
         catch { $lineas += "en $punto : $($_.Exception.Message)" }
     }
+    # De «Contrasenas» (en Ajustes) hacia arriba: quien lo contiene y con que identificador
+    try {
+        $e = $AE::FromPoint((New-Object System.Windows.Point 561, 255))
+        $arbol = [System.Windows.Automation.TreeWalker]::RawViewWalker
+        for ($i = 0; $e -and $i -lt 12; $i++) {
+            $c = $e.Current
+            $lineas += "  cadena $i : $($c.ControlType.ProgrammaticName) id=$($c.AutomationId) clase=$($c.ClassName) nombre=$($c.Name) fuera=$($c.IsOffscreen)"
+            $e = $arbol.GetParent($e)
+        }
+    } catch { $lineas += "cadena: $($_.Exception.Message)" }
     $lineas | Set-Content -Encoding UTF8 "$base-diagnostico.txt"
     $lineas | ForEach-Object { Write-Host "DIAG $_" }
 }
