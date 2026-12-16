@@ -55,6 +55,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Asistente de primer arranque (7 pasos) | 🟡 | Falta la vista previa al pasar el ratón |
 | Credenciales, listas, vista dividida, MultiExec en vivo | ✅ | |
 | Accesibilidad | 🟡 | Windows no detecta el alto contraste del sistema |
+| «¿Guardar la que has escrito?» al teclear una contraseña y entrar (`TypedPassword`) | 🟡 | Sólo el Mac. Windows guarda desde el cuadro del askpass, pero no lo tecleado en el terminal (telnet, por ejemplo), aunque tiene el interruptor en Ajustes |
 | «Equipo antiguo» ofrecido al fallar la negociación de algoritmos (`LegacySSH`) | 🟡 | Sólo Windows lo ofrece en un aviso (1.2.2); en el Mac hay que activarlo a mano en la sesión. La detección ya está en el núcleo ⚙️ |
 | Marca ● REC del registro | 🟡 | Windows la lleva en la barra de estado (1.2.2); el Mac, en la esquina del terminal |
 | Jump List de la barra de tareas | ❌ | Equivalente al menú del Dock |

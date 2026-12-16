@@ -3,6 +3,14 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
+## Sin publicar
+
+### Corregido
+
+- **La credencial predeterminada no se escribía nunca:** «Usuario exacto» nacía vacío. Ahora nace con tu usuario, como
+  en el Mac, y Ajustes → Contraseñas avisa si falta. Si ya habías elegido una con el campo vacío, rellénalo.
+- El LEEME de la portable avisa arriba de que hay que extraer el .zip antes de abrirla.
+
 ## 1.2.2 - 2026-12-15
 
 ### Añadido

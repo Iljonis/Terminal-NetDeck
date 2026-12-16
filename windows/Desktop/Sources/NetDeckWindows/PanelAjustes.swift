@@ -131,7 +131,8 @@ struct AjustesTerminal: Equatable {
         a.ofrecerGuardar = bool("offerSaveTyped", true)
         a.modoClaveEquipo = defaults.string(forKey: "devicePasswordMode").flatMap(PasswordAutomation.Mode.init(rawValue:)) ?? .suggest
         a.clavePorDefecto = defaults.string(forKey: "defaultCredentialName") ?? ""
-        a.usuarioClavePorDefecto = defaults.string(forKey: "defaultCredentialUser") ?? ""
+        a.usuarioClavePorDefecto = DefaultCredential.initialUser(saved: defaults.string(forKey: "defaultCredentialUser"),
+                                                                 name: a.clavePorDefecto)
         a.grabarSesiones = bool("logEnabled", true)
         if ProcessInfo.processInfo.environment["NETDECK_DESKTOP_DEMO"] != "1" {
             a.carpetaRegistros = defaults.string(forKey: "logPath") ?? a.carpetaRegistros
@@ -658,11 +659,17 @@ final class PanelAjustes {
             usuario.text = settings.usuarioClavePorDefecto
             usuario.placeholderText = L("tu.usuario")
             usuario.minWidth = 240
+            let falta = texto(L("Indica el usuario para activar la credencial predeterminada."), tamano: 11)
+            falta.foreground = estilo.aviso
+            let sinUsuario = { (u: String) in u.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            falta.visibility = sinUsuario(usuario.text) ? .visible : .collapsed
             usuario.textChanged.addHandler { [weak self] origen, _ in
                 guard let campo = origen as? TextBox else { return }
+                falta.visibility = sinUsuario(campo.text) ? .visible : .collapsed
                 self?.cambiar { $0.usuarioClavePorDefecto = campo.text }
             }
             filas.append(fila(L("Usuario exacto"), usuario))
+            filas.append(falta)
             let editar = boton(L("Editar credencial…"), id: "Contrasenas_Editar") { [weak self] in self?.onEditarCredencial?(actual) }
             editar.isEnabled = disponibles.contains(actual)
             filas.append(editar)

@@ -10,6 +10,11 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: the default credential was never typed because «Exact user» started out empty. It now starts with your
+  user name, as on the Mac, and Settings warns when it is missing.
+
 ## [1.2.2] - 2026-12-15
 
 ### Added

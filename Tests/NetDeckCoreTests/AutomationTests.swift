@@ -589,3 +589,13 @@ import Testing
         #expect(t.candidate == nil)
     }
 }
+
+@Suite struct DefaultCredentialTests {
+    // (en Windows nacía vacío y la predeterminada no se escribía nunca; los ajustes ya guardaron ese vacío)
+    @Test func elUsuarioNaceRellenoYSoloSeRespetaVacioConPredeterminadaElegida() {
+        #expect(DefaultCredential.initialUser(saved: nil, name: "") == AppPaths.userName)
+        #expect(DefaultCredential.initialUser(saved: "", name: "") == AppPaths.userName)
+        #expect(DefaultCredential.initialUser(saved: "", name: "AD") == "")
+        #expect(DefaultCredential.initialUser(saved: "tu.usuario", name: "") == "tu.usuario")
+    }
+}
