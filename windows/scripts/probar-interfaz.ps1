@@ -95,10 +95,8 @@ function Pulsar([string]$id) {
 # El engranaje de la barra abre un menu; la primera opcion es «Ajustes…»
 function Abrir-Ajustes {
     Pulsar 'Ajustes'
-    $condicion = New-Object System.Windows.Automation.AndCondition(
-        (New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:app.Id)),
-        (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::MenuItem)))
-    $opcion = @($AE::RootElement.FindAll($Todo, $condicion) | Where-Object { $_.Current.Name -match '^(Ajustes|Settings)' }) | Select-Object -First 1
+    $boton = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    $opcion = @((Ventana).FindAll($Todo, $boton) | Where-Object { $_.Current.Name -match '^(Ajustes|Settings)\W$' }) | Select-Object -First 1
     if (!$opcion) { Guardar-Paso 'no-esta-la-opcion-Ajustes'; throw 'El menu del engranaje no tiene Ajustes' }
     $opcion.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     Start-Sleep -Seconds 1
