@@ -26,6 +26,8 @@ La herramienta Bash de Claude Code en Windows suele ir por **Git Bash**, y las �
 
 ## Qué cambia respecto a las reglas de la raíz
 - **Comandos:** en Windows no hay `./test.sh` ni `tools/verificar_demo.sh` (son de macOS). Lo que se usa:
+  - La demo de Windows, `windows/scripts/verificar-demo.ps1`, la pasa GitHub (job «probar-interfaz»): usa el ratón, el
+    teclado y el portapapeles, así que es para un Windows desechable. Sus capturas, en el artefacto `demo-windows`.
   - `windows/scripts/comprobar-entorno.ps1` (entorno), `prueba-ssh.ps1` y `prueba-askpass.ps1` (paso P1).
   - `swift build --target NetDeckCore` (desde el paso P2).
   - **Tests: sólo con `windows/scripts/test.ps1`**, nunca `swift test` a secas: pone un `NETDECK_HOME` temporal como
@@ -33,10 +35,10 @@ La herramienta Bash de Claude Code en Windows suele ir por **Git Bash**, y las �
     proceso de tests de Windows: lo arregla el paso P4f).
   - `bash tools/privacidad.sh` desde Git Bash (también busca rutas `C:\Users\…`).
 - **Antes de un commit desde Windows** (aprobado por el autor el 2026-11-10 y escrito en la sección «Antes de un
-  commit» de la raíz): no hay demo, porque en Windows no hay app que probar todavía. En su lugar:
+  commit» de la raíz): no hay demo antes del commit (la corre GitHub al subir la rama). En su lugar:
   `bash tools/privacidad.sh` en verde, el núcleo compila en Windows (desde P2), los tests con `test.ps1` (desde P6) y un
   informe en `windows/ESTADO.md`. Vale sólo para las ramas `windows/*`. **Nada se fusiona a `main` sin que
-  el autor haga en su Mac la pasada de siempre** (`./test.sh` + demo): los cambios en `Sources/` no pueden romper macOS.
+  estén en verde `./test.sh` y la demo de macOS en GitHub**: los cambios en `Sources/` no pueden romper macOS.
 - **El código de Windows no cambia el de macOS.** Lo nuevo va tras `#if os(Windows)` o detrás de un protocolo con su
   implementación de macOS intacta (paso P4). Si un cambio obliga a tocar lo que se compila en macOS (`Package.swift`,
   `Package.resolved`) o su comportamiento, para y pregunta.

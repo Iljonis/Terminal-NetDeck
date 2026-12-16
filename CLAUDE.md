@@ -6,7 +6,7 @@ si cambias uno, cambia el otro.
 
 ## Comandos
 - `swift build` · `./test.sh` (privacidad, prueba de actualización y tests del núcleo; siempre en verde antes de un
-  commit, también en GitHub Actions) · `tools/verificar_demo.sh` (demo) · `tools/privacidad.sh [--binario]`.
+  commit, también en GitHub Actions) · `tools/verificar_demo.sh` (demo: la corre GitHub) · `tools/privacidad.sh [--binario]`.
 - `swift run TerminalNetDeck` sólo lo usa el autor (arranca con sus datos). Un agente nunca arranca la app sin un
   `NETDECK_HOME` temporal con `tools/demo`: skill `netdeck-run`.
 - Más órdenes (install, actualizar, seguridad_cron, capturas y sus variables `NETDECK_SNAPSHOT*`): docs/agentes/comandos.md.
@@ -42,14 +42,16 @@ si cambias uno, cambia el otro.
   `core-01`, `bastion`.
 
 ## Antes de un commit (obligatorio)
-Una pasada funcional en DEMO (`tools/verificar_demo.sh`, con `NETDECK_HOME` temporal y `tools/demo`; nunca con tus
-datos reales) que compruebe terminal, explorador SFTP/FTP, pestañas, temas, resaltado y menús, mirando las capturas.
-Después, un informe al autor: problemas detectados, arreglos y estado de `./test.sh` y `tools/privacidad.sh`. Con
+`./test.sh` en verde. La **demo** (terminal, explorador SFTP/FTP, pestañas, temas, resaltado y menús) se pasa **en
+GitHub, nunca en el Mac del autor** (petición suya, 2026-12-16): al subir la rama corren «Demo macOS» (`demo.yml`) y, en
+las ramas `windows/*`, la de Windows (job «probar-interfaz» de `windows-release.yml`). Antes de dar el cambio por
+terminado, fusionarlo o etiquetar, mira las capturas de sus artefactos (`demo-mac`, `demo-windows`) y pasa al autor un
+informe: problemas detectados, arreglos y estado de `./test.sh`, `tools/privacidad.sh` y las dos demos. Con
 Claude: skill `netdeck-verificar-demo`.
 Excepción, aprobada por el autor el 2026-11-10: los commits hechos **desde Windows** en las ramas `windows/*` no
-llevan demo (allí no hay app que probar todavía). Basta con `bash tools/privacidad.sh` en verde, el núcleo
+esperan a la demo (allí no hay `./test.sh`; la de Windows la corre GitHub al subir la rama). Basta con `bash tools/privacidad.sh` en verde, el núcleo
 compilando en Windows (desde el paso P2), los tests con `windows/scripts/test.ps1` (desde P6) y el informe en
-`windows/ESTADO.md`. Nada de esas ramas se fusiona a `main` sin la pasada completa en el Mac (`./test.sh` + demo).
+`windows/ESTADO.md`. Nada de esas ramas se fusiona a `main` sin `./test.sh` en verde y la demo de macOS en GitHub.
 
 ## Git
 - Autor `Jonay <jonayrr.jr@gmail.com>` (git config local del repo). Nunca el correo corporativo ni una línea de coautor.
