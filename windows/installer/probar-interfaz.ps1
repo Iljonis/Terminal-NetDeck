@@ -1,0 +1,180 @@
+﻿# Abre NetDeckWindows.exe con datos de prueba y maneja su interfaz como una persona (UI Automation y teclado): la primera
+# vez, Ajustes -> Contrasenas -> Nueva -> rellenar -> Guardar, y comprueba en el Administrador de credenciales que ha quedado.
+# Deja capturas y el arbol de controles de cada paso en -Salida. Lo usa windows-release.yml (job «probar-interfaz»); solo
+# tiene sentido en un Windows desechable, porque escribe en el Administrador de credenciales del usuario (y lo borra al acabar).
+#
+# Uso: powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/installer/probar-interfaz.ps1 -Exe <NetDeckWindows.exe> -Salida <carpeta>
+param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [Parameter(Mandatory = $true)][string]$Salida
+)
+$ErrorActionPreference = 'Stop'
+if (!(Test-Path -LiteralPath $Exe)) { throw "No esta $Exe" }
+New-Item -ItemType Directory -Force $Salida | Out-Null
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -Namespace NetDeck -Name Escritorio -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr ventana);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr ventana, int modo);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+'@
+[void][NetDeck.Escritorio]::SetProcessDPIAware()
+
+$env:NETDECK_HOME = Join-Path $env:TEMP ('netdeck-interfaz-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $env:NETDECK_HOME | Out-Null
+
+$AE = [System.Windows.Automation.AutomationElement]
+$Todo = [System.Windows.Automation.TreeScope]::Descendants
+$script:app = $null
+$script:paso = 0
+$script:fallos = @()
+
+function Abrir-App {
+    $script:app = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -PassThru
+    $limite = (Get-Date).AddSeconds(60)
+    do {
+        Start-Sleep -Milliseconds 500
+        $script:app.Refresh()
+        if ($script:app.HasExited) { throw "La app se ha cerrado al arrancar (codigo $($script:app.ExitCode))" }
+    } while ($script:app.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $limite)
+    if ($script:app.MainWindowHandle -eq [IntPtr]::Zero) { throw 'No aparece la ventana principal' }
+    [void][NetDeck.Escritorio]::ShowWindow($script:app.MainWindowHandle, 3)       # (maximizada)
+    [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
+    Start-Sleep -Seconds 6
+}
+
+function Cerrar-App {
+    if ($script:app -and -not $script:app.HasExited) { Stop-Process -Id $script:app.Id -Force; [void]$script:app.WaitForExit(15000) }
+}
+
+function Ventana { return $AE::FromHandle($script:app.MainWindowHandle) }
+
+function Buscar([string]$id, [int]$segundos = 10) {
+    $condicion = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id)
+    $limite = (Get-Date).AddSeconds($segundos)
+    do {
+        $e = (Ventana).FindFirst($Todo, $condicion)
+        if ($e) { return $e }
+        Start-Sleep -Milliseconds 300
+    } while ((Get-Date) -lt $limite)
+    return $null
+}
+
+# Captura de la pantalla y arbol de controles visibles (nunca el contenido de las cajas de contrasena)
+function Guardar-Paso([string]$nombre) {
+    $script:paso++
+    $base = Join-Path $Salida ('{0:00}-{1}' -f $script:paso, $nombre)
+    Start-Sleep -Milliseconds 800
+    try {
+        $zona = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $mapa = New-Object System.Drawing.Bitmap $zona.Width, $zona.Height
+        $g = [System.Drawing.Graphics]::FromImage($mapa)
+        $g.CopyFromScreen($zona.Location, [System.Drawing.Point]::Empty, $zona.Size)
+        $mapa.Save("$base.png", [System.Drawing.Imaging.ImageFormat]::Png)
+        $g.Dispose(); $mapa.Dispose()
+    } catch { Write-Warning "Sin captura en $nombre : $($_.Exception.Message)" }
+    try {
+        $lineas = foreach ($e in (Ventana).FindAll($Todo, [System.Windows.Automation.Condition]::TrueCondition)) {
+            $c = $e.Current
+            if ($c.IsOffscreen) { continue }
+            '{0} id={1} nombre={2} activo={3}' -f ($c.ControlType.ProgrammaticName -replace 'ControlType.', ''), $c.AutomationId, $c.Name, $c.IsEnabled
+        }
+        $lineas | Set-Content -Encoding UTF8 "$base.txt"
+    } catch { Write-Warning "Sin arbol en $nombre : $($_.Exception.Message)" }
+    Write-Host "paso $($script:paso): $nombre"
+}
+
+function Pulsar([string]$id) {
+    $e = Buscar $id
+    if (!$e) { Guardar-Paso "no-esta-$id"; throw "No esta el control $id" }
+    $patron = $null
+    if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$patron)) { $patron.Invoke() }
+    else { $e.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait(' ') }
+    Start-Sleep -Seconds 1
+}
+
+# Escribe como una persona: foco y teclado (asi salta textChanged / passwordChanged, que es lo que activa «Guardar»)
+function Escribir($elemento, [string]$texto) {
+    [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
+    $elemento.SetFocus()
+    Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.SendKeys]::SendWait($texto)
+    Start-Sleep -Milliseconds 600
+}
+
+# Las dos cajas de contrasena del panel, en el orden en que salen
+function Cajas-Clave {
+    $condicion = New-Object System.Windows.Automation.PropertyCondition($AE::IsPasswordProperty, $true)
+    return @((Ventana).FindAll($Todo, $condicion) | Where-Object { -not $_.Current.IsOffscreen })
+}
+
+function Credencial-Guardada([string]$nombre) {
+    return [bool](cmdkey.exe /list | Select-String -SimpleMatch "netdeck:$nombre")
+}
+
+function Comprobar([bool]$bien, [string]$que) {
+    if ($bien) { Write-Host "BIEN  $que" } else { Write-Host "FALLA $que"; $script:fallos += $que }
+}
+
+# (valor de prueba de este script; la credencial se borra al acabar)
+$nombrePrueba = 'prueba-interfaz'
+$valorPrueba = 'Prueba1234'
+
+try {
+    cmdkey.exe "/delete:netdeck:$nombrePrueba" | Out-Null
+    Abrir-App
+    Guardar-Paso 'primera-vez'
+    if (Buscar 'Asistente_OmitirTodo' 5) { Pulsar 'Asistente_OmitirTodo' }
+    Guardar-Paso 'ventana-principal'
+
+    Pulsar 'Ajustes'
+    Pulsar 'Ajustes_Seccion_contrasenas'
+    Guardar-Paso 'ajustes-contrasenas'
+    Pulsar 'Contrasenas_Nueva'
+    Guardar-Paso 'formulario-vacio'
+
+    $nombre = Buscar 'Llavero_Nombre'
+    if (!$nombre) { throw 'No se ve el formulario de la credencial' }
+    Escribir $nombre $nombrePrueba
+    $cajas = Cajas-Clave
+    Comprobar ($cajas.Count -eq 2) "el formulario tiene dos cajas de contrasena (hay $($cajas.Count))"
+    Escribir $cajas[0] $valorPrueba
+    Guardar-Paso 'sin-repetir'
+    Write-Host "Sin repetir la contrasena, «Guardar» activo = $((Buscar 'Llavero_Guardar').Current.IsEnabled)"
+    Escribir $cajas[1] $valorPrueba
+    Guardar-Paso 'relleno'
+    $activo = (Buscar 'Llavero_Guardar').Current.IsEnabled
+    Comprobar $activo '«Guardar» se activa con el formulario relleno'
+    if ($activo) { Pulsar 'Llavero_Guardar' }
+    Start-Sleep -Seconds 3
+    Guardar-Paso 'tras-guardar'
+    Comprobar (Credencial-Guardada $nombrePrueba) 'la credencial queda en el Administrador de credenciales'
+
+    # ¿Sale despues en la app? Cerrar, abrir de nuevo y mirar la lista de Ajustes -> Contrasenas
+    Cerrar-App
+    Abrir-App
+    if (Buscar 'Asistente_OmitirTodo' 3) { Pulsar 'Asistente_OmitirTodo' }
+    Pulsar 'Ajustes'
+    Pulsar 'Ajustes_Seccion_contrasenas'
+    Guardar-Paso 'al-volver-a-abrir'
+    Pulsar 'Contrasenas_Nueva'
+    $lista = Buscar 'Llavero_Lista'
+    if ($lista) {
+        $abrir = $null
+        if ($lista.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$abrir)) { $abrir.Expand() }
+        Guardar-Paso 'lista-de-credenciales'
+        $enLista = (Ventana).FindFirst($Todo, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $nombrePrueba)))
+        Comprobar ([bool]$enLista) 'la credencial sale en la lista al volver a abrir la app'
+    } else { Comprobar $false 'se ve la lista de credenciales' }
+} catch {
+    Guardar-Paso 'error'
+    $script:fallos += $_.Exception.Message
+    Write-Host "FALLA $($_.Exception.Message)"
+} finally {
+    Cerrar-App
+    cmdkey.exe "/delete:netdeck:$nombrePrueba" | Out-Null
+    Get-ChildItem $env:NETDECK_HOME -Recurse -File -Include '*.log' -ErrorAction SilentlyContinue |
+        ForEach-Object { Copy-Item $_.FullName (Join-Path $Salida $_.Name) -Force }
+}
+if ($script:fallos.Count) { Write-Host "$($script:fallos.Count) fallos: $($script:fallos -join '; ')"; exit 1 }
+Write-Host 'Interfaz: todo bien'
+exit 0
