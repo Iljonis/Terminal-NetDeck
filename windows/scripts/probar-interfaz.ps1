@@ -46,14 +46,25 @@ function Cerrar-App {
     if ($script:app -and -not $script:app.HasExited) { Stop-Process -Id $script:app.Id -Force; [void]$script:app.WaitForExit(15000) }
 }
 
-function Ventana { return $AE::FromHandle($script:app.MainWindowHandle) }
+# Todas las ventanas de la app: un globo de ayuda, un menu o un desplegable son ventanas aparte y, a veces, Windows da una
+# de ellas como «ventana principal»
+function Ventanas-App {
+    $suyas = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:app.Id)
+    return @($AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $suyas))
+}
+
+function Todos($condicion) {
+    return @(foreach ($v in Ventanas-App) { $v.FindAll($Todo, $condicion) })
+}
 
 function Buscar([string]$id, [int]$segundos = 10) {
     $condicion = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id)
     $limite = (Get-Date).AddSeconds($segundos)
     do {
-        $e = (Ventana).FindFirst($Todo, $condicion)
-        if ($e) { return $e }
+        foreach ($v in Ventanas-App) {
+            $e = $v.FindFirst($Todo, $condicion)
+            if ($e) { return $e }
+        }
         Start-Sleep -Milliseconds 300
     } while ((Get-Date) -lt $limite)
     return $null
@@ -73,7 +84,7 @@ function Guardar-Paso([string]$nombre) {
         $g.Dispose(); $mapa.Dispose()
     } catch { Write-Warning "Sin captura en $nombre : $($_.Exception.Message)" }
     try {
-        $lineas = foreach ($e in (Ventana).FindAll($Todo, [System.Windows.Automation.Condition]::TrueCondition)) {
+        $lineas = foreach ($e in Todos ([System.Windows.Automation.Condition]::TrueCondition)) {
             $c = $e.Current
             if ($c.IsOffscreen) { continue }
             '{0} id={1} nombre={2} activo={3}' -f ($c.ControlType.ProgrammaticName -replace 'ControlType.', ''), $c.AutomationId, $c.Name, $c.IsEnabled
@@ -96,7 +107,7 @@ function Pulsar([string]$id) {
 function Abrir-Ajustes {
     Pulsar 'Ajustes'
     $boton = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-    $opcion = @((Ventana).FindAll($Todo, $boton) | Where-Object { $_.Current.Name -match '^(Ajustes|Settings)\W$' }) | Select-Object -First 1
+    $opcion = @(Todos $boton | Where-Object { $_.Current.Name -match '^(Ajustes|Settings)\W$' }) | Select-Object -First 1
     if (!$opcion) { Guardar-Paso 'no-esta-la-opcion-Ajustes'; throw 'El menu del engranaje no tiene Ajustes' }
     $opcion.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     Start-Sleep -Seconds 1
@@ -114,7 +125,7 @@ function Escribir($elemento, [string]$texto) {
 # Las dos cajas de contrasena del panel, en el orden en que salen
 function Cajas-Clave {
     $condicion = New-Object System.Windows.Automation.PropertyCondition($AE::IsPasswordProperty, $true)
-    return @((Ventana).FindAll($Todo, $condicion) | Where-Object { -not $_.Current.IsOffscreen })
+    return @(Todos $condicion | Where-Object { -not $_.Current.IsOffscreen })
 }
 
 function Credencial-Guardada([string]$nombre) {
@@ -172,7 +183,7 @@ try {
         $abrir = $null
         if ($lista.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$abrir)) { $abrir.Expand() }
         Guardar-Paso 'lista-de-credenciales'
-        $enLista = (Ventana).FindFirst($Todo, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $nombrePrueba)))
+        $enLista = Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $nombrePrueba)) | Select-Object -First 1
         Comprobar ([bool]$enLista) 'la credencial sale en la lista al volver a abrir la app'
     } else { Comprobar $false 'se ve la lista de credenciales' }
 } catch {
