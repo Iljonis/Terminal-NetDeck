@@ -3,7 +3,7 @@
 # Deja capturas y el arbol de controles de cada paso en -Salida. Lo usa windows-release.yml (job «probar-interfaz»); solo
 # tiene sentido en un Windows desechable, porque escribe en el Administrador de credenciales del usuario (y lo borra al acabar).
 #
-# Uso: powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/installer/probar-interfaz.ps1 -Exe <NetDeckWindows.exe> -Salida <carpeta>
+# Uso: powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/scripts/probar-interfaz.ps1 -Exe <NetDeckWindows.exe> -Salida <carpeta>
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Salida
@@ -29,7 +29,7 @@ $script:paso = 0
 $script:fallos = @()
 
 function Abrir-App {
-    $script:app = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -PassThru
+    $script:app = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -PassThru -ArgumentList '-idioma', 'es'
     $limite = (Get-Date).AddSeconds(60)
     do {
         Start-Sleep -Milliseconds 500
@@ -92,6 +92,18 @@ function Pulsar([string]$id) {
     Start-Sleep -Seconds 1
 }
 
+# El engranaje de la barra abre un menu; la primera opcion es «Ajustes…»
+function Abrir-Ajustes {
+    Pulsar 'Ajustes'
+    $condicion = New-Object System.Windows.Automation.AndCondition(
+        (New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:app.Id)),
+        (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::MenuItem)))
+    $opcion = @($AE::RootElement.FindAll($Todo, $condicion) | Where-Object { $_.Current.Name -match '^(Ajustes|Settings)' }) | Select-Object -First 1
+    if (!$opcion) { Guardar-Paso 'no-esta-la-opcion-Ajustes'; throw 'El menu del engranaje no tiene Ajustes' }
+    $opcion.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Seconds 1
+}
+
 # Escribe como una persona: foco y teclado (asi salta textChanged / passwordChanged, que es lo que activa «Guardar»)
 function Escribir($elemento, [string]$texto) {
     [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
@@ -126,7 +138,7 @@ try {
     if (Buscar 'Asistente_OmitirTodo' 5) { Pulsar 'Asistente_OmitirTodo' }
     Guardar-Paso 'ventana-principal'
 
-    Pulsar 'Ajustes'
+    Abrir-Ajustes
     Pulsar 'Ajustes_Seccion_contrasenas'
     Guardar-Paso 'ajustes-contrasenas'
     Pulsar 'Contrasenas_Nueva'
@@ -153,7 +165,7 @@ try {
     Cerrar-App
     Abrir-App
     if (Buscar 'Asistente_OmitirTodo' 3) { Pulsar 'Asistente_OmitirTodo' }
-    Pulsar 'Ajustes'
+    Abrir-Ajustes
     Pulsar 'Ajustes_Seccion_contrasenas'
     Guardar-Paso 'al-volver-a-abrir'
     Pulsar 'Contrasenas_Nueva'

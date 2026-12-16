@@ -36,6 +36,11 @@ on:
     branches: ['windows/**', propuesta/windows]
     paths: ['.github/workflows/windows-release.yml', 'windows/installer/**']
   workflow_dispatch:
+    inputs:
+      reutilizar:
+        description: 'Número de un run anterior: usa sus archivos y sólo maneja la interfaz (no compila)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -54,7 +59,7 @@ jobs:
   build:
     name: Instalador y portable de Windows
     # Ramas y ejecución a mano: siempre. Tags: sólo si se ha activado (WINDOWS_RELEASE=true) y no es un tag suelto «…-windows».
-    if: ${{ github.ref_type == 'branch' || (vars.WINDOWS_RELEASE == 'true' && !endsWith(github.ref_name, '-windows')) }}
+    if: ${{ !inputs.reutilizar && (github.ref_type == 'branch' || (vars.WINDOWS_RELEASE == 'true' && !endsWith(github.ref_name, '-windows'))) }}
     # windows-2022 (Visual Studio 2022) y no windows-latest: con la imagen de VS 2026 el STL exige Clang 22 (STL1000) y el de Swift 6.4.2 es anterior.
     runs-on: windows-2022
     timeout-minutes: 120
@@ -331,21 +336,27 @@ jobs:
 
   probar-interfaz:
     # La portable recién compilada, manejada como la manejaría una persona (UI Automation): deja capturas en el artefacto
-    # «interfaz-windows». Sólo en ramas y a mano: «publish» no depende de este job.
+    # «interfaz-windows». Sólo en ramas y a mano: «publish» no depende de este job. Con «reutilizar» no se compila: coge los
+    # archivos de aquel run (para cambiar sólo el script y probar en unos minutos).
     name: Manejar la interfaz y sacar capturas
-    if: github.ref_type == 'branch'
+    if: ${{ !cancelled() && github.ref_type == 'branch' && (needs.build.result == 'success' || inputs.reutilizar) }}
     needs: build
     runs-on: windows-2022
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          sparse-checkout: windows/installer
+          sparse-checkout: windows/scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-release
           path: archivos
+          run-id: ${{ inputs.reutilizar || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Abrir la portable y guardar una contraseña desde Ajustes
         shell: powershell
         run: |
@@ -355,7 +366,7 @@ jobs:
           $carpeta = Join-Path $env:RUNNER_TEMP 'portable'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $carpeta
           $raiz = Get-ChildItem $carpeta -Directory | Select-Object -First 1
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/installer/probar-interfaz.ps1 -Exe (Join-Path $raiz.FullName 'NetDeckWindows.exe') -Salida (Join-Path $env:RUNNER_TEMP 'interfaz')
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/scripts/probar-interfaz.ps1 -Exe (Join-Path $raiz.FullName 'NetDeckWindows.exe') -Salida (Join-Path $env:RUNNER_TEMP 'interfaz')
           exit $LASTEXITCODE
       - name: Capturas y árbol de controles
         if: always()
