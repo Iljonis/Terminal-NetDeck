@@ -53,16 +53,40 @@ function Ventanas-App {
     return @($AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $suyas))
 }
 
+# Con un globo de ayuda abierto, WinUI no deja bajar desde la ventana hasta su contenido, pero si subir desde un control:
+# ademas de las ventanas, se busca desde los contenedores de lo que hay en varios puntos de la pantalla
+function Raices {
+    $raices = @(Ventanas-App)
+    $zona = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $arbol = [System.Windows.Automation.TreeWalker]::RawViewWalker
+    foreach ($f in @(0.5, 0.5), @(0.29, 0.6), @(0.7, 0.3)) {
+        try {
+            $e = $AE::FromPoint((New-Object System.Windows.Point ($zona.Width * $f[0]), ($zona.Height * $f[1])))
+            while ($e -and $e.Current.ProcessId -eq $script:app.Id -and $e.Current.ClassName -ne 'WinUIDesktopWin32WindowClass') {
+                $raices += $e
+                $e = $arbol.GetParent($e)
+            }
+        } catch {}
+    }
+    return $raices
+}
+
 function Todos($condicion) {
-    return @(foreach ($v in Ventanas-App) { $v.FindAll($Todo, $condicion) })
+    $vistos = @{}
+    return @(foreach ($r in Raices) {
+        foreach ($e in $r.FindAll($Todo, $condicion)) {
+            $clave = $e.GetRuntimeId() -join '.'
+            if (-not $vistos.ContainsKey($clave)) { $vistos[$clave] = $true; $e }
+        }
+    })
 }
 
 function Buscar([string]$id, [int]$segundos = 10) {
     $condicion = New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id)
     $limite = (Get-Date).AddSeconds($segundos)
     do {
-        foreach ($v in Ventanas-App) {
-            $e = $v.FindFirst($Todo, $condicion)
+        foreach ($r in Raices) {
+            $e = $r.FindFirst($Todo, $condicion)
             if ($e) { return $e }
         }
         Start-Sleep -Milliseconds 300
