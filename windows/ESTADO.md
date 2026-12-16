@@ -6,6 +6,14 @@
   `windows-release.yml` en el .zip) dice que trajo la anterior. Al fallar, sólo deshace lo que él mismo movió o copió.
 - `windows.yml` ejecuta además `PortableUpdateTests` (no están en la lista de `test.ps1`, que no se ha tocado).
 
+## 2026-12-16 · Credenciales: «Guardar» explica qué falta (rama `windows/autopass-credencial`, desde el Mac)
+- **Hecho:** banco de pruebas en GitHub (`windows/scripts/probar-interfaz.ps1`, job «probar-interfaz»; con `reutilizar`
+  no compila). Con él: una credencial nueva **sí se guarda** en el Administrador de credenciales y sigue al reabrir.
+- **Causa probable de «no se guarda»** (sin confirmar en el PC del compañero): sin «Repítela», «Guardar» quedaba apagado
+  sin explicación. Ahora el formulario dice qué falta y ofrece usar la recién creada como predeterminada.
+- **Ojo del banco:** con un globo de ayuda abierto, UI Automation no baja desde la ventana: hay que subir desde el control.
+- **Falta:** llevar el mensaje al Mac; asistente a ventana entera; textos «para tontos»; pasada de demo del Mac antes de fusionar.
+
 ## 2026-12-10 · Windows · Botones como en el Mac, arrastrar para ordenar y fuentes (rama `windows/arreglos-1-2-1`)
 
 Lo que el autor vio en la portable de eff7316 («los botones no son como en el mac», «no se pueden mover», «sigue estando

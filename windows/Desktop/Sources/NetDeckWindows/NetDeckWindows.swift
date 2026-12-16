@@ -695,6 +695,15 @@ final class NetDeckWindows: SwiftApplication {
         }
         llavero.ledger = ledgerClaves
         llavero.usoDe = { [weak self] ref in self?.usoCredencial(ref) }
+        llavero.predeterminada = { [weak self] in self?.settings.clavePorDefecto ?? "" }
+        llavero.onUsarPorDefecto = { [weak self] nombre in
+            guard let self else { return "" }
+            var nuevos = settings
+            nuevos.usuarioClavePorDefecto = DefaultCredential.initialUser(saved: nuevos.usuarioClavePorDefecto, name: "")
+            nuevos.clavePorDefecto = nombre
+            saveAjustes(nuevos)
+            return nuevos.usuarioClavePorDefecto
+        }
         llavero.onEstado = { [weak self] texto in self?.estado = texto }
         llavero.onRenombrada = { [weak self] anterior, nueva in
             guard let self else { return }

@@ -2364,6 +2364,16 @@ enum Ingles {
         "Sólo la del mismo usuario que piden. Si escribes tú la de una sesión y entra, te pregunta si la guardas (no la de un ssh que lanzas desde ella). Los códigos de un solo uso, siempre a mano.":
             "Only the one for the exact user asked. If you type a session's password yourself and it works, you are asked whether to save it (not for an ssh you start from inside it). One-time codes are always typed by hand.",
         "Sin usar": "Unused",
+        "Para guardar, rellena el usuario y el equipo.": "To save, fill in the user and the device.",
+        "Para guardar, ponle un nombre.": "To save, give it a name.",
+        "Para guardar, escribe la contraseña.": "To save, type the password.",
+        "Para guardar, repite la contraseña en la segunda caja.": "To save, type the password again in the second box.",
+        "Las dos contraseñas no coinciden.": "The two passwords do not match.",
+        "Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.":
+            "Not used yet: choose it when editing a session, or make it the default.",
+        "Usar como predeterminada": "Use as default",
+        "Se escribirá en los equipos que pidan el usuario «%@» y no tengan contraseña propia.":
+            "It will be used on devices that ask for the user “%@” and have no password of their own.",
         "Cambiar…": "Change…",
         "Cambiar el nombre o la contraseña": "Change the name or the password",
         "botones: %@%@": "buttons: %@%@",

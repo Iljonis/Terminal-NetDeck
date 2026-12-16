@@ -9,6 +9,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 - **La credencial predeterminada no se escribía nunca:** «Usuario exacto» nacía vacío. Ahora nace con tu usuario, como
   en el Mac, y Ajustes → Contraseñas avisa si falta. Si ya habías elegido una con el campo vacío, rellénalo.
+- **«Guardar» de una credencial se quedaba apagado sin decir por qué** (por ejemplo, si faltaba «Repítela»). Ahora dice
+  qué falta, y una recién creada se puede hacer la predeterminada con un clic.
 - El LEEME de la portable avisa arriba de que hay que extraer el .zip antes de abrirla.
 
 ## 1.2.2 - 2026-12-15

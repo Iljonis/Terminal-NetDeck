@@ -58,6 +58,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | «¿Guardar la que has escrito?» al teclear una contraseña y entrar (`TypedPassword`) | 🟡 | Sólo el Mac. Windows guarda desde el cuadro del askpass, pero no lo tecleado en el terminal (telnet, por ejemplo), aunque tiene el interruptor en Ajustes |
 | «Equipo antiguo» ofrecido al fallar la negociación de algoritmos (`LegacySSH`) | 🟡 | Sólo Windows lo ofrece en un aviso (1.2.2); en el Mac hay que activarlo a mano en la sesión. La detección ya está en el núcleo ⚙️ |
 | Marca ● REC del registro | 🟡 | Windows la lleva en la barra de estado (1.2.2); el Mac, en la esquina del terminal |
+| Formulario de una credencial: decir qué falta para «Guardar» y ofrecer usarla como predeterminada | 🟡 | Sólo Windows. La regla ya está en el núcleo ⚙️ (`CredentialValidation.formState`); el Mac sigue apagando «Guardar» sin explicarlo |
 | Jump List de la barra de tareas | ❌ | Equivalente al menú del Dock |
 | Movimiento: avisos de contraseña y de estado, pulsado de botones e iconos, levantar al reordenar, separador de la vista, Ajustes y «Reducir movimiento» | ❌ | Hecho en el Mac (`Motion.swift`, docs/agentes/propuesta-movimiento.md). En Windows, con `OpacityTransition`/`ScaleTransition`/`RepositionThemeTransition` y `UISettings.animationsEnabled` si swift-winui 0.1.1 los expone (sin comprobar); el aviso flotante no aplica: Windows pinta el estado en la barra |
 

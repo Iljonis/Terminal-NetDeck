@@ -214,7 +214,9 @@ try {
     Comprobar ($cajas.Count -eq 2) "el formulario tiene dos cajas de contrasena (hay $($cajas.Count))"
     Escribir $cajas[0] $valorPrueba
     Guardar-Paso 'sin-repetir'
-    Write-Host "Sin repetir la contrasena, «Guardar» activo = $((Buscar 'Llavero_Guardar').Current.IsEnabled)"
+    Comprobar (-not (Buscar 'Llavero_Guardar').Current.IsEnabled) 'sin repetir la contrasena «Guardar» esta apagado'
+    $falta = Buscar 'Llavero_Falta' 3
+    Comprobar ([bool]($falta -and $falta.Current.Name -match 'segunda caja')) 'y el formulario dice que falta repetirla'
     Escribir $cajas[1] $valorPrueba
     Guardar-Paso 'relleno'
     $activo = (Buscar 'Llavero_Guardar').Current.IsEnabled
@@ -223,6 +225,11 @@ try {
     Start-Sleep -Seconds 3
     Guardar-Paso 'tras-guardar'
     Comprobar (Credencial-Guardada $nombrePrueba) 'la credencial queda en el Administrador de credenciales'
+    if (Buscar 'Llavero_Predeterminada' 3) {
+        Pulsar 'Llavero_Predeterminada'
+        Guardar-Paso 'hecha-predeterminada'
+        Comprobar (-not (Buscar 'Llavero_Predeterminada' 1)) '«Usar como predeterminada» desaparece al pulsarlo'
+    } else { Comprobar $false 'tras crearla se ofrece usarla como predeterminada' }
 
     # ¿Sale despues en la app? Cerrar, abrir de nuevo y mirar la lista de Ajustes -> Contrasenas
     Cerrar-App

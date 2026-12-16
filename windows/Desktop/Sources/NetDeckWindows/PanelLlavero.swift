@@ -15,6 +15,9 @@ final class PanelLlavero {
     var usoDe: ((CredentialRef) -> String?)?
     /// Tras renombrar: actualizar la predeterminada y recargar sesiones y botones.
     var onRenombrada: ((CredentialRef, CredentialRef) -> Void)?
+    /// La credencial predeterminada de Ajustes (vacía: ninguna) y hacer que lo sea una; devuelve con qué usuario.
+    var predeterminada: (() -> String)?
+    var onUsarPorDefecto: ((String) -> String)?
     /// La sigue usando una sesión (o un ssh_config que no se pudo leer): no se borra la entrada anterior.
     var sigueEnUso: ((CredentialRef) -> Bool)?
     var onEstado: ((String) -> Void)?
@@ -33,6 +36,8 @@ final class PanelLlavero {
     private let clave = PasswordBox()
     private let repetir = PasswordBox()
     private let aviso = TextBlock()
+    private let falta = TextBlock()
+    private let porDefecto = Button()
     private let pie = TextBlock()
     private let usoTexto = TextBlock()
     private let guardar = Button()
@@ -79,6 +84,9 @@ final class PanelLlavero {
         repetir.minWidth = 340
         repetir.header = L("Repítela")
         aviso.textWrapping = .wrap
+        falta.textWrapping = .wrap
+        porDefecto.content = L("Usar como predeterminada")
+        porDefecto.visibility = .collapsed
         pie.opacity = 0.6
         pie.fontSize = 11.5
         pie.textWrapping = .wrap
@@ -100,6 +108,9 @@ final class PanelLlavero {
         AutomationProperties.setAutomationId(guardar, "Llavero_Guardar")
         AutomationProperties.setAutomationId(borrar, "Llavero_Borrar")
         AutomationProperties.setAutomationId(desbloquear, "Llavero_Desbloquear")
+        AutomationProperties.setAutomationId(falta, "Llavero_Falta")
+        AutomationProperties.setAutomationId(porDefecto, "Llavero_Predeterminada")
+        porDefecto.click.addHandler { [weak self] _, _ in self?.usarPorDefecto() }
 
         lista.selectionChanged.addHandler { [weak self] _, _ in self?.cargarElegida() }
         nueva.click.addHandler { [weak self] _, _ in self?.empezarNueva() }
@@ -124,7 +135,7 @@ final class PanelLlavero {
         for b in [guardar, desbloquear, restablecer, borrar, recargar, cerrar] { acciones.children.append(b) }
 
         for item in [titulo as FrameworkElement, filaLista, tipo, nombre, usuario, equipo, pie, clave, repetir, aviso,
-                     usoTexto, acciones] {
+                     usoTexto, porDefecto, falta, acciones] {
             form.children.append(item)
         }
         view.content = form
@@ -188,6 +199,7 @@ final class PanelLlavero {
         limpiarClaves()
         usoTexto.text = ""
         aviso.text = ""
+        porDefecto.visibility = .collapsed
         actualizarCampos()
     }
 
@@ -208,7 +220,10 @@ final class PanelLlavero {
         }
         limpiarClaves()
         aviso.text = ""
-        usoTexto.text = usoDe?(ref) ?? L("Sin usar")
+        let uso = usoDe?(ref)
+        usoTexto.text = uso ?? L("Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.")
+        // (recién creada y sin predeterminada: un clic y ya se escribe en los equipos)
+        porDefecto.visibility = uso == nil && ref.service == .named && predeterminada?().isEmpty == true ? .visible : .collapsed
         actualizarCampos()
     }
 
@@ -248,16 +263,18 @@ final class PanelLlavero {
     }
 
     private func validar() {
-        let primera = clave.password, segunda = repetir.password
-        if !segunda.isEmpty, primera != segunda {
-            aviso.text = L("No coinciden")
-        } else if aviso.text == L("No coinciden") {
-            aviso.text = ""
-        }
-        let referencia = (try? CredentialValidation.validateReference(destino)) != nil
-        let valida = referencia && primera == segunda && (origen != nil || !primera.isEmpty)
-            && (origen != destino || !primera.isEmpty)
-        guardar.isEnabled = valida && !ocupado
+        let estado = CredentialValidation.formState(original: origen, target: destino, password: clave.password,
+                                                    repeated: repetir.password)
+        if case .missing(let motivo) = estado { falta.text = motivo } else { falta.text = "" }
+        falta.visibility = falta.text.isEmpty ? .collapsed : .visible
+        guardar.isEnabled = estado == .ready && !ocupado
+    }
+
+    private func usarPorDefecto() {
+        guard let ref = origen, ref.service == .named, let usuario = onUsarPorDefecto?(ref.account) else { return }
+        porDefecto.visibility = .collapsed
+        usoTexto.text = usoDe?(ref) ?? ""
+        aviso.text = L("Se escribirá en los equipos que pidan el usuario «\(usuario)» y no tengan contraseña propia.")
     }
 
     // MARK: - acciones (como `guardarCredencial` del Mac)
