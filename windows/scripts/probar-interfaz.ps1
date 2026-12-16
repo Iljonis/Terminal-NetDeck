@@ -70,6 +70,24 @@ function Buscar([string]$id, [int]$segundos = 10) {
     return $null
 }
 
+# Que ve UI Automation en este momento: para entender un «no esta el control»
+function Diagnostico([string]$base) {
+    $todo = [System.Windows.Automation.Condition]::TrueCondition
+    $script:app.Refresh()
+    $lineas = @("responde=$($script:app.Responding) principal=$($script:app.MainWindowHandle) titulo=$($script:app.MainWindowTitle)")
+    foreach ($v in Ventanas-App) {
+        $c = $v.Current
+        try { $n = $v.FindAll($Todo, $todo).Count } catch { $n = "error: $($_.Exception.Message)" }
+        $lineas += "ventana hwnd=$($c.NativeWindowHandle) clase=$($c.ClassName) nombre=$($c.Name) descendientes=$n"
+    }
+    foreach ($punto in (New-Object System.Windows.Point 561, 255), (New-Object System.Windows.Point 1060, 700)) {
+        try { $c = $AE::FromPoint($punto).Current; $lineas += "en $punto : $($c.ControlType.ProgrammaticName) id=$($c.AutomationId) nombre=$($c.Name) pid=$($c.ProcessId) app=$($script:app.Id)" }
+        catch { $lineas += "en $punto : $($_.Exception.Message)" }
+    }
+    $lineas | Set-Content -Encoding UTF8 "$base-diagnostico.txt"
+    $lineas | ForEach-Object { Write-Host "DIAG $_" }
+}
+
 # Captura de la pantalla y arbol de controles visibles (nunca el contenido de las cajas de contrasena)
 function Guardar-Paso([string]$nombre) {
     $script:paso++
@@ -92,6 +110,7 @@ function Guardar-Paso([string]$nombre) {
         $lineas | Set-Content -Encoding UTF8 "$base.txt"
     } catch { Write-Warning "Sin arbol en $nombre : $($_.Exception.Message)" }
     Write-Host "paso $($script:paso): $nombre"
+    if ($nombre -like 'no-esta*') { try { Diagnostico $base } catch { Write-Warning "Sin diagnostico: $($_.Exception.Message)" } }
 }
 
 function Pulsar([string]$id) {
