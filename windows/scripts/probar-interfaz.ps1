@@ -198,8 +198,28 @@ try {
     cmdkey.exe "/delete:netdeck:$nombrePrueba" | Out-Null
     Abrir-App
     Guardar-Paso 'primera-vez'
-    if (Buscar 'Asistente_OmitirTodo' 5) { Pulsar 'Asistente_OmitirTodo' }
+    # El asistente tapa toda la ventana: ni iconos ni terminal detras, y Esc no lo cierra
+    Comprobar ([bool](Buscar 'Asistente_Paso' 5)) 'la primera vez sale el asistente'
+    Comprobar (-not (Buscar 'Ajustes' 1)) 'con el asistente no estan los iconos de la barra'
+    [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Comprobar ([bool](Buscar 'Asistente_Paso' 2)) 'Esc no cierra el asistente'
+    for ($i = 2; $i -le 7 -and (Buscar 'Asistente_Siguiente' 3); $i++) {
+        Pulsar 'Asistente_Siguiente'
+        Guardar-Paso "asistente-$i"
+    }
+    $equipo = Buscar 'Asistente_Equipo' 3
+    Comprobar ([bool]$equipo) 'se llega al paso de la primera sesion'
+    if ($equipo) {
+        Escribir (Buscar 'Asistente_Nombre') 'core-01'
+        Escribir $equipo '192.0.2.10'
+        Pulsar 'Asistente_Crear'
+        Guardar-Paso 'asistente-listo'
+        Comprobar ([bool](Buscar 'Asistente_Empezar' 5)) 'tras crear la sesion sale «Todo listo»'
+        Pulsar 'Asistente_Empezar'
+    } elseif (Buscar 'Asistente_OmitirTodo' 3) { Pulsar 'Asistente_OmitirTodo' }
     Guardar-Paso 'ventana-principal'
+    Comprobar ([bool](Buscar 'Ajustes' 5)) 'al terminar aparece la ventana normal'
 
     Abrir-Ajustes
     Pulsar 'Ajustes_Seccion_contrasenas'

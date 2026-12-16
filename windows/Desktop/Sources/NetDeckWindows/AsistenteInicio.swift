@@ -3,11 +3,13 @@ import NetDeckCore
 import class WindowsFoundation.Uri
 import WinUI
 
-/// Asistente de la primera vez, en el area principal (como el del Mac): bienvenida, tema, fuentes, contrasenas,
-/// resaltado, primera sesion (opcional) y «todo listo». Cada eleccion se aplica y se guarda al momento por `onChange`.
+/// Asistente de la primera vez, a ventana entera (como el del Mac): la lista de pasos a la izquierda y el paso a la
+/// derecha. Bienvenida, tema, fuentes, contrasenas, registro, resaltado, primera sesion (opcional) y «todo listo».
+/// Cada eleccion se aplica y se guarda al momento por `onChange`.
 /// Sin `ContentDialog` (swift-winui 0.1.1 no tiene un camino sencillo): un solo panel que se reconstruye por paso.
 final class AsistenteInicio {
-    let view = ScrollViewer()
+    /// Capa opaca que tapa todo lo de debajo de la barra de titulo (la ventana la pone y la quita).
+    let view = Grid()
     /// Crea la sesion; true si se guardo (si no, la ventana ya ha dicho por que en la barra de estado).
     var onCreateSession: ((EditableSession) -> Bool)?
     var onDone: (() -> Void)?
@@ -41,6 +43,13 @@ final class AsistenteInicio {
     private let contenido = StackPanel()
     private let desplazamiento = ScrollViewer()
     private let navegacion = StackPanel()
+    private let salida = StackPanel()
+    private let lateral = Grid()
+    private let lateralBorde = Border()
+    private let lista = StackPanel()
+    private let version = TextBlock()
+    private var principal: Button?
+    private var primero: Button?
     private var name = TextBox()
     private var host = TextBox()
     private var user = TextBox()
@@ -52,46 +61,95 @@ final class AsistenteInicio {
     private var fondoMuestra: Border?
 
     init() {
-        // Como un asistente de instalación: el paso arriba, lo de cada paso en medio (con su propio desplazamiento, para
-        // los largos como el de temas) y «Atrás» / «Siguiente» fijos abajo, siempre a la vista sin tener que bajar.
-        let root = Grid()
-        root.maxWidth = 600
-        root.horizontalAlignment = .left
-        root.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
-        for alto in [GridLength(value: 1, gridUnitType: .auto), GridLength(value: 1, gridUnitType: .star),
-                     GridLength(value: 1, gridUnitType: .auto)] {
-            let fila = RowDefinition()
-            fila.height = alto
-            root.rowDefinitions.append(fila)
-        }
+        // Como un asistente de instalación: los pasos a la izquierda, lo de cada paso en medio (con su propio
+        // desplazamiento, para los largos como el de temas) y los botones fijos abajo, siempre a la vista.
+        columnas(view, [GridLength(value: 230, gridUnitType: .pixel), GridLength(value: 1, gridUnitType: .star)])
+
+        filas(lateral, [GridLength(value: 1, gridUnitType: .star), GridLength(value: 1, gridUnitType: .auto)])
+        lista.orientation = .vertical
+        lista.spacing = 4
+        version.text = "v" + UpdateChecker.currentVersion
+        version.fontSize = 10
+        version.opacity = 0.6
+        Grid.setRow(version, Int32(1))
+        lateral.children.append(lista)
+        lateral.children.append(version)
+        lateralBorde.padding = Thickness(left: 14, top: 20, right: 14, bottom: 14)
+        lateralBorde.borderThickness = Thickness(left: 0, top: 0, right: 1, bottom: 0)
+        lateralBorde.child = lateral
+        view.children.append(lateralBorde)
+
+        let derecha = Grid()
+        filas(derecha, [GridLength(value: 1, gridUnitType: .auto), GridLength(value: 1, gridUnitType: .star),
+                        GridLength(value: 1, gridUnitType: .auto)])
         indicador.fontSize = 11
         indicador.opacity = 0.7
-        indicador.margin = Thickness(left: 0, top: 0, right: 0, bottom: 6)
+        indicador.margin = Thickness(left: 28, top: 20, right: 28, bottom: 8)
         AutomationProperties.setAutomationId(indicador, "Asistente_Paso")
         contenido.orientation = .vertical
-        contenido.margin = Thickness(left: 0, top: 0, right: 14, bottom: 0)
+        contenido.maxWidth = 640
+        contenido.horizontalAlignment = .left
+        contenido.margin = Thickness(left: 28, top: 0, right: 28, bottom: 12)
         desplazamiento.content = contenido
         desplazamiento.verticalScrollBarVisibility = .auto
         desplazamiento.horizontalScrollBarVisibility = .disabled
+
+        let pie = Grid()
+        columnas(pie, [GridLength(value: 1, gridUnitType: .star), GridLength(value: 1, gridUnitType: .auto)])
+        salida.orientation = .horizontal
         navegacion.orientation = .horizontal
         navegacion.spacing = 8
-        navegacion.horizontalAlignment = .right
-        navegacion.margin = Thickness(left: 0, top: 12, right: 14, bottom: 0)
+        Grid.setColumn(navegacion, Int32(1))
+        pie.children.append(salida)
+        pie.children.append(navegacion)
+        pie.margin = Thickness(left: 28, top: 10, right: 28, bottom: 18)
+
         Grid.setRow(desplazamiento, Int32(1))
-        Grid.setRow(navegacion, Int32(2))
-        for hijo in [indicador, desplazamiento, navegacion] as [FrameworkElement] { root.children.append(hijo) }
-        // (la tarjeta no se desplaza entera: así el contenido de en medio recibe el alto que queda y la barra no se va)
-        view.content = root
-        view.verticalScrollBarVisibility = .disabled
-        view.verticalScrollMode = .disabled
-        view.horizontalScrollBarVisibility = .disabled
+        Grid.setRow(pie, Int32(2))
+        for hijo in [indicador, desplazamiento, pie] as [FrameworkElement] { derecha.children.append(hijo) }
+        Grid.setColumn(derecha, Int32(1))
+        view.children.append(derecha)
+        // (el tabulador no sale del asistente a lo que hay tapado)
+        view.tabFocusNavigation = .cycle
         view.visibility = .collapsed
+    }
+
+    private func filas(_ rejilla: Grid, _ altos: [GridLength]) {
+        for alto in altos {
+            let fila = RowDefinition()
+            fila.height = alto
+            rejilla.rowDefinitions.append(fila)
+        }
+    }
+
+    private func columnas(_ rejilla: Grid, _ anchos: [GridLength]) {
+        for ancho in anchos {
+            let columna = ColumnDefinition()
+            columna.width = ancho
+            rejilla.columnDefinitions.append(columna)
+        }
     }
 
     /// Vuelve a la primera pantalla.
     func start() {
         valores = ["", "", "", ""]
+        paso = .bienvenida
         go(.bienvenida)
+    }
+
+    /// Los colores del tema de ahora, sin rehacer el paso (quien acaba de elegir algo sigue donde estaba).
+    func vestir() {
+        let e = estilo()
+        view.background = e.fondo
+        lateralBorde.background = e.barra
+        lateralBorde.borderBrush = e.acento(alfa: 0.5)
+        construirLista()
+        construirPie()
+    }
+
+    /// El foco, en el botón principal: Intro avanza y el teclado no se queda en lo que hay debajo.
+    func enfocar() {
+        _ = try? (principal ?? primero)?.focus(.programmatic)
     }
 
     // MARK: - Navegacion
@@ -103,43 +161,69 @@ final class AsistenteInicio {
         paso = nuevo
         indicador.text = "\(nuevo.rawValue + 1)/\(Paso.allCases.count) · \(nuevo.titulo)"
         contenido.children.clear()
-        navegacion.children.clear()
         botonesTema = []
         muestraResaltado = nil
         fondoMuestra = nil
         switch nuevo {
-        case .bienvenida:
-            buildWelcome()
-            siguiente(.tema)
-            navegacion.children.append(button(L("Omitir"), id: "Asistente_OmitirTodo") { [weak self] in self?.onDone?() })
-        case .tema:
-            buildTema()
-            atras(.bienvenida)
-            siguiente(.fuentes)
-        case .fuentes:
-            buildFuentes()
-            atras(.tema)
-            siguiente(.contrasenas)
-        case .contrasenas:
-            buildContrasenas()
-            atras(.fuentes)
-            siguiente(.registro)
-        case .registro:
-            buildRegistro()
-            atras(.contrasenas)
-            siguiente(.resaltado)
-        case .resaltado:
-            buildResaltado()
-            atras(.registro)
-            siguiente(.sesion)
+        case .bienvenida: buildWelcome()
+        case .tema: buildTema()
+        case .fuentes: buildFuentes()
+        case .contrasenas: buildContrasenas()
+        case .registro: buildRegistro()
+        case .resaltado: buildResaltado()
+        case .sesion: buildFirst()
+        case .listo: buildReady()
+        }
+        vestir()
+        enfocar()
+    }
+
+    private func construirLista() {
+        let e = estilo()
+        lista.children.clear()
+        primero = nil
+        if let logo = logo(40) { lista.children.append(logo) }
+        for otro in Paso.allCases {
+            let actual = otro == paso
+            let boton = Button()
+            let texto = EstiloMac.letra((otro.rawValue < paso.rawValue ? "\u{2713} " : "") + otro.titulo, tamano: 13,
+                                        peso: actual ? 700 : 400, color: actual ? e.texto : e.apagado)
+            texto.textWrapping = .wrap
+            boton.content = texto
+            boton.horizontalAlignment = .stretch
+            boton.horizontalContentAlignment = .left
+            let fondo = actual ? e.panel(alfa: 0.8) : e.transparente
+            boton.background = fondo
+            boton.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
+            EstiloMac.conservarColores(boton, encima: e.acento(alfa: 0.18), pulsado: e.acento(alfa: 0.3), borde: fondo)
+            boton.cornerRadius = EstiloMac.radio(6)
+            boton.padding = Thickness(left: 10, top: 6, right: 10, bottom: 6)
+            AutomationProperties.setAutomationId(boton, "Asistente_Lista_\(otro.rawValue)")
+            AutomationProperties.setName(boton, otro.titulo)
+            boton.click.addHandler { [weak self] _, _ in self?.go(otro) }
+            lista.children.append(boton)
+        }
+    }
+
+    private func construirPie() {
+        salida.children.clear()
+        navegacion.children.clear()
+        principal = nil
+        // (sin ✕ ni Esc: «Omitir» está en todos los pasos menos en el último)
+        if paso != .listo {
+            let omitir = button(L("Omitir"), id: "Asistente_OmitirTodo") { [weak self] in self?.onDone?() }
+            salida.children.append(omitir)
+            primero = omitir
+        }
+        if paso != .bienvenida, paso != .listo, let anterior = Paso(rawValue: paso.rawValue - 1) { atras(anterior) }
+        switch paso {
         case .sesion:
-            buildFirst()
-            atras(.resaltado)
-            navegacion.children.append(button(L("Crear sesi\u{00F3}n"), id: "Asistente_Crear", principal: true) { [weak self] in self?.create() })
-            navegacion.children.append(button(L("Omitir"), id: "Asistente_Omitir") { [weak self] in self?.onDone?() })
+            avance(L("Crear sesi\u{00F3}n"), id: "Asistente_Crear") { [weak self] in self?.create() }
         case .listo:
-            buildReady()
-            navegacion.children.append(button(L("Empezar"), id: "Asistente_Empezar", principal: true) { [weak self] in self?.onDone?() })
+            avance(L("Empezar"), id: "Asistente_Empezar") { [weak self] in self?.onDone?() }
+        default:
+            guard let destino = Paso(rawValue: paso.rawValue + 1) else { return }
+            avance(L("Siguiente") + " \u{2192}", id: "Asistente_Siguiente") { [weak self] in self?.go(destino) }
         }
     }
 
@@ -147,8 +231,10 @@ final class AsistenteInicio {
         navegacion.children.append(button("\u{2190} " + L("Atrás"), id: "Asistente_Atras") { [weak self] in self?.go(destino) })
     }
 
-    private func siguiente(_ destino: Paso) {
-        navegacion.children.append(button(L("Siguiente") + " \u{2192}", id: "Asistente_Siguiente", principal: true) { [weak self] in self?.go(destino) })
+    private func avance(_ titulo: String, id: String, _ accion: @escaping () -> Void) {
+        let boton = button(titulo, id: id, principal: true, accion)
+        principal = boton
+        navegacion.children.append(boton)
     }
 
     // MARK: - Piezas

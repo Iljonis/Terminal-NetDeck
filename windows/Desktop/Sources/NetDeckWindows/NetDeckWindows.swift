@@ -248,6 +248,7 @@ final class NetDeckWindows: SwiftApplication {
     private let contenidoTarjeta = Grid()
     private let cerrarTarjeta = Button()
     private var hayEmergente: Bool { capaEmergente.visibility == .visible }
+    private var hayAsistente: Bool { asistente.view.visibility == .visible }
 
     override func onLaunched(_ args: LaunchActivatedEventArgs) {
         let window = Window()
@@ -463,6 +464,10 @@ final class NetDeckWindows: SwiftApplication {
         marco.children.append(barraEstadoBorde)
         marco.children.append(haloEstado)
         marco.children.append(haloBotones)
+        // El asistente tapa todo menos la barra de título (antes que la capa de emergentes: un aviso sale encima).
+        Grid.setRow(asistente.view, Int32(1))
+        Grid.setRowSpan(asistente.view, Int32(4))
+        marco.children.append(asistente.view)
 
         // Capa de ventanas emergentes: el terminal sigue detrás (oscurecido); se cierra con la ✕ o con Esc, no al
         // pulsar fuera, para no perder lo escrito en un formulario.
@@ -592,8 +597,6 @@ final class NetDeckWindows: SwiftApplication {
         tuneles.onForget = { [weak self] id in
             Task { [weak self] in await self?.tunnelManager.forget(id) }
         }
-        Grid.setRow(asistente.view, Int32(2))
-        contenidoTarjeta.children.append(asistente.view)
         for panel in [pegado, multi, actualizacion, macroConfirm, confirmarBoton, reglas, borrarSesion, renombrar] {
             Grid.setRow(panel.view, Int32(2))
             contenidoTarjeta.children.append(panel.view)
@@ -954,22 +957,26 @@ final class NetDeckWindows: SwiftApplication {
             try window.activate()
             panelImportador.owner = GetActiveWindow()
             llavero.reload()
-            // Al arrancar (Ajustes → General): la sesión de inicio y, si no hay otras pestañas, la terminal local.
-            if !settings.sesionInicio.isEmpty,
-               let inicio = MainActor.assumeIsolated({ sessions.profiles.first { $0.name == settings.sesionInicio } }) {
-                openProfile(inicio)
-            }
-            if terminals.isEmpty, settings.terminalLocalInicio { open(.local()) }
             // Primera vez: sin sesiones guardadas y sin haber visto el asistente (nunca en la demo).
             // NETDECK_ASISTENTE=1 lo fuerza para probarlo, sin marcarlo como visto.
             let forced = ProcessInfo.processInfo.environment["NETDECK_ASISTENTE"] == "1"
             let firstRun = !isDemo && !UserDefaults.standard.bool(forKey: "ndAsistenteVisto")
                 && MainActor.assumeIsolated { sessions.profiles.isEmpty }
-            if firstRun || forced { showAsistente(markSeen: !forced) }
+            // (con el asistente, la terminal no se abre hasta terminarlo: que no se vea detrás)
+            if firstRun || forced { showAsistente(markSeen: !forced) { $0.abrirInicio() } } else { abrirInicio() }
             checkUpdatesOnLaunch()
         } catch {
             print(error.localizedDescription)
         }
+    }
+
+    /// Al arrancar (Ajustes → General): la sesión de inicio y, si no hay otras pestañas, la terminal local.
+    private func abrirInicio() {
+        if !settings.sesionInicio.isEmpty,
+           let inicio = MainActor.assumeIsolated({ sessions.profiles.first { $0.name == settings.sesionInicio } }) {
+            openProfile(inicio)
+        }
+        if terminals.isEmpty, settings.terminalLocalInicio { open(.local()) }
     }
 
     override func onShutdown() {
@@ -1028,6 +1035,7 @@ final class NetDeckWindows: SwiftApplication {
         reloj.text = e.tema.clockText()
         refrescarEtiquetas()
         tarjeta.background = e.fondo
+        if hayAsistente { asistente.vestir() }
         tarjeta.borderBrush = e.acento(alfa: 0.5)
         e.vestirIcono(cerrarTarjeta, Glifo.cerrar, ayuda: L("Cerrar (Esc)"), id: "CerrarVentana")
         cerrarTarjeta.verticalAlignment = .top
@@ -2041,7 +2049,6 @@ final class NetDeckWindows: SwiftApplication {
         if panel !== confirmarMulti.view { confirmarMulti.onConfirm = nil }
         explorador.view.visibility = panel === explorador.view ? .visible : .collapsed
         tuneles.view.visibility = panel === tuneles.view ? .visible : .collapsed
-        asistente.view.visibility = panel === asistente.view ? .visible : .collapsed
         actualizacion.view.visibility = panel === actualizacion.view ? .visible : .collapsed
         botones.view.visibility = panel === botones.view ? .visible : .collapsed
         huecos.view.visibility = panel === huecos.view ? .visible : .collapsed
@@ -2940,7 +2947,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func offerStartupUpdateIfIdle() {
-        guard !hayEmergente, let info = startupUpdate else { return }
+        guard !hayEmergente, !hayAsistente, let info = startupUpdate else { return }
         startupUpdate = nil
         offerUpdate(info)
     }
@@ -3037,19 +3044,17 @@ final class NetDeckWindows: SwiftApplication {
 
     // MARK: - asistente de inicio
 
-    private func showAsistente(markSeen: Bool) {
+    /// `alTerminar`: lo que espera a que se cierre (abrir las pestañas de inicio la primera vez).
+    private func showAsistente(markSeen: Bool, alTerminar: ((NetDeckWindows) -> Void)? = nil) {
         asistente.onCreateSession = { [weak self] session in
-            guard let self else { return false }
-            let saved = self.saveSession(session, replacing: nil)
-            if saved { self.showPanel(self.asistente.view) }     // (guardar cierra los paneles: vuelve a «Todo listo»)
-            return saved
+            self?.saveSession(session, replacing: nil) ?? false
         }
         asistente.onDone = { [weak self] in
             if markSeen {
                 UserDefaults.standard.set(true, forKey: "ndAsistenteVisto")
                 UserDefaults.standard.synchronize()
             }
-            self?.showPanel(nil)
+            self?.cerrarAsistente(alTerminar)
         }
         asistente.settings = { [weak self] in self?.settings ?? AjustesTerminal() }
         asistente.onChange = { [weak self] nuevo in self?.saveAjustes(nuevo) }
@@ -3059,8 +3064,24 @@ final class NetDeckWindows: SwiftApplication {
             guard let self else { return HighlightConfig() }
             return configResaltado(para: temaGlobal ?? estilo.tema)
         }
+        showPanel(nil)
+        verAsistente(true)
         asistente.start()
-        showPanel(asistente.view)
+        _ = try? window?.dispatcherQueue?.tryEnqueue { [weak self] in self?.asistente.enfocar() }
+    }
+
+    private func cerrarAsistente(_ alTerminar: ((NetDeckWindows) -> Void)?) {
+        verAsistente(false)
+        alTerminar?(self)
+        focusTerminal()
+        if startupUpdate != nil { onUI { $0.offerStartupUpdateIfIdle() } }
+    }
+
+    /// Las pestañas y los iconos de la barra de título se esconden con él: sólo quedan arrastrar y los de Windows.
+    private func verAsistente(_ visible: Bool) {
+        asistente.view.visibility = visible ? .visible : .collapsed
+        tabsScroll.visibility = visible ? .collapsed : .visible
+        iconos.visibility = visible ? .collapsed : .visible
     }
 
     // MARK: - tuneles
@@ -3111,7 +3132,7 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Los atajos del Mac reciben Mayús cuando Ctrl forma parte de la entrada de la consola.
     private func shortcut(_ key: Int32) -> Bool {
-        guard !hayEmergente, GetKeyState(Int32(VK_CONTROL)) < 0 else { return false }
+        guard !hayEmergente, !hayAsistente, GetKeyState(Int32(VK_CONTROL)) < 0 else { return false }
         if GetKeyState(Int32(VK_MENU)) < 0 {
             switch key {
             case 68:
@@ -5096,10 +5117,12 @@ final class NetDeckWindows: SwiftApplication {
     /// repite: el foco es de sus campos.
     // no verificado en Windows
     private func focusTerminal() {
+        // (con el asistente delante, el teclado es suyo)
+        if hayAsistente { return asistente.enfocar() }
         guard vistas.indices.contains(panelActivo) else { return }
         _ = try? vistas[panelActivo].surface.focus(.programmatic)
         _ = try? window?.dispatcherQueue?.tryEnqueue { [weak self] in
-            guard let self, !hayEmergente, vistas.indices.contains(panelActivo) else { return }
+            guard let self, !hayEmergente, !hayAsistente, vistas.indices.contains(panelActivo) else { return }
             _ = try? vistas[panelActivo].surface.focus(.programmatic)
         }
     }

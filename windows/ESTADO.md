@@ -6,6 +6,11 @@
   `windows-release.yml` en el .zip) dice que trajo la anterior. Al fallar, sólo deshace lo que él mismo movió o copió.
 - `windows.yml` ejecuta además `PortableUpdateTests` (no están en la lista de `test.ps1`, que no se ha tocado).
 
+## 2026-12-16 · Asistente a ventana entera (rama `windows/asistente-pantalla`, sobre `windows/autopass-credencial`)
+- `AsistenteInicio` es su propia capa bajo la barra de título (ya no va en la tarjeta); con ella se esconden pestañas e
+  iconos, los atajos no hacen nada y el inicio (sesión o terminal local) espera a que se termine (`abrirInicio`).
+- La red es `probar-interfaz.ps1`: recorre el asistente, crea una sesión y comprueba que aparece la ventana normal.
+
 ## 2026-12-16 · Credenciales: «Guardar» explica qué falta (rama `windows/autopass-credencial`, desde el Mac)
 - **Hecho:** banco de pruebas en GitHub (`windows/scripts/probar-interfaz.ps1`, job «probar-interfaz»; con `reutilizar`
   no compila). Con él: una credencial nueva **sí se guarda** en el Administrador de credenciales y sigue al reabrir.
