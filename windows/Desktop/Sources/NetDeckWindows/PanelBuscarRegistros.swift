@@ -232,6 +232,12 @@ final class PanelBuscarRegistros {
     /// Cambiar una opción repite la búsqueda ya hecha.
     private func repetir() { if buscado { buscar() } }
 
+    /// Busca `texto` sin teclearlo (la demo).
+    func buscarTexto(_ texto: String) {
+        consulta.text = texto
+        buscar()
+    }
+
     private func buscar() {
         let q = consultaActual()
         guard !q.trimmed.isEmpty else { return }

@@ -12,7 +12,7 @@ final class NetDeckWindows: SwiftApplication {
     private let tabs = StackPanel()
     private let destination = TextBox()
     private let terminalGrid = Grid()
-    private var vistas: [VistaTerminal] = []
+    var vistas: [VistaTerminal] = []
     private var marcosTerminal: [Border] = []
     private var cabecerasTerminal: [Grid] = []
     private var filasTerminal: [Grid] = []
@@ -35,13 +35,13 @@ final class NetDeckWindows: SwiftApplication {
     /// «● REC» de la pestaña elegida, en la barra de estado (no encima del texto del terminal).
     private let marcaEstado = MarcaRegistro()
     private var clavesTerminal: [ObjectIdentifier: ContrasenasTerminal] = [:]
-    private lazy var ledgerClaves = CredentialLedger.shared()
+    lazy var ledgerClaves = CredentialLedger.shared()
     private var volverAContrasenas = false
     /// El Llavero se abrió desde el editor de botones («Nueva…», «Gestionar…»): al cerrarlo se vuelve a él.
     private var volverABotones = false
     private var credencialesDisponibles: [String] = []
     private let closeButton = Button()
-    private var terminals: [PestanaTerminal] = []
+    var terminals: [PestanaTerminal] = []
     private var arrastrePestana: (sesion: PestanaTerminal, x: Double, y: Double, activo: Bool)?
     private var botonIzquierdoAbajo = false
     private struct VentanaPestana {
@@ -51,14 +51,14 @@ final class NetDeckWindows: SwiftApplication {
     }
     private var ventanasPestana: [ObjectIdentifier: VentanaPestana] = [:]
     private weak var selected: PestanaTerminal?
-    private var sessions: SessionManager!
+    var sessions: SessionManager!
     private let sidebar = StackPanel()
     private let editor = PanelEditorSesion()
     private let listas = PanelListas()
     private let listasAjustes = PanelListas()
     private var listasDemo = ListLibrary()
     private var loteListas: AbortSwitch?
-    private let ajustes = PanelAjustes()
+    let ajustes = PanelAjustes()
     private let selectorColor = PanelSelectorColor()
     private let reglas = PanelTexto(idPrefix: "Resaltado")
     /// El editor de una regla del resaltado (Ajustes → Resaltado → «Nueva regla…» o ✎).
@@ -80,7 +80,7 @@ final class NetDeckWindows: SwiftApplication {
     private var entrandoPorLista: Set<ObjectIdentifier> = []
     private lazy var grupoMulti = MainActor.assumeIsolated { MultiExecGroup() }
     /// El explorador de la tarjeta: carpetas de este equipo a la izquierda y el servidor a la derecha.
-    private let explorador = ExploradorDoble()
+    let explorador = ExploradorDoble()
     private let marcoSFTPLateral = Grid()
     private let zonaSFTPLateral = Border()
     private let asaSFTP = Border()
@@ -104,10 +104,10 @@ final class NetDeckWindows: SwiftApplication {
     /// Los huecos {{…}} de un botón, antes de enviarlo (la hoja «Rellenar» del Mac).
     private let huecos = PanelHuecos()
     private var archivoBotones = ButtonFile()
-    private let llavero = PanelLlavero()
+    let llavero = PanelLlavero()
     private let borrarSesion = PanelTexto(idPrefix: "BorrarSesion")
     private let hojaConexion = HojaConexion()
-    private let buscarRegistros = PanelBuscarRegistros()
+    let buscarRegistros = PanelBuscarRegistros()
     private let menuBuscar = MenuLista()
     private let menuAjustes = MenuLista()
     private let edicionRemota = PanelEdicionRemota()
@@ -139,8 +139,8 @@ final class NetDeckWindows: SwiftApplication {
     private var startupUpdate: UpdateInfo?
     private var manualUpdateRequested = false
     private var tunnelManager: TunnelManager!
-    private var settings = ProcessInfo.processInfo.environment["NETDECK_DESKTOP_DEMO"] == "1"
-        ? AjustesTerminal() : AjustesTerminal.cargar()
+    var settings = ProcessInfo.processInfo.environment["NETDECK_DESKTOP_DEMO"] == "1"
+        ? AjustesTerminal.demo() : AjustesTerminal.cargar()
     private var rootView: Grid?
     /// Ancho medido de la fuente monoespaciada para las columnas de ConPTY.
     /// Colores del tema elegido para el terminal (nil: los del sistema, texto liso).
@@ -149,10 +149,10 @@ final class NetDeckWindows: SwiftApplication {
     private var pendingPaste: (tab: PestanaTerminal, text: String, dangerous: Bool)?
     /// Sesiones editables en memoria: en modo demo es la unica copia (no se escribe a disco).
     private var library = SessionFile()
-    private let isDemo = ProcessInfo.processInfo.environment["NETDECK_DESKTOP_DEMO"] == "1"
+    let isDemo = ProcessInfo.processInfo.environment["NETDECK_DESKTOP_DEMO"] == "1"
 
     // Marco como el del Mac (EstiloMac): los colores salen del tema del terminal.
-    private var estilo = EstiloMac(tema: nil)
+    var estilo = EstiloMac(tema: nil)
     private let marco = Grid()
     private let bordeSuperior = Border()
     private let barraSuperior = Grid()
@@ -221,7 +221,7 @@ final class NetDeckWindows: SwiftApplication {
     }
     /// El mensaje de la barra de estado. Los avisos (✗ errores, 🔑 contraseñas, ⎋ cortes, ⬆ versiones: `StatusNotice`)
     /// salen con su color y en negrita, como el aviso del Mac; lo demás, apagado.
-    private var estado: String {
+    var estado: String {
         get { status.text }
         set {
             status.text = newValue
@@ -965,6 +965,7 @@ final class NetDeckWindows: SwiftApplication {
             // (con el asistente, la terminal no se abre hasta terminarlo: que no se vea detrás)
             if firstRun || forced { showAsistente(markSeen: !forced) { $0.abrirInicio() } } else { abrirInicio() }
             checkUpdatesOnLaunch()
+            accionDeDemo()
         } catch {
             print(error.localizedDescription)
         }
@@ -1188,7 +1189,7 @@ final class NetDeckWindows: SwiftApplication {
     private func nombresUso(_ nombres: [String]) -> String { nombres.prefix(6).joined(separator: ", ") }
     private func masUso(_ nombres: [String]) -> String { nombres.count > 6 ? "\u{2026}" : "" }
 
-    private func showBuscarRegistros() {
+    func showBuscarRegistros() {
         buscarRegistros.show(carpeta: settings.urlRegistro, estilo: estilo)
         estado = ""
         showPanel(buscarRegistros.view)
@@ -1867,7 +1868,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     // MARK: - editor de sesion
-    private func newSession(grupo: String? = nil, kind: SessionProfile.Transport = .ssh) {
+    func newSession(grupo: String? = nil, kind: SessionProfile.Transport = .ssh) {
         let nombre = archivoEditable()?.uniqueName("nueva") ?? "nueva"
         var session = EditableSession.new(group: "General", name: nombre, kind: kind)
         if let grupo, grupo != "Sin grupo" {
@@ -2017,7 +2018,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     /// El area principal muestra el terminal o uno de los paneles (editor, ajustes), nunca varios a la vez.
-    private func showPanel(_ panel: ScrollViewer?) {
+    func showPanel(_ panel: ScrollViewer?) {
         if panel !== selectorColor.view { selectorColor.abandonar() }
         capaEmergente.visibility = panel == nil ? .collapsed : .visible
         // (los avisos y confirmaciones, como las alertas del Mac: la tarjeta del tamaño de lo que dice, no de 900)
@@ -2098,6 +2099,11 @@ final class NetDeckWindows: SwiftApplication {
             estado = L("El portapapeles no tiene texto")
             return
         }
+        pegar(text, en: selected)
+    }
+
+    /// Lo que hace «Pegado seguro» con un texto ya leído (la demo entra aquí sin pasar por el portapapeles).
+    func pegar(_ text: String, en selected: PestanaTerminal) {
         let clean = String(text.unicodeScalars.filter {
             $0 == "\t" || $0 == "\r" || $0 == "\n" || ($0.value >= 32 && !(127...159).contains($0.value))
         }).trimmingCharacters(in: .newlines)
@@ -2616,7 +2622,7 @@ final class NetDeckWindows: SwiftApplication {
 
     // MARK: - macros
 
-    private func showMacros() {
+    func showMacros() {
         let loaded = isDemo ? nil : MacroLibrary.load()
         macros.show(loaded?.library ?? macrosDemo)
         estado = loaded?.error ?? loaded?.warnings.first ?? ""
@@ -2855,7 +2861,7 @@ final class NetDeckWindows: SwiftApplication {
         showPanel(buscarTerminal.view)
     }
 
-    private func showWorkspaces() {
+    func showWorkspaces() {
         do {
             espacios.show(isDemo ? espaciosDemo : try WorkspaceLibrary.load())
             estado = ""
@@ -3045,7 +3051,7 @@ final class NetDeckWindows: SwiftApplication {
     // MARK: - asistente de inicio
 
     /// `alTerminar`: lo que espera a que se cierre (abrir las pestañas de inicio la primera vez).
-    private func showAsistente(markSeen: Bool, alTerminar: ((NetDeckWindows) -> Void)? = nil) {
+    func showAsistente(markSeen: Bool, alTerminar: ((NetDeckWindows) -> Void)? = nil) {
         asistente.onCreateSession = { [weak self] session in
             self?.saveSession(session, replacing: nil) ?? false
         }
@@ -3086,7 +3092,7 @@ final class NetDeckWindows: SwiftApplication {
 
     // MARK: - tuneles
 
-    private func showTuneles() {
+    func showTuneles() {
         estado = ""
         tuneles.show()
         showPanel(tuneles.view)
@@ -3504,7 +3510,7 @@ final class NetDeckWindows: SwiftApplication {
         credencialesDisponibles
     }
 
-    private func showLlavero(cuenta: String? = nil, nueva: Bool = false, volverAAjustes: Bool = false) {
+    func showLlavero(cuenta: String? = nil, nueva: Bool = false, volverAAjustes: Bool = false) {
         volverAContrasenas = volverAAjustes
         llavero.mostrar(cuenta: cuenta, nueva: nueva)
         showPanel(llavero.view)
@@ -3908,7 +3914,7 @@ final class NetDeckWindows: SwiftApplication {
         }
     }
 
-    private func alternarLateralSFTP(_ tab: PestanaTerminal, cerrarConexion: Bool = false) {
+    func alternarLateralSFTP(_ tab: PestanaTerminal, cerrarConexion: Bool = false) {
         let id = ObjectIdentifier(tab)
         if let panel = panelesSFTP[id] {
             panel.visible.toggle()
@@ -3977,7 +3983,9 @@ final class NetDeckWindows: SwiftApplication {
     private func procesoSFTP(_ ruta: ConnectionRoute) throws -> ((String, [String]), [String: String]) {
         let dev = isDemo ? ProcessInfo.processInfo.environment["NETDECK_SFTP_SERVER"] : nil
         let config = isDemo ? try configDemoSSH().path : MainActor.assumeIsolated { sessions.source?.path }
-        guard let command = dev.map({ ($0, [String]()) }) ?? ruta.sftpSubsystemCommand(sharing: nil, configFile: config) else {
+        // (demo: la carpeta de ejemplo, como `NETDECK_SFTP_DIR` en las capturas del Mac)
+        let carpeta = ProcessInfo.processInfo.environment["NETDECK_SFTP_DIR"].map { ["-d", $0] } ?? []
+        guard let command = dev.map({ ($0, carpeta) }) ?? ruta.sftpSubsystemCommand(sharing: nil, configFile: config) else {
             throw RouteError.badDevice(ruta.target.host)
         }
         var env = TerminalEnvironment.prepare(ProcessInfo.processInfo.environment, forSSH: true, sendLocale: settings.enviarIdioma)
@@ -4003,7 +4011,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     /// Abre el explorador SFTP (ssh con el subsistema sftp) en el area principal.
-    private func openSFTP(_ route: ConnectionRoute) {
+    func openSFTP(_ route: ConnectionRoute) {
         if !explorador.sigueCon(route.title, ftp: false) {
             explorador.prepararLocal(clave: SFTPPanel.key(for: route))
             guard conectarExplorador(explorador.remoto, ruta: route) else { return }
@@ -4050,7 +4058,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     @discardableResult
-    private func open(_ route: ConnectionRoute, perfil: TerminalProfile? = nil) -> PestanaTerminal? {
+    func open(_ route: ConnectionRoute, perfil: TerminalProfile? = nil) -> PestanaTerminal? {
         if !isDemo { SessionFile.repairPermissions() }
         if route.transport == .sftp {
             openSFTP(route)
@@ -4688,7 +4696,7 @@ final class NetDeckWindows: SwiftApplication {
         renderDetached(detached)
     }
 
-    private enum DisposicionTerminal: String, CaseIterable {
+    enum DisposicionTerminal: String, CaseIterable {
         case side2, stack2, cols3, onePlusTwo, grid4, grid
 
         var titulo: String {
@@ -4732,7 +4740,7 @@ final class NetDeckWindows: SwiftApplication {
         dividir.flyout = menu
     }
 
-    private func dividirEn(_ modo: DisposicionTerminal) {
+    func dividirEn(_ modo: DisposicionTerminal) {
         if terminals.isEmpty { open(.local()) }
         guard let selected else { return }
         pesosDivision = [:]
@@ -5097,7 +5105,7 @@ final class NetDeckWindows: SwiftApplication {
 
     private let brushTransparente = SolidColorBrush(Color(a: 0, r: 0, g: 0, b: 0))
 
-    private func render() {
+    func render() {
         for index in terminalesVisibles.indices { render(index) }
     }
 

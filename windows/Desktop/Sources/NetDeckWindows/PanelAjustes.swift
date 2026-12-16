@@ -95,6 +95,18 @@ struct AjustesTerminal: Equatable {
         return a
     }
 
+    /// Los de serie, para la demo (nunca los tuyos), con el tema, el filtro y los iconos ocultos que pida cada caso.
+    static func demo() -> AjustesTerminal {
+        var a = AjustesTerminal()
+        let env = ProcessInfo.processInfo.environment
+        if let tema = env["NETDECK_DEMO_TEMA"], !tema.isEmpty { a.temaTerminal = tema }
+        if let filtro = env["NETDECK_DEMO_FILTRO"], !filtro.isEmpty { a.filtro = filtro }
+        if let ocultos = env["NETDECK_DEMO_OCULTOS"], !ocultos.isEmpty {
+            a.barra = ToolbarLayout(stored: ocultos.split(separator: ",").map(String.init))
+        }
+        return a
+    }
+
     static func cargar(_ defaults: UserDefaults = .standard) -> AjustesTerminal {
         var a = AjustesTerminal()
         func bool(_ clave: String, _ porDefecto: Bool) -> Bool { defaults.object(forKey: clave) as? Bool ?? porDefecto }

@@ -51,8 +51,8 @@ final class VistaTerminal {
         set { seleccion.copiarAlSeleccionar = newValue }
     }
     var tieneSeleccion: Bool { seleccion.tieneSeleccion }
-    private var cellWidth = 8.25
-    private var cellHeight = 19.0
+    private(set) var cellWidth = 8.25
+    private(set) var cellHeight = 19.0
     private var fuenteActual = ""
     private var tamanoActual = 0.0
     private var interlineadoActual = 0.0

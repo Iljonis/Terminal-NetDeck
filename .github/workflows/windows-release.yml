@@ -338,11 +338,11 @@ jobs:
     # La portable recién compilada, manejada como la manejaría una persona (UI Automation): deja capturas en el artefacto
     # «interfaz-windows». Sólo en ramas y a mano: «publish» no depende de este job. Con «reutilizar» no se compila: coge los
     # archivos de aquel run (para cambiar sólo el script y probar en unos minutos).
-    name: Manejar la interfaz y sacar capturas
+    name: Manejar la interfaz, pasar la demo y sacar capturas
     if: ${{ !cancelled() && github.ref_type == 'branch' && (needs.build.result == 'success' || inputs.reutilizar) }}
     needs: build
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -350,7 +350,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          sparse-checkout: windows/scripts
+          sparse-checkout: |
+            windows/scripts
+            tools/demo
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-release
@@ -375,6 +377,22 @@ jobs:
           name: interfaz-windows
           path: ${{ runner.temp }}/interfaz
           if-no-files-found: warn
+      - name: Demo (los mismos casos que la de macOS)
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $raiz = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'portable') -Directory | Select-Object -First 1
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/scripts/verificar-demo.ps1 -Exe (Join-Path $raiz.FullName 'NetDeckWindows.exe') -Demo tools/demo -Salida (Join-Path $env:RUNNER_TEMP 'demo')
+          exit $LASTEXITCODE
+      - name: Capturas de la demo
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: demo-windows
+          path: ${{ runner.temp }}/demo
+          if-no-files-found: warn
+          retention-days: 7
 
   publish:
     name: Subir a la Release
