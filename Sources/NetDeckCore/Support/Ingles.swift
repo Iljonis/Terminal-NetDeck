@@ -1863,6 +1863,8 @@ enum Ingles {
             "Moving %@ items…",
         "Suelta para mover a %@":
             "Drop to move to %@",
+        "No se puede leer lo que has soltado": "What you dropped can’t be read",
+        "no se ha podido volver a leer la carpeta": "the folder couldn’t be read again",
         "✗ Carpeta de destino no válida":
             "✗ Invalid destination folder",
         "Elegir el color de «f.%@»":
@@ -2573,11 +2575,7 @@ enum Ingles {
         "Abriendo «%@»…": "Opening “%@”…",
         "Editar archivo remoto": "Edit remote file",
         "El servidor no permite subir sin riesgo de sobrescribir": "The server cannot upload without overwrite risk",
-        "«%@» movido a «%@»": "Moved “%@” to “%@”",
-        "La carpeta de destino no existe": "The destination folder does not exist",
-        "No se puede mover «%@»": "Could not move “%@”",
         "Escribe una carpeta absoluta distinta de la de origen": "Enter an absolute folder different from the source",
-        "Calculando MD5…": "Calculating MD5…",
         "Carpeta de destino para «%@»": "Destination folder for “%@”",
         "Espera al prompt de la sesión antes de enviar órdenes": "Wait for the session prompt before sending commands",
         "Ya hay un envío en curso": "Commands are already being sent",

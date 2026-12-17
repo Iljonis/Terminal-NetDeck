@@ -140,7 +140,8 @@ enum PiezasExplorador {
     }
 
     /// Las carpetas de la ruta en mono 12: la última en negrita y `acento`, las «/» en `apagado`.
-    static func migas(_ ruta: String, alElegir: @escaping (String) -> Void) -> [FrameworkElement] {
+    static func migas(_ ruta: String, alElegir: @escaping (String) -> Void,
+                      preparar: (Button, String) -> Void = { _, _ in }) -> [FrameworkElement] {
         let e = EstiloMac.actual
         var out: [FrameworkElement] = []
         for (i, miga) in RemotePath.breadcrumbs(ruta).enumerated() {
@@ -157,6 +158,7 @@ enum PiezasExplorador {
             AutomationProperties.setName(b, miga.path)
             let destino = miga.path
             b.click.addHandler { _, _ in alElegir(destino) }
+            preparar(b, destino)                                // (se puede soltar en ella)
             out.append(b)
         }
         return out

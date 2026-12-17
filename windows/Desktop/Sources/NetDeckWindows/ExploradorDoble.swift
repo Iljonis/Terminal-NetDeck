@@ -51,10 +51,8 @@ final class ExploradorDoble: @unchecked Sendable {
     private var arrastrando = false
     private var conRaton = false
     private let subir = Button(), bajar = Button()
-    // la pregunta de los nombres repetidos
-    private let conflicto = StackPanel()
-    private let textoConflicto = TextBlock()
-    private var alElegir: ((ConflictChoice) -> Void)?
+    // la pregunta de los nombres repetidos: una, a todo lo ancho, para los dos paneles
+    private let conflicto = BarraConflicto(prefijo: "Doble")
 
     init() {
         for alto in [GridUnitType.auto, .star] {
@@ -72,8 +70,9 @@ final class ExploradorDoble: @unchecked Sendable {
         }
         montarAsa()
         montarFlechas()
-        montarConflicto()
-        for (fila, pieza) in [(0, conflicto as FrameworkElement), (1, contenido)] {
+        remoto.conflictos = conflicto
+        local.conflictos = conflicto
+        for (fila, pieza) in [(0, conflicto.view as FrameworkElement), (1, contenido)] {
             Grid.setRow(pieza, Int32(fila))
             raiz.children.append(pieza)
         }
@@ -86,8 +85,6 @@ final class ExploradorDoble: @unchecked Sendable {
         local.estrecho = true
         local.alTransferir = { [weak self] in self?.copiar($0, de: self?.local, a: self?.remoto) }
         remoto.alTransferir = { [weak self] in self?.copiar($0, de: self?.remoto, a: self?.local) }
-        local.alSoltar = { [weak self] entries, origen in self?.copiar(entries, de: origen, a: self?.local) }
-        remoto.alSoltar = { [weak self] entries, origen in self?.copiar(entries, de: origen, a: self?.remoto) }
         local.alCambiar = { [weak self] in self?.pintarFlechas() }
         remoto.alCambiar = { [weak self] in self?.pintarFlechas() }
         local.alNavegar = { [weak self] carpeta in
@@ -130,8 +127,7 @@ final class ExploradorDoble: @unchecked Sendable {
         pintarAsa()
         e.vestirIcono(subir, Glifo.adelante, ayuda: L("Subir lo elegido al servidor"), id: "Doble_Subir")
         e.vestirIcono(bajar, Glifo.atras, ayuda: L("Bajar lo elegido a este equipo"), id: "Doble_Bajar")
-        conflicto.background = e.panel(alfa: 0.6)
-        textoConflicto.foreground = e.texto
+        conflicto.aplicarEstilo()
     }
 
     // MARK: - montaje
@@ -230,34 +226,6 @@ final class ExploradorDoble: @unchecked Sendable {
         }
     }
 
-    private func montarConflicto() {
-        conflicto.orientation = .horizontal
-        conflicto.spacing = 8
-        conflicto.padding = Thickness(left: 10, top: 6, right: 10, bottom: 6)
-        conflicto.visibility = .collapsed
-        textoConflicto.textWrapping = .wrap
-        textoConflicto.maxWidth = 520
-        textoConflicto.verticalAlignment = .center
-        conflicto.children.append(textoConflicto)
-        let opciones: [(String, String, ConflictChoice?)] = [
-            (L("Sustituir"), "Doble_Sustituir", .replace), (L("Mantener los dos"), "Doble_MantenerLosDos", .keepBoth),
-            (L("Saltar"), "Doble_Saltar", .skip), (L("Cancelar"), "Doble_CancelarCopia", nil)
-        ]
-        for (titulo, id, eleccion) in opciones {
-            let b = Button()
-            b.content = titulo
-            AutomationProperties.setAutomationId(b, id)
-            b.click.addHandler { [weak self] _, _ in
-                guard let self else { return }
-                let accion = alElegir
-                alElegir = nil
-                conflicto.visibility = .collapsed
-                if let eleccion { accion?(eleccion) }
-            }
-            conflicto.children.append(b)
-        }
-    }
-
     private func mostrarLocal(_ visible: Bool, reconectar: Bool = false) {
         mostrarColumnas(visible)
         local.view.visibility = visible ? .visible : .collapsed
@@ -279,30 +247,9 @@ final class ExploradorDoble: @unchecked Sendable {
 
     // MARK: - copiar
 
-    /// De un panel al otro (o desde otro explorador soltado aquí), a la carpeta abierta del destino.
+    /// De un panel al otro, a la carpeta abierta del destino (arrastrando se ocupa cada panel).
     private func copiar(_ entries: [RemoteEntry], de origen: ExploradorSFTP?, a destino: ExploradorSFTP?) {
-        guard let origen, let destino, origen !== destino, !entries.isEmpty,
-              let src = origen.sistema, let dst = destino.sistema else { return }
-        let dir = destino.carpeta
-        let nombres = entries.map(\.name)
-        let hay = destino.nombres
-        let mayusculas = destino.local                  // (el disco de Windows no distingue mayúsculas)
-        let empezar: (ConflictChoice) -> Void = { eleccion in
-            let plan = TransferNames.plan(nombres, existing: hay, choice: eleccion, caseInsensitive: mayusculas)
-            guard plan.values.contains(where: { $0 != nil }) else {
-                destino.avisar(L("Nada que copiar: ya estaba todo en \(dir)"))
-                return
-            }
-            // (al acabar, bien, mal o cancelada, el destino vuelve a leer su carpeta: se ve lo copiado)
-            ColaTransferencias.compartida.copiar(entries, de: src, a: dst, carpeta: dir, nombres: plan) { [weak destino] in
-                destino?.refrescar()
-            }
-        }
-        let choque = TransferNames.clashes(nombres, existing: hay, caseInsensitive: mayusculas)
-        guard !choque.isEmpty else { return empezar(.replace) }
-        textoConflicto.text = L("Ya existe en \(dir): \(choque.prefix(3).joined(separator: ", "))") + " · "
-            + L("Sustituir, copiar con otro nombre («nombre 2») o saltar los que ya están.")
-        alElegir = empezar
-        conflicto.visibility = .visible
+        guard let origen, let destino else { return }
+        destino.copiar(entries, de: origen, a: destino)
     }
 }
