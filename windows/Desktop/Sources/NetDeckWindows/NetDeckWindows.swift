@@ -3953,7 +3953,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func intentarLateralSFTP(_ tab: PestanaTerminal, forzar: Bool) {
-        guard let panel = panelesSFTP[ObjectIdentifier(tab)], panel.visible, !panel.iniciado, !tab.closed else { return }
+        guard let panel = panelesSFTP[ObjectIdentifier(tab)], panel.visible, !panel.iniciado, forzar || !tab.closed else { return }
         let conectado = MainActor.assumeIsolated { clavesTerminal[ObjectIdentifier(tab)]?.conectado == true }
         guard forzar || conectado else { return }
         guard conectarExplorador(panel.explorador, ruta: panel.ruta) else { return }
@@ -4113,23 +4113,24 @@ final class NetDeckWindows: SwiftApplication {
             }, changed: { [weak self, weak session] in
                 guard let self, let session else { return }
                 self.salidaClaves(session)
-                if session.closed { self.cerrarLateralSFTP(session) }
-                else if self.panelesSFTP[ObjectIdentifier(session)]?.iniciado == false {
+                // (el panel SFTP lateral, como en el Mac, sólo se cierra con la pestaña: tiene su conexión y sus copias)
+                if !session.closed, self.panelesSFTP[ObjectIdentifier(session)]?.iniciado == false {
                     self.intentarLateralSFTP(session, forzar: false)
                 }
                 if session.closed, self.reservada(session) { self.automatizacionActiva?.abort.trip() }
                 if session.closed, self.grabando?.tab === session { self.finishRecording() }
+                if session.closed {                       // (también la de fondo: su punto y la cuenta de MultiExec)
+                    self.construirPestanas()
+                    self.actualizarMultiExec()
+                }
                 if let detached = self.ventanasPestana[ObjectIdentifier(session)] {
                     self.renderDetached(detached)
                     return
                 }
                 guard let index = self.terminalesVisibles.firstIndex(where: { $0 === session }) else { return }
                 self.render(index)
-                if session.closed {
-                    self.construirPestanas()
-                    self.actualizarMultiExec()
-                    if self.selected === session { self.estado = L("Conexión cerrada") }
-                }
+                // (sin pisar el aviso de equipo antiguo, que sale justo antes de que ssh termine)
+                if session.closed, self.selected === session, !session.rechazoVisto { self.estado = L("Conexión cerrada") }
             })
             return session
         } catch {

@@ -2,6 +2,14 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-17 · desde el Mac · La pestaña se entera de que su proceso acaba (rama `windows/fin-de-proceso`)
+- **Hecho:** un hilo espera el proceso y cierra la pseudoconsola (`ConPTYProcess`); los túneles van con `WindowsChild`
+  (Job Object, conservando su consola); el panel SFTP ya no se cierra al cortarse la pestaña.
+- **Sin compilar ni ejecutar en Windows.** `./test.sh` en verde en macOS.
+- **Siguiente paso:** subir sólo el commit de los tests (en `windows.yml` deben fallar los de ConPTY «acaba la salida» y el
+  del nieto del túnel; el de la salida capturada no, es de no regresión), después el arreglo, y lanzar
+  `windows-release.yml` en la rama: es lo único que compila la interfaz y pasa la demo de Windows.
+
 ## 2026-12-17 · Lo del primer día, a `main` (PR desde `windows/textos-primer-dia`)
 - Entran los tres trabajos de abajo del 16 y el 17: credenciales, asistente a ventana entera, textos y la demo en GitHub.
   Comprobado: `./test.sh`, privacidad, formato y paridad en verde; demo del Mac 53 ✓ y la de Windows sin fallos.

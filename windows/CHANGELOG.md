@@ -5,6 +5,13 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ## Sin publicar
 
+### Corregido
+
+- **La pestaña no se enteraba de que su proceso había terminado** (al escribir `exit` o al cortarse el ssh): se quedaba
+  como abierta. Ahora queda cerrada, con lo que hubiera en pantalla; el panel SFTP de al lado sigue hasta cerrarla.
+- **Un túnel cuyo ssh había muerto podía quedarse como en marcha** si su ProxyCommand seguía vivo. Ahora, como en el
+  Mac, el ProxyCommand se cierra con el ssh y al parar el túnel.
+
 ## 1.2.3 - 2026-12-17
 
 ### Corregido

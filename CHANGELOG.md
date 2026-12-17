@@ -10,6 +10,11 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: a tab did not notice that its process had ended (typing `exit`, or ssh dropping). A tunnel whose ssh had
+  died could stay as running while its ProxyCommand was still alive; stopping a tunnel now also ends the ProxyCommand.
+
 ## [1.2.3] - 2026-12-17
 
 ### Changed
