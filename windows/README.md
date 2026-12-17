@@ -143,7 +143,7 @@ La comprobación de actualizaciones verifica el SHA-256 y la firma antes de ejec
 | `Ctrl+Mayús+R` | Reconecta la pestaña activa |
 | `Ctrl+Alt+Mayús+R` | Recarga el ssh_config |
 | `Ctrl+Mayús+S` | Muestra u oculta la barra lateral de sesiones |
-| `Ctrl+Mayús+V` | Abre el pegado seguro |
+| `Ctrl+Mayús+V` | Pega; con varias líneas u órdenes peligrosas pide revisarlo antes (y ofrece «Pegado seguro…») |
 | `Ctrl+1` a `Ctrl+8` · `Ctrl+9` | Va a una pestaña por número o a la última |
 | `Ctrl+Alt+M` | Abre el panel de macros |
 | `Ctrl+Alt+T` | Abre los túneles SSH |

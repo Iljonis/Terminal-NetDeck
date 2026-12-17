@@ -2885,9 +2885,6 @@ enum Ingles {
         "equipos": "devices",
         "sí": "yes",
         "no": "no",
-        "En «%@», línea a línea.": "In “%@”, line by line.",
-        "En «%@». Las marcadas con ⚠ son órdenes peligrosas: revísalas antes de continuar.":
-            "In “%@”. Lines marked ⚠ are dangerous commands: review them before continuing.",
         // explorador de dos paneles (panel local)
         "Ocultar el panel local": "Hide the local pane",
         "Panel local: las carpetas del Mac al lado": "Local pane: your Mac’s folders alongside",

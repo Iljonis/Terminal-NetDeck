@@ -35,7 +35,8 @@ extension NetDeckWindows {
         case "nuevo": break                                   // (el menú «+» lo pulsa el banco)
         case "sesion-nueva": newSession(kind: .telnet)
         case "pegar":
-            guard let tab = terminals.last else { return }
+            // (a un equipo, para que salgan el aviso y «Pegado seguro…», como en el Mac)
+            guard let tab = open(rutaDeDemo("core-01", "192.0.2.10", .ssh)) else { return }
             pegar("interface GigabitEthernet0/0/1\n description enlace a core-01\n"
                   + " ip address 192.0.2.1 255.255.255.0\n no shutdown\nreload\n", en: tab)
         case "buscar-registros":

@@ -604,7 +604,6 @@ final class NetDeckWindows: SwiftApplication {
             contenidoTarjeta.children.append(panel.view)
             panel.onCancel = { [weak self] in self?.showPanel(nil) }
         }
-        pegado.onConfirm = { [weak self] _ in self?.confirmPaste() }
         Grid.setRow(confirmarMulti.view, 2)
         contenidoTarjeta.children.append(confirmarMulti.view)
         confirmarMulti.onCancel = { [weak self] in self?.showPanel(nil) }
@@ -1077,7 +1076,7 @@ final class NetDeckWindows: SwiftApplication {
         let botones: [(ToolbarButton, String, String, SolidColorBrush?, () -> Void)] = [
             (.nuevaLocal, Glifo.terminal, L("Nueva terminal local"), nil, { [weak self] in self?.open(.local()) }),
             (.pegarSeguro, Glifo.pegar, L("Pegado seguro: revisa l\u{00ED}neas peligrosas antes de enviarlas"), nil,
-             { [weak self] in self?.safePaste() }),
+             { [weak self] in self?.safePaste(seguro: true) }),
             (.macros, Glifo.grabar, L("Macros: grabar lo que escribes para repetirlo"), nil, { [weak self] in self?.showMacros() }),
         ]
         for (boton, glifo, ayuda, tinte, accion) in botones where barra.isVisible(boton) {
@@ -2091,8 +2090,8 @@ final class NetDeckWindows: SwiftApplication {
         return String(decodingCString: pointer.assumingMemoryBound(to: UInt16.self), as: UTF16.self)
     }
 
-    /// Una línea se pega sin Intro. Las órdenes remotas multilínea esperan al equipo una a una.
-    private func safePaste() {
+    /// Pegar el portapapeles. `seguro`: «Pegado seguro» (el botón de la barra), que envía línea a línea.
+    private func safePaste(seguro: Bool = false) {
         guard let selected, !selected.closed else {
             estado = L("No hay ningún terminal abierto")
             return
@@ -2102,11 +2101,12 @@ final class NetDeckWindows: SwiftApplication {
             estado = L("El portapapeles no tiene texto")
             return
         }
-        pegar(text, en: selected)
+        pegar(text, en: selected, seguro: seguro)
     }
 
-    /// Lo que hace «Pegado seguro» con un texto ya leído (la demo entra aquí sin pasar por el portapapeles).
-    func pegar(_ text: String, en selected: PestanaTerminal) {
+    /// Lo que hace «Pegar» con un texto ya leído (la demo entra aquí sin pasar por el portapapeles). Como en el Mac: una
+    /// línea se pega sin más; la revisión sólo pregunta y «Pegar» lo pega entero; línea a línea, con «Pegado seguro».
+    func pegar(_ text: String, en selected: PestanaTerminal, seguro: Bool = false) {
         let clean = String(text.unicodeScalars.filter {
             $0 == "\t" || $0 == "\r" || $0 == "\n" || ($0.value >= 32 && !(127...159).contains($0.value))
         }).trimmingCharacters(in: .newlines)
@@ -2120,41 +2120,56 @@ final class NetDeckWindows: SwiftApplication {
         }
         let lines = PasteRules.lines(of: clean)
         guard !lines.isEmpty else { return }
-        // Como el Mac (Ajustes → Terminal → Pegar): sólo pregunta si pasa del umbral o lleva órdenes peligrosas; con la
-        // revisión apagada, nunca.
-        guard PasteReview.needed(clean, enabled: settings.revisarPegado, threshold: settings.umbralPegado) else {
+        // Línea a línea sólo se puede a un equipo (ssh o telnet).
+        let remota = !selected.route.isLocal && [.ssh, .telnet].contains(selected.route.transport)
+        let porLineas = seguro && remota
+        // Como el Mac (Ajustes → Terminal → Pegar): «Pegar» sólo pregunta si pasa del umbral o lleva órdenes peligrosas,
+        // y con la revisión apagada, nunca. «Pegado seguro» enseña siempre lo que va a enviar.
+        guard porLineas
+                || PasteReview.needed(clean, enabled: settings.revisarPegado, threshold: settings.umbralPegado) else {
             selected.paste(clean)
             return
         }
-        let dangerous = !selected.route.isLocal && !PasteRules.dangerousLines(in: clean).isEmpty
+        let dangerous = PasteRules.dangerousLines(in: clean)
         estado = ""
-        pendingPaste = (selected, clean, dangerous)
-        let hint = dangerous ? L("En «\(selected.title)». Las marcadas con ⚠ son órdenes peligrosas: revísalas antes de continuar.")
-            : L("En «\(selected.title)», línea a línea.")
+        pendingPaste = (selected, clean, !dangerous.isEmpty)
         // (como la hoja del Mac: ⚠ delante de cada orden peligrosa y los caracteres de control a la vista; lo que se
         // envía es `pendingPaste`, no este texto)
-        let peligrosas = dangerous ? Set(PasteRules.dangerousLines(in: clean)) : []
+        let peligrosas = Set(dangerous)
         let vista = PasteRules.rows(of: clean).map { (peligrosas.contains($0) ? "⚠ " : "   ") + PasteRules.visible($0) }
-        pegado.show(title: L("¿Pegar \(lines.count) líneas?"), hint: hint,
-                    text: vista.joined(separator: "\n"), editable: false,
-                    confirmTitle: dangerous ? L("Enviar órdenes peligrosas") : L("Pegar"),
-                    destructivo: dangerous, icono: Glifo.pegar)
+        pegado.onConfirm = { [weak self] _ in self?.confirmPaste(porLineas: porLineas) }
+        // (desde la revisión, «Pegado seguro…» vuelve a enseñarlo para enviarlo línea a línea: hace falta otro clic)
+        pegado.onExtra = { [weak self] in
+            guard let self, let pending = self.pendingPaste else { return }
+            self.pegar(pending.text, en: pending.tab, seguro: true)
+        }
+        let confirmar = !porLineas ? L("Pegar")
+            : dangerous.isEmpty ? L("Enviar \(lines.count) líneas") : L("Enviar órdenes peligrosas")
+        let nota = porLineas ? L("Una a una, esperando al equipo. Se para si da error, si pagina o con Esc.")
+            : remota ? L("Se pega entero y de golpe, como siempre. «Pegado seguro…» lo envía línea a línea esperando al equipo.")
+            : nil
+        pegado.show(title: porLineas ? L("Pegado seguro") : L("¿Pegar \(lines.count) líneas?"),
+                    hint: L("En «\(selected.title)»"), text: vista.joined(separator: "\n"), editable: false,
+                    confirmTitle: confirmar, destructivo: !dangerous.isEmpty,
+                    icono: dangerous.isEmpty ? Glifo.pegar : nil,
+                    aviso: dangerous.isEmpty ? nil
+                        : L("⚠ Lleva \(String(dangerous.count)) orden(es) peligrosa(s): revísalas antes de pegar"),
+                    nota: nota, extra: !porLineas && remota ? L("Pegado seguro…") : nil)
         showPanel(pegado.view)
     }
 
-    private func confirmPaste() {
+    private func confirmPaste(porLineas: Bool) {
         guard let pending = pendingPaste, selected === pending.tab, !pending.tab.closed,
               !reservada(pending.tab) else {
             showPanel(nil)
             return
         }
         let tab = pending.tab
-        if tab.route.isLocal {
+        guard porLineas else {
             showPanel(nil)
             tab.paste(pending.text)
             return
         }
-        guard [.ssh, .telnet].contains(tab.route.transport) else { return }
         let text = pending.text
         let player = SafePaster(allowDangerous: pending.dangerous)
         startAutomation(on: tab, title: L("Pegado seguro")) { io, abort in
