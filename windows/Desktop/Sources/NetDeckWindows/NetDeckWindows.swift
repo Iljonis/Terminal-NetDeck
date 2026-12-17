@@ -4120,7 +4120,8 @@ final class NetDeckWindows: SwiftApplication {
                 if session.closed, self.reservada(session) { self.automatizacionActiva?.abort.trip() }
                 if session.closed, self.grabando?.tab === session { self.finishRecording() }
                 if session.closed {                 // (también la de fondo: su punto, el de la sesión y MultiExec)
-                    self.construirPestanas()
+                    // (a mitad de un arrastre no se rehace la barra: se rehace al soltar)
+                    if self.animacionArrastre == nil { self.construirPestanas() }
                     self.buildSidebar()
                     self.actualizarMultiExec()
                 }
@@ -4507,7 +4508,7 @@ final class NetDeckWindows: SwiftApplication {
         if a.destino != a.origen {
             reordenar(a.sesion, en: a.destino)
         } else {
-            Canvas.setZIndex(a.elementos[a.origen], 0)
+            construirPestanas()                  // (por si una pestaña terminó durante el arrastre)
         }
     }
 
