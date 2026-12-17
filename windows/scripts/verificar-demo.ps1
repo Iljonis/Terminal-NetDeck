@@ -91,6 +91,33 @@ function Probar-Menu($e, [string]$opcion = '') {
     if ($opcion) { Comprobar ([bool]($items | Where-Object { $_.Current.Name -like $opcion })) "$($script:caso): el menu tiene «$opcion»" }
 }
 
+# Arrastrar una fila es el arrastre de Windows (OLE): varios pasos y una parada antes de soltar
+function Arrastrar-Fila($de, $a) {
+    $p = Centro $de; $q = Centro $a
+    Mover $p[0] $p[1]
+    Boton-Raton 0x0002
+    foreach ($i in 1..16) { Mover ($p[0] + ($q[0] - $p[0]) * $i / 16) ($p[1] + ($q[1] - $p[1]) * $i / 16) }
+    Mover ($q[0] + 4) $q[1]
+    Start-Sleep -Milliseconds 600
+    Mover $q[0] $q[1]
+    Start-Sleep -Milliseconds 400
+    Boton-Raton 0x0004
+    Start-Sleep -Milliseconds 900
+}
+
+function Doble-Clic($e) {
+    $p = Centro $e
+    Mover $p[0] $p[1]
+    foreach ($i in 1..2) { Boton-Raton 0x0002; Boton-Raton 0x0004 }
+    Start-Sleep -Milliseconds 900
+}
+
+function Esperar-Archivo([string]$ruta, [int]$segundos = 12) {
+    $limite = (Get-Date).AddSeconds($segundos)
+    while (!(Test-Path -LiteralPath $ruta) -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 300 }
+    return (Test-Path -LiteralPath $ruta)
+}
+
 # Las pestanas, de izquierda a derecha (los botones de la barra de arriba que se llaman como una pestana)
 function Pestanas {
     $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
@@ -248,6 +275,80 @@ Caso 'explorador-md5' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
     $md5 = Elementos-Menu | Where-Object { $_.Current.Name -like '*MD5*' } | Select-Object -First 1
     if ($md5) { $md5.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Comprobar (!@(Esperar '*MD5*sw-acceso-01.cfg*').Count) "$($script:caso): sale el MD5 del archivo"
+    Comprobar (!@(Esperar 'SFTP_MD5_Hash', 'SFTP_MD5_Conocido').Count) "$($script:caso): la tarjeta del MD5 con «Comparar»"
+    $casa = Split-Path $args[0]
+    $esperado = (Get-FileHash -Algorithm MD5 (Join-Path $casa 'ficheros\sw-acceso-01.cfg')).Hash.ToLower()
+    $hash = Buscar 'SFTP_MD5_Hash' 3
+    Comprobar ($hash -and $hash.Current.Name -eq $esperado) "$($script:caso): el MD5 es el del archivo ($esperado)"
+    $caja = Buscar 'SFTP_MD5_Conocido' 3
+    if ($caja) {
+        $valor = $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+        $valor.SetValue('0' * 32)
+        Comprobar (!@(Esperar '*No coincide*' 5).Count) "$($script:caso): con otro MD5 dice que no coincide"
+        $valor.SetValue("$esperado  sw-acceso-01.cfg")
+        Comprobar (!@(Esperar '*Coincide: el archivo es*' 5).Count) "$($script:caso): con el suyo dice que coincide"
+    }
+}
+# (arrastrar una fila sobre una carpeta: se mueve en el servidor)
+Caso 'explorador-mover' 'es' 'neo-tokyo' 'explorador' -esperar $filas, 'SFTP_Fila_backups' -pasos {
+    $casa = Split-Path $args[0]
+    Arrastrar-Fila (Buscar $filas) (Buscar 'SFTP_Fila_backups')
+    Comprobar (Esperar-Archivo (Join-Path $casa 'ficheros\backups\sw-acceso-01.cfg')) "$($script:caso): arrastrar a «backups» lo mueve alli"
+    Comprobar (!(Test-Path (Join-Path $casa 'ficheros\sw-acceso-01.cfg'))) "$($script:caso): ya no esta donde estaba"
+}
+# (la flecha ← baja al panel local, que en la demo es Descargas; la segunda vez pregunta)
+Caso 'explorador-copiar' 'es' 'mobaxterm-net' 'explorador' -esperar 'SFTP_Fila_sw-acceso-02.cfg' -pasos {
+    $bajado = Join-Path $env:USERPROFILE 'Downloads\sw-acceso-02.cfg'
+    Remove-Item -Force $bajado -ErrorAction SilentlyContinue
+    $c = Centro (Buscar 'SFTP_Fila_sw-acceso-02.cfg'); Clic $c[0] $c[1]
+    Pulsar 'Doble_Bajar'
+    Comprobar (Esperar-Archivo $bajado) "$($script:caso): la flecha baja el archivo"
+    # (al acabar, el panel local lo ensena: hay dos filas con ese nombre y la del servidor es la de la derecha)
+    Start-Sleep -Seconds 2
+    Pulsar 'Doble_Bajar'
+    Comprobar (!@(Esperar 'Doble_Saltar', 'Doble_Sustituir' 8).Count) "$($script:caso): si ya esta, pregunta que hacer"
+    Guardar-Paso "$($script:caso)-pregunta"
+    if (Buscar 'Doble_Saltar' 2) { Pulsar 'Doble_Saltar' }
+    Remove-Item -Force $bajado -ErrorAction SilentlyContinue
+}
+# (sin el panel local: «Enviar a…», todas las columnas y «Descargar…», que pregunta la carpeta)
+Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-acceso-03.cfg' -pasos {
+    Pulsar 'SFTP_PanelLocal'
+    Comprobar (!@(Esperar 'SFTP_EnviarA' 5).Count) "$($script:caso): sin el panel local sale «Enviar a»"
+    $c = Centro (Buscar 'SFTP_Fila_sw-acceso-03.cfg'); Clic $c[0] $c[1]
+    Guardar-Paso "$($script:caso)-columnas"
+    $enviar = Buscar 'SFTP_EnviarA' 3
+    if ($enviar) {
+        $p = Centro $enviar; Clic $p[0] $p[1]
+        Comprobar ((Contar '*Abre otra pest*') -ge 1) "$($script:caso): sin mas servidores, «Enviar a» lo dice"
+        [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 500
+    }
+    $bajar = Buscar 'SFTP_Descargar' 3
+    if ($bajar) {
+        $p = Centro $bajar; Clic $p[0] $p[1]
+        Comprobar (!@(Esperar '*nde guardo*' 8).Count) "$($script:caso): «Descargar» pregunta la carpeta"
+        Guardar-Paso "$($script:caso)-carpeta"
+        [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 700
+    }
+}
+# (dos servidores: el lateral de una pestana ssh, que luego se oculta, y la tarjeta; se envia de uno a otro)
+Caso 'explorador-enviar' 'es' 'neo-tokyo' 'explorador-enviar' -esperar 'SFTP_ConectarYa' -pasos {
+    $casa = Split-Path $args[0]
+    Pulsar 'SFTP_ConectarYa'
+    Comprobar (!@(Esperar 'Doble_Separador', 'SFTP_Fila_backups' 25).Count) "$($script:caso): se abre el segundo servidor"
+    Doble-Clic (Buscar 'SFTP_Fila_backups')
+    $archivo = 'SFTP_Fila_core-01-2026-10-14.cfg'
+    Comprobar (!@(Esperar $archivo 8).Count) "$($script:caso): doble clic entra en la carpeta"
+    $fila = Buscar $archivo 3
+    if ($fila) {
+        Probar-Menu $fila 'core-01 *'
+        Guardar-Paso "$($script:caso)-menu"
+        $destino = Elementos-Menu | Where-Object { $_.Current.Name -like 'core-01 *' } | Select-Object -First 1
+        if ($destino) { $destino.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+        Comprobar (Esperar-Archivo (Join-Path $casa 'ficheros\core-01-2026-10-14.cfg')) "$($script:caso): llega a la carpeta del otro servidor"
+    }
 }
 Caso 'explorador-local' 'es' 'neo-tokyo' 'explorador' -esperar $filas
 # (en Windows el panel de al lado espera a que entre la conexion: «Conectar ya» lo abre sin esperar)
