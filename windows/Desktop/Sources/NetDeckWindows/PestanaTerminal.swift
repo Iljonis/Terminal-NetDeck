@@ -93,8 +93,10 @@ final class PestanaTerminal: TerminalDelegate {
             if !ofrecerGuardar { askpass[Askpass.noOfferSaveFlag] = "1" }
             environment.merge(askpass) { _, value in value }
         }
+        // (la local, en tu carpeta como en el Mac, y no en la de la app o en la que se lanzó)
         let process = try ConPTYProcess(executable: command.executable, arguments: command.arguments,
-                                        environment: environment)
+                                        environment: environment,
+                                        currentDirectory: route.isLocal ? inherited["USERPROFILE"] : nil)
         self.process = process
         salida = process.output
     }

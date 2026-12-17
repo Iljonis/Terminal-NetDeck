@@ -110,6 +110,15 @@ import SwiftTerm
         #expect(sinVT(String(decoding: fin.datos, as: UTF8.self)).contains("linea-500"))
     }
 
+    @Test func arrancaEnLaCarpetaIndicada() async throws {
+        let carpeta = (ProcessInfo.processInfo.environment["WINDIR"] ?? "C:\\Windows") + "\\System32"
+        let proceso = try ConPTYProcess(executable: cmd, arguments: ["/c", "cd"], environment: entorno,
+                                        currentDirectory: carpeta)
+        defer { proceso.terminate() }
+        let fin = await hastaElFinal(proceso)
+        #expect(sinVT(String(decoding: fin.datos, as: UTF8.self)).lowercased().contains(carpeta.lowercased()))
+    }
+
     // MARK: - P7 tarea 4: secuencias VT avanzadas
 
     /// ConPTY transmite secuencias de color de 256 colores sin modificarlas.

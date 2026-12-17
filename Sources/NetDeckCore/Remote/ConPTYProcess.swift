@@ -24,8 +24,9 @@ public final class ConPTYProcess: @unchecked Sendable {
 
     public let output: AsyncStream<Data>
 
+    /// `currentDirectory` nil: la de la app.
     public init(executable: String, arguments: [String], environment: [String: String],
-                cols: Int = 80, rows: Int = 24) throws {
+                cols: Int = 80, rows: Int = 24, currentDirectory: String? = nil) throws {
         var ptyInR:  HANDLE? = nil
         var ptyInW:  HANDLE? = nil
         var ptyOutR: HANDLE? = nil
@@ -105,12 +106,15 @@ public final class ConPTYProcess: @unchecked Sendable {
         let cmd = ConPTYProcess.commandLine(executable, arguments)
         var environmentBlock = windowsEnvironmentBlock(environment)
 
+        let directory = currentDirectory.map { Array($0.utf16) + [0] } ?? []
         let launched: Bool = cmd.withUTF16CStr { cmdW in
-            environmentBlock.withUnsafeMutableBytes { block in
-                withUnsafeMutablePointer(to: &siEx) { siExPtr in
-                    siExPtr.withMemoryRebound(to: STARTUPINFOW.self, capacity: 1) { siPtr in
-                        CreateProcessW(nil, cmdW, nil, nil, false, kExtStartup | kUnicodeEnv,
-                                       block.baseAddress, nil, siPtr, &pi)
+            directory.withUnsafeBufferPointer { dir in
+                environmentBlock.withUnsafeMutableBytes { block in
+                    withUnsafeMutablePointer(to: &siEx) { siExPtr in
+                        siExPtr.withMemoryRebound(to: STARTUPINFOW.self, capacity: 1) { siPtr in
+                            CreateProcessW(nil, cmdW, nil, nil, false, kExtStartup | kUnicodeEnv,
+                                           block.baseAddress, dir.isEmpty ? nil : dir.baseAddress, siPtr, &pi)
+                        }
                     }
                 }
             }

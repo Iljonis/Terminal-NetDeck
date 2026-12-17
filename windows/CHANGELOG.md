@@ -9,6 +9,7 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 - **La pestaña no se enteraba de que su proceso había terminado** (al escribir `exit` o al cortarse el ssh): se quedaba
   como abierta. Ahora queda cerrada, con lo que hubiera en pantalla; el panel SFTP de al lado sigue hasta cerrarla.
+- **La terminal local se abría en la carpeta de la app** (o en la que se hubiera lanzado). Ahora abre en la tuya.
 - **Un túnel cuyo ssh había muerto podía quedarse como en marcha** si su ProxyCommand seguía vivo. Ahora, como en el
   Mac, el ProxyCommand se cierra con el ssh y al parar el túnel.
 

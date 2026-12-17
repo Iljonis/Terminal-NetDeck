@@ -4119,8 +4119,9 @@ final class NetDeckWindows: SwiftApplication {
                 }
                 if session.closed, self.reservada(session) { self.automatizacionActiva?.abort.trip() }
                 if session.closed, self.grabando?.tab === session { self.finishRecording() }
-                if session.closed {                       // (también la de fondo: su punto y la cuenta de MultiExec)
+                if session.closed {                 // (también la de fondo: su punto, el de la sesión y MultiExec)
                     self.construirPestanas()
+                    self.buildSidebar()
                     self.actualizarMultiExec()
                 }
                 if let detached = self.ventanasPestana[ObjectIdentifier(session)] {

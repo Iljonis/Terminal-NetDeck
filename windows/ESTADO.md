@@ -5,7 +5,8 @@
 ## 2026-12-17 · desde el Mac · La pestaña se entera de que su proceso acaba (rama `windows/fin-de-proceso`)
 - **Hecho:** un hilo espera el proceso y cierra la pseudoconsola (`ConPTYProcess`); los túneles van con `WindowsChild`
   (Job Object, conservando su consola); el panel SFTP ya no se cierra al cortarse la pestaña.
-- **Sin compilar ni ejecutar en Windows.** `./test.sh` en verde en macOS.
+- **CI:** los tests salieron en rojo sin el arreglo y el núcleo en verde con él. Después se añadió que la terminal
+  local abra en la carpeta personal y que la barra lateral se entere del fin (puntos 3 y 6 del gist).
 - **Siguiente paso:** subir sólo el commit de los tests (en `windows.yml` deben fallar los de ConPTY «acaba la salida» y el
   del nieto del túnel; el de la salida capturada no, es de no regresión), después el arreglo, y lanzar
   `windows-release.yml` en la rama: es lo único que compila la interfaz y pasa la demo de Windows.
