@@ -84,7 +84,7 @@ extension NetDeckWindows {
                 try? "\(vista.cellWidth) \(vista.cellHeight)".write(to: URL(fileURLWithPath: base + ".celda.txt"),
                                                                atomically: true, encoding: .utf8)
             }
-            let texto = tab.lines(from: 0).joined(separator: "\n")
+            let texto = EntradaMacro(tab: tab, promptRule: nil).lines(from: 0).joined(separator: "\n")
             try? texto.write(to: URL(fileURLWithPath: base + sufijo + ".txt"), atomically: true, encoding: .utf8)
             try? Data(salida).write(to: URL(fileURLWithPath: base + sufijo + ".resaltado.txt"))
         }
