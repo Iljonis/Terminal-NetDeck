@@ -234,7 +234,7 @@ Caso 'terminal-bloque' 'es' 'neo-tokyo' 'terminal' -pasos {
     # (de la fila 1, columna 23, a la fila 4, columna 35: la columna de las IP, como BLOQUE=1,23,4,35 en el Mac)
     Set-Clipboard ' '
     Arrastrar ($r.X + 23.2 * $celda[0]) ($r.Y + 1.5 * $celda[1]) ($r.X + 35.6 * $celda[0]) ($r.Y + 4.5 * $celda[1]) -ConAlt
-    $copiado = @((Get-Clipboard) | ForEach-Object { $_.TrimEnd() }) -join '|'
+    $copiado = @((Get-Clipboard -Raw) -split "`r?`n" | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ }) -join '|'
     Comprobar ($copiado -eq 'IP-Address|192.0.2.11|198.51.100.1|203.0.113.5') "$($script:caso): Alt + arrastrar copia la columna de las IP («$copiado»)"
 }
 Caso 'filtro-lcd' 'es' 'neo-tokyo' 'terminal' -filtro 'lcd' -pasos $muestra
@@ -250,7 +250,11 @@ Caso 'explorador-md5' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
     Comprobar (!@(Esperar '*MD5*sw-acceso-01.cfg*').Count) "$($script:caso): sale el MD5 del archivo"
 }
 Caso 'explorador-local' 'es' 'neo-tokyo' 'explorador' -esperar $filas
-Caso 'panel-sftp' 'es' 'neo-tokyo' 'panel-sftp' -esperar $filas
+# (en Windows el panel de al lado espera a que entre la conexion: «Conectar ya» lo abre sin esperar)
+Caso 'panel-sftp' 'es' 'neo-tokyo' 'panel-sftp' -esperar 'SFTP_ConectarYa' -pasos {
+    Pulsar 'SFTP_ConectarYa'
+    Comprobar (!@(Esperar $filas).Count) "$($script:caso): salen los archivos"
+}
 Caso 'macros' 'es' 'neo-tokyo' 'macros' -esperar 'Macros_Guardar', 'Macros_Reproducir'
 Caso 'macros-en' 'en' 'neo-tokyo' 'macros' -esperar 'Macros_Guardar', 'Macros_Reproducir'
 Caso 'tuneles' 'es' 'neo-tokyo' 'tuneles' -esperar 'Tuneles_Nuevo'
@@ -258,7 +262,10 @@ $espacios = {
     $caja = Buscar 'Espacios_Nombre'
     $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('demo')
     Pulsar 'Espacios_Guardar'
-    Comprobar ((Contar 'demo*') -ge 1) "$($script:caso): el espacio guardado sale en la lista"
+    # (lo dice la barra de estado; buscar «demo» en toda la ventana daria con el «PS-DEMO>» del terminal)
+    Start-Sleep -Seconds 1
+    $estado = Buscar 'EstadoTerminal' 3
+    Comprobar ($estado -and $estado.Current.Name -match 'demo') "$($script:caso): el espacio queda guardado («$($estado.Current.Name)»)"
 }
 Caso 'espacios' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
 Caso 'espacios-en' 'en' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios

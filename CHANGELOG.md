@@ -19,6 +19,7 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ### Fixed
 
+- Windows: with many tabs open, the selected one could stay out of sight on the right; the tab strip now scrolls to it.
 - Windows: the default credential was never typed because «Exact user» started out empty. It now starts with your
   user name, as on the Mac, and Settings warns when it is missing.
 - Windows: the paste review showed only the first line the first time it opened, hiding the rest (dangerous commands

@@ -144,6 +144,11 @@ final class PanelLlavero {
         view.visibility = .collapsed
     }
 
+    /// Demo: credenciales de ejemplo, sin tocar el Administrador de credenciales.
+    func cuentasDeDemo(_ nombres: [String]) {
+        demoCuentas = Set(nombres.map { CredentialRef.named($0) })
+    }
+
     /// `cuenta`: el nombre de una credencial con nombre que elegir; `nueva`: empezar una con nombre.
     func mostrar(cuenta: String?, nueva: Bool) {
         reload(cuenta: cuenta.map { CredentialRef.named($0) }, nueva: nueva)

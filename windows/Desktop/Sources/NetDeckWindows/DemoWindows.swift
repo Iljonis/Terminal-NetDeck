@@ -42,6 +42,7 @@ extension NetDeckWindows {
             showBuscarRegistros()
             buscarRegistros.buscarTexto(resto.isEmpty ? "192.0.2.1" : resto)
         case "credencial-bloqueada":
+            llavero.cuentasDeDemo(["AD", "Red principal"])
             ledgerClaves.markFailed(.named("AD"))
             showLlavero(cuenta: "AD")
         default: estado = "demo: acción desconocida \(accion)"

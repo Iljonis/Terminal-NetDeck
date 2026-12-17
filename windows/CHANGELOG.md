@@ -7,6 +7,7 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ### Corregido
 
+- **Con muchas pestañas, la elegida podía quedar fuera de la vista** por la derecha: ahora la tira se desliza hasta ella.
 - **La revisión antes de pegar sólo enseñaba la primera línea** la primera vez que salía: el resto no se veía, órdenes
   peligrosas incluidas (desde la 1.2.0). Lo mismo pasaba con las notas de una versión nueva.
 - **«Guardar» del editor de sesión quedaba fuera de la vista:** los botones van ahora fijos abajo, como en el Mac.

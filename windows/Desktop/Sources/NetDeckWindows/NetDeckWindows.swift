@@ -193,6 +193,8 @@ final class NetDeckWindows: SwiftApplication {
     private let haloPie = Border()
     private let haloBotones = Border()
     private var halosPestanas: [Halo] = []
+    /// La última pestaña hasta la que se deslizó la tira (para no pisar la rueda del ratón en cada repintado).
+    private var pestanaALaVista: ObjectIdentifier?
     private var halosPaneles: [Halo] = []
     private var halosBotones: [Halo] = []
     /// Arrastrar los botones de la barra para cambiarlos de sitio (y de categoría), como en el Mac.
@@ -4168,6 +4170,7 @@ final class NetDeckWindows: SwiftApplication {
         let e = estilo
         tabs.children.clear()
         halosPestanas = []
+        var vistaElegida: Grid?
         if panelDividido || vistaGuardada != nil {
             let cuenta = panelDividido ? terminalesVisibles.compactMap { $0 }.count : (vistaGuardada?.paneles.count ?? 0)
             let chip = Button()
@@ -4307,6 +4310,13 @@ final class NetDeckWindows: SwiftApplication {
             menu.items.append(cerrarItem)
             tab.contextFlyout = menu
             tabs.children.append(halo.vista)
+            if elegida { vistaElegida = halo.vista }
+        }
+        // Con muchas pestañas, la elegida se quedaba fuera por la derecha: al cambiar de pestaña, la tira va hasta ella.
+        if let vistaElegida, pestanaALaVista != selected.map(ObjectIdentifier.init) {
+            pestanaALaVista = selected.map(ObjectIdentifier.init)
+            try? tabs.updateLayout()
+            try? vistaElegida.startBringIntoView()
         }
     }
 
