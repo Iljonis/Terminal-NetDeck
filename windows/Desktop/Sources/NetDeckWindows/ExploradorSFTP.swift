@@ -32,7 +32,7 @@ final class ExploradorSFTP: @unchecked Sendable {
     /// El botón «Panel local» de la barra del servidor (nil: no sale).
     var alternarLocal: (() -> Void)?
     var localVisible = false { didSet { pintarBarra() } }
-    /// Con el otro panel al lado: nombre, tamaño y fecha (sin permisos ni propietario), y sin subir ni descargar.
+    /// Con el otro panel al lado: sin permisos ni propietario, y sin subir ni descargar en la barra.
     var estrecho = false { didSet { if estrecho != oldValue { pintar() } } }
     let local: Bool
 
@@ -125,6 +125,11 @@ final class ExploradorSFTP: @unchecked Sendable {
         case replaceUpload([URL])
     }
     private var nombresActuales: Set<String> = []
+    /// El ancho del explorador, para quitar columnas antes de aplastar el nombre. Hasta medirlo, el de una ventana
+    /// normal, como el Mac.
+    private var ancho = 900.0
+    /// Las columnas con las que están pintadas las filas.
+    private var columnasPintadas: PiezasExplorador.Columnas?
     private var fs: (any RemoteFileSystem)?
     private var current = "/"
     private var generation = 0
@@ -197,6 +202,13 @@ final class ExploradorSFTP: @unchecked Sendable {
                                  (4, listaVisor), (4, editor.view), (4, estadoPanel), (5, pie), (6, transferencias.view)] {
             Grid.setRow(elemento, Int32(fila))
             raiz.children.append(elemento)
+        }
+        raiz.sizeChanged.addHandler { [weak self] _, _ in
+            guard let self, raiz.actualWidth > 0 else { return }
+            ancho = raiz.actualWidth
+            guard conectado, columnas != columnasPintadas else { return }
+            pintarCabecera()
+            pintarLista()
         }
         view.content = raiz
         // (la lista lleva su propio desplazamiento: la barra, la ruta, la cabecera y el pie se quedan quietos)
@@ -766,7 +778,9 @@ final class ExploradorSFTP: @unchecked Sendable {
         for miga in PiezasExplorador.migas(current, alElegir: { [weak self] in self?.navigate($0) }) { migas.children.append(miga) }
     }
 
-    private var columnas: PiezasExplorador.Columnas { compacto ? .compactas : estrecho ? .estrechas : .todas }
+    private var columnas: PiezasExplorador.Columnas {
+        PiezasExplorador.Columnas(visibles: .fit(width: ancho, compact: compacto, twoPane: estrecho), compacto: compacto)
+    }
 
     private func pintarCabecera() {
         cabecera.child = PiezasExplorador.cabecera(listado, columnas) { [weak self] clave in
@@ -781,6 +795,7 @@ final class ExploradorSFTP: @unchecked Sendable {
     }
 
     private func pintarLista() {
+        columnasPintadas = columnas
         list.children.clear()
         filas = [:]
         let visibles = filasArbol
@@ -812,7 +827,7 @@ final class ExploradorSFTP: @unchecked Sendable {
             } else if let alTransferir {
                 alTransferir([entry])                       // (con los dos paneles: al otro, como FileZilla)
             } else if !local {
-                download([entry])
+                download([entry], preguntar: false)      // (doble clic: a Descargas, como el Mac)
             }
         }
         if alSoltar != nil {                                // (a otro panel: se copia lo elegido, o esa fila)
@@ -856,7 +871,7 @@ final class ExploradorSFTP: @unchecked Sendable {
         if local {
             menu.items.append(item(L("Mostrar en el Explorador")) { [weak self] in self?.mostrarEnExplorador(entry) })
         } else {
-            menu.items.append(item(L("Descargar")) { [weak self] in if let self { download(objetivos(entry)) } })
+            menu.items.append(item(L("Descargar…")) { [weak self] in if let self { download(objetivos(entry)) } })
         }
         menu.items.append(MenuFlyoutSeparator())
         if renombra {
@@ -1223,11 +1238,20 @@ final class ExploradorSFTP: @unchecked Sendable {
 
     // MARK: - descargar y subir (en la cola de copias, como el Mac)
 
-    /// A Descargas, sin pisar nada; archivos y carpetas enteras. Se ve en «TRANSFERENCIAS».
-    private func download(_ list: [RemoteEntry]) {
+    /// Sin pisar nada; archivos y carpetas enteras. Se ve en «TRANSFERENCIAS». `preguntar`: se elige la carpeta
+    /// (empezando en Descargas); si no, va a Descargas.
+    private func download(_ list: [RemoteEntry], preguntar: Bool = true) {
         guard let fs, !list.isEmpty else { return }
+        var carpeta = ArchivosExplorador.downloads
+        if preguntar {
+            guard let owner = GetActiveWindow() else { return }
+            let que = list.count == 1 ? "«\(list[0].name)»" : L("\(list.count) elementos")
+            guard let elegida = SelectorArchivos.carpeta(titulo: L("¿Dónde guardo \(que)?"), owner: owner, inicial: carpeta),
+                  self.fs === fs else { return }        // (con el selector abierto, la conexión ha podido cambiar)
+            carpeta = elegida
+        }
         verTransferencias = true
-        cola.bajar(list, de: fs, a: ArchivosExplorador.downloads)
+        cola.bajar(list, de: fs, a: carpeta)
     }
 
     /// Como en el Mac: con cualquier protocolo y, si ya existe algo con ese nombre, preguntando antes de sustituirlo.

@@ -24,9 +24,15 @@ enum PiezasExplorador {
         var tinte: SolidColorBrush?
     }
 
-    /// Qué columnas lleva la lista: todas (la tarjeta con un solo panel), las del lateral (nombre y tamaño) o las de
-    /// cada uno de los dos paneles (nombre, tamaño y fecha), como el Mac.
-    enum Columnas { case todas, compactas, estrechas }
+    /// Qué columnas lleva la lista según su ancho (`ExplorerColumns.fit`, núcleo, como el Mac) y si es el panel del lado
+    /// del terminal, que estrecha el tamaño.
+    struct Columnas: Equatable {
+        let visibles: ExplorerColumns
+        let compacto: Bool
+        /// Ancho de la columna de la fecha: con su hueco delante si no van Permisos ni Propietario entre medias.
+        var anchoFecha: Double { ExplorerColumns.modifiedWidth + (visibles.permissions ? 0 : ExplorerColumns.modifiedGap) }
+        var indiceFecha: Int32 { visibles.permissions ? 5 : 3 }
+    }
 
     /// Una columna de la cabecera: sin `clave` no ordena (propietario, como en el Mac).
     private struct Columna {
@@ -39,11 +45,9 @@ enum PiezasExplorador {
     /// Las columnas del Mac: icono y nombre, tamaño, permisos (104 + 14 de margen), propietario (120 + 10) y fecha.
     static func rejilla(_ columnas: Columnas) -> Grid {
         let g = Grid()
-        let anchos: [Double?] = switch columnas {
-        case .compactas: [20, nil, 70]
-        case .estrechas: [20, nil, 90, 150]
-        case .todas: [20, nil, 90, 118, 130, 136]
-        }
+        var anchos: [Double?] = [20, nil, columnas.compacto ? 70 : ExplorerColumns.sizeWidth]
+        if columnas.visibles.permissions { anchos += [118, 130] }
+        if columnas.visibles.modified { anchos.append(columnas.anchoFecha) }
         for ancho in anchos {
             let c = ColumnDefinition()
             c.width = ancho.map { GridLength(value: $0, gridUnitType: .pixel) } ?? GridLength(value: 1, gridUnitType: .star)
@@ -97,11 +101,12 @@ enum PiezasExplorador {
         let g = rejilla(tipo)
         var columnas = [Columna(titulo: L("Nombre"), clave: .name, indice: 0),
                         Columna(titulo: L("Tamaño"), clave: .size, indice: 2, derecha: true)]
-        if tipo == .estrechas { columnas.append(Columna(titulo: L("Modificado"), clave: .modified, indice: 3)) }
-        if tipo == .todas {
+        if tipo.visibles.permissions {
             columnas += [Columna(titulo: L("Permisos"), clave: .permissions, indice: 3),
-                         Columna(titulo: L("Propietario"), clave: nil, indice: 4),
-                         Columna(titulo: L("Modificado"), clave: .modified, indice: 5)]
+                         Columna(titulo: L("Propietario"), clave: nil, indice: 4)]
+        }
+        if tipo.visibles.modified {
+            columnas.append(Columna(titulo: L("Modificado"), clave: .modified, indice: tipo.indiceFecha))
         }
         for columna in columnas {
             let contenido = StackPanel()
@@ -204,18 +209,17 @@ enum PiezasExplorador {
         size.horizontalAlignment = .right
         grid.children.append(cabeza)                    // (columnas 0 y 1)
         var celdas: [FrameworkElement] = [size]
-        if tipo == .estrechas {
-            let fecha = texto(entry.modified.map { fechas.string(from: $0) } ?? "", mono: 11.5, color: e.apagado)
-            fecha.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0)
-            celdas.append(fecha)
-        }
-        if tipo == .todas {
+        if tipo.visibles.permissions {
             let permisos = texto(entry.permissionString, mono: 11.5, color: e.apagado)
             permisos.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0)
             let dueno = texto([entry.owner, entry.group].compactMap { $0 }.joined(separator: ":"), mono: 11.5, color: e.apagado)
             dueno.margin = Thickness(left: 0, top: 0, right: 10, bottom: 0)
+            celdas += [permisos, dueno]
+        }
+        if tipo.visibles.modified {
             let fecha = texto(entry.modified.map { fechas.string(from: $0) } ?? "", mono: 11.5, color: e.apagado)
-            celdas += [permisos, dueno, fecha]
+            if !tipo.visibles.permissions { fecha.margin = Thickness(left: ExplorerColumns.modifiedGap, top: 0, right: 0, bottom: 0) }
+            celdas.append(fecha)
         }
         for (index, cell) in celdas.enumerated() {
             Grid.setColumn(cell, Int32(index + 2))
