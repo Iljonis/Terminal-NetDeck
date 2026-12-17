@@ -2174,6 +2174,13 @@ enum Ingles {
         "-L: lo que llega a la escucha de este Mac sale desde el servidor hacia el destino.": "-L: what reaches the listen address on this Mac goes out from the server to the destination.",
         "-R: lo que llega a la escucha del servidor viene a este Mac y sale hacia el destino.": "-R: what reaches the listen address on the server comes to this Mac and goes out to the destination.",
         "-D: proxy SOCKS en este Mac; las conexiones salen desde el servidor.": "-D: SOCKS proxy on this Mac; connections go out from the server.",
+        "-L: lo que llega a la escucha de este equipo sale desde el servidor hacia el destino.": "-L: what reaches the listener on this computer leaves from the server to the destination.",
+        "-R: lo que llega a la escucha del servidor viene a este equipo y sale hacia el destino.": "-R: what reaches the listener on the server comes to this computer and leaves to the destination.",
+        "-D: proxy SOCKS en este equipo; las conexiones salen desde el servidor.": "-D: SOCKS proxy on this computer; connections leave from the server.",
+        "Escucha en este equipo": "Listen on this computer",
+        "Destino (desde este equipo)": "Destination (from this computer)",
+        "Guarda las pestañas, su orden, la selección y la distribución. Al abrir un espacio, MultiExec queda apagado.":
+            "Saves the tabs, their order, the selection and the layout. Opening a workspace leaves MultiExec off.",
         "Guarda los cambios y lo inicia": "Saves the changes and starts it",
         "Inicia el túnel": "Starts the tunnel",
         "ya hay un túnel con ese nombre": "there's already a tunnel with that name",
