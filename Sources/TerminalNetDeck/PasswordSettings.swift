@@ -17,6 +17,8 @@ struct PasswordSettings: View {
     @Stored private var query = ""
     @Stored private var message = ""
     @Stored private var edition: Edition?
+    /// La recién creada, mientras no haya predeterminada: un clic y ya se usa en los equipos.
+    @Stored private var offered: String?
 
     var body: some View {
         @Bindable var s = model.settings
@@ -34,7 +36,7 @@ struct PasswordSettings: View {
                     }
                 }
                 if filtered.isEmpty, !model.core.keychainLoading {
-                    Text(model.keychainAccounts.isEmpty ? L("Aún no hay ninguna: pulsa «Nueva…» o escríbela al conectar y te ofrecerá guardarla.") : L("Sin coincidencias"))
+                    Text(model.keychainAccounts.isEmpty ? L("Todavía no has guardado ninguna. Pulsa «Nueva…».") : L("Sin coincidencias"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(filtered.filter { $0.service == .named }, id: \.self) { ref in row(ref) }
@@ -45,16 +47,24 @@ struct PasswordSettings: View {
                     }
                 }
                 if !message.isEmpty { Text(message).font(t.ui(11)) }
+                if let offered, s.defaultCredentialName.isEmpty {
+                    Button(L("Usar como predeterminada")) {
+                        s.defaultCredentialUser = DefaultCredential.initialUser(saved: s.defaultCredentialUser, name: "")
+                        s.defaultCredentialName = offered
+                        message = L("Se usará en los equipos que pidan el usuario «\(s.defaultCredentialUser)» y no tengan contraseña propia.")
+                        self.offered = nil
+                    }
+                }
             } header: { Text(L("Contraseñas")) } footer: {
-                Text(L("Se guardan sólo en el Llavero de macOS. Elígelas por su nombre en sesiones, grupos, botones y listas.")).font(t.ui(11))
+                Text(L("Guarda aquí una contraseña con un nombre (por ejemplo, «Red») y elígela en los equipos que la usen. Si cambia, la cambias sólo aquí.")).font(t.ui(11))
             }
             Section {
-                Toggle(L("Escribir sola la contraseña al abrir una sesión"), isOn: $s.sessionAutoPassword)
+                Toggle(L("Poner mi contraseña guardada al conectar"), isOn: $s.sessionAutoPassword)
                 Toggle(L("Ofrecer guardar la que escribo yo"), isOn: $s.offerSaveTyped)
                 ThemedPicker(L("Cuando un equipo pide contraseña"), selection: $s.devicePasswordMode) { o in
-                    o.append((PasswordAutomation.Mode.autoType, L("Escribirla sola")))
-                    o.append((PasswordAutomation.Mode.suggest, L("Sugerirla (un clic)")))
-                    o.append((PasswordAutomation.Mode.off, L("Nada")))
+                    o.append((PasswordAutomation.Mode.autoType, L("Ponerla sola")))
+                    o.append((PasswordAutomation.Mode.suggest, L("Preguntarme antes (sale un botón)")))
+                    o.append((PasswordAutomation.Mode.off, L("No hacer nada")))
                 }
             } header: { Text(L("Al conectar")) } footer: {
                 Text(L("Sólo la del mismo usuario que piden. Si escribes tú la de una sesión y entra, te pregunta si la guardas (no la de un ssh que lanzas desde ella). Los códigos de un solo uso, siempre a mano."))
@@ -62,8 +72,8 @@ struct PasswordSettings: View {
             }
             Section {
                 HStack {
-                    ThemedPicker(L("Credencial predeterminada"), selection: $s.defaultCredentialName) { o in
-                        o.append(("", L("Ninguna (preguntar)")))
+                    ThemedPicker(L("Contraseña para los equipos que no tengan una propia"), selection: $s.defaultCredentialName) { o in
+                        o.append(("", L("Ninguna (preguntarme)")))
                         if !s.defaultCredentialName.isEmpty, !named.contains(s.defaultCredentialName) {
                             o.append((s.defaultCredentialName, L("\(s.defaultCredentialName) (no está en el Llavero)")))
                         }
@@ -72,7 +82,7 @@ struct PasswordSettings: View {
                     Button(L("Nueva…")) { edition = Edition(ref: nil) }
                 }
                 if !s.defaultCredentialName.isEmpty {
-                    LabeledContent(L("Usuario exacto")) {
+                    LabeledContent(L("Usuario, tal cual lo pide el equipo")) {
                         TextField("", text: $s.defaultCredentialUser, prompt: Text(L("tu.usuario"))).frame(maxWidth: 380)
                     }
                     if s.defaultCredentialUser.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -82,13 +92,16 @@ struct PasswordSettings: View {
                         .disabled(!model.hasCredential(.named(s.defaultCredentialName)))
                 }
             } header: { Text(L("Por defecto")) } footer: {
-                Text(L("Se usa si el equipo no tiene otra asignada y pide exactamente ese usuario. Las sesiones guardadas usan su propia asignación.")).font(t.ui(11))
+                Text(L("Sólo se usa cuando el equipo pide ese mismo usuario. Si has elegido otra en una sesión, manda la de la sesión.")).font(t.ui(11))
             }
         }
         .formStyle(.themed)
         .disabled(model.core.editingCredential)
         .sheet(item: $edition) { item in
-            CredentialEditorSheet(ref: item.ref, namedOnly: item.ref == nil) { _, result in message = result }
+            CredentialEditorSheet(ref: item.ref, namedOnly: item.ref == nil) { target, result in
+                message = result
+                offered = item.ref == nil && target.service == .named ? target.account : nil
+            }
         }
         .onChange(of: s.sessionAutoPassword) { model.applyPasswordModes() }
         .onChange(of: s.devicePasswordMode) { model.applyPasswordModes() }
@@ -109,7 +122,7 @@ struct PasswordSettings: View {
             Image(systemName: ref.service == .named ? "key.fill" : "server.rack")
             VStack(alignment: .leading, spacing: 2) {
                 Text(ref.account).lineLimit(1).truncationMode(.middle)
-                Text(usage(ref) ?? L("Sin usar")).font(t.ui(10.5)).foregroundStyle(.secondary).lineLimit(2)
+                Text(usage(ref) ?? L("Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.")).font(t.ui(10.5)).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer()
             if model.ledger.isBlocked(ref) {
@@ -193,15 +206,8 @@ struct CredentialEditorSheet: View {
         service == .named ? .named(name.trimmingCharacters(in: .whitespacesAndNewlines))
             : .device(user.trimmingCharacters(in: .whitespacesAndNewlines), host.trimmingCharacters(in: .whitespacesAndNewlines))
     }
-    private var valid: Bool {
-        (try? CredentialValidation.validateReference(destination)) != nil && first == second
-            && (ref != nil || !first.isEmpty) && (ref != destination || !first.isEmpty)
-    }
-
-    private var referenceProblem: String? {
-        guard !name.isEmpty || !user.isEmpty || !host.isEmpty else { return nil }
-        do { try CredentialValidation.validateReference(destination); return nil }
-        catch { return error.localizedDescription }
+    private var state: CredentialValidation.FormState {
+        CredentialValidation.formState(original: ref, target: destination, password: first, repeated: second)
     }
 
     var body: some View {
@@ -210,17 +216,16 @@ struct CredentialEditorSheet: View {
                 Section {
                     if ref == nil, !namedOnly {
                         ThemedPicker(L("Tipo"), selection: $service) { o in
-                            o.append((CredentialRef.Service.named, L("Con nombre")))
-                            o.append((CredentialRef.Service.device, L("Usuario y equipo")))
+                            o.append((CredentialRef.Service.named, L("Para varios equipos")))
+                            o.append((CredentialRef.Service.device, L("Sólo para un equipo")))
                         }
                     }
                     if service == .named {
-                        LabeledContent(L("Nombre")) { TextField("", text: $name, prompt: Text(L("Por ejemplo: Red principal"))) }
+                        LabeledContent(L("Nombre")) { TextField("", text: $name, prompt: Text(L("Ponle un nombre que reconozcas, por ejemplo «Red»"))) }
                     } else {
                         LabeledContent(L("Usuario")) { TextField("", text: $user) }
                         LabeledContent(L("Equipo")) { TextField("", text: $host, prompt: Text("core-01")) }
                     }
-                    if let problem = referenceProblem { Text(problem).font(.caption).foregroundStyle(.orange) }
                 } header: { Text(ref == nil ? L("Nueva credencial") : L("Editar credencial")) } footer: {
                     Text(service == .named
                          ? L("Al renombrarla se actualizan sus asignaciones en sesiones, grupos, botones, listas y la predeterminada.")
@@ -229,13 +234,14 @@ struct CredentialEditorSheet: View {
                 }
                 Section {
                     SecureField(ref == nil ? L("Contraseña") : L("Contraseña nueva (opcional)"), text: $first)
-                    SecureField(L("Repítela"), text: $second)
-                    if !second.isEmpty, first != second { Text(L("No coinciden")).font(.caption).foregroundStyle(.orange) }
+                    SecureField(L("Escríbela otra vez"), text: $second)
                 } footer: {
                     Text(ref == nil ? L("Se guarda únicamente en el Llavero de macOS.")
                          : L("Deja ambos campos vacíos para conservar la contraseña. Renombrar conserva también su bloqueo por fallo."))
                         .font(.caption)
                 }
+                // (un botón apagado sin explicación parece un fallo: se dice qué falta)
+                if case .missing(let reason) = state { Text(reason).font(.caption).foregroundStyle(.orange) }
                 if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
             }
             .formStyle(.themed)
@@ -244,7 +250,7 @@ struct CredentialEditorSheet: View {
                 Spacer()
                 Button(L("Cancelar")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(busy ? L("Guardando…") : L("Guardar")) { save() }
-                    .keyboardShortcut(.defaultAction).disabled(!valid)
+                    .keyboardShortcut(.defaultAction).disabled(state != .ready)
             }.padding(12)
         }
         .frame(width: 540, height: 420)

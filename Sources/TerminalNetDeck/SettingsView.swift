@@ -128,7 +128,7 @@ struct PasswordChangeSheet: View {
         Form {
             Section {
                 SecureField(L("Contraseña nueva"), text: $first)
-                SecureField(L("Repítela"), text: $second)
+                SecureField(L("Escríbela otra vez"), text: $second)
                 if !second.isEmpty, first != second {
                     Text(L("No coinciden")).font(.caption).foregroundStyle(.orange)
                 }

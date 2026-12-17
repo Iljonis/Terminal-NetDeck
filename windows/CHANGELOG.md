@@ -3,6 +3,24 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
+## Sin publicar
+
+### Corregido
+
+- **Con muchas pestañas, la elegida podía quedar fuera de la vista** por la derecha: ahora la tira se desliza hasta ella.
+- **La revisión antes de pegar sólo enseñaba la primera línea** la primera vez que salía: el resto no se veía, órdenes
+  peligrosas incluidas (desde la 1.2.0). Lo mismo pasaba con las notas de una versión nueva.
+- **«Guardar» del editor de sesión quedaba fuera de la vista:** los botones van ahora fijos abajo, como en el Mac.
+- **La credencial predeterminada no se escribía nunca:** «Usuario exacto» nacía vacío. Ahora nace con tu usuario, como
+  en el Mac, y Ajustes → Contraseñas avisa si falta. Si ya habías elegido una con el campo vacío, rellénalo.
+- **«Guardar» de una credencial se quedaba apagado sin decir por qué** (por ejemplo, si faltaba «Repítela»). Ahora dice
+  qué falta, y una recién creada se puede hacer la predeterminada con un clic.
+- **El asistente de la primera vez ocupa la ventana entera**, con la lista de pasos a la izquierda, como en el Mac: no se
+  ve el terminal detrás ni se cierra con Esc. La terminal local se abre al terminarlo.
+- **Textos para quien no conoce la app:** asistente con un paso «Cómo funciona», editor de sesión con lo avanzado
+  plegado y el salto como lista, y explicaciones más claras en Ajustes → Contraseñas y en los iconos.
+- El LEEME de la portable avisa arriba de que hay que extraer el .zip antes de abrirla.
+
 ## 1.2.2 - 2026-12-15
 
 ### Añadido

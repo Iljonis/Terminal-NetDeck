@@ -126,6 +126,14 @@ final class PestanaTerminal: TerminalDelegate {
         }
     }
 
+    /// Demo: pinta `datos` como si llegaran del equipo (con su resaltado) y devuelve lo que ha salido hacia el terminal.
+    func mostrarMuestra(_ datos: Data) -> [UInt8] {
+        let salida = resaltador?.process(datos) ?? Array(datos)
+        terminal.feed(byteArray: Array("\u{1b}[2J\u{1b}[H".utf8) + salida)
+        revision &+= 1
+        return salida
+    }
+
     private func mirarRechazoAntiguo(_ data: Data) {
         guard !rechazoVisto, salidaInicial.utf8.count < 8192 else { return }
         salidaInicial += String(decoding: data, as: UTF8.self)

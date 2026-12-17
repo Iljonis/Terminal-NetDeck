@@ -368,14 +368,14 @@ struct TopBar: View {
             }
             if bar.isVisible(.macros) {
                 MacroMenu()
-                    .help(L("Macros: grabar, reproducir (en la pestaña o en MultiExec) y editar"))
+                    .help(L("Macros: grabar lo que escribes para repetirlo"))
             } else if model.recording != nil {      // (sin el botón, la grabación en curso se para desde aquí)
                 IconButton(icon: "record.circle.fill", tint: t.bad, help: L("Parar la grabación")) { model.stopRecording() }
             }
             if bar.isVisible(.tuneles) {
                 IconButton(icon: "point.3.connected.trianglepath.dotted", active: model.tunnelRunner.activeCount > 0,
                            badge: model.tunnelRunner.activeCount > 0 ? "\(model.tunnelRunner.activeCount)" : nil,
-                           help: L("Túneles SSH: locales, remotos y SOCKS; iniciar, parar y su estado")) { model.present(.tunnels) }
+                           help: L("Túneles: llegar a una web o servicio de dentro a través de un equipo")) { model.present(.tunnels) }
             }
             if bar.isVisible(.dividirTerminal) {
                 IconMenu(icon: "rectangle.split.3x1.fill", active: model.split != nil, help: L("Dividir la pantalla")) {
@@ -386,7 +386,7 @@ struct TopBar: View {
             }
             if bar.isVisible(.llavero) {
                 IconMenu(icon: "key.fill", label: L("Escribir una contraseña"),
-                         help: L("Escribir una contraseña del Llavero en la pestaña actual")) {
+                         help: L("Poner una contraseña guardada en esta pestaña")) {
                     if let s = model.current {
                         MenuHeader(title: L("Escribir en «\(s.title)»"))
                         ForEach(model.keychainAccounts, id: \.self) { ref in
@@ -408,7 +408,7 @@ struct TopBar: View {
             if bar.isVisible(.multiExec) {
                 IconButton(icon: "square.stack.3d.forward.dottedline.fill", tint: t.warning, active: model.multiExecOn,
                            badge: model.multiExecOn ? "\(model.multiExecTargets.count)" : nil,
-                           help: L("MultiExec: lo que escribes va a la vez a los paneles (⇧⌘M). Clic derecho en un panel → excluirlo")) { model.multiExecOn.toggle() }
+                           help: L("Escribir en varias pestañas a la vez (MultiExec, ⇧⌘M). Clic derecho en un panel para dejarlo fuera")) { model.multiExecOn.toggle() }
             }
             IconButton(icon: "stop.circle.fill", tint: t.bad,
                        help: L("Corta cualquier secuencia automática (Esc o Ctrl+C en el terminal, ⌘.)")) { model.core.abortEverywhere() }
@@ -421,11 +421,11 @@ struct TopBar: View {
             }
             if bar.isVisible(.espacios) {
                 IconButton(icon: "square.grid.2x2.fill",
-                           help: L("Espacios de trabajo: guarda y recupera un conjunto de pestañas")) { model.sheet = .workspaces }
+                           help: L("Guardar estas pestañas para abrirlas otro día")) { model.sheet = .workspaces }
             }
             if bar.isVisible(.exploradorSFTP) {
                 IconButton(icon: "sidebar.right", active: model.current?.sidePanel?.visible == true,
-                           help: L("Explorador SFTP al lado del terminal ssh: mismo equipo, usuario y saltos (⇧⌘B)")) { model.current.map(model.toggleSidePanel) }
+                           help: L("Ver y copiar archivos de este equipo (⇧⌘B)")) { model.current.map(model.toggleSidePanel) }
                     .disabled(!sftpOffered || model.showSplit)
             }
             if bar.isVisible(.mostrarSesiones) {

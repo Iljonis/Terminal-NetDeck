@@ -1,3 +1,9 @@
+## 2026-12-17 · Lo del primer día, a `main` (PR desde `windows/textos-primer-dia`)
+- Entran los tres trabajos de abajo del 16 y el 17: credenciales, asistente a ventana entera, textos y la demo en GitHub.
+  Comprobado: `./test.sh`, privacidad, formato y paridad en verde; demo del Mac 53 ✓ y la de Windows sin fallos.
+- **Siguiente paso:** publicar la 1.2.3 (skill `netdeck-publicar`; el tag y la Release, el autor).
+- **Sin confirmar:** que un usuario nuevo añada un equipo y guarde su contraseña sin ayuda.
+
 ## 2026-12-13 · desde el Mac · La actualización de la portable ya no borra archivos ajenos (rama `windows/arreglos-1-2-1`)
 
 - El script apartaba **todo** lo de la carpeta de la app (salvo `datos` y el marcador) y lo borraba: se perdía lo que se
@@ -5,6 +11,33 @@
 - Ahora sólo toca archivos de la app: los que trae la versión nueva y los que `NetDeck.files` (lo escribe
   `windows-release.yml` en el .zip) dice que trajo la anterior. Al fallar, sólo deshace lo que él mismo movió o copió.
 - `windows.yml` ejecuta además `PortableUpdateTests` (no están en la lista de `test.ps1`, que no se ha tocado).
+
+## 2026-12-17 · La misma demo en Windows y en Mac, las dos en GitHub (rama `windows/textos-primer-dia`)
+- `scripts/verificar-demo.ps1` pasa los casos de `tools/verificar_demo.sh` con los mismos nombres (job «probar-interfaz»,
+  artefacto `demo-windows`); `DemoWindows.swift` deja la app en cada pantalla. `.github/workflows/demo.yml` la del Mac.
+- Resultado: Mac 53 ✓; Windows 46 bien, 0 con fallos y 7 que no existen allí (portada ×4, explorador partido en dos
+  pestañas y selector de contraseñas ×2). Con eso quedan pasadas las pruebas de clics que faltaban en el Mac.
+- La demo encontró un fallo real: con muchas pestañas, la elegida podía quedar fuera de la vista. Arreglado.
+- La regla cambia: la demo se pasa en GitHub, nunca en el Mac del autor (CLAUDE.md / AGENTS.md).
+
+## 2026-12-16 · Textos para el primer día (rama `windows/textos-primer-dia`, sobre `windows/asistente-pantalla`)
+- Mac y Windows: paso «Cómo funciona» en el asistente, editor con lo avanzado plegado, salto como lista y textos de
+  contraseñas e iconos en lenguaje corriente. En Windows el botón de la llave conserva «Contraseñas y Llavero».
+- `probar-interfaz.ps1` recorre además toda la app en modo demo (barra de iconos, Ajustes, editor) para compararla con el Mac.
+- **Falta antes de fusionar:** las pruebas de clics de pestañas de la demo del Mac (fallaron por estar el Mac en uso).
+
+## 2026-12-16 · Asistente a ventana entera (rama `windows/asistente-pantalla`, sobre `windows/autopass-credencial`)
+- `AsistenteInicio` es su propia capa bajo la barra de título (ya no va en la tarjeta); con ella se esconden pestañas e
+  iconos, los atajos no hacen nada y el inicio (sesión o terminal local) espera a que se termine (`abrirInicio`).
+- La red es `probar-interfaz.ps1`: recorre el asistente, crea una sesión y comprueba que aparece la ventana normal.
+
+## 2026-12-16 · Credenciales: «Guardar» explica qué falta (rama `windows/autopass-credencial`, desde el Mac)
+- **Hecho:** banco de pruebas en GitHub (`windows/scripts/probar-interfaz.ps1`, job «probar-interfaz»; con `reutilizar`
+  no compila). Con él: una credencial nueva **sí se guarda** en el Administrador de credenciales y sigue al reabrir.
+- **Causa probable de «no se guarda»** (sin confirmar en el PC del compañero): sin «Repítela», «Guardar» quedaba apagado
+  sin explicación. Ahora el formulario dice qué falta y ofrece usar la recién creada como predeterminada.
+- **Ojo del banco:** con un globo de ayuda abierto, UI Automation no baja desde la ventana: hay que subir desde el control.
+- **Falta:** llevar el mensaje al Mac; asistente a ventana entera; textos «para tontos»; pasada de demo del Mac antes de fusionar.
 
 ## 2026-12-10 · Windows · Botones como en el Mac, arrastrar para ordenar y fuentes (rama `windows/arreglos-1-2-1`)
 

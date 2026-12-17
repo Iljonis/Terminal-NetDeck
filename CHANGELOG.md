@@ -10,6 +10,21 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Plainer texts for first-time users, on macOS and Windows: a “How it works” step in the setup assistant, advanced
+  session options folded away, and clearer password settings and toolbar hints.
+- Windows: the first-run assistant now takes the whole window instead of showing as a card over the terminal.
+- A credential form now says what is missing to save, and offers to use a new one as the default.
+
+### Fixed
+
+- Windows: with many tabs open, the selected one could stay out of sight on the right; the tab strip now scrolls to it.
+- Windows: the default credential was never typed because «Exact user» started out empty. It now starts with your
+  user name, as on the Mac, and Settings warns when it is missing.
+- Windows: the paste review showed only the first line the first time it opened, hiding the rest (dangerous commands
+  included). The session editor keeps its Save buttons in view.
+
 ## [1.2.2] - 2026-12-15
 
 ### Added

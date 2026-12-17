@@ -1,0 +1,43 @@
+# La demo de macOS (tools/verificar_demo.sh: capturas de cada pantalla y batería de pestañas) en un Mac de GitHub, para no
+# usar el del autor. La de Windows, con los mismos casos, es windows/scripts/verificar-demo.ps1 (job «probar-interfaz»
+# de windows-release.yml). Las capturas quedan en el artefacto «demo-mac».
+name: Demo macOS
+
+on:
+  push:
+    paths: ['Sources/**', 'Package.swift', 'Package.resolved', 'tools/**', '.github/workflows/demo.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  demo:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Xcode más reciente y castellano
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          defaults write -g AppleLanguages -array es en
+          swift --version
+      - name: Demo
+        run: tools/verificar_demo.sh build/qa
+      - name: Capturas e informes
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-mac
+          # (repo público: sólo capturas e informes; los .log pueden llevar rutas del runner)
+          path: |
+            build/qa
+            !build/qa/*.log
+          if-no-files-found: error
+          retention-days: 7

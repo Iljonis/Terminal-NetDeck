@@ -1,0 +1,325 @@
+﻿# La demo de Windows: los mismos casos, con los mismos nombres, que tools/verificar_demo.sh en el Mac. Abre la app con los
+# datos de ejemplo (tools/demo en una carpeta temporal), la deja en cada pantalla, comprueba lo que se puede comprobar y
+# guarda una captura por caso. Lo que Windows no tiene sale como «NO EXISTE», con el motivo: no se da por bueno.
+# Lo usa windows-release.yml (job «probar-interfaz»), sólo en un Windows desechable (usa el raton, el teclado y el
+# portapapeles).
+#
+# Uso: powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/scripts/verificar-demo.ps1 -Exe <NetDeckWindows.exe>
+#        -Demo tools/demo -Salida <carpeta> [-Solo explorador]
+param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [Parameter(Mandatory = $true)][string]$Demo,
+    [Parameter(Mandatory = $true)][string]$Salida,
+    [string]$Solo = ''
+)
+$ErrorActionPreference = 'Stop'
+if (!(Test-Path -LiteralPath $Exe)) { throw "No esta $Exe" }
+$Demo = (Resolve-Path -LiteralPath $Demo).Path
+New-Item -ItemType Directory -Force $Salida | Out-Null
+$Salida = (Resolve-Path -LiteralPath $Salida).Path
+. (Join-Path $PSScriptRoot 'interfaz-comun.ps1')
+$script:sinNumero = $true
+
+Add-Type -Namespace NetDeck -Name Raton -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, uint d, System.UIntPtr e);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void keybd_event(byte tecla, byte s, uint f, System.UIntPtr e);
+'@
+
+# sftp-server sin ssh ni red: el de Windows y, si no esta, el que trae Git
+$sftp = @("$env:WINDIR\System32\OpenSSH\sftp-server.exe", "$env:ProgramFiles\OpenSSH\sftp-server.exe",
+          "$env:ProgramFiles\Git\usr\lib\ssh\sftp-server.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+Write-Host "sftp-server: $(if ($sftp) { $sftp } else { 'NO HAY' })"
+
+# ---------- piezas ----------
+
+# (movimiento como entrada real, en coordenadas absolutas 0-65535: con SetCursorPos solo, WinUI no siempre se entera)
+function Mover([double]$x, [double]$y) {
+    $zona = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    [NetDeck.Raton]::mouse_event(0x8001, [int][Math]::Round($x * 65535 / ($zona.Width - 1)), [int][Math]::Round($y * 65535 / ($zona.Height - 1)), 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 80
+}
+function Boton-Raton([uint32]$que) { [NetDeck.Raton]::mouse_event($que, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+
+function Clic([double]$x, [double]$y, [switch]$Derecho) {
+    Mover $x $y
+    if ($Derecho) { Boton-Raton 0x0008; Boton-Raton 0x0010 } else { Boton-Raton 0x0002; Boton-Raton 0x0004 }
+    Start-Sleep -Milliseconds 700
+}
+
+function Arrastrar([double]$x1, [double]$y1, [double]$x2, [double]$y2, [switch]$ConAlt) {
+    Mover $x1 $y1
+    if ($ConAlt) { [NetDeck.Raton]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero) }
+    Boton-Raton 0x0002
+    foreach ($i in 1..12) { Mover ($x1 + ($x2 - $x1) * $i / 12) ($y1 + ($y2 - $y1) * $i / 12) }
+    Boton-Raton 0x0004
+    if ($ConAlt) { [NetDeck.Raton]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero) }
+    Start-Sleep -Milliseconds 700
+}
+
+function Centro($e) { $r = $e.Current.BoundingRectangle; return @(($r.X + $r.Width / 2), ($r.Y + $r.Height / 2)) }
+
+function Todo-Visible { return @(Todos ([System.Windows.Automation.Condition]::TrueCondition) | Where-Object { -not $_.Current.IsOffscreen }) }
+
+# Cuantos de los controles a la vista se llaman o se identifican como el patron
+function Contar([string]$patron) {
+    return @(Todo-Visible | Where-Object { $_.Current.AutomationId -like $patron -or $_.Current.Name -like $patron }).Count
+}
+
+function Esperar([string[]]$patrones, [int]$segundos = 12) {
+    $limite = (Get-Date).AddSeconds($segundos)
+    do {
+        $visibles = Todo-Visible
+        $faltan = @($patrones | Where-Object { $p = $_; -not ($visibles | Where-Object { $_.Current.AutomationId -like $p -or $_.Current.Name -like $p } | Select-Object -First 1) })
+        if (!$faltan.Count) { return @() }
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $limite)
+    return $faltan
+}
+
+function Elementos-Menu {
+    $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::MenuItem)
+    return @(Todos $c | Where-Object { -not $_.Current.IsOffscreen })
+}
+
+# Clic derecho en un control y comprueba que sale un menu (con la opcion, si se pide)
+function Probar-Menu($e, [string]$opcion = '') {
+    if (!$e) { Comprobar $false "$($script:caso): no esta donde hacer el clic derecho"; return }
+    $c = Centro $e
+    Clic $c[0] $c[1] -Derecho
+    $items = Elementos-Menu
+    Comprobar ($items.Count -ge 1) "$($script:caso): el clic derecho abre un menu ($($items.Count) opciones)"
+    if ($opcion) { Comprobar ([bool]($items | Where-Object { $_.Current.Name -like $opcion })) "$($script:caso): el menu tiene «$opcion»" }
+}
+
+# Las pestanas, de izquierda a derecha (los botones de la barra de arriba que se llaman como una pestana)
+function Pestanas {
+    $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    return @(Todos $c | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
+             Sort-Object { $_.Current.BoundingRectangle.X })
+}
+
+# La salida de ejemplo en el terminal y su resaltado, como las comprueba la demo del Mac
+function Comprobar-Muestra([string]$base) {
+    $texto = if (Test-Path "$base.txt.muestra") { Get-Content "$base.txt.muestra" -Raw -Encoding UTF8 } else { '' }
+    foreach ($t in 'GigabitEthernet0/0/0', 'file-fl.cfg', 'fi fl ffi ffl', 'configuraci') {
+        Comprobar ($texto.Contains($t)) "$($script:caso): el terminal muestra «$t»"
+    }
+    $salida = if (Test-Path "$base.resaltado.txt") { Get-Content "$base.resaltado.txt" -Raw -Encoding UTF8 } else { '' }
+    $color = { param($palabra)
+        foreach ($linea in $salida -split "`n") {
+            $m = [regex]::Match($linea, "((?:\x1b\[[0-9;]*m)+)$([regex]::Escape($palabra))(?![\w.])")
+            if ($m.Success) { return $m.Groups[1].Value }
+        }
+        return $null
+    }
+    $up = & $color 'up'; $down = & $color 'down'; $ip = & $color '192.0.2.11'
+    Comprobar ($up -and $down -and $up -ne $down) "$($script:caso): up y down resaltados y distintos"
+    Comprobar ([bool]$ip) "$($script:caso): la IP 192.0.2.11 resaltada"
+}
+
+function Preparar-Casa {
+    $casa = Join-Path $env:TEMP ('netdeck-demo-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+    New-Item -ItemType Directory -Force $casa | Out-Null
+    Copy-Item -Recurse -Force (Join-Path $Demo '*') $casa
+    # (carpeta de ejemplo del explorador, la misma que crea la demo del Mac)
+    $f = Join-Path $casa 'ficheros'
+    New-Item -ItemType Directory -Force "$f\backups", "$f\firmware" | Out-Null
+    foreach ($i in 1..30) { $n = '{0:00}' -f $i; Set-Content -Encoding Ascii "$f\sw-acceso-$n.cfg" "hostname sw-$n`n!" }
+    Set-Content -Encoding Ascii "$f\backups\core-01-2026-10-14.cfg" 'backup'
+    [IO.File]::WriteAllBytes("$f\firmware\ios-xe-17.12.bin", (New-Object byte[] (512 * 1024)))
+    return $casa
+}
+
+# ---------- un caso ----------
+
+function Caso {
+    param([string]$nombre, [string]$idioma, [string]$tema, [string]$accion, [string[]]$esperar = @(), [scriptblock]$pasos = $null,
+          [string]$filtro = '', [string]$ocultos = '', [string]$sub = '')
+    if ($Solo -and $nombre -notlike "*$Solo*") { return }
+    $script:caso = $nombre
+    Write-Host "---- $nombre"
+    $antes = $script:fallos.Count
+    $casa = Preparar-Casa
+    $base = Join-Path $casa 'captura'
+    $env:NETDECK_HOME = $casa
+    $env:NETDECK_DESKTOP_DEMO = '1'
+    $env:NETDECK_SNAPSHOT = $base
+    $env:NETDECK_SNAPSHOT_ACTION = $accion
+    $env:NETDECK_DEMO_TEMA = $tema
+    $env:NETDECK_DEMO_FILTRO = $filtro
+    $env:NETDECK_DEMO_OCULTOS = $ocultos
+    $env:NETDECK_SFTP_SERVER = $sftp
+    $env:NETDECK_SFTP_DIR = ((Join-Path $casa 'ficheros') + $(if ($sub) { "\$sub" })).Replace('\', '/')
+    try {
+        Abrir-App $idioma
+        Start-Sleep -Seconds 3
+        # (lo que escribe la app para comprobarlo, apartado antes de que la captura use el mismo nombre)
+        if (Test-Path "$base.txt") { Move-Item -Force "$base.txt" "$base.txt.muestra" }
+        if ($esperar.Count) {
+            $faltan = @(Esperar $esperar)
+            Comprobar (!$faltan.Count) "$($nombre): estan $($esperar -join ', ')$(if ($faltan.Count) { " (faltan: $($faltan -join ', '))" })"
+        }
+        if ($pasos) { & $pasos $base }
+        Guardar-Paso $nombre
+        $script:app.Refresh()
+        Comprobar (-not $script:app.HasExited) "$($nombre): la app sigue abierta"
+    } catch {
+        Guardar-Paso "$nombre-error"
+        Comprobar $false "$($nombre): $($_.Exception.Message)"
+    } finally {
+        Cerrar-App
+        if ($script:fallos.Count -gt $antes) {
+            Get-ChildItem $casa -Recurse -File -Filter 'error.log' -ErrorAction SilentlyContinue |
+                ForEach-Object { Copy-Item $_.FullName (Join-Path $Salida "$nombre-error.log") -Force }
+        }
+        Remove-Item -Recurse -Force $casa -ErrorAction SilentlyContinue
+    }
+    $script:resultados += [pscustomobject]@{ Caso = $nombre; Resultado = $(if ($script:fallos.Count -gt $antes) { 'FALLA' } else { 'BIEN' }); Nota = '' }
+}
+
+function No-Existe([string]$nombre, [string]$motivo) {
+    if ($Solo -and $nombre -notlike "*$Solo*") { return }
+    Write-Host "NO EXISTE  $($nombre): $motivo"
+    $script:resultados += [pscustomobject]@{ Caso = $nombre; Resultado = 'NO EXISTE'; Nota = $motivo }
+}
+
+$script:resultados = @()
+
+# ---------- pestanas: clic, cerrar y arrastrar (la bateria del Mac, en corto) ----------
+$bateria = {
+    $antes = Pestanas
+    Comprobar ($antes.Count -ge 6) "$($script:caso): se ven las pestanas ($($antes.Count))"
+    $tercera = $antes[2].Current.Name
+    $c = Centro $antes[2]; Clic $c[0] $c[1]
+    $x = Buscar 'CerrarPestana' 3
+    Comprobar ($x -and $x.Current.Name -eq "Cerrar «$tercera»") "$($script:caso): un clic elige la pestana «$tercera»"
+    $ahora = Pestanas
+    $a = Centro $ahora[1]; $b = Centro $ahora[4]
+    $movida = $ahora[1].Current.Name
+    Arrastrar $a[0] $a[1] $b[0] $b[1]
+    $orden = @(Pestanas | ForEach-Object { $_.Current.Name })
+    Comprobar ($orden[1] -ne $movida) "$($script:caso): arrastrar cambia el orden («$movida» ya no es la segunda)"
+    $cuantas = (Pestanas).Count
+    $x = Buscar 'CerrarPestana' 3
+    if ($x) { $p = Centro $x; Clic $p[0] $p[1] }
+    Comprobar ((Pestanas).Count -lt $cuantas) "$($script:caso): la cruz cierra la pestana"
+    $cuantas = (Pestanas).Count
+    Pulsar 'NuevaLocal'
+    Comprobar ((Pestanas).Count -gt $cuantas) "$($script:caso): el boton de terminal local abre otra pestana"
+}
+Caso 'pestanas-interaccion' 'es' 'neo-tokyo' 'pestañas:6' -pasos $bateria
+Caso 'pestanas-cristal' 'es' 'liquid-glass' 'pestañas:6' -pasos $bateria
+
+# ---------- los mismos casos que verificar_demo.sh, en su orden ----------
+$sinPortada = 'Windows no tiene la portada con conexion rapida (Welcome del Mac)'
+$muestra = { param($base) Comprobar-Muestra $base }
+No-Existe 'cristal-portada' $sinPortada
+No-Existe 'cristal-claro-portada' $sinPortada
+Caso 'cristal-terminal' 'es' 'liquid-glass' 'terminal' -pasos $muestra
+Caso 'cristal-claro-terminal' 'es' 'liquid-glass-claro' 'terminal' -pasos $muestra
+Caso 'cristal-pestanas' 'es' 'liquid-glass' 'pestañas:12' -esperar 'CerrarPestana'
+$menuNuevo = { Pulsar 'Nuevo'; Comprobar ((Contar '*SFTP*') -ge 1) "$($script:caso): el menu «+» se abre" }
+Caso 'cristal-nuevo' 'es' 'liquid-glass' 'nuevo' -pasos $menuNuevo
+Caso 'cristal-claro-nuevo' 'en' 'liquid-glass-claro' 'nuevo' -pasos $menuNuevo
+No-Existe 'portada' $sinPortada
+No-Existe 'portada-en' $sinPortada
+Caso 'terminal-mobaxterm' 'es' 'mobaxterm-net' 'terminal' -pasos $muestra
+Caso 'terminal-neo-tokyo' 'es' 'neo-tokyo' 'terminal' -pasos $muestra
+Caso 'terminal-papel' 'es' 'papel' 'terminal' -pasos $muestra
+Caso 'terminal-bloque' 'es' 'neo-tokyo' 'terminal' -pasos {
+    param($base)
+    $pantalla = Buscar 'PantallaTerminal'
+    $celda = (Get-Content "$base.celda.txt" -Raw).Trim().Split(' ') | ForEach-Object { [double]::Parse($_, [Globalization.CultureInfo]::InvariantCulture) }
+    $r = $pantalla.Current.BoundingRectangle
+    # (de la fila 1, columna 23, a la fila 4, columna 35: la columna de las IP, como BLOQUE=1,23,4,35 en el Mac)
+    Set-Clipboard ' '
+    Arrastrar ($r.X + 23.2 * $celda[0]) ($r.Y + 1.5 * $celda[1]) ($r.X + 35.6 * $celda[0]) ($r.Y + 4.5 * $celda[1]) -ConAlt
+    $copiado = @((Get-Clipboard -Raw) -split "`r?`n" | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ }) -join '|'
+    Comprobar ($copiado -eq 'IP-Address|192.0.2.11|198.51.100.1|203.0.113.5') "$($script:caso): Alt + arrastrar copia la columna de las IP («$copiado»)"
+}
+Caso 'filtro-lcd' 'es' 'neo-tokyo' 'terminal' -filtro 'lcd' -pasos $muestra
+Caso 'filtro-crt' 'es' 'neo-tokyo' 'terminal' -filtro 'crt' -pasos $muestra
+Caso 'pestanas' 'es' 'neo-tokyo' 'pestañas:12' -esperar 'CerrarPestana'
+$filas = 'SFTP_Fila_sw-acceso-01.cfg'
+Caso 'explorador' 'es' 'mobaxterm-net' 'explorador' -esperar $filas
+No-Existe 'explorador-vista' 'en Windows el explorador es una ventana aparte: no se parte en dos pestanas SFTP'
+Caso 'explorador-md5' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
+    Probar-Menu (Buscar $filas) '*MD5*'
+    $md5 = Elementos-Menu | Where-Object { $_.Current.Name -like '*MD5*' } | Select-Object -First 1
+    if ($md5) { $md5.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    Comprobar (!@(Esperar '*MD5*sw-acceso-01.cfg*').Count) "$($script:caso): sale el MD5 del archivo"
+}
+Caso 'explorador-local' 'es' 'neo-tokyo' 'explorador' -esperar $filas
+# (en Windows el panel de al lado espera a que entre la conexion: «Conectar ya» lo abre sin esperar)
+Caso 'panel-sftp' 'es' 'neo-tokyo' 'panel-sftp' -esperar 'SFTP_ConectarYa' -pasos {
+    Pulsar 'SFTP_ConectarYa'
+    Comprobar (!@(Esperar $filas).Count) "$($script:caso): salen los archivos"
+}
+Caso 'macros' 'es' 'neo-tokyo' 'macros' -esperar 'Macros_Guardar', 'Macros_Reproducir'
+Caso 'macros-en' 'en' 'neo-tokyo' 'macros' -esperar 'Macros_Guardar', 'Macros_Reproducir'
+Caso 'tuneles' 'es' 'neo-tokyo' 'tuneles' -esperar 'Tuneles_Nuevo'
+$espacios = {
+    $caja = Buscar 'Espacios_Nombre'
+    $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('demo')
+    Pulsar 'Espacios_Guardar'
+    # (lo dice la barra de estado; buscar «demo» en toda la ventana daria con el «PS-DEMO>» del terminal)
+    Start-Sleep -Seconds 1
+    $estado = Buscar 'EstadoTerminal' 3
+    Comprobar ($estado -and $estado.Current.Name -match 'demo') "$($script:caso): el espacio queda guardado («$($estado.Current.Name)»)"
+}
+Caso 'espacios' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
+Caso 'espacios-en' 'en' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
+Caso 'sesion-nueva' 'es' 'neo-tokyo' 'sesion-nueva' -esperar 'Editor_Guardar', 'Editor_MasOpciones'
+Caso 'ajustes-general' 'en' 'neo-tokyo' 'settings:general' -esperar 'Barra_NuevaLocal'
+Caso 'barra-reducida' 'es' 'neo-tokyo' 'pestañas:12' -ocultos 'Macros,Tuneles,DividirTerminal,Llavero,MultiExec,Espacios' -pasos {
+    Comprobar ((Contar 'Macros') -eq 0 -and (Contar 'Llavero') -eq 0) "$($script:caso): los iconos ocultos no salen"
+}
+Caso 'barra-minima-en' 'en' 'neo-tokyo' 'nuevo' -ocultos 'NuevaLocal,PegarSeguro,Macros,Tuneles,DividirTerminal,Llavero,MultiExec,BuscarTerminal,Espacios,ExploradorSFTP,MostrarSesiones' -esperar 'Nuevo', 'Ajustes' -pasos {
+    Comprobar ((Contar 'PegarSeguro') -eq 0 -and (Contar 'NuevaLocal') -eq 0) "$($script:caso): solo quedan «+» y Ajustes"
+}
+Caso 'ajustes-contrasenas' 'es' 'neo-tokyo' 'settings:contraseñas' -esperar 'Contrasenas_Nueva'
+Caso 'ajustes-credencial' 'es' 'neo-tokyo' 'settings:credencial' -esperar 'Llavero_Nombre', 'Llavero_Guardar'
+No-Existe 'password-selector' 'Windows solo tiene el boton «Escribir «…»» de la barra de estado: no hay selector'
+No-Existe 'password-selector-en' 'Windows no tiene el selector de contrasenas'
+Caso 'credencial-bloqueada' 'es' 'neo-tokyo' 'credencial-bloqueada' -esperar 'Llavero_Desbloquear'
+Caso 'credencial-bloqueada-en' 'en' 'papel' 'credencial-bloqueada' -esperar 'Llavero_Desbloquear'
+Caso 'ajustes-terminal' 'es' 'neo-tokyo' 'settings:terminal' -esperar 'Ajustes_Historial'
+Caso 'ajustes-pegar' 'en' 'papel' 'settings:terminal:pegar' -esperar 'Ajustes_Historial'
+$pegado = {
+    $caja = Buscar 'PegarSeguro_Texto'
+    $valor = if ($caja) { $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { '' }
+    Comprobar ($valor.Contains('interface GigabitEthernet0/0/1') -and $valor.Contains('reload')) "$($script:caso): se ven las cinco lineas, con «reload»"
+}
+Caso 'pegar-revision' 'es' 'neo-tokyo' 'pegar' -esperar 'PegarSeguro_Texto' -pasos $pegado
+Caso 'pegar-revision-en' 'en' 'papel' 'pegar' -esperar 'PegarSeguro_Texto' -pasos $pegado
+Caso 'ajustes-temas' 'es' 'neo-tokyo' 'settings:temas' -esperar 'Tema_neo-tokyo'
+Caso 'ajustes-resaltado' 'es' 'neo-tokyo' 'settings:resaltado' -esperar 'Ajustes_Resaltado'
+Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Ajustes_EditarBotones'
+Caso 'asistente' 'es' 'neo-tokyo' 'setup:0' -esperar 'Asistente_Paso', 'Asistente_OmitirTodo'
+Caso 'buscar-registros' 'es' 'neo-tokyo' 'buscar-registros' -esperar 'BuscarRegistros_Consulta', '*core-01*'
+Caso 'buscar-registros-en' 'en' 'papel' 'buscar-registros:aa:bb:cc:dd:ee:ff' -esperar 'BuscarRegistros_Consulta'
+Caso 'menu-archivo' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos { Probar-Menu (Buscar $filas) '*MD5*' }
+Caso 'menu-fila-cortada' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
+    $ultima = Todo-Visible | Where-Object { $_.Current.AutomationId -like 'SFTP_Fila_sw-*' } |
+        Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -Last 1
+    Probar-Menu $ultima
+}
+Caso 'menu-fondo-lista' 'es' 'neo-tokyo' 'explorador' -sub 'firmware' -esperar 'SFTP_Fila_ios-xe-17.12.bin' -pasos {
+    $r = (Buscar 'SFTP_Fila_ios-xe-17.12.bin').Current.BoundingRectangle
+    Clic ($r.X + 60) ($r.Y + $r.Height + 120) -Derecho
+    $items = Elementos-Menu
+    Comprobar ($items.Count -ge 1 -and -not ($items | Where-Object { $_.Current.Name -like '*MD5*' })) "$($script:caso): sale el menu del fondo ($($items.Count) opciones)"
+}
+Caso 'menu-pestana' 'es' 'neo-tokyo' 'pestañas:3' -pasos { Probar-Menu (Pestanas | Select-Object -Index 1) }
+Caso 'menu-sesion' 'es' 'neo-tokyo' 'nuevo' -esperar 'Sesion_bastion' -pasos { Probar-Menu (Buscar 'Sesion_bastion') }
+
+# ---------- resumen ----------
+$tabla = @('| Caso | Resultado | Nota |', '|---|---|---|') + @($script:resultados | ForEach-Object { "| $($_.Caso) | $($_.Resultado) | $($_.Nota) |" })
+$tabla | Set-Content -Encoding UTF8 (Join-Path $Salida 'resumen.md')
+$bien = @($script:resultados | Where-Object Resultado -eq 'BIEN').Count
+$mal = @($script:resultados | Where-Object Resultado -eq 'FALLA').Count
+$no = @($script:resultados | Where-Object Resultado -eq 'NO EXISTE').Count
+Write-Host "Demo Windows: $bien bien, $mal con fallos, $no que no existen en Windows"
+if ($env:GITHUB_STEP_SUMMARY) { @("## Demo Windows: $bien bien, $mal con fallos, $no que no existen", '') + $tabla | Add-Content -Encoding UTF8 $env:GITHUB_STEP_SUMMARY }
+if ($mal) { Write-Host "Fallos: $($script:fallos -join '; ')"; exit 1 }
+exit 0

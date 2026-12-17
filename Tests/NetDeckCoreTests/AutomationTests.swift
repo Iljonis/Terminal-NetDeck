@@ -589,3 +589,40 @@ import Testing
         #expect(t.candidate == nil)
     }
 }
+
+@Suite struct DefaultCredentialTests {
+    // (en Windows nacía vacío y la predeterminada no se escribía nunca; los ajustes ya guardaron ese vacío)
+    @Test func elUsuarioNaceRellenoYSoloSeRespetaVacioConPredeterminadaElegida() {
+        #expect(DefaultCredential.initialUser(saved: nil, name: "") == AppPaths.userName)
+        #expect(DefaultCredential.initialUser(saved: "", name: "") == AppPaths.userName)
+        #expect(DefaultCredential.initialUser(saved: "", name: "AD") == "")
+        #expect(DefaultCredential.initialUser(saved: "tu.usuario", name: "") == "tu.usuario")
+    }
+}
+
+@Suite struct CredentialFormStateTests {
+    private func estado(_ target: CredentialRef, _ password: String = "", _ repeated: String = "",
+                        original: CredentialRef? = nil) -> CredentialValidation.FormState {
+        CredentialValidation.formState(original: original, target: target, password: password, repeated: repeated)
+    }
+
+    @Test func unaNuevaSoloSeGuardaCompletaYSiNoDiceQueFalta() {
+        let red = CredentialRef.named("Red")
+        #expect(estado(.named(""), "a", "a") == .missing(L("Para guardar, ponle un nombre.")))
+        #expect(estado(.device("", "core-01"), "a", "a") == .missing(L("Para guardar, rellena el usuario y el equipo.")))
+        #expect(estado(.device("tu.usuario", ""), "a", "a") == .missing(L("Para guardar, rellena el usuario y el equipo.")))
+        #expect(estado(red) == .missing(L("Para guardar, escribe la contraseña.")))
+        #expect(estado(red, "", "a") == .missing(L("Para guardar, escribe la contraseña.")))
+        #expect(estado(red, "a") == .missing(L("Para guardar, repite la contraseña en la segunda caja.")))
+        #expect(estado(red, "a", "b") == .missing(L("Las dos contraseñas no coinciden.")))
+        #expect(estado(red, "a", "a") == .ready)
+    }
+
+    @Test func unaGuardadaSinTocarNoSeGuardaNiSeRegaña() {
+        let red = CredentialRef.named("Red")
+        #expect(estado(red, original: red) == .unchanged)
+        #expect(estado(.named("Red 2"), original: red) == .ready)                     // (renombrar)
+        #expect(estado(red, "nueva", "nueva", original: red) == .ready)               // (cambiarla)
+        #expect(estado(red, "nueva", original: red) == .missing(L("Para guardar, repite la contraseña en la segunda caja.")))
+    }
+}

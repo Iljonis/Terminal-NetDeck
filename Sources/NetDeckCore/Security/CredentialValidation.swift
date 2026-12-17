@@ -25,6 +25,31 @@ public enum CredentialValidation {
         }
     }
 
+    /// Cómo está el formulario de una credencial. «Guardar» sólo con `ready`; `missing` es lo que hay que decir a la vista
+    /// (un botón apagado sin explicación parece un fallo); `unchanged`, una ya guardada que no se ha tocado.
+    public enum FormState: Equatable, Sendable {
+        case ready, unchanged
+        case missing(String)
+    }
+
+    /// `original`: la que se está editando, o nil si es nueva.
+    public static func formState(original: CredentialRef?, target: CredentialRef, password: String,
+                                 repeated: String) -> FormState {
+        if target.service == .device, target.account.hasPrefix("@") || target.account.hasSuffix("@") {
+            return .missing(L("Para guardar, rellena el usuario y el equipo."))
+        }
+        if target.account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .missing(L("Para guardar, ponle un nombre."))
+        }
+        do { try validateReference(target) } catch { return .missing(error.localizedDescription) }
+        if password.isEmpty {
+            if original == nil || !repeated.isEmpty { return .missing(L("Para guardar, escribe la contraseña.")) }
+            return original == target ? .unchanged : .ready
+        }
+        if repeated.isEmpty { return .missing(L("Para guardar, repite la contraseña en la segunda caja.")) }
+        return password == repeated ? .ready : .missing(L("Las dos contraseñas no coinciden."))
+    }
+
     public static func validate(_ password: String, for ref: CredentialRef) throws {
         try validateReference(ref)
         // (sin trim: los espacios, símbolos y Unicode de una contraseña forman parte de ella)

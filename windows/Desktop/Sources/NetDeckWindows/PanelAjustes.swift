@@ -95,6 +95,18 @@ struct AjustesTerminal: Equatable {
         return a
     }
 
+    /// Los de serie, para la demo (nunca los tuyos), con el tema, el filtro y los iconos ocultos que pida cada caso.
+    static func demo() -> AjustesTerminal {
+        var a = AjustesTerminal()
+        let env = ProcessInfo.processInfo.environment
+        if let tema = env["NETDECK_DEMO_TEMA"], !tema.isEmpty { a.temaTerminal = tema }
+        if let filtro = env["NETDECK_DEMO_FILTRO"], !filtro.isEmpty { a.filtro = filtro }
+        if let ocultos = env["NETDECK_DEMO_OCULTOS"], !ocultos.isEmpty {
+            a.barra = ToolbarLayout(stored: ocultos.split(separator: ",").map(String.init))
+        }
+        return a
+    }
+
     static func cargar(_ defaults: UserDefaults = .standard) -> AjustesTerminal {
         var a = AjustesTerminal()
         func bool(_ clave: String, _ porDefecto: Bool) -> Bool { defaults.object(forKey: clave) as? Bool ?? porDefecto }
@@ -131,7 +143,8 @@ struct AjustesTerminal: Equatable {
         a.ofrecerGuardar = bool("offerSaveTyped", true)
         a.modoClaveEquipo = defaults.string(forKey: "devicePasswordMode").flatMap(PasswordAutomation.Mode.init(rawValue:)) ?? .suggest
         a.clavePorDefecto = defaults.string(forKey: "defaultCredentialName") ?? ""
-        a.usuarioClavePorDefecto = defaults.string(forKey: "defaultCredentialUser") ?? ""
+        a.usuarioClavePorDefecto = DefaultCredential.initialUser(saved: defaults.string(forKey: "defaultCredentialUser"),
+                                                                 name: a.clavePorDefecto)
         a.grabarSesiones = bool("logEnabled", true)
         if ProcessInfo.processInfo.environment["NETDECK_DESKTOP_DEMO"] != "1" {
             a.carpetaRegistros = defaults.string(forKey: "logPath") ?? a.carpetaRegistros
@@ -627,12 +640,12 @@ final class PanelAjustes {
                  boton(L("Gestionar contrase\u{00F1}as\u{2026}"), id: "Ajustes_GestionarContrasenas") { [weak self] in
                      self?.onManagePasswords?()
                  }),
-        ], pie: L("Se guardan s\u{00F3}lo en el Administrador de credenciales de Windows. El\u{00ED}gelas por su nombre en sesiones, grupos, botones y listas."),
+        ], pie: L("Guarda aquí una contraseña con un nombre (por ejemplo, «Red») y elígela en los equipos que la usen. Si cambia, la cambias sólo aquí."),
            en: f)
-        let modos: [(PasswordAutomation.Mode, String)] = [(.autoType, L("Escribirla sola")), (.suggest, L("Sugerirla (un clic)")),
-                                                         (.off, L("Nada"))]
+        let modos: [(PasswordAutomation.Mode, String)] = [(.autoType, L("Ponerla sola")), (.suggest, L("Preguntarme antes (sale un botón)")),
+                                                         (.off, L("No hacer nada"))]
         apartado(L("Al conectar"), [
-            interruptor(L("Escribir sola la contraseña al abrir una sesión"), settings.contrasenaAutomatica,
+            interruptor(L("Poner mi contraseña guardada al conectar"), settings.contrasenaAutomatica,
                         id: "Contrasenas_Automatica") { $0.contrasenaAutomatica = $1 },
             interruptor(L("Ofrecer guardar la que escribo yo"), settings.ofrecerGuardar,
                         id: "Contrasenas_OfrecerGuardar") { $0.ofrecerGuardar = $1 },
@@ -641,13 +654,13 @@ final class PanelAjustes {
             }),
         ], pie: L("Sólo la del mismo usuario que piden. Los códigos de un solo uso, siempre a mano."), en: f)
         let disponibles = credencialesConNombre?() ?? []
-        var opciones = [("", L("Ninguna (preguntar)"))] + disponibles.map { ($0, "🔑 \($0)") }
+        var opciones = [("", L("Ninguna (preguntarme)"))] + disponibles.map { ($0, "🔑 \($0)") }
         let actual = settings.clavePorDefecto
         if !actual.isEmpty, !disponibles.contains(actual) {
             opciones.append((actual, L("\(actual) (no está en el Llavero)")))
         }
         var filas: [FrameworkElement] = [
-            fila(L("Credencial predeterminada"), selector(opciones, actual) { [weak self] ajustes, valor in
+            fila(L("Contraseña para los equipos que no tengan una propia"), selector(opciones, actual) { [weak self] ajustes, valor in
                 ajustes.clavePorDefecto = valor
                 self?.reconstruirContrasenas()
             }),
@@ -658,17 +671,23 @@ final class PanelAjustes {
             usuario.text = settings.usuarioClavePorDefecto
             usuario.placeholderText = L("tu.usuario")
             usuario.minWidth = 240
+            let falta = texto(L("Indica el usuario para activar la credencial predeterminada."), tamano: 11)
+            falta.foreground = estilo.aviso
+            let sinUsuario = { (u: String) in u.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            falta.visibility = sinUsuario(usuario.text) ? .visible : .collapsed
             usuario.textChanged.addHandler { [weak self] origen, _ in
                 guard let campo = origen as? TextBox else { return }
+                falta.visibility = sinUsuario(campo.text) ? .visible : .collapsed
                 self?.cambiar { $0.usuarioClavePorDefecto = campo.text }
             }
-            filas.append(fila(L("Usuario exacto"), usuario))
+            filas.append(fila(L("Usuario, tal cual lo pide el equipo"), usuario))
+            filas.append(falta)
             let editar = boton(L("Editar credencial…"), id: "Contrasenas_Editar") { [weak self] in self?.onEditarCredencial?(actual) }
             editar.isEnabled = disponibles.contains(actual)
             filas.append(editar)
         }
         apartado(L("Por defecto"), filas,
-                 pie: L("Se usa si el equipo no tiene otra asignada y pide exactamente ese usuario. Las sesiones guardadas usan su propia asignación."), en: f)
+                 pie: L("Sólo se usa cuando el equipo pide ese mismo usuario. Si has elegido otra en una sesión, manda la de la sesión."), en: f)
     }
 
     private func reconstruirContrasenas() {

@@ -11,6 +11,8 @@ final class PanelEditorSesion {
     var onElegirClave: (() -> URL?)?
 
     private let form = StackPanel()
+    /// Los botones (y el fallo al guardar), siempre a la vista: fuera de lo que se desplaza, como en el Mac.
+    private let pie = StackPanel()
     private let name = TextBox()
     private let group = TextBox()
     private let summary = TextBox()
@@ -18,7 +20,7 @@ final class PanelEditorSesion {
     private let host = TextBox()
     private let user = TextBox()
     private let port = TextBox()
-    private let jump = TextBox()
+    private let jump = ComboBox()
     private let key = TextBox()
     private let legacy = CheckBox()
     private let credential = ComboBox()
@@ -53,6 +55,12 @@ final class PanelEditorSesion {
     private var loading = false
     private let tipos = SessionProfile.Transport.allCases
     private var credenciales: [String] = []
+    private var valoresSalto = [""]
+    /// «Más opciones»: plegadas salvo que la sesión ya use alguna.
+    private var masOpciones = false
+    private var tipoVisible = SessionProfile.Transport.ssh
+    private let desplegar = Button()
+    private var desplegarTexto: TextBlock?
     private var temas: [String] = []
     private var lineas: [Int] = []
     private var puertos: [String] = []
@@ -63,8 +71,25 @@ final class PanelEditorSesion {
         form.maxWidth = 660
         form.padding = Thickness(left: 20, top: 12, right: 20, bottom: 20)
         for panel in [conexion, saltos, ssh, passwords, serie, perfil, extra] { panel.spacing = 6 }
-        view.content = form
-        view.verticalScrollBarVisibility = .auto
+        let cuerpo = ScrollViewer()
+        cuerpo.content = form
+        cuerpo.verticalScrollBarVisibility = .auto
+        cuerpo.horizontalScrollBarVisibility = .disabled
+        pie.spacing = 6
+        pie.maxWidth = 660
+        pie.padding = Thickness(left: 20, top: 10, right: 20, bottom: 4)
+        let marco = Grid()
+        for unidad in [GridUnitType.star, .auto] {
+            let fila = RowDefinition()
+            fila.height = GridLength(value: 1, gridUnitType: unidad)
+            marco.rowDefinitions.append(fila)
+        }
+        Grid.setRow(pie, Int32(1))
+        marco.children.append(cuerpo)
+        marco.children.append(pie)
+        view.content = marco
+        // (sin desplazamiento propio: así `marco` mide lo que la tarjeta y sólo se desplaza el formulario)
+        view.verticalScrollBarVisibility = .disabled
         view.horizontalScrollBarVisibility = .disabled
         view.visibility = .collapsed
         // El TextBox no acepta el foco hasta tener tamaño; además el menú «+» lo devuelve al botón al cerrarse.
@@ -76,6 +101,11 @@ final class PanelEditorSesion {
             }
         }
         kind.selectionChanged.addHandler { [weak self] _, _ in self?.kindChanged() }
+        desplegar.click.addHandler { [weak self] _, _ in
+            guard let self else { return }
+            masOpciones.toggle()
+            visibilidad(tipoVisible)
+        }
         serialPorts.selectionChanged.addHandler { [weak self] _, _ in
             guard let self, !loading, puertos.indices.contains(Int(serialPorts.selectedIndex)) else { return }
             serialDevice.text = puertos[Int(serialPorts.selectedIndex)]
@@ -95,11 +125,14 @@ final class PanelEditorSesion {
         draft = session
         self.original = original
         otrosAlias = Set(disponiblesSaltos.map { $0.lowercased() })
-        for panel in [form, conexion, saltos, ssh, passwords, serie, perfil, extra] { panel.children.clear() }
+        for panel in [form, pie, conexion, saltos, ssh, passwords, serie, perfil, extra] { panel.children.clear() }
 
         func seccion(_ titulo: String, en panel: StackPanel) {
             panel.children.append(EstiloMac.letra(titulo, tamano: 10, peso: 700, color: estilo.acento2))
         }
+        let queEs = EstiloMac.letra(L("Una sesión es un equipo guardado: con un clic entras en él."), tamano: 12, color: estilo.apagado)
+        queEs.textWrapping = .wrap
+        form.children.append(queEs)
         seccion(L("SESIÓN"), en: form)
         campo(L("Nombre"), name, en: form)
         campo(L("Grupo"), group, en: form)
@@ -107,18 +140,25 @@ final class PanelEditorSesion {
         seccion(L("CONEXIÓN"), en: form)
         cambiarOpciones(kind, tipos.map(\.label), indice: tipos.firstIndex(of: session.kind) ?? 0)
         campo(L("Tipo"), kind, en: form)
-        campo(L("Equipo (nombre o IP)"), host, en: conexion)
-        campo(L("Usuario"), user, en: conexion)
-        campo(L("Puerto"), port, en: conexion)
-        let ayudaSalto = disponiblesSaltos.isEmpty ? L("Directo") : disponiblesSaltos.joined(separator: ", ")
-        jump.placeholderText = L("Directo")
-        ToolTipService.setToolTip(jump, ayudaSalto)
-        campo(L("Saltar por"), jump, en: saltos)
+        host.placeholderText = "192.0.2.10"
+        campo(L("IP o nombre del equipo"), host, en: conexion)
+        campo(L("Tu usuario en ese equipo (vacío: \(AppPaths.userName))"), user, en: conexion)
+        campo(L("Puerto (vacío: el normal)"), port, en: conexion)
+        // (como en el Mac: «voy directo» o una de las sesiones; un salto escrito a mano en el archivo se conserva)
+        valoresSalto = [""] + disponiblesSaltos
+        if !valoresSalto.contains(session.jump) { valoresSalto.append(session.jump) }
+        cambiarOpciones(jump, [L("No, voy directo")] + valoresSalto.dropFirst(),
+                        indice: valoresSalto.firstIndex(of: session.jump) ?? 0)
+        campo(L("¿Hay que pasar por otro equipo para llegar?"), jump, en: saltos)
+        let ayudaSalto = EstiloMac.letra(L("Elige el equipo intermedio (bastión). Tiene que estar guardado como sesión. La app pasa por él sola."),
+                                         tamano: 11, color: estilo.apagado)
+        ayudaSalto.textWrapping = .wrap
+        saltos.children.append(ayudaSalto)
         let filaClave = StackPanel()
         filaClave.orientation = .horizontal
         filaClave.spacing = 8
         key.minWidth = 350
-        key.header = L("Clave privada")
+        key.header = L("Clave SSH (sólo si te han dado un archivo de clave)")
         filaClave.children.append(key)
         let buscar = boton(L("Elegir…"), estilo: estilo) { [weak self] in
             guard let self, let archivo = onElegirClave?() else { return }
@@ -127,14 +167,14 @@ final class PanelEditorSesion {
         buscar.verticalAlignment = .bottom
         filaClave.children.append(buscar)
         ssh.children.append(filaClave)
-        legacy.content = L("Equipo antiguo (algoritmos ssh viejos)")
+        legacy.content = L("Equipo antiguo: márcalo si al conectar sale un error de «no matching…»")
         legacy.isChecked = session.legacy
         ssh.children.append(legacy)
 
-        seccion(L("CONTRASEÑA (LLAVERO)"), en: passwords)
+        seccion(L("CONTRASEÑA DE ESTE EQUIPO"), en: passwords)
         credenciales = ["", "-"] + disponibles.filter { !$0.isEmpty && $0 != "-" }
         if !credenciales.contains(session.credential) { credenciales.append(session.credential) }
-        cambiarOpciones(credential, [L("Heredar"), L("Ninguna (sin la del grupo)")] + credenciales.dropFirst(2),
+        cambiarOpciones(credential, [L("La del grupo o la propia de este equipo"), L("Ninguna del grupo")] + credenciales.dropFirst(2),
                          indice: credenciales.firstIndex(of: session.credential) ?? 0)
         campo(L("Contraseña"), credential, en: passwords)
 
@@ -185,12 +225,19 @@ final class PanelEditorSesion {
         campo(L("Retroceso"), retroceso, en: perfil)
         campo(L("Prompt (regex)"), prompt, en: perfil)
 
-        for panel in [conexion, saltos, ssh, serie, passwords, extra, perfil] { form.children.append(panel) }
+        masOpciones = !session.extra.isEmpty || session.terminal != TerminalProfile()
+        for panel in [conexion, saltos, ssh, serie, passwords] { form.children.append(panel) }
+        desplegarTexto = EstiloMac.letra("", tamano: 12, peso: 500, color: estilo.texto)     // (el texto, en `visibilidad`)
+        desplegar.content = desplegarTexto
+        desplegar.background = estilo.panel
+        AutomationProperties.setAutomationId(desplegar, "Editor_MasOpciones")
+        form.children.append(desplegar)
+        for panel in [extra, perfil] { form.children.append(panel) }
         seccion(L("NOTAS"), en: form)
         form.children.append(notas)
         error.text = ""
         error.foreground = estilo.mal
-        form.children.append(error)
+        pie.children.append(error)
 
         let acciones = StackPanel()
         acciones.orientation = .horizontal
@@ -198,12 +245,14 @@ final class PanelEditorSesion {
         acciones.spacing = 8
         acciones.children.append(boton(L("Cancelar"), estilo: estilo) { [weak self] in self?.onCancel?() })
         acciones.children.append(boton(L("Conectar"), estilo: estilo) { [weak self] in self?.conectar(guardar: false) })
-        acciones.children.append(boton(L("Guardar"), estilo: estilo) { [weak self] in
+        let guardar = boton(L("Guardar"), estilo: estilo) { [weak self] in
             guard let self, let session = leer() else { return }
             _ = onSave?(session, self.original)
-        })
+        }
+        AutomationProperties.setAutomationId(guardar, "Editor_Guardar")
+        acciones.children.append(guardar)
         acciones.children.append(boton(L("Guardar y conectar"), estilo: estilo) { [weak self] in self?.conectar(guardar: true) })
-        form.children.append(acciones)
+        pie.children.append(acciones)
 
         name.text = session.displayName
         name.placeholderText = L("core-01 o Core 01 Madrid")
@@ -213,7 +262,6 @@ final class PanelEditorSesion {
         user.text = session.user
         port.text = session.port
         summary.text = session.summary
-        jump.text = session.jump
         key.text = session.keyFile
         serialDevice.text = session.serial.device
         fuente.text = session.terminal.fontFamily
@@ -266,10 +314,13 @@ final class PanelEditorSesion {
         saltos.visibility = tipo.isNetwork && tipo != .ftp ? .visible : .collapsed
         let usaSSH = tipo == .ssh || tipo == .sftp
         ssh.visibility = usaSSH ? .visible : .collapsed
-        extra.visibility = usaSSH ? .visible : .collapsed
+        tipoVisible = tipo
+        desplegar.visibility = [.sftp, .ftp].contains(tipo) && !usaSSH ? .collapsed : .visible
+        extra.visibility = usaSSH && masOpciones ? .visible : .collapsed
+        desplegarTexto?.text = masOpciones ? L("Ocultar las opciones de más") : L("Más opciones (no hace falta tocarlas)")
         passwords.visibility = [.ssh, .telnet, .sftp].contains(tipo) ? .visible : .collapsed
         serie.visibility = tipo == .serial ? .visible : .collapsed
-        perfil.visibility = [.sftp, .ftp].contains(tipo) ? .collapsed : .visible
+        perfil.visibility = ![.sftp, .ftp].contains(tipo) && masOpciones ? .visible : .collapsed
     }
 
     private func conectar(guardar: Bool) {
@@ -291,7 +342,7 @@ final class PanelEditorSesion {
         s.host = texto(host)
         s.user = texto(user)
         s.port = texto(port)
-        s.jump = texto(jump)
+        s.jump = valoresSalto[max(0, Int(jump.selectedIndex))]
         s.keyFile = texto(key)
         s.legacy = legacy.isChecked == true
         s.credential = credenciales[max(0, Int(credential.selectedIndex))]
