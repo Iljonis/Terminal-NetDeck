@@ -12,7 +12,7 @@ or Spanish.
 [![Download for macOS](https://img.shields.io/badge/macOS-Terminal--NetDeck.dmg-ff2e88?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 [![Download for Windows](https://img.shields.io/badge/Windows-Setup.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-Current version: **[v1.2.2](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.2)** · macOS 15 or later
+Current version: **[v1.2.3](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.3)** · macOS 15 or later
 (Apple silicon) · Windows 10 (2004) and Windows 11 x64 · open source (MIT)
 
 [![Latest release](https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?label=version&color=ff2e88)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
@@ -60,12 +60,22 @@ scripting language: macros, buttons and device lists cover that ground.
 2. Allow it once (it isn't notarized): `sudo xattr -cr "/Applications/Terminal NetDeck.app"`.
 3. Open it: the setup assistant configures sessions, theme, font, passwords and highlighting.
 
-**On Windows 10/11:** download `Terminal-NetDeck-1.2.2-Setup.exe` from the same
+**On Windows 10/11:** download `Terminal-NetDeck-1.2.3-Setup.exe` from the same
 [page](https://github.com/Iljonis/Terminal-NetDeck/releases/latest) and run it. There's also an `.msi` and a portable
 `.zip` (no install, no administrator rights); all three carry everything they need. Details in [Windows](#windows).
 
 Rather build it? `git clone https://github.com/Iljonis/Terminal-NetDeck.git && cd Terminal-NetDeck && ./install.sh`
 (macOS 15.6+ and Swift 6.2). Full details in [Installation](#installation--first-run-on-macos-15-sequoia).
+
+## New in 1.2.3
+
+- **Easier the first time** (Mac and Windows): the setup assistant explains how the app works, the session editor folds
+  away advanced options and password settings read in plain language.
+- **Passwords:** the form says what is missing before you can save and offers to use a new one as the default. On
+  Windows, the default password is now actually typed.
+- **Full-window setup assistant on Windows**, like on the Mac.
+- **Windows fixes:** the paste review shows every line, the editor's Save button stays in view and the selected tab no
+  longer hides when many are open.
 
 ## New in 1.2.2
 
