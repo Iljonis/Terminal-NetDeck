@@ -215,6 +215,12 @@ final class PestanaTerminal: TerminalDelegate {
         return (linea.textoWindows, (0..<terminal.cols).map { Int(linea[$0].width) })
     }
 
+    /// De la primera celda del historial a la última de la pantalla, en filas absolutas («Seleccionar todo»).
+    var todoElTexto: (desde: (row: Int, col: Int), hasta: (row: Int, col: Int)) {
+        let primera = terminal.buffer.totalLinesTrimmed
+        return ((primera, 0), (primera + terminal.getTopVisibleRow() + terminal.rows - 1, terminal.cols))
+    }
+
     /// El texto entre dos celdas en filas absolutas. Lo que ya ha salido del historial (más viejo que su límite) no está.
     func textoSeleccion(desde: (row: Int, col: Int), hasta: (row: Int, col: Int), rectangular: Bool) -> String {
         let recorte = terminal.buffer.totalLinesTrimmed

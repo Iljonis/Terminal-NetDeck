@@ -2,6 +2,7 @@ import Foundation
 import NetDeckCore
 import WinSDK
 import struct UWP.FontWeight
+import struct WindowsFoundation.Point
 import struct WindowsFoundation.Size
 import WinUI
 
@@ -44,8 +45,8 @@ final class VistaTerminal {
     private var ruedaPendiente = 0
     private weak var tab: PestanaTerminal?
     var alDesplazar: (() -> Void)?
-    /// Clic derecho sobre el terminal; devuelve si lo ha usado (pegar, con «Pegar con clic derecho» activado).
-    var alClicDerecho: (() -> Bool)?
+    /// Clic derecho sobre el terminal, con el punto dentro de `surface`; devuelve si lo ha usado (menú o pegar).
+    var alClicDerecho: ((Point) -> Bool)?
     var copiarAlSeleccionar: Bool {
         get { seleccion.copiarAlSeleccionar }
         set { seleccion.copiarAlSeleccionar = newValue }
@@ -97,7 +98,7 @@ final class VistaTerminal {
             guard let self, let tab = self.tab, tab.historialMaximo > 0 else { return }
             self.desplazar(tab.historialFila + paso)
         }
-        seleccion.alClicDerecho = { [weak self] in self?.alClicDerecho?() ?? false }
+        seleccion.alClicDerecho = { [weak self] punto in self?.alClicDerecho?(punto) ?? false }
         seleccion.colorTema = { [weak self] in self?.estiloRegistro.tema.selection }
         seleccion.conectar(surface: surface, contenido: contenidoTerminal)
         let rec = marcaRegistro.boton
@@ -309,6 +310,8 @@ final class VistaTerminal {
 
     @discardableResult
     func copiarSeleccion() -> Bool { seleccion.copiar() }
+
+    func seleccionarTodo() { seleccion.seleccionarTodo() }
 
     @discardableResult
     static func escribirPortapapeles(_ texto: String) -> Bool {

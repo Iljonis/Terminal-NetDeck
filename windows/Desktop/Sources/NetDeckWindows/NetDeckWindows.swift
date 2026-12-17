@@ -4619,6 +4619,13 @@ final class NetDeckWindows: SwiftApplication {
             if let detached = self?.ventanasPestana[id] { self?.renderDetached(detached) }
         }
         vista.alActivar = { [weak vista] in _ = try? vista?.surface.focus(.programmatic) }
+        vista.alClicDerecho = { [weak vista] punto in
+            guard let vista else { return false }
+            MenuTerminal.mostrar(en: vista.surface, punto: punto, haySeleccion: vista.tieneSeleccion, .init(
+                hayTexto: false, copiar: { [weak vista] in _ = vista?.copiarSeleccion() }, pegar: nil,
+                seleccionarTodo: { [weak vista] in vista?.seleccionarTodo() }, buscar: nil))
+            return true
+        }
         vista.surface.sizeChanged.addHandler { [weak self] _, _ in
             if let detached = self?.ventanasPestana[id] { self?.resizeDetached(detached) }
         }
@@ -4848,12 +4855,18 @@ final class NetDeckWindows: SwiftApplication {
             if index != self.panelActivo { self.select(tab, focus: false) }
             self.focusTerminal()
         }
-        // Ajustes → Terminal → «Pegar con clic derecho» (como PuTTY o SecureCRT): pega como Ctrl+Mayús+V.
+        // Ajustes → Terminal → «Pegar con clic derecho» (como PuTTY o SecureCRT): pega como Ctrl+Mayús+V. Sin ello, o
+        // con Ctrl/Alt, el menú del terminal, como en el Mac.
         // (al pulsar, desde `SeleccionTerminal`: el gesto `rightTapped` a veces no llegaba y el pegado «se desactivaba solo»)
-        vista.alClicDerecho = { [weak self] in
-            guard let self, self.settings.pegarClicDerecho, let tab = self.terminalEn(index) else { return false }
+        vista.alClicDerecho = { [weak self, weak vista] punto in
+            guard let self, let vista, let tab = self.terminalEn(index) else { return false }
             if tab !== self.selected { self.select(tab) }
-            self.safePaste()
+            let modificador = GetKeyState(Int32(VK_CONTROL)) < 0 || GetKeyState(Int32(VK_MENU)) < 0
+            if self.settings.pegarClicDerecho, !modificador {
+                self.safePaste()
+            } else {
+                self.menuTerminal(vista, en: punto)
+            }
             return true
         }
         surface.gotFocus.addHandler { [weak self] _, _ in
@@ -4882,6 +4895,15 @@ final class NetDeckWindows: SwiftApplication {
                 self.emitirTecleo(text, a: tab)
             }
         }
+    }
+
+    private func menuTerminal(_ vista: VistaTerminal, en punto: Point) {
+        MenuTerminal.mostrar(en: vista.surface, punto: punto, haySeleccion: vista.tieneSeleccion, .init(
+            hayTexto: !(pasteboardText() ?? "").isEmpty,
+            copiar: { [weak vista] in _ = vista?.copiarSeleccion() },
+            pegar: { [weak self] in self?.safePaste() },
+            seleccionarTodo: { [weak vista] in vista?.seleccionarTodo() },
+            buscar: { [weak self] in self?.showTerminalSearch() }))
     }
 
     private func updateSplitLayout(forzar: Bool = false) {

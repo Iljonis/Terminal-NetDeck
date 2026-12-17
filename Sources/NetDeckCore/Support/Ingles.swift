@@ -2846,6 +2846,8 @@ enum Ingles {
         "Ctrl+Mayús+K": "Ctrl+Shift+K",
         "Ctrl+Mayús+F": "Ctrl+Shift+F",
         "Ctrl+Mayús+N": "Ctrl+Shift+N",
+        "Ctrl+Mayús+C": "Ctrl+Shift+C",
+        "Ctrl+Mayús+V": "Ctrl+Shift+V",
         "Ctrl+Alt+Mayús+F": "Ctrl+Alt+Shift+F",
         "Equipos": "Devices",
         "Escribe la contraseña": "Enter the password",

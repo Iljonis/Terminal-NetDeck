@@ -312,6 +312,20 @@ Caso 'menu-fondo-lista' 'es' 'neo-tokyo' 'explorador' -sub 'firmware' -esperar '
 }
 Caso 'menu-pestana' 'es' 'neo-tokyo' 'pestañas:3' -pasos { Probar-Menu (Pestanas | Select-Object -Index 1) }
 Caso 'menu-sesion' 'es' 'neo-tokyo' 'nuevo' -esperar 'Sesion_bastion' -pasos { Probar-Menu (Buscar 'Sesion_bastion') }
+Caso 'menu-terminal' 'es' 'neo-tokyo' 'terminal' -pasos {
+    $c = Centro (Buscar 'PantallaTerminal')
+    # (con «Pegar con clic derecho», que viene puesto, el menú sale con Ctrl, como en el Mac)
+    [NetDeck.Raton]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+    Clic $c[0] $c[1] -Derecho
+    [NetDeck.Raton]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+    $nombres = @(Elementos-Menu | ForEach-Object { $_.Current.Name }) -join '|'
+    Comprobar ($nombres -like 'Copiar*Pegar*Seleccionar todo*Buscar en la salida*') "$($script:caso): el menú del terminal («$nombres»)"
+    Set-Clipboard ' '
+    $todo = Elementos-Menu | Where-Object { $_.Current.AutomationId -eq 'Terminal_SeleccionarTodo' } | Select-Object -First 1
+    if ($todo) { $todo.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    Start-Sleep -Seconds 1
+    Comprobar ((Get-Clipboard -Raw) -match 'GigabitEthernet0/0/0') "$($script:caso): «Seleccionar todo» coge la salida"
+}
 
 # ---------- resumen ----------
 $tabla = @('| Caso | Resultado | Nota |', '|---|---|---|') + @($script:resultados | ForEach-Object { "| $($_.Caso) | $($_.Resultado) | $($_.Nota) |" })

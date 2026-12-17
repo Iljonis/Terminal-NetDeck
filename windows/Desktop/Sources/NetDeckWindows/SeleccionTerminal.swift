@@ -21,8 +21,8 @@ final class SeleccionTerminal {
     var colorTema: (() -> RGB?)?
     /// Se llama al pulsar con el botón izquierdo, antes de empezar a seleccionar (activa el panel y le da el foco).
     var alPulsar: (() -> Void)?
-    /// Clic derecho (pegar, si está activado en Ajustes). Devuelve si lo ha usado.
-    var alClicDerecho: (() -> Bool)?
+    /// Clic derecho (menú del terminal o pegar, según Ajustes), con el punto dentro de la superficie. Devuelve si lo ha usado.
+    var alClicDerecho: ((Point) -> Bool)?
     /// Arrastrando fuera del terminal: desplaza tantas filas (negativo, hacia arriba) y la vista se repinta.
     var alAutodesplazar: ((Int) -> Void)?
     var anchoCelda = 8.25
@@ -57,7 +57,10 @@ final class SeleccionTerminal {
             // (el clic derecho, aquí y no con `rightTapped`: ese gesto WinUI a veces no lo da, p. ej. justo después de
             // un arrastre con el puntero capturado, y el pegado parecía «desactivarse solo»)
             if punto.properties.isRightButtonPressed, !arrastrando {
-                if alClicDerecho?() == true { args.handled = true }
+                if let superficie = self.surface, let donde = try? args.getCurrentPoint(superficie),
+                   alClicDerecho?(donde.position) == true {
+                    args.handled = true
+                }
                 return
             }
             guard punto.properties.isLeftButtonPressed else { return }
@@ -141,6 +144,15 @@ final class SeleccionTerminal {
             Canvas.setTop(marca, Double(fila - superior) * altoCelda)
             capa.children.append(marca)
         }
+    }
+
+    /// «Seleccionar todo»: el historial entero y la pantalla.
+    func seleccionarTodo() {
+        guard let tab else { return }
+        rectangular = false
+        (desde, hasta) = tab.todoElTexto
+        pintar()
+        if copiarAlSeleccionar { copiar() }
     }
 
     @discardableResult
