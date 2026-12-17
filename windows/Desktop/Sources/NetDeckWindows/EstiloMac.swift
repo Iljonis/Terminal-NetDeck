@@ -561,6 +561,8 @@ enum Glifo {
     static let error = "\u{E783}"
     static let espera = "\u{E916}"
     static let flechaArriba = "\u{E70E}"
+    static let hecho = "\u{E73E}"
+    static let reproducir = "\u{E768}"
     /// El panel local del explorador («Este equipo», el monitor de Segoe).
     static let equipo = "\u{E7F4}"
 }

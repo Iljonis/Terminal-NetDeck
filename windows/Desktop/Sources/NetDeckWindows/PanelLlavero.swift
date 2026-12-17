@@ -27,83 +27,85 @@ final class PanelLlavero {
     private var turno = 0
     private var ocupado = false
 
-    private let lista = ComboBox()
-    private let nueva = Button()
-    private let tipo = ComboBox()
-    private let nombre = TextBox()
-    private let usuario = TextBox()
-    private let equipo = TextBox()
-    private let clave = PasswordBox()
-    private let repetir = PasswordBox()
-    private let aviso = TextBlock()
-    private let falta = TextBlock()
-    private let porDefecto = Button()
-    private let pie = TextBlock()
-    private let usoTexto = TextBlock()
-    private let guardar = Button()
-    private let desbloquear = Button()
-    private let restablecer = Button()
-    private let borrar = Button()
+    // (se rehacen en cada `reload`, con el tema de entonces)
+    private var lista = ComboBox()
+    private var nueva = Button()
+    private var tipo = ComboBox()
+    private var nombre = TextBox()
+    private var usuario = TextBox()
+    private var equipo = TextBox()
+    private var clave = PasswordBox()
+    private var repetir = PasswordBox()
+    private var claveEtiqueta = TextBlock()
+    /// Las filas de tipo, nombre, usuario y equipo: se enseña la que toque.
+    private var filasDatos: [Border] = []
+    private var aviso = TextBlock()
+    private var falta = TextBlock()
+    private var porDefecto = Button()
+    private var pie = TextBlock()
+    private var usoTexto = TextBlock()
+    private var guardar = Button()
+    private var desbloquear = Button()
+    private var restablecer = Button()
+    private var borrar = Button()
     private var cuentas: [CredentialRef] = []
     private var origen: CredentialRef?
     private var pendienteBorrar: CredentialRef?
 
     init() {
-        let form = StackPanel()
-        form.spacing = 8
-        form.maxWidth = 600
-        form.horizontalAlignment = .left
-        form.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
+        view.verticalScrollBarVisibility = .auto
+        view.horizontalScrollBarVisibility = .disabled
+        view.visibility = .collapsed
+    }
 
-        let titulo = TextBlock()
-        titulo.text = L("Contraseñas guardadas")
-        titulo.fontSize = 20
+    /// El formulario, como la hoja de credenciales del Mac: tarjetas con la etiqueta a la izquierda y, abajo, lo
+    /// destructivo a un lado y «Cerrar»/«Guardar» al otro.
+    private func construir() {
+        let e = EstiloMac.actual
+        lista = ComboBox()
+        nueva = Button()
+        tipo = ComboBox()
+        nombre = TextBox()
+        usuario = TextBox()
+        equipo = TextBox()
+        clave = PasswordBox()
+        repetir = PasswordBox()
+        claveEtiqueta = e.parrafo(L("Contraseña"))
+        aviso = e.parrafo("")
+        falta = e.parrafo("", apagado: true)
+        porDefecto = Button()
+        pie = e.parrafo("", tamano: 10.5, apagado: true)
+        usoTexto = e.parrafo("", tamano: 11, apagado: true)
+        guardar = Button()
+        desbloquear = Button()
+        restablecer = Button()
+        borrar = Button()
 
-        lista.minWidth = 340
-        lista.header = L("Credencial")
-        nueva.content = L("Nueva…")
-        nueva.verticalAlignment = .bottom
-        let filaLista = StackPanel()
-        filaLista.orientation = .horizontal
-        filaLista.spacing = 8
-        filaLista.children.append(lista)
-        filaLista.children.append(nueva)
-
-        tipo.header = L("Tipo")
-        tipo.minWidth = 220
+        lista.minWidth = 250
+        e.rotular(nueva, L("Nueva…"), glifo: Glifo.mas)
+        tipo.minWidth = 300
         tipo.items.append(L("Para varios equipos"))
         tipo.items.append(L("Sólo para un equipo"))
         tipo.selectedIndex = 0
-        nombre.header = L("Nombre")
         nombre.placeholderText = L("Por ejemplo: Red principal")
-        usuario.header = L("Usuario")
-        equipo.header = L("Equipo")
         equipo.placeholderText = "core-01"
-        for campo in [nombre, usuario, equipo] { campo.minWidth = 340 }
-        clave.minWidth = 340
-        repetir.minWidth = 340
-        repetir.header = L("Escríbela otra vez")
-        aviso.textWrapping = .wrap
-        falta.textWrapping = .wrap
-        porDefecto.content = L("Usar como predeterminada")
+        for campo in [nombre, usuario, equipo] { campo.width = 300 }
+        clave.width = 300
+        repetir.width = 300
+        e.rotular(porDefecto, L("Usar como predeterminada"))
         porDefecto.visibility = .collapsed
-        pie.opacity = 0.6
-        pie.fontSize = 11.5
-        pie.textWrapping = .wrap
-        usoTexto.opacity = 0.75
-        usoTexto.textWrapping = .wrap
-
-        guardar.content = L("Guardar")
-        desbloquear.content = L("Desbloquear")
-        restablecer.content = L("Restablecer pendiente")
+        e.rotular(guardar, L("Guardar"), glifo: Glifo.hecho, papel: .principal)
+        e.rotular(desbloquear, L("Desbloquear"), glifo: Glifo.candado)
+        e.rotular(restablecer, L("Restablecer pendiente"))
         ToolTipService.setToolTip(restablecer, L("Úsalo sólo si el login pendiente ya terminó. No cambia la contraseña guardada."))
-        borrar.content = L("Borrar")
+        e.rotular(borrar, L("Borrar"), glifo: Glifo.papelera)
         let recargar = Button()
-        recargar.content = L("Recargar lista")
+        e.rotular(recargar, L("Recargar lista"), glifo: Glifo.recargar)
         let cerrar = Button()
-        cerrar.content = L("Cerrar")
+        e.rotular(cerrar, L("Cerrar"), glifo: Glifo.cerrar)
 
         AutomationProperties.setAutomationId(lista, "Llavero_Lista")
+        AutomationProperties.setName(lista, L("Credencial"))
         AutomationProperties.setAutomationId(nombre, "Llavero_Nombre")
         AutomationProperties.setAutomationId(guardar, "Llavero_Guardar")
         AutomationProperties.setAutomationId(borrar, "Llavero_Borrar")
@@ -128,20 +130,23 @@ final class PanelLlavero {
         recargar.click.addHandler { [weak self] _, _ in self?.reload(cuenta: self?.origen) }
         cerrar.click.addHandler { [weak self] _, _ in self?.onClose?() }
 
-        let acciones = StackPanel()
-        acciones.orientation = .horizontal
-        acciones.spacing = 8
-        acciones.margin = Thickness(left: 0, top: 8, right: 0, bottom: 0)
-        for b in [guardar, desbloquear, restablecer, borrar, recargar, cerrar] { acciones.children.append(b) }
-
-        for item in [titulo as FrameworkElement, filaLista, tipo, nombre, usuario, equipo, pie, clave, repetir, aviso,
-                     usoTexto, porDefecto, falta, acciones] {
-            form.children.append(item)
-        }
+        let form = StackPanel()
+        form.spacing = 12
+        form.width = 580
+        form.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
+        form.children.append(e.cabecera(L("Contraseñas guardadas")))
+        e.apartado(nil, [e.fila(L("Credencial"), e.enLinea([lista, nueva]))], en: form)
+        filasDatos = e.apartado(nil, [e.fila(L("Tipo"), tipo), e.fila(L("Nombre"), nombre),
+                                      e.fila(L("Usuario"), usuario), e.fila(L("Equipo"), equipo)], en: form)
+        form.children.append(pie)
+        e.apartado(nil, [e.fila(claveEtiqueta, clave, nombre: L("Contraseña")),
+                         e.fila(L("Escríbela otra vez"), repetir)], en: form)
+        for t in [aviso, usoTexto] { form.children.append(t) }
+        porDefecto.horizontalAlignment = .left
+        form.children.append(porDefecto)
+        form.children.append(falta)
+        form.children.append(e.pie([borrar, desbloquear, restablecer, recargar], [cerrar, guardar]))
         view.content = form
-        view.verticalScrollBarVisibility = .auto
-        view.horizontalScrollBarVisibility = .disabled
-        view.visibility = .collapsed
     }
 
     /// Demo: credenciales de ejemplo, sin tocar el Administrador de credenciales.
@@ -155,6 +160,7 @@ final class PanelLlavero {
     }
 
     func reload(cuenta: CredentialRef? = nil, nueva: Bool = false, mensaje: String? = nil) {
+        construir()
         pendienteBorrar = nil
         turno += 1
         let pedido = turno
@@ -246,11 +252,11 @@ final class PanelLlavero {
 
     private func actualizarCampos() {
         let conNombre = tipo.selectedIndex == 0
-        tipo.visibility = origen == nil ? .visible : .collapsed         // (el tipo no se cambia al editar)
-        nombre.visibility = conNombre ? .visible : .collapsed
-        usuario.visibility = conNombre ? .collapsed : .visible
-        equipo.visibility = conNombre ? .collapsed : .visible
-        clave.header = origen == nil ? L("Contraseña") : L("Contraseña nueva (opcional)")
+        // (tipo, nombre, usuario y equipo; el tipo no se cambia al editar)
+        for (fila, visible) in zip(filasDatos, [origen == nil, conNombre, !conNombre, !conNombre]) {
+            fila.visibility = visible ? .visible : .collapsed
+        }
+        claveEtiqueta.text = origen == nil ? L("Contraseña") : L("Contraseña nueva (opcional)")
         var nota = conNombre
             ? L("Al renombrarla se actualizan sus asignaciones en sesiones, grupos, botones, listas y la predeterminada.")
             : L("La cuenta propia corresponde a ese usuario y equipo. Para contraseñas distintas según el servicio, usa credenciales con nombre.")

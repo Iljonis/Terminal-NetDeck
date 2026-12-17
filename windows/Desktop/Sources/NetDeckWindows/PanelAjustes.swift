@@ -430,78 +430,18 @@ final class PanelAjustes {
 
     // MARK: - formulario con el tema (ThemedFormStyle del Mac)
 
-    /// Un apartado: su título (11 negrita, acento2), la tarjeta con las filas y el pie (10,5, apagado).
+    // (las piezas están en `EstiloMac+Controles`: las usan todos los paneles)
     func apartado(_ titulo: String?, _ filas: [FrameworkElement], pie: String? = nil, en formulario: StackPanel) {
-        let e = estilo
-        let caja = StackPanel()
-        caja.orientation = .vertical
-        caja.spacing = 6
-        if let titulo, !titulo.isEmpty {
-            let t = EstiloMac.letra(titulo, tamano: 11, peso: 700, color: e.acento2)
-            t.margin = Thickness(left: 4, top: 0, right: 0, bottom: 0)
-            caja.children.append(t)
-        }
-        let lista = StackPanel()
-        lista.orientation = .vertical
-        for (i, fila) in filas.enumerated() {
-            if i > 0 {
-                let raya = Border()
-                raya.height = 1
-                raya.background = e.panel
-                lista.children.append(raya)
-            }
-            fila.margin = Thickness(left: 12, top: 7, right: 12, bottom: 7)
-            lista.children.append(fila)
-        }
-        let tarjeta = Border()
-        tarjeta.child = lista
-        tarjeta.background = e.panel(alfa: 0.45)
-        tarjeta.borderBrush = e.acento(alfa: 0.35)
-        tarjeta.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        tarjeta.cornerRadius = EstiloMac.radio(6)
-        caja.children.append(tarjeta)
-        if let pie, !pie.isEmpty {
-            let p = TextBlock()
-            p.text = pie
-            p.fontSize = 10.5
-            p.foreground = e.apagado
-            p.textWrapping = .wrap
-            p.margin = Thickness(left: 4, top: 0, right: 0, bottom: 0)
-            caja.children.append(p)
-        }
-        formulario.children.append(caja)
+        estilo.apartado(titulo, filas, pie: pie, en: formulario)
     }
 
     /// Etiqueta a la izquierda y el control a la derecha (`ThemedLabeledStyle`).
     func fila(_ etiqueta: String, _ control: FrameworkElement, id: String? = nil) -> Grid {
-        let g = Grid()
-        let c0 = ColumnDefinition()
-        c0.width = GridLength(value: 1, gridUnitType: .star)
-        let c1 = ColumnDefinition()
-        c1.width = GridLength(value: 1, gridUnitType: .auto)
-        g.columnDefinitions.append(c0)
-        g.columnDefinitions.append(c1)
-        let t = texto(etiqueta)
-        t.verticalAlignment = .center
-        t.margin = Thickness(left: 0, top: 0, right: 10, bottom: 0)
-        control.verticalAlignment = .center
-        Grid.setColumn(t, Int32(0))
-        Grid.setColumn(control, Int32(1))
-        g.children.append(t)
-        g.children.append(control)
-        AutomationProperties.setName(control, etiqueta)
-        if let id { AutomationProperties.setAutomationId(control, id) }
-        return g
+        estilo.fila(etiqueta, control, id: id)
     }
 
     func texto(_ s: String, tamano: Double = 12, apagado: Bool = false) -> TextBlock {
-        let t = TextBlock()
-        t.text = s
-        t.fontSize = tamano
-        t.fontFamily = EstiloMac.fuenteInterfaz
-        t.textWrapping = .wrap
-        t.foreground = apagado ? estilo.apagado : estilo.texto
-        return t
+        estilo.parrafo(s, tamano: tamano, apagado: apagado)
     }
 
     func nota(_ s: String) -> TextBlock { texto(s, tamano: 11, apagado: true) }
@@ -539,38 +479,14 @@ final class PanelAjustes {
     /// Botones de una sola elección, juntos (`ThemedSegmented`).
     private func segmentos(_ opciones: [(valor: String, texto: String)], _ actual: String, id: String,
                            _ elegir: @escaping (String) -> Void) -> StackPanel {
-        let e = estilo
-        let s = StackPanel()
-        s.orientation = .horizontal
-        s.spacing = 2
-        for o in opciones {
-            let b = Button()
-            let on = o.valor == actual
-            b.content = EstiloMac.letra(o.texto, tamano: 12, peso: on ? 600 : 400, color: on ? e.sobrePestana : e.texto)
-            b.background = on ? e.pestana : e.panel(alfa: 0.6)
-            b.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-            b.cornerRadius = EstiloMac.radio(5)
-            b.padding = Thickness(left: 12, top: 4, right: 12, bottom: 4)
-            AutomationProperties.setAutomationId(b, "\(id)_\(o.valor)")
-            b.click.addHandler { [weak self] _, _ in
-                guard let self, !self.cargando else { return }
-                elegir(o.valor)
-                self.construirSeccion()
-            }
-            s.children.append(b)
+        estilo.segmentos(opciones, actual, id: id) { [weak self] valor in
+            guard let self, !self.cargando else { return }
+            elegir(valor)
+            self.construirSeccion()
         }
-        return s
     }
 
-    func vestir(_ b: Button) {
-        let e = estilo
-        b.background = e.panel(alfa: 0.6)
-        b.borderBrush = e.acento(alfa: 0.6)
-        b.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        b.cornerRadius = EstiloMac.radio(5)
-        b.minHeight = 24
-        b.padding = Thickness(left: 10, top: 2, right: 10, bottom: 2)
-    }
+    func vestir(_ b: Button) { estilo.vestir(b) }
 
     func boton(_ titulo: String, id: String, _ accion: @escaping () -> Void) -> Button {
         let b = Button()
@@ -583,14 +499,7 @@ final class PanelAjustes {
     }
 
     func enLinea(_ elementos: [FrameworkElement], separacion: Double = 8) -> StackPanel {
-        let s = StackPanel()
-        s.orientation = .horizontal
-        s.spacing = separacion
-        for x in elementos {
-            x.verticalAlignment = .center
-            s.children.append(x)
-        }
-        return s
+        estilo.enLinea(elementos, separacion: separacion)
     }
 
     /// Etiqueta, deslizador que ocupa lo que quede y el valor a la derecha (50 de ancho).

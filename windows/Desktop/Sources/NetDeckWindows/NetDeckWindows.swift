@@ -2026,6 +2026,7 @@ final class NetDeckWindows: SwiftApplication {
         // (los avisos y confirmaciones, como las alertas del Mac: la tarjeta del tamaño de lo que dice, no de 900)
         let avisos = [borrarSesion, macroConfirm, confirmarMulti, renombrar, actualizacion, pegado, confirmarGrupo,
                       confirmarBoton, multi, reglas].map(\.view) + [huecos.view]
+            + [llavero.view, espacios.view, hojaConexion.view, buscarTerminal.view]      // (hojas compactas)
         tarjeta.horizontalAlignment = avisos.contains { $0 === panel } ? .center : .stretch
         // Ajustes, como en el Mac: hasta 1000×720, sin márgenes y con su propio «Cerrar».
         let sonAjustes = panel === ajustes.view
