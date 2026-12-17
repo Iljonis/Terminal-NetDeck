@@ -75,6 +75,41 @@ import SwiftTerm
     }
 #endif
 
+    // MARK: - el proceso acaba solo
+
+    /// Sin llamar a `terminate()`: la pestaña sólo se entera del fin del proceso cuando se acaba `output`.
+    @Test func alSalirElProcesoSeAcabaLaSalida() async throws {
+        let proceso = try ConPTYProcess(executable: cmd, arguments: ["/c", "exit"], environment: entorno)
+        defer { proceso.terminate() }
+        let fin = await hastaElFinal(proceso)
+        #expect(fin.sola, "`output` no se ha acabado solo al salir el proceso")
+    }
+
+    /// Lo mismo escribiendo «exit» en un cmd interactivo, como en una pestaña.
+    @Test func exitEscritoAcabaLaSalida() async throws {
+        let proceso = try ConPTYProcess(executable: cmd, arguments: [], environment: entorno)
+        defer { proceso.terminate() }
+        var escrito = false
+        let fin = await hastaElFinal(proceso) { datos in
+            guard !escrito, datos.contains(UInt8(ascii: ">")) else { return }   // (ya está el indicador de cmd)
+            escrito = true
+            try? proceso.write(Data("exit\r".utf8))
+        }
+        #expect(escrito)
+        #expect(fin.sola, "`output` no se ha acabado solo al escribir «exit»")
+    }
+
+    /// Lo que escribe justo antes de salir llega entero: cerrar la pseudoconsola no se lleva lo pendiente.
+    @Test func alSalirNoSePierdeLoUltimo() async throws {
+        let proceso = try ConPTYProcess(executable: cmd,
+                                        arguments: ["/c", "for", "/L", "%i", "in", "(1,1,500)", "do", "@echo", "linea-%i"],
+                                        environment: entorno)
+        defer { proceso.terminate() }
+        let fin = await hastaElFinal(proceso)
+        #expect(fin.sola)
+        #expect(sinVT(String(decoding: fin.datos, as: UTF8.self)).contains("linea-500"))
+    }
+
     // MARK: - P7 tarea 4: secuencias VT avanzadas
 
     /// ConPTY transmite secuencias de color de 256 colores sin modificarlas.
@@ -158,9 +193,8 @@ import SwiftTerm
 
     private var entorno: [String: String] { ProcessInfo.processInfo.environment }
 
-    /// Lo que sale por `output` hasta que `basta` lo da por bueno, el proceso acaba o pasa el plazo. La pseudoconsola
-    /// no cierra su tubería de salida al acabar el proceso (sólo con `ClosePseudoConsole`), así que el plazo termina
-    /// el proceso para que el flujo se cierre.
+    /// Lo que sale por `output` hasta que `basta` lo da por bueno, el proceso acaba o pasa el plazo (que termina el
+    /// proceso para que el flujo se cierre).
     private func recoger(_ proceso: ConPTYProcess, plazo: Duration = .seconds(3),
                          basta: (Data) -> Bool) async -> Data {
         let limite = Task {
@@ -174,6 +208,24 @@ import SwiftTerm
             if basta(datos) { break }
         }
         return datos
+    }
+
+    /// Todo lo que sale hasta que `output` se acaba. `sola`: se ha acabado sin que haya hecho falta `terminate()`.
+    private func hastaElFinal(_ proceso: ConPTYProcess, plazo: Duration = .seconds(30),
+                              alLlegar: (Data) -> Void = { _ in }) async -> (datos: Data, sola: Bool) {
+        let limite = Task { () -> Bool in
+            do { try await Task.sleep(for: plazo) } catch { return false }
+            proceso.terminate()
+            return true
+        }
+        var datos = Data()
+        for await trozo in proceso.output {
+            datos.append(trozo)
+            alLlegar(datos)
+        }
+        limite.cancel()
+        let cortada = await limite.value
+        return (datos, !cortada)
     }
 
     /// El texto sin las secuencias VT que mete la pseudoconsola: CSI (`ESC [ … letra`) y OSC (`ESC ] … BEL` o `ESC \`).
