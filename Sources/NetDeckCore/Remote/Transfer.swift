@@ -31,6 +31,18 @@ public struct TransferDigest: @unchecked Sendable {
         return nil
     }
 
+    /// «Comparar con MD5 conocido»: ¿lo pegado es el MD5 calculado? nil: todavía no hay nada que comparar (no se ha
+    /// calculado o lo pegado no lleva un MD5).
+    public static func verdict(_ pasted: String, hash: String?) -> Bool? {
+        guard let hash, let want = extract(pasted) else { return nil }
+        return want == hash
+    }
+
+    /// Lo leído de un archivo de `size` bytes, de 0 a 1 (nil: no se sabe el tamaño).
+    public static func fraction(read: Int64, size: Int64?) -> Double? {
+        size.map { $0 > 0 ? min(1, Double(read) / Double($0)) : 1 }
+    }
+
     /// Cada cuánto se avisa del progreso (y siempre al acabar): no un aviso por cada trozo de 32 KiB.
     public static let progressStep: Int64 = 1 << 20
 

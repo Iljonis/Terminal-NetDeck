@@ -705,31 +705,25 @@ final class AppModel {
     func send(_ entries: [RemoteEntry], from: RemoteBrowser, to: RemoteBrowser, dir: String? = nil) {
         guard let src = from.fs, let dst = to.fs, !entries.isEmpty, from !== to else { return }
         let dir = dir ?? to.path
-        // (mismo servidor y misma carpeta: «sustituir» apartaría y borraría el original. Aviso rápido aquí; si se llega
-        //  a la misma carpeta por otro camino —otro nombre del equipo, otro usuario, un enlace—, `SourceGuard` la para)
-        if from.isLocal == to.isLocal, from.route.target.host == to.route.target.host, from.route.target.port == to.route.target.port,
-           from.route.transport == to.route.transport, entries.contains(where: { RemotePath.parent($0.path) == dir }) {
+        let sameServer = from.isLocal == to.isLocal && from.route.target.host == to.route.target.host
+            && from.route.target.port == to.route.target.port && from.route.transport == to.route.transport
+        if RemoteSend.ontoItself(entries, into: dir, sameServer: sameServer) {
             status = L("✗ Es la misma carpeta del mismo servidor: elige otra de destino")
             return
         }
         let known = to.known(in: dir)?.map(\.name)
-        let names = entries.map(\.name)
         Task {
             // (soltado en una carpeta que no se ha leído: se lee ahora, para saber qué hay)
-            var there = known ?? []
-            if known == nil {
-                do { there = try await RemoteOps.withTimeout(RemoteOps.callTimeout) { try await dst.list(dir) }.map(\.name) } catch {
-                    status = "✗ \(error.localizedDescription)"
-                    return
-                }
+            let there: [String]
+            do { there = try await RemoteSend.existing(in: dir, of: dst, known: known) } catch {
+                status = "✗ \(error.localizedDescription)"
+                return
             }
-            let caseInsensitive = to.isLocal                 // (el disco del Mac no distingue mayúsculas)
-            let clash = TransferNames.clashes(names, existing: there, caseInsensitive: caseInsensitive)
-            guard let choice = await Self.askConflict(clash, in: dir) else { return }
+            let send = RemoteSend(entries, existing: there, caseInsensitive: to.isLocal)   // (el disco del Mac no distingue mayúsculas)
+            guard let choice = await Self.askConflict(send.clashes, in: dir) else { return }
             // (mientras se preguntaba, alguno pudo desconectarse)
             guard from.fs === src, to.fs === dst else { return }
-            let plan = TransferNames.plan(names, existing: there, choice: choice, caseInsensitive: caseInsensitive)
-            guard plan.values.contains(where: { $0 != nil }) else {
+            guard let plan = send.plan(choice) else {
                 status = L("Nada que copiar: ya estaba todo en \(dir)")
                 return
             }

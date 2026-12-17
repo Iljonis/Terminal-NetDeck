@@ -335,7 +335,7 @@ final class RemoteBrowser {
 
     /// ¿Se ve aquí lo que se copie a `dir` de `other`? (el mismo servidor y esa carpeta, abierta o desplegada)
     func shows(_ dir: String, of other: any RemoteFileSystem) -> Bool {
-        guard state == .connected, let fs, fs === other || fs.label == other.label else { return false }
+        guard state == .connected, let fs, fs.isSameServer(as: other) else { return false }
         return path == dir || expanded.contains(dir)
     }
 
@@ -505,12 +505,9 @@ final class MD5Check {
     init(entry: RemoteEntry) { self.entry = entry }
 
     var hash: String? { if case .done(let h) = state { h } else { nil } }
-    var fraction: Double? { entry.size.map { $0 > 0 ? min(1, Double(read) / Double($0)) : 1 } }
+    var fraction: Double? { TransferDigest.fraction(read: read, size: entry.size) }
     /// nil: no hay nada que comparar todavía (o lo pegado no lleva un MD5).
-    var matches: Bool? {
-        guard let hash, let want = TransferDigest.extract(expected) else { return nil }
-        return want == hash
-    }
+    var matches: Bool? { TransferDigest.verdict(expected, hash: hash) }
 
     var failure: String? { if case .failed(let m) = state { m } else { nil } }
 
