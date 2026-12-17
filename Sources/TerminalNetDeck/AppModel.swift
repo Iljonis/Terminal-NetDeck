@@ -2067,13 +2067,9 @@ final class AppModel {
             defer { askingClose = false }
             if showSettings, let leave = settingsLeave, !(await leave.check()) { return }
             let live = tabs.filter { !$0.exited }.count
-            if live > 0 {
-                let last = core.attachedWindows.count <= 1
-                guard await ThemedAlert.confirm(
-                    last ? L("¿Cerrar la ventana y salir de Terminal NetDeck?") : L("¿Cerrar esta ventana y sus \(live) pestañas?"),
-                    message: last ? L("Se cortan sus \(live) conexiones; al volver a abrir la app podrás reabrir sus pestañas.")
-                                  : L("Se cortan sus conexiones; las de las otras ventanas siguen abiertas."),
-                    ok: L("Cerrar la ventana"), destructive: true, over: w) else { return }
+            if let question = CloseGuard.closingWindow(live: live, isLast: core.attachedWindows.count <= 1) {
+                guard await ThemedAlert.confirm(question.title, message: question.message,
+                                                ok: question.confirm, destructive: true, over: w) else { return }
             }
             // (la última cierra la app con sus pestañas aún abiertas: ya se ha preguntado aquí, la salida no repite)
             if core.attachedWindows.count <= 1 { AppDelegate.quitWithoutAsking = true }

@@ -244,6 +244,9 @@ final class NetDeckWindows: SwiftApplication {
     private let renombrar = PanelTexto(idPrefix: "RenombrarPestana")
     private let menuNuevo = MenuNuevo()
     private let confirmarGrupo = PanelTexto(idPrefix: "AbrirGrupo")
+    private let confirmarCierre = PanelTexto(idPrefix: "CerrarVentana")
+    /// Ya se ha preguntado (o la cierra la app para actualizarse): al cerrar no se vuelve a preguntar.
+    private var cerrandoSinPreguntar = false
     /// Ventanas emergentes (Ajustes, Botones, Macros…): una tarjeta encima de la ventana, como las hojas del Mac.
     private let capaEmergente = Grid()
     private let tarjeta = Border()
@@ -809,6 +812,9 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRow(confirmarGrupo.view, 2)
         contenidoTarjeta.children.append(confirmarGrupo.view)
         confirmarGrupo.onCancel = { [weak self] in self?.showPanel(nil) }
+        Grid.setRow(confirmarCierre.view, 2)
+        contenidoTarjeta.children.append(confirmarCierre.view)
+        vigilarCierre()
         Grid.setRow(panelImportador.view, Int32(2))
         contenidoTarjeta.children.append(panelImportador.view)
         panelImportador.onClose = { [weak self] in self?.showPanel(nil) }
@@ -2025,7 +2031,7 @@ final class NetDeckWindows: SwiftApplication {
         capaEmergente.visibility = panel == nil ? .collapsed : .visible
         // (los avisos y confirmaciones, como las alertas del Mac: la tarjeta del tamaño de lo que dice, no de 900)
         let avisos = [borrarSesion, macroConfirm, confirmarMulti, renombrar, actualizacion, pegado, confirmarGrupo,
-                      confirmarBoton, multi, reglas].map(\.view) + [huecos.view]
+                      confirmarCierre, confirmarBoton, multi, reglas].map(\.view) + [huecos.view]
         tarjeta.horizontalAlignment = avisos.contains { $0 === panel } ? .center : .stretch
         // Ajustes, como en el Mac: hasta 1000×720, sin márgenes y con su propio «Cerrar».
         let sonAjustes = panel === ajustes.view
@@ -2073,6 +2079,8 @@ final class NetDeckWindows: SwiftApplication {
         panelImportador.view.visibility = panel === panelImportador.view ? .visible : .collapsed
         confirmarGrupo.view.visibility = panel === confirmarGrupo.view ? .visible : .collapsed
         if panel !== confirmarGrupo.view { confirmarGrupo.onConfirm = nil }
+        confirmarCierre.view.visibility = panel === confirmarCierre.view ? .visible : .collapsed
+        if panel !== confirmarCierre.view { confirmarCierre.onConfirm = nil }
         if panel == nil {
             focusTerminal()
             if startupUpdate != nil { onUI { $0.offerStartupUpdateIfIdle() } }
@@ -3032,7 +3040,8 @@ final class NetDeckWindows: SwiftApplication {
                     self?.onUI { me in
                         me.pendingUpdate = nil
                         me.estado = L("Actualizando: Terminal NetDeck se cierra y se vuelve a abrir\u{2026}")
-                        for detached in me.ventanasPestana.values { try? detached.window.close() }
+                        me.cerrandoSinPreguntar = true
+                        me.cerrarSueltas()
                         try? me.window?.close()
                     }
                     return
@@ -3047,6 +3056,72 @@ final class NetDeckWindows: SwiftApplication {
                 let reason = error.localizedDescription
                 self?.onUI { $0.estado = L("No se puede actualizar: \(reason)") }
             }
+        }
+    }
+
+    // MARK: - cerrar con conexiones abiertas
+
+    /// El botón de cerrar la ventana: con pestañas en marcha, se pregunta antes (`CloseGuard`, como el Mac). Cerrar la
+    /// principal se lleva las pestañas sueltas, que sin ella no tienen adónde volver.
+    private func vigilarCierre() {
+        window?.appWindow?.closing.addHandler { [weak self] _, args in
+            guard let self, let args, !self.cerrandoSinPreguntar else { return }
+            let vivas = self.terminals.filter { !$0.closed }.count
+                + self.ventanasPestana.values.filter { !$0.session.closed }.count
+            guard let pregunta = CloseGuard.closingWindow(live: vivas, isLast: !VentanaWin32.hayOtraVentana()) else {
+                self.cerrarSueltas()
+                return
+            }
+            args.cancel = true
+            self.preguntarCierre(pregunta)
+        }
+    }
+
+    private func preguntarCierre(_ pregunta: CloseGuard.Question) {
+        let conAsistente = hayAsistente
+        if conAsistente { verAsistente(false) }
+        confirmarCierre.show(title: pregunta.title, hint: pregunta.message, text: "", editable: false,
+                             confirmTitle: pregunta.confirm, destructivo: true)
+        confirmarCierre.onConfirm = { [weak self] _ in
+            guard let self else { return }
+            self.cerrandoSinPreguntar = true
+            self.cerrarSueltas()
+            try? self.window?.close()
+        }
+        confirmarCierre.onCancel = { [weak self] in
+            self?.showPanel(nil)
+            if conAsistente { self?.verAsistente(true) }
+        }
+        showPanel(confirmarCierre.view)
+    }
+
+    private func cerrarSueltas() {
+        for suelta in Array(ventanasPestana.values) { try? suelta.window.close() }
+    }
+
+    /// La ventana de una pestaña suelta pregunta lo mismo, encima de su terminal.
+    private func vigilarCierreSuelta(_ window: Window, tab: PestanaTerminal, en grid: Grid) {
+        let aviso = PanelTexto(idPrefix: "CerrarSuelta")
+        let fondo = Border()
+        fondo.background = estilo.fondo
+        fondo.child = aviso.view
+        fondo.visibility = .collapsed
+        Grid.setRow(fondo, 1)
+        grid.children.append(fondo)
+        var confirmado = false
+        aviso.onCancel = { [weak fondo] in fondo?.visibility = .collapsed }
+        aviso.onConfirm = { [weak window] _ in
+            confirmado = true
+            try? window?.close()
+        }
+        window.appWindow?.closing.addHandler { [weak self, weak tab, weak fondo] _, args in
+            guard let self, let args, !confirmado, !self.cerrandoSinPreguntar, let tab,
+                  let pregunta = CloseGuard.closingWindow(live: tab.closed ? 0 : 1, isLast: false) else { return }
+            args.cancel = true
+            aviso.show(title: pregunta.title, hint: pregunta.message, text: "", editable: false,
+                       confirmTitle: pregunta.confirm, destructivo: true)
+            aviso.view.visibility = .visible
+            fondo?.visibility = .visible
         }
     }
 
@@ -4660,6 +4735,7 @@ final class NetDeckWindows: SwiftApplication {
                 cerrarLateralSFTP(tab)
             }
         }
+        vigilarCierreSuelta(window, tab: tab, en: grid)
         ventanasPestana[id] = detached
         styleDetached(detached)
         renderDetached(detached)

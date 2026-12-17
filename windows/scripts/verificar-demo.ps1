@@ -134,7 +134,7 @@ function Preparar-Casa {
 
 function Caso {
     param([string]$nombre, [string]$idioma, [string]$tema, [string]$accion, [string[]]$esperar = @(), [scriptblock]$pasos = $null,
-          [string]$filtro = '', [string]$ocultos = '', [string]$sub = '')
+          [string]$filtro = '', [string]$ocultos = '', [string]$sub = '', [switch]$seCierra)
     if ($Solo -and $nombre -notlike "*$Solo*") { return }
     $script:caso = $nombre
     Write-Host "---- $nombre"
@@ -162,7 +162,7 @@ function Caso {
         if ($pasos) { & $pasos $base }
         Guardar-Paso $nombre
         $script:app.Refresh()
-        Comprobar (-not $script:app.HasExited) "$($nombre): la app sigue abierta"
+        if (!$seCierra) { Comprobar (-not $script:app.HasExited) "$($nombre): la app sigue abierta" }
     } catch {
         Guardar-Paso "$nombre-error"
         Comprobar $false "$($nombre): $($_.Exception.Message)"
@@ -325,6 +325,22 @@ Caso 'menu-terminal' 'es' 'neo-tokyo' 'terminal' -pasos {
     if ($todo) { $todo.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep -Seconds 1
     Comprobar ((Get-Clipboard -Raw) -match 'GigabitEthernet0/0/0') "$($script:caso): «Seleccionar todo» coge la salida"
+}
+
+# (el botón de cerrar de Windows: con pestañas en marcha pregunta, y «Cancelar» las deja como estaban)
+Caso 'cerrar-con-conexiones' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
+    $cuantas = (Pestanas).Count
+    $ventana = Ventanas-App | Where-Object { $_.Current.Name -eq 'Terminal NetDeck' } | Select-Object -First 1
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    Comprobar (!@(Esperar 'CerrarVentana_Cancelar').Count) "$($script:caso): pregunta antes de cerrar"
+    Guardar-Paso "$($script:caso)-pregunta"
+    Pulsar 'CerrarVentana_Cancelar'
+    $script:app.Refresh()
+    Comprobar (-not $script:app.HasExited -and (Pestanas).Count -eq $cuantas) "$($script:caso): «Cancelar» deja las $cuantas pestañas"
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    [void]@(Esperar 'CerrarVentana_Enviar')
+    Pulsar 'CerrarVentana_Enviar'
+    Comprobar ($script:app.WaitForExit(15000)) "$($script:caso): al confirmar se cierra la app"
 }
 
 # ---------- resumen ----------
