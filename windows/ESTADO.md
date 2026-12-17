@@ -1,3 +1,9 @@
+## 2026-12-17 · Lo del primer día, a `main` (PR desde `windows/textos-primer-dia`)
+- Entran los tres trabajos de abajo del 16 y el 17: credenciales, asistente a ventana entera, textos y la demo en GitHub.
+  Comprobado: `./test.sh`, privacidad, formato y paridad en verde; demo del Mac 53 ✓ y la de Windows sin fallos.
+- **Siguiente paso:** publicar la 1.2.3 (skill `netdeck-publicar`; el tag y la Release, el autor).
+- **Sin confirmar:** que un usuario nuevo añada un equipo y guarde su contraseña sin ayuda.
+
 ## 2026-12-13 · desde el Mac · La actualización de la portable ya no borra archivos ajenos (rama `windows/arreglos-1-2-1`)
 
 - El script apartaba **todo** lo de la carpeta de la app (salvo `datos` y el marcador) y lo borraba: se perdía lo que se
