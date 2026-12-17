@@ -127,7 +127,7 @@ final class PanelTuneles {
         side.cornerRadius = EstiloMac.radio(8)
 
         editor.spacing = 10
-        editor.padding = Thickness(left: 2, top: 4, right: 2, bottom: 4)
+        editor.padding = Thickness(left: 2, top: 32, right: 2, bottom: 4)   // (arriba va la ✕ de la tarjeta)
         Grid.setColumn(side, Int32(0))
         Grid.setColumn(editor, Int32(1))
         columns.children.append(side)

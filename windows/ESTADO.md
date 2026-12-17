@@ -2,6 +2,15 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-17 · Paneles y diálogos como los del Mac (rama `windows/paridad-paneles`, sin PR)
+- Piezas comunes en `EstiloMac+Controles`; Llavero, Túneles (con duplicar y saltos; lógica en `TunnelEditing`), Espacios,
+  Buscar en el terminal, Conexión rápida y botones del resto; revisión del pegado como la del Mac («Pegar» entero).
+- CI: la interfaz de 18e35d4 compiló y su demo pasó (46 bien, 0 fallos); capturas miradas: Túneles, Llavero, Espacios,
+  Macros, Buscar en registros. El pegado (17ae490) y el margen de Túneles, **sin comprobar** al escribir esto.
+- Falta: mirar `pegar-revision` de la demo; hueco vacío en Llavero (ocultar `aviso` y `usoTexto` sin texto); confirmar la
+  demo del Mac (no arrancó por falta de máquina en GitHub y se relanzó). No vistos en pantalla: editor de botones, Listas,
+  Huecos, Buscar en el terminal y Conexión rápida. `test.ps1` no incluye la suite `TunnelEditingTests`.
+
 ## 2026-12-17 · Lo del primer día, a `main` (PR desde `windows/textos-primer-dia`)
 - Entran los tres trabajos de abajo del 16 y el 17: credenciales, asistente a ventana entera, textos y la demo en GitHub.
   Comprobado: `./test.sh`, privacidad, formato y paridad en verde; demo del Mac 53 ✓ y la de Windows sin fallos.

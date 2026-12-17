@@ -5,6 +5,17 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ## Sin publicar
 
+### Cambiado
+
+- **Contraseñas guardadas, Túneles, Espacios, Buscar en el terminal y Conexión rápida tienen la forma de los del Mac**, y
+  los avisos y el resto de paneles, sus botones.
+- **«Pegar» (Ctrl+Mayús+V o clic derecho) pega el texto entero** después de revisarlo, como en el Mac y como decía
+  Ajustes; antes lo enviaba línea a línea. Para eso está «Pegado seguro…», en la propia revisión y en la barra.
+
+### Añadido
+
+- **Túneles:** duplicar uno y entrar por varios saltos, desde el panel.
+
 ## 1.2.3 - 2026-12-17
 
 ### Corregido

@@ -91,7 +91,7 @@ Archivos tocados que sólo compilan en Windows:
 
 ### C. Pendiente de código en Windows (por prioridad)
 **Seguridad / datos**
-- C1 Botón de modo `.clave`: la contraseña se escribe en un `TextBox` y se ve (`PanelBotones.swift:17,117,127`). Usar `PasswordBox` en ese modo y quitar saltos de línea (el Mac usa `SecureField`).
+- **Hecho (comprobado el 17-12: el panel ya usa `PasswordBox` y quita los saltos).** C1 Botón de modo `.clave`: la contraseña se escribe en un `TextBox` y se ve (`PanelBotones.swift:17,117,127`). Usar `PasswordBox` en ese modo y quitar saltos de línea (el Mac usa `SecureField`).
 - C2 `FileLock.acquire` nil → `CredentialLedger.locked` sigue SIN candado (`CredentialLedger.swift:~329`): registrar y tratar la ausencia de candado como «no escribir sola» (el bloqueo de 15 min puede fallar).
 - C3 `WindowsACL.restrict` falla en silencio (`SafeFile.swift`, `SessionFile.swift`, `AppPaths.ensure`, `repairPermissions`): `ErrorLog.warning` una vez con `GetLastError`; las copias `.original`/`.anterior` de `SafeFile.backup` nunca se restringen.
 - C4 `ConPTYProcess` y túneles sin Job Object: `terminate()` sólo mata el ssh raíz; sobreviven askpass y ProxyCommand (`ConPTYProcess.swift:~141`, `Tunnels.swift:~602`). Reutilizar `WindowsChild`. `commandLine` de ConPTY es otra copia y no entrecomilla tabuladores.
@@ -112,8 +112,8 @@ Archivos tocados que sólo compilan en Windows:
 - C15 Líneas partidas entre dos lecturas del `Highlighter` y OSC de título de más de 64 B (ambos también en macOS; ver D2).
 
 **Textos**
-- C16 15 claves del asistente sin inglés (`AsistenteInicio.swift` 293, 298, 376, 397, 425, 428, 429, 439, 445, 557-560) y `PestanaTerminal.swift:62` (motivo de SerialPort). `IdiomaTests` sólo recorre `Sources/TerminalNetDeck` y `Sources/NetDeckCore`: añadir `windows/Desktop/Sources`.
-- C17 El texto de Ajustes dice que el pegado «se pega entero» (`PanelAjustes.swift:~1238`) y el código usa `SafePaster` línea a línea.
+- **Hecho (comprobado el 17-12: `IdiomaTests` ya recorre `windows/Desktop/Sources` y pasa).** C16 15 claves del asistente sin inglés (`AsistenteInicio.swift` 293, 298, 376, 397, 425, 428, 429, 439, 445, 557-560) y `PestanaTerminal.swift:62` (motivo de SerialPort). `IdiomaTests` sólo recorre `Sources/TerminalNetDeck` y `Sources/NetDeckCore`: añadir `windows/Desktop/Sources`.
+- **Hecho (17-12, rama `windows/paridad-paneles`: «Pegar» pega entero y «Pegado seguro…» línea a línea).** C17 El texto de Ajustes dice que el pegado «se pega entero» (`PanelAjustes.swift:~1238`) y el código usa `SafePaster` línea a línea.
 
 ### D. Tests (de la revisión de cobertura)
 Mover fuera de `#if os(Windows)` para probarla en el Mac: `commandLine`/`quoted`/`windowsEnvironmentBlock` (`ChildProcess.swift`), `UpdateChecker.candidate/checksum/isAllowedDownload/safeFileName` y los
@@ -127,7 +127,7 @@ El cuerpo del PR tenía errores: los modos de botón son los MISMOS que en el Ma
 `SessionExport`, `OpenWindows`, `GroupTree`, `JumpBatchRunner`, `MacroLibrary`, `TunnelLibrary` ya están en NetDeckCore: sólo falta la interfaz. Las ~15 claves sin inglés son 15 de 664.
 Falta de verdad (interfaz, B): menú contextual del terminal (clic derecho), selección por palabra/línea, reporte de ratón (vim/tmux/mc), reabrir pestañas y ventanas, posición de ventana, aviso al cerrar con conexiones,
 atajo cerrar ventana, pantalla de bienvenida y aviso de salida nueva, suavizado de fuente, gestión de grupos (renombrar, quitar, contraseña de grupo, subir/bajar), exportar sesiones JSON/CSV, importar/exportar botones.txt,
-exportar `.tema`, duplicar túnel (macros: duplicar, subir/bajar pasos y «En MultiExec», hechos el 2026-11-27 sin compilar), SFTP (arrastrar y soltar, «Enviar a…», elegir carpeta al descargar, panel del MD5; selección múltiple, cola, `verifyTransfers`, árbol y contraseña FTP hechos el 2026-11-30 sin compilar), editor de resaltado con vista previa, efecto CRT, ruta del ssh_config editable,
+exportar `.tema`, borrar un espacio de trabajo (duplicar túnel, hecho el 17-12; macros: duplicar, subir/bajar pasos y «En MultiExec», hechos el 2026-11-27 sin compilar), SFTP (arrastrar y soltar, «Enviar a…», elegir carpeta al descargar, panel del MD5; selección múltiple, cola, `verifyTransfers`, árbol y contraseña FTP hechos el 2026-11-30 sin compilar), editor de resaltado con vista previa, efecto CRT, ruta del ssh_config editable,
 detección de alto contraste de Windows (el Mac usa `Theme.solid`), Jump List. «Nueva ventana» lanza otro proceso: no comparten estado ni `moveTab` y escriben a la vez los mismos archivos (a verificar).
 Ocho extracciones baratas a NetDeckCore con tests en el Mac (hacerlas primero, luego la interfaz): `MacroReport/PasteReport.summary`, operaciones de grupo en `SessionFile` (renameGroup/removeGroup/setGroupCredential),
 `ButtonImport`, `ButtonPlan.make` (Windows hoy escribe la contraseña a mano en `.pass`/`.login` en vez de `InputScript.login` y la política de `CredentialLedger`), `TabStrip<ID>`, `HighlightSetup`, `OpenTabsStore` + `CloseGuard`,
@@ -149,10 +149,10 @@ estrecha (Windows no fija tamaño mínimo y ~13 iconos pueden recortarse; el Mac
 real de los menús de Windows.
 
 Por impacto visible:
-1. **Paneles sin tema (B).** Llavero, Túneles, Macros, Botones, Espacios, ExploradorSFTP, BuscarTerminal, HojaConexion, AccesoFTP y PanelTexto no usan
+1. **Hecho en parte (17-12, `windows/paridad-paneles`: piezas en `EstiloMac+Controles`; quedan ExploradorSFTP y AccesoFTP).** **Paneles sin tema (B).** Llavero, Túneles, Macros, Botones, Espacios, ExploradorSFTP, BuscarTerminal, HojaConexion, AccesoFTP y PanelTexto no usan
    `EstiloMac`: controles WinUI por defecto (texto blanco/negro, botones grises, título `fontSize=20`). Pasarlos por `vestir`/`apartado`/`boton`
    de `PanelAjustes.swift:339-545` (moverlos a un `EstiloMac+Controles`). Mac: `ThemedForm.swift:14-140`, `NeonButton` (`ThemeUI:297`).
-2. **Confirmaciones y avisos (B).** Borrar, renombrar, actualizar y MultiExec usan `PanelTexto` con una caja multilínea vacía y el botón de confirmar a la
+2. **Hecho (`PanelTexto`; el 17-12, sus botones e icono como `ThemedAlert`). Falta el foco inicial en el campo.** **Confirmaciones y avisos (B).** Borrar, renombrar, actualizar y MultiExec usan `PanelTexto` con una caja multilínea vacía y el botón de confirmar a la
    izquierda. Crear un `PanelAlerta` (icono, título, mensaje, campo opcional de una línea, Cancelar y Confirmar a la derecha, destructivo en rojo)
    como `ThemedAlert` (`M/ThemedMenus.swift:496-612`; las reglas ya están en `AlertKeys`, Core).
 3. **Barra de estado (A+B).** Windows manda los ~102 `status.text =` a la izquierda sin filtrar; la regla de CLAUDE.md dice que sólo los que empiezan por
@@ -183,7 +183,7 @@ Por impacto visible:
     Mover `corner/neon/glows/glow/tracking` a Core.
 14. **Asistente (A pasos, C copia a Aplicaciones).** Mac: pantalla completa, raíl de 7 pasos, «Omitir» abajo a la izquierda; Windows: tarjeta pequeña, botones arriba, pasos
     distintos (Tema, Tu primera sesión, Listo). Títulos «Tema» y «Temas» distintos. `SetupSteps` a Core.
-15. **Pegado seguro (B).** Mac: hoja con icono, «¿Pegar N líneas?», pestaña de destino, ⚠ por línea (`M/Sheets.swift:90-165`); Windows: `PanelTexto` «Pegar varias líneas», «Enviar», sin ⚠.
+15. **Hecho (17-12, `windows/paridad-paneles`). Faltan editar el texto antes del pegado seguro y repartirlo a MultiExec.** **Pegado seguro (B).** Mac: hoja con icono, «¿Pegar N líneas?», pestaña de destino, ⚠ por línea (`M/Sheets.swift:90-165`); Windows: `PanelTexto` «Pegar varias líneas», «Enviar», sin ⚠.
 16. **Menú contextual del terminal (B).** Falta Copiar, Pegar, Seleccionar todo, Buscar (`M/TerminalSession.swift:257-268`).
 17. **Iconos (C peso, B glifos).** SF Symbols semibold 13 px frente a Segoe Fluent regular 14 px; los glifos de túneles (E968) y MultiExec (E762) parecen otra cosa en la captura (sin comprobar a escala real).
 
