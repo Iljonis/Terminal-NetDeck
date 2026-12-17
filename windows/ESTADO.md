@@ -6,6 +6,14 @@
   `windows-release.yml` en el .zip) dice que trajo la anterior. Al fallar, sólo deshace lo que él mismo movió o copió.
 - `windows.yml` ejecuta además `PortableUpdateTests` (no están en la lista de `test.ps1`, que no se ha tocado).
 
+## 2026-12-17 · La misma demo en Windows y en Mac, las dos en GitHub (rama `windows/textos-primer-dia`)
+- `scripts/verificar-demo.ps1` pasa los casos de `tools/verificar_demo.sh` con los mismos nombres (job «probar-interfaz»,
+  artefacto `demo-windows`); `DemoWindows.swift` deja la app en cada pantalla. `.github/workflows/demo.yml` la del Mac.
+- Resultado: Mac 53 ✓; Windows 46 bien, 0 con fallos y 7 que no existen allí (portada ×4, explorador partido en dos
+  pestañas y selector de contraseñas ×2). Con eso quedan pasadas las pruebas de clics que faltaban en el Mac.
+- La demo encontró un fallo real: con muchas pestañas, la elegida podía quedar fuera de la vista. Arreglado.
+- La regla cambia: la demo se pasa en GitHub, nunca en el Mac del autor (CLAUDE.md / AGENTS.md).
+
 ## 2026-12-16 · Textos para el primer día (rama `windows/textos-primer-dia`, sobre `windows/asistente-pantalla`)
 - Mac y Windows: paso «Cómo funciona» en el asistente, editor con lo avanzado plegado, salto como lista y textos de
   contraseñas e iconos en lenguaje corriente. En Windows el botón de la llave conserva «Contraseñas y Llavero».
