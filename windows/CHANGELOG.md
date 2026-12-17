@@ -5,6 +5,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ## Sin publicar
 
+## 1.2.3 - 2026-12-17
+
 ### Corregido
 
 - **Con muchas pestañas, la elegida podía quedar fuera de la vista** por la derecha: ahora la tira se desliza hasta ella.
