@@ -343,6 +343,38 @@ Caso 'cerrar-con-conexiones' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
     Comprobar ($script:app.WaitForExit(15000)) "$($script:caso): al confirmar se cierra la app"
 }
 
+# (cerrar y volver a abrir: la ventana sale donde estaba y el menú «+» reabre las pestañas)
+Caso 'reabrir' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
+    $deLaApp = { Ventanas-App | Where-Object { $_.Current.Name -eq 'Terminal NetDeck' } | Select-Object -First 1 }
+    $cuantas = (Pestanas).Count
+    $ventana = & $deLaApp
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+    Start-Sleep -Seconds 1
+    $mover = $ventana.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
+    $mover.Resize(900, 620)
+    $mover.Move(60, 40)
+    Start-Sleep -Seconds 1
+    $antes = $ventana.Current.BoundingRectangle
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    [void]@(Esperar 'CerrarVentana_Enviar')
+    Pulsar 'CerrarVentana_Enviar'
+    Comprobar ($script:app.WaitForExit(15000)) "$($script:caso): la app se cierra"
+    $env:NETDECK_SNAPSHOT_ACTION = 'nuevo'
+    $script:app = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -PassThru -ArgumentList '-idioma', $idioma
+    Start-Sleep -Seconds 10
+    $ventana = & $deLaApp
+    $ahora = $ventana.Current.BoundingRectangle
+    Comprobar ([Math]::Abs($ahora.X - $antes.X) -le 16 -and [Math]::Abs($ahora.Y - $antes.Y) -le 16 -and [Math]::Abs($ahora.Width - $antes.Width) -le 16) "$($script:caso): la ventana sale donde estaba ($antes → $ahora)"
+    $sin = (Pestanas).Count
+    Pulsar 'Nuevo'
+    $entrada = Todo-Visible | Where-Object { $_.Current.Name -like 'Reabrir las * de la última vez' } | Select-Object -First 1
+    Comprobar ([bool]$entrada) "$($script:caso): el menú «+» ofrece reabrirlas"
+    Guardar-Paso "$($script:caso)-menu"
+    if ($entrada) { $entrada.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    Start-Sleep -Seconds 3
+    Comprobar ((Pestanas).Count -ge $sin + $cuantas) "$($script:caso): vuelven las $cuantas pestañas (había $sin, ahora $((Pestanas).Count))"
+}
+
 # ---------- resumen ----------
 $tabla = @('| Caso | Resultado | Nota |', '|---|---|---|') + @($script:resultados | ForEach-Object { "| $($_.Caso) | $($_.Resultado) | $($_.Nota) |" })
 $tabla | Set-Content -Encoding UTF8 (Join-Path $Salida 'resumen.md')

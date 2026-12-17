@@ -3,6 +3,7 @@ import NetDeckCore
 import struct UWP.Color
 import class UWP.UISettings
 import struct UWP.FontWeight
+import struct UWP.RectInt32
 import struct WindowsFoundation.Point
 import WinSDK
 import WinUI
@@ -247,6 +248,21 @@ final class NetDeckWindows: SwiftApplication {
     private let confirmarCierre = PanelTexto(idPrefix: "CerrarVentana")
     /// Ya se ha preguntado (o la cierra la app para actualizarse): al cerrar no se vuelve a preguntar.
     private var cerrandoSinPreguntar = false
+    private let pestanasGuardadas = OpenTabsStore()
+    /// «--ventana <id>»: la copia arrancada para reabrir una ventana guardada.
+    private static let ventanaPedida: String? = {
+        let argumentos = CommandLine.arguments
+        guard let i = argumentos.firstIndex(of: "--ventana"), argumentos.indices.contains(i + 1),
+              UUID(uuidString: argumentos[i + 1]) != nil else { return nil }
+        return argumentos[i + 1]
+    }()
+    /// Quién es esta copia en abiertas.json.
+    private let idVentana = NetDeckWindows.ventanaPedida ?? UUID().uuidString
+    private var ventanaPropia: OpenWindows.Window?
+    /// Lo de la última vez, mientras no se reabra.
+    private var quedaron = OpenWindows()
+    private var ultimoGuardado: [OpenWindows.Window] = []
+    private var guardando = false
     /// Ventanas emergentes (Ajustes, Botones, Macros…): una tarjeta encima de la ventana, como las hojas del Mac.
     private let capaEmergente = Grid()
     private let tarjeta = Border()
@@ -961,8 +977,10 @@ final class NetDeckWindows: SwiftApplication {
             }
         }
         applySettings(settings)
+        let maximizada = prepararReapertura()
         do {
             try window.activate()
+            if maximizada, let principal = VentanaWin32.principal() { VentanaWin32.maximizar(principal) }
             panelImportador.owner = GetActiveWindow()
             llavero.reload()
             // Primera vez: sin sesiones guardadas y sin haber visto el asistente (nunca en la demo).
@@ -971,7 +989,15 @@ final class NetDeckWindows: SwiftApplication {
             let firstRun = !isDemo && !UserDefaults.standard.bool(forKey: "ndAsistenteVisto")
                 && MainActor.assumeIsolated { sessions.profiles.isEmpty }
             // (con el asistente, la terminal no se abre hasta terminarlo: que no se vea detrás)
-            if firstRun || forced { showAsistente(markSeen: !forced) { $0.abrirInicio() } } else { abrirInicio() }
+            if let ventanaPropia {
+                for ruta in ventanaPropia.tabs { _ = open(ruta) }
+            } else if firstRun || forced {
+                showAsistente(markSeen: !forced) { $0.abrirInicio() }
+            } else {
+                abrirInicio()
+                // (tras actualizarse, las pestañas vuelven solas)
+                if pestanasGuardadas.consumeReopenRequest(), !quedaron.isEmpty { reabrir() }
+            }
             checkUpdatesOnLaunch()
             accionDeDemo()
         } catch {
@@ -1205,12 +1231,15 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Como «Nueva ventana» (⌘N) del Mac: otra ventana con sus propias pestañas (otra instancia; los ajustes y las
     /// sesiones son los mismos archivos).
-    private func nuevaVentana() {
+    private func nuevaVentana(argumentos: String = "") {
         let exe = Array(CommandLine.arguments[0].utf16) + [0]
         let verbo = Array("open".utf16) + [0]
+        let parametros = Array(argumentos.utf16) + [0]
         _ = exe.withUnsafeBufferPointer { exe in
             verbo.withUnsafeBufferPointer { verbo in
-                ShellExecuteW(nil, verbo.baseAddress, exe.baseAddress, nil, nil, SW_SHOWNORMAL)
+                parametros.withUnsafeBufferPointer { parametros in
+                    ShellExecuteW(nil, verbo.baseAddress, exe.baseAddress, parametros.baseAddress, nil, SW_SHOWNORMAL)
+                }
             }
         }
     }
@@ -1229,7 +1258,8 @@ final class NetDeckWindows: SwiftApplication {
                           nueva: { [weak self] in self?.newSession(kind: $0) },
                           listas: { [weak self] in self?.mostrarListas() },
                           abrir: { [weak self] in self?.openProfile($0) },
-                          abrirGrupo: { [weak self] in self?.abrirGrupo($0, perfiles: $1) })
+                          abrirGrupo: { [weak self] in self?.abrirGrupo($0, perfiles: $1) },
+                          reabrir: entradaReabrir())
     }
 
     private func abrirGrupo(_ path: String, perfiles: [SessionProfile], dividir: Bool = true) {
@@ -3041,6 +3071,8 @@ final class NetDeckWindows: SwiftApplication {
                         me.pendingUpdate = nil
                         me.estado = L("Actualizando: Terminal NetDeck se cierra y se vuelve a abrir\u{2026}")
                         me.cerrandoSinPreguntar = true
+                        me.pestanasGuardadas.requestReopen()
+                        me.despedirVentana()
                         me.cerrarSueltas()
                         try? me.window?.close()
                     }
@@ -3069,6 +3101,7 @@ final class NetDeckWindows: SwiftApplication {
             let vivas = self.terminals.filter { !$0.closed }.count
                 + self.ventanasPestana.values.filter { !$0.session.closed }.count
             guard let pregunta = CloseGuard.closingWindow(live: vivas, isLast: !VentanaWin32.hayOtraVentana()) else {
+                self.despedirVentana()
                 self.cerrarSueltas()
                 return
             }
@@ -3085,6 +3118,7 @@ final class NetDeckWindows: SwiftApplication {
         confirmarCierre.onConfirm = { [weak self] _ in
             guard let self else { return }
             self.cerrandoSinPreguntar = true
+            self.despedirVentana()
             self.cerrarSueltas()
             try? self.window?.close()
         }
@@ -3123,6 +3157,119 @@ final class NetDeckWindows: SwiftApplication {
             aviso.view.visibility = .visible
             fondo?.visibility = .visible
         }
+    }
+
+    // MARK: - reabrir las de la última vez y recordar la posición
+
+    /// Al arrancar: lo que quedó de la última vez y dónde poner la ventana. Devuelve si hay que maximizarla.
+    private func prepararReapertura() -> Bool {
+        // (se queda marcada mientras viva el proceso: así las demás copias saben que estas pestañas no están libres)
+        _ = VentanaWin32.marcar(idVentana)
+        // (la demo sólo guarda en su carpeta temporal, nunca en la tuya)
+        guardando = !isDemo || !(ProcessInfo.processInfo.environment["NETDECK_HOME"] ?? "").isEmpty
+        let guardado = pestanasGuardadas.read()
+        if Self.ventanaPedida != nil {
+            ventanaPropia = guardado.windows.first { $0.owner == idVentana }
+        } else if !VentanaWin32.hayOtraVentana() {
+            quedaron = guardado.closed(isAlive: VentanaWin32.sigueAbierta)
+        }
+        prepararMenuNuevo()
+        // (una segunda ventana no se pone encima de la primera)
+        let donde: SavedPlacement?
+        if let ventanaPropia {
+            donde = ventanaPropia.frame.map { SavedPlacement(frame: $0, maximized: ventanaPropia.maximized == true) }
+        } else {
+            donde = VentanaWin32.hayOtraVentana() ? nil : SavedPlacement.read()
+        }
+        guard let donde else { return false }
+        colocar(window, en: donde.frame)
+        return donde.maximized
+    }
+
+    private func colocar(_ ventana: Window?, en marco: CGRect) {
+        guard let app = ventana?.appWindow,
+              let destino = WindowPlacement.restored(marco, screens: VentanaWin32.pantallas()) else { return }
+        try? app.moveAndResize(RectInt32(x: Int32(destino.minX), y: Int32(destino.minY),
+                                         width: Int32(destino.width), height: Int32(destino.height)))
+    }
+
+    /// abiertas.json al día: se llama cada vez que cambian las pestañas y al cerrar.
+    private func guardarPestanas(forzar: Bool = false) {
+        guard guardando else { return }
+        var mias: [OpenWindows.Window] = []
+        if !terminals.isEmpty {
+            let donde = VentanaWin32.principal().flatMap(VentanaWin32.posicion)
+            mias.append(OpenWindows.Window(tabs: terminals.map(\.route), frame: donde?.frame, owner: idVentana,
+                                           maximized: donde?.maximized))
+        }
+        for suelta in ventanasPestana.values {
+            var marco: CGRect?
+            if let app = suelta.window.appWindow {
+                let origen = app.position, tamano = app.size
+                marco = CGRect(x: Int(origen.x), y: Int(origen.y), width: Int(tamano.width), height: Int(tamano.height))
+            }
+            mias.append(OpenWindows.Window(tabs: [suelta.session.route], frame: marco, owner: idVentana, detached: true))
+        }
+        guard forzar || mias != ultimoGuardado else { return }
+        ultimoGuardado = mias
+        pestanasGuardadas.update(owner: idVentana, with: mias, keepingClosed: !quedaron.isEmpty,
+                                 isAlive: VentanaWin32.sigueAbierta)
+    }
+
+    /// Antes de cerrar la ventana principal: se guarda dónde estaba y con qué. Con otra ventana abierta, sus pestañas
+    /// no se reabren (como al cerrar una ventana en el Mac); la última las deja para la próxima vez.
+    private func despedirVentana() {
+        guard guardando else { return }
+        if let donde = VentanaWin32.principal().flatMap(VentanaWin32.posicion) { donde.write() }
+        if VentanaWin32.hayOtraVentana() {
+            pestanasGuardadas.update(owner: idVentana, with: [], keepingClosed: false, isAlive: VentanaWin32.sigueAbierta)
+        } else {
+            guardarPestanas(forzar: true)
+        }
+        guardando = false
+    }
+
+    /// «Reabrir las N de la última vez» del menú «+» (la portada del Mac).
+    private func entradaReabrir() -> (texto: String, ayuda: String, accion: () -> Void)? {
+        let rutas = quedaron.tabs
+        guard !rutas.isEmpty else { return nil }
+        return (L("Reabrir las \(rutas.count) de la última vez"),
+                rutas.prefix(4).map(\.title).joined(separator: ", ") + (rutas.count > 4 ? "…" : ""),
+                { [weak self] in self?.reabrir() })
+    }
+
+    /// Las de la primera ventana, aquí; las sueltas, sueltas; y cada una de las demás, en una ventana nueva.
+    private func reabrir() {
+        var resto = quedaron.windows
+        DebugLog.log("app", "reabro \(quedaron.tabs.count) en \(resto.count) ventanas")
+        quedaron = OpenWindows()
+        if let i = resto.firstIndex(where: { $0.detached != true }) {
+            let primera = resto.remove(at: i)
+            if let marco = primera.frame { colocar(window, en: marco) }
+            for ruta in primera.tabs { _ = open(ruta) }
+            if primera.maximized == true, let principal = VentanaWin32.principal() { VentanaWin32.maximizar(principal) }
+        }
+        for ventana in resto {
+            if ventana.detached == true, let ruta = ventana.tabs.first {
+                guard let tab = open(ruta) else { continue }
+                detach(tab)
+                if let marco = ventana.frame { colocar(ventanasPestana[ObjectIdentifier(tab)]?.window, en: marco) }
+            } else {
+                abrirEnOtraVentana(ventana)
+            }
+        }
+        prepararMenuNuevo()
+        construirPestanas()
+    }
+
+    private func abrirEnOtraVentana(_ ventana: OpenWindows.Window) {
+        let id = UUID().uuidString
+        var guardada = ventana
+        guardada.owner = id
+        // (marcada desde aquí hasta que la copia nueva arranca, para que nadie la dé por cerrada)
+        _ = VentanaWin32.marcar(id)
+        pestanasGuardadas.update(owner: id, with: [guardada], keepingClosed: false, isAlive: VentanaWin32.sigueAbierta)
+        nuevaVentana(argumentos: "--ventana \(id)")
     }
 
     // MARK: - asistente de inicio
@@ -4242,6 +4389,7 @@ final class NetDeckWindows: SwiftApplication {
     /// demás, con el punto de estado, el título y la ✕ en la elegida; la elegida, del color de la pestaña del tema y con
     /// su halo; las demás, del panel.
     private func construirPestanas() {
+        defer { guardarPestanas() }
         let e = estilo
         tabs.children.clear()
         halosPestanas = []
@@ -4733,6 +4881,7 @@ final class NetDeckWindows: SwiftApplication {
                 tab.close()
                 retirarClaves(tab)
                 cerrarLateralSFTP(tab)
+                guardarPestanas()
             }
         }
         vigilarCierreSuelta(window, tab: tab, en: grid)

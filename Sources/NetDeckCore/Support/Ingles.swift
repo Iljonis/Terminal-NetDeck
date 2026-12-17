@@ -1075,6 +1075,7 @@ enum Ingles {
             "NATIVE TERMINAL FOR NETWORK ENGINEERS",
         "Reabrir las %@ de la última vez: ":
             "Reopen the %@ from last time: ",
+        "Reabrir las %@ de la última vez": "Reopen the %@ from last time",
         "sesión · usuario@equipo[:puerto]":
             "session · user@device[:port]",
         "CONECTAR":
