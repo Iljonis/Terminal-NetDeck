@@ -2,6 +2,14 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-17 · Paridad del explorador SFTP (rama `windows/paridad-sftp`, a medias)
+- Hecho y subido: columnas según el ancho, elegir carpeta al descargar, tarjeta del MD5, «Enviar a…», arrastrar y soltar,
+  «Mover a…», parte de C14 (en `ExploradorSFTP`), `lastMod` nil de C10 y casos nuevos en la demo.
+- **Sin verificar:** la interfaz no ha compilado aún en la CI (primer fallo, `SelectorArchivos`, corregido) y no se ha
+  visto nada en pantalla. Falta mirar `demo-windows`, la demo de macOS (falló en el run 50113080240, sin mirar) y
+  actualizar `docs/agentes/paridad.md` y `windows/PENDIENTE.md`.
+- Queda: C14 en `NetDeckWindows.swift`; C10 «subir sin comprobar el remoto» (`PanelEdicionRemota` no tiene quien lo abra).
+
 ## 2026-12-17 · Lo del primer día, a `main` (PR desde `windows/textos-primer-dia`)
 - Entran los tres trabajos de abajo del 16 y el 17: credenciales, asistente a ventana entera, textos y la demo en GitHub.
   Comprobado: `./test.sh`, privacidad, formato y paridad en verde; demo del Mac 53 ✓ y la de Windows sin fallos.

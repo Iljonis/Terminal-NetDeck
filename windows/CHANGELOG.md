@@ -5,6 +5,9 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ## Sin publicar
 
+- Explorador SFTP/FTP, como en el Mac: tarjeta del MD5 con «Comparar», «Enviar a…», arrastrar y soltar, «Mover a…» de varios,
+  elegir la carpeta al descargar y columnas según el ancho.
+
 ## 1.2.3 - 2026-12-17
 
 ### Corregido

@@ -112,9 +112,9 @@ enum SelectorArchivos {
         dialogo.hwndOwner = owner
         dialogo.ulFlags = UINT(BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE)
         let nombre = Array(titulo.utf16) + [0]
-        let ruta = inicial?.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } }
-        let desde = Array((ruta ?? "").utf16) + [0]
-        if ruta != nil {
+        let elegida = inicial?.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } }
+        let desde = Array((elegida ?? "").utf16) + [0]
+        if elegida != nil {
             // (al abrirse, BFFM_INITIALIZED = 1, se le manda BFFM_SETSELECTIONW = WM_USER + 103 con la ruta)
             dialogo.lpfn = { ventana, mensaje, _, datos in
                 if mensaje == 1 { _ = SendMessageW(ventana, UINT(WM_USER + 103), 1, datos) }
