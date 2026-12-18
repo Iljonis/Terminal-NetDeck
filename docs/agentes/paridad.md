@@ -35,12 +35,12 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Barra superior configurable (Ajustes → General → «Barra superior») | 🟡→✅ | Catálogo, ids y guardado únicos en `ToolbarLayout`; clave `ndToolbarOcultos`. Un solo botón «Explorador SFTP» (el lateral de la pestaña ssh; editar se hace desde él); los ids antiguos `EditarRemoto` y `PanelSFTP` migran a `ExploradorSFTP`. Windows sin compilar; `PanelEdicionRemota` queda sin botón |
 | Foco en la pestaña nueva (botón +, ⌘T, favoritas, conexión rápida) | 🟡→✅ | Un único camino «abrir ⇒ seleccionar ⇒ enfocar» |
 | Pestañas: arrastre, mover entre ventanas, devolver | 🟡 | Windows reordena y separa; falta mover a una ventana abierta |
-| Reabrir pestañas y ventanas, posición de ventana | ❌ | `OpenWindows` y `WindowPlacement` ya en el núcleo ⚙️ |
-| Aviso al cerrar con conexiones abiertas | ❌ | Regla pura por extraer (`CloseGuard`) |
-| Menú contextual del terminal, selección por palabra o línea, reporte de ratón | 🟡 | Windows ya hace doble clic (palabra, `WordSelection` ⚙️) y triple clic (fila) con `ClickCounter` ⚙️; faltan el menú contextual y el reporte de ratón |
+| Reabrir pestañas y ventanas, posición de ventana | 🟡 | `OpenTabsStore` ⚙️ (lectura y escritura de `abiertas.json`, varias copias a la vez) y `WindowPlacement` ⚙️; en Windows, «Reabrir las N de la última vez» en «+» (sin portada) y las pestañas SFTP/FTP no se reabren (su explorador no es pestaña). Sin ver en pantalla |
+| Aviso al cerrar con conexiones abiertas | ✅ | `CloseGuard` ⚙️ (regla y textos); Windows pregunta al cerrar la ventana y cada pestaña suelta. Sin ver en pantalla |
+| Menú contextual del terminal, selección por palabra o línea, reporte de ratón | 🟡 | Windows ya hace doble clic (palabra, `WordSelection` ⚙️) y triple clic (fila) con `ClickCounter` ⚙️; el menú contextual ya está (Copiar, Pegar, Seleccionar todo, Buscar); falta el reporte de ratón |
 | Efecto CRT en la portada | ❌ | Windows aún no tiene la portada (`Welcome` del Mac); el ajuste llega con ella. El trazo fino, en «Distinto a propósito» |
-| Gestión de grupos (renombrar, quitar, contraseña de grupo, reordenar) | ❌ | `SessionFile.move` ya en el núcleo ⚙️; el resto, por extraer |
-| Exportar sesiones JSON/CSV | ⚙️ | `SessionExport` |
+| Gestión de grupos (renombrar, quitar, contraseña de grupo, reordenar) | ✅ | `SessionGroups` ⚙️; en Windows, en el menú del grupo y de la sesión de la barra lateral. Sin ver en pantalla |
+| Exportar sesiones JSON/CSV | ✅ | `SessionExport` ⚙️; Windows, desde el menú del grupo y el de ajustes |
 | Categorías de botones (crear, renombrar o juntar, ordenar, borrar, cambiar la de un botón) | ⚙️→✅ | `ButtonFile.renameGroup/moveGroup/removeGroup/moveButton(toGroup:)`; en Windows, en el panel de botones (1.1.1, sin compilar al escribirlo). Mover botones dentro de la categoría y duplicar, aún sólo en el Mac |
 | Importar y exportar `botones.txt` | ⚙️ | `ButtonFile.merge` |
 | Macros: duplicar, subir/bajar, MultiExec | ⚙️→✅ | `MacroLibrary.duplicate/blankMacro/recordedMacro/problem(saving:)/saving`, `Macro.moveStep`, `MacroStep.blank/parseSeconds` y la ayuda (`Macro.editorHelp`, `Kind.title/help`) en el núcleo; en Windows, el editor de dos columnas como el Mac (2026-11-27, sin compilar al escribirlo) |

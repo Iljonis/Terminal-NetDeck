@@ -5,6 +5,27 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ## Sin publicar
 
+### Añadido
+
+- **Menú del clic derecho en el terminal:** Copiar, Pegar, Seleccionar todo y Buscar en la salida, como en el Mac. Con
+  «Pegar con clic derecho» puesto sigue pegando; con Ctrl o Alt sale el menú.
+- **Aviso al cerrar con conexiones abiertas**, al cerrar la ventana y al cerrar una pestaña suelta. Cerrar la ventana
+  principal cierra también las sueltas.
+- **Reabrir las pestañas de la última vez** desde «+», cada una en su ventana y en su sitio (las sueltas, sueltas); tras
+  actualizar la portable vuelven solas. La ventana sale donde se cerró.
+- **Grupos de sesiones:** renombrar, quitar, contraseña del grupo y exportar (JSON o CSV) desde su menú; subir y bajar una
+  sesión; «Exportar todas las sesiones» en el menú de ajustes.
+
+### Cambiado
+
+- **Un clic en una sesión de la lista conecta** (antes hacía falta doble clic, aunque el asistente decía lo contrario). El
+  segundo clic de un doble clic no abre otra pestaña.
+
+### Corregido
+
+- **La versión portable guardaba sus ajustes fuera de `datos`** (tema, fuentes, idioma, «asistente visto»): los ajustes no
+  viajaban con ella y una instalación posterior los heredaba. Ahora van a `datos\...\ajustes.plist`.
+
 ## 1.2.3 - 2026-12-17
 
 ### Corregido
