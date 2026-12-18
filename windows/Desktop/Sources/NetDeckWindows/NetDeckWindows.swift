@@ -263,6 +263,8 @@ final class NetDeckWindows: SwiftApplication {
     private var quedaron = OpenWindows()
     private var ultimoGuardado: [OpenWindows.Window] = []
     private var guardando = false
+    /// Lo que decide si cierra cada pestaña suelta, hasta que su ventana existe y se puede vigilar por Win32.
+    private var guardiaSuelta: [ObjectIdentifier: () -> Bool] = [:]
     /// Ventanas emergentes (Ajustes, Botones, Macros…): una tarjeta encima de la ventana, como las hojas del Mac.
     private let capaEmergente = Grid()
     private let tarjeta = Border()
@@ -980,6 +982,7 @@ final class NetDeckWindows: SwiftApplication {
         let maximizada = prepararReapertura()
         do {
             try window.activate()
+            vigilarCierreWin32()
             if maximizada, let principal = VentanaWin32.principal() { VentanaWin32.maximizar(principal) }
             panelImportador.owner = GetActiveWindow()
             llavero.reload()
@@ -3097,17 +3100,28 @@ final class NetDeckWindows: SwiftApplication {
     /// principal se lleva las pestañas sueltas, que sin ella no tienen adónde volver.
     private func vigilarCierre() {
         window?.appWindow?.closing.addHandler { [weak self] _, args in
-            guard let self, let args, !self.cerrandoSinPreguntar else { return }
-            let vivas = self.terminals.filter { !$0.closed }.count
-                + self.ventanasPestana.values.filter { !$0.session.closed }.count
-            guard let pregunta = CloseGuard.closingWindow(live: vivas, isLast: !VentanaWin32.hayOtraVentana()) else {
-                self.despedirVentana()
-                self.cerrarSueltas()
-                return
-            }
-            args.cancel = true
-            self.preguntarCierre(pregunta)
+            guard let self, let args else { return }
+            args.cancel = !self.permitirCierre()
         }
+    }
+
+    /// Con la ventana ya creada: el cierre pasa por `permitirCierre` aunque `AppWindow.Closing` no avise.
+    private func vigilarCierreWin32() {
+        guard let principal = VentanaWin32.principal() else { return }
+        VentanaWin32.vigilarCierre(principal) { [weak self] in self?.permitirCierre() ?? true }
+    }
+
+    /// true: se cierra; false: se pregunta antes y sólo se cierra si se confirma.
+    private func permitirCierre() -> Bool {
+        guard !cerrandoSinPreguntar else { return true }
+        let vivas = terminals.filter { !$0.closed }.count + ventanasPestana.values.filter { !$0.session.closed }.count
+        guard let pregunta = CloseGuard.closingWindow(live: vivas, isLast: !VentanaWin32.hayOtraVentana()) else {
+            despedirVentana()
+            cerrarSueltas()
+            return true
+        }
+        preguntarCierre(pregunta)
+        return false
     }
 
     private func preguntarCierre(_ pregunta: CloseGuard.Question) {
@@ -3148,15 +3162,17 @@ final class NetDeckWindows: SwiftApplication {
             confirmado = true
             try? window?.close()
         }
-        window.appWindow?.closing.addHandler { [weak self, weak tab, weak fondo] _, args in
-            guard let self, let args, !confirmado, !self.cerrandoSinPreguntar, let tab,
-                  let pregunta = CloseGuard.closingWindow(live: tab.closed ? 0 : 1, isLast: false) else { return }
-            args.cancel = true
+        let puedeCerrar: () -> Bool = { [weak self, weak tab, weak fondo] in
+            guard let self, !confirmado, !self.cerrandoSinPreguntar, let tab,
+                  let pregunta = CloseGuard.closingWindow(live: tab.closed ? 0 : 1, isLast: false) else { return true }
             aviso.show(title: pregunta.title, hint: pregunta.message, text: "", editable: false,
                        confirmTitle: pregunta.confirm, destructivo: true)
             aviso.view.visibility = .visible
             fondo?.visibility = .visible
+            return false
         }
+        window.appWindow?.closing.addHandler { _, args in args?.cancel = !puedeCerrar() }
+        guardiaSuelta[ObjectIdentifier(tab)] = puedeCerrar
     }
 
     // MARK: - reabrir las de la última vez y recordar la posición
@@ -4890,6 +4906,10 @@ final class NetDeckWindows: SwiftApplication {
         renderDetached(detached)
         do {
             try window.activate()
+            if let guardia = guardiaSuelta.removeValue(forKey: id),
+               let hwnd = VentanaWin32.suelta(titulo: "Terminal NetDeck · " + tab.title) {
+                VentanaWin32.vigilarCierre(hwnd, puedeCerrar: guardia)
+            }
             removeFromMain(tab)
             _ = try? vista.surface.focus(.programmatic)
         } catch {

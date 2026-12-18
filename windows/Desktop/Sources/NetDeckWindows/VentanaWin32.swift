@@ -11,20 +11,36 @@ enum VentanaWin32 {
     /// La ventana principal de este proceso.
     static func principal() -> HWND? { buscar(propia: true) }
 
-    private static func buscar(propia: Bool) -> HWND? {
+    private static func buscar(propia: Bool, titulo: String = "Terminal NetDeck", sinVigilar: Bool = false) -> HWND? {
         let yo = GetCurrentProcessId()
         return "WinUIDesktopWin32WindowClass".withCString(encodedAs: UTF16.self) { clase in
-            "Terminal NetDeck".withCString(encodedAs: UTF16.self) { titulo -> HWND? in
+            titulo.withCString(encodedAs: UTF16.self) { titulo -> HWND? in
                 var actual: HWND?
                 while let ventana = FindWindowExW(nil, actual, clase, titulo) {
                     var proceso: DWORD = 0
                     _ = GetWindowThreadProcessId(ventana, &proceso)
-                    if (proceso == yo) == propia, propia || IsWindowVisible(ventana) != false { return ventana }
+                    if (proceso == yo) == propia, propia || IsWindowVisible(ventana) != false,
+                       !sinVigilar || guardiasDeCierre[Int(bitPattern: ventana)] == nil { return ventana }
                     actual = ventana
                 }
                 return nil
             }
         }
+    }
+
+    /// Una ventana de este proceso con ese título que aún no vigila su cierre (las sueltas).
+    static func suelta(titulo: String) -> HWND? { buscar(propia: true, titulo: titulo, sinVigilar: true) }
+
+    /// Antes de cerrarse la ventana (el botón, Alt+F4 o el cierre desde fuera), `puedeCerrar` decide: con false se
+    /// queda abierta. Se hace con el procedimiento de la ventana porque `AppWindow.Closing` no llegó a avisar en la
+    /// demo de Windows.
+    static func vigilarCierre(_ ventana: HWND, puedeCerrar: @escaping () -> Bool) {
+        let clave = Int(bitPattern: ventana)
+        let yaVigilada = guardiasDeCierre[clave] != nil
+        guardiasDeCierre[clave] = puedeCerrar
+        guard !yaVigilada else { return }
+        let nuevo = LONG_PTR(Int(bitPattern: unsafeBitCast(procedimientoDeCierre, to: UnsafeRawPointer.self)))
+        procedimientosOriginales[clave] = unsafeBitCast(SetWindowLongPtrW(ventana, GWLP_WNDPROC, nuevo), to: WNDPROC.self)
     }
 
     // MARK: - quién tiene cada ventana guardada (abiertas.json)
@@ -83,4 +99,13 @@ enum VentanaWin32 {
     private static func rectangulo(_ r: RECT) -> CGRect {
         CGRect(x: Int(r.left), y: Int(r.top), width: Int(r.right - r.left), height: Int(r.bottom - r.top))
     }
+}
+
+private var guardiasDeCierre: [Int: () -> Bool] = [:]
+private var procedimientosOriginales: [Int: WNDPROC] = [:]
+
+private let procedimientoDeCierre: @convention(c) (HWND?, UINT, WPARAM, LPARAM) -> LRESULT = { ventana, mensaje, w, l in
+    let clave = Int(bitPattern: ventana)
+    if mensaje == UINT(WM_CLOSE), let puedeCerrar = guardiasDeCierre[clave], !puedeCerrar() { return 0 }
+    return CallWindowProcW(procedimientosOriginales[clave] ?? nil, ventana, mensaje, w, l)
 }
