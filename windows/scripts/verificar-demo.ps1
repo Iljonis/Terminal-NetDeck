@@ -262,10 +262,12 @@ $espacios = {
     $caja = Buscar 'Espacios_Nombre'
     $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('demo')
     Pulsar 'Espacios_Guardar'
-    # (lo dice la barra de estado; buscar «demo» en toda la ventana daria con el «PS-DEMO>» del terminal)
+    # (como el Mac, el mensaje «guardado» no se ve: sólo lo importante sale como aviso. Se mira la lista de espacios;
+    # buscar «demo» en toda la ventana daria con el «PS-DEMO>» del terminal)
     Start-Sleep -Seconds 1
-    $estado = Buscar 'EstadoTerminal' 3
-    Comprobar ($estado -and $estado.Current.Name -match 'demo') "$($script:caso): el espacio queda guardado («$($estado.Current.Name)»)"
+    $lista = Buscar 'Espacios_Lista' 3
+    $nombres = if ($lista) { @($lista.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join '|' } else { '' }
+    Comprobar ($nombres -match 'demo') "$($script:caso): el espacio queda guardado en la lista («$nombres»)"
 }
 Caso 'espacios' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
 Caso 'espacios-en' 'en' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios

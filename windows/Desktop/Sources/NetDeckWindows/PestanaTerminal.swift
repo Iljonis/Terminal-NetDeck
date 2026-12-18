@@ -22,8 +22,16 @@ final class PestanaTerminal: TerminalDelegate {
     var archivoRegistro: URL? { registro?.url }
     private var resaltador: Highlighter?
     private var reader: Task<Void, Never>?
-    private(set) var revision = 0
+    private(set) var revision = 0 { didSet { mirarEstado() } }
     private(set) var closed = false
+    /// Ya ha salido el prompt (el punto de la pestaña pasa de «conectando» a «conectada», como en el Mac).
+    private(set) var conectada = false
+    /// Ha salido algo mientras no se veía (el «•» de la pestaña).
+    private(set) var actividad = false
+    /// Se ve ahora (la elegida, o está en la vista dividida): lo fija la ventana al rehacer las pestañas.
+    var visible = true { didSet { if visible { actividad = false } } }
+    /// Una vez que cambia lo que enseña la pestaña (conectada, actividad): la ventana rehace la tira.
+    var alCambiarEstado: (() -> Void)?
     private(set) var cursorVisible = true
     /// Una vez, si ssh no se entiende con un equipo viejo (`LegacySSH`): la ventana ofrece «Equipo antiguo».
     var alRechazoAntiguo: ((LegacySSH.Refusal) -> Void)?
@@ -124,6 +132,21 @@ final class PestanaTerminal: TerminalDelegate {
                 }
             }
         }
+    }
+
+    /// El estado del punto de la pestaña (`TabStatus`, la regla del núcleo que también usa el Mac).
+    var estadoPestana: TabStatus { .terminal(exited: closed, connected: conectada, passwordNotice: false) }
+
+    private func mirarEstado() {
+        var cambio = false
+        if !visible, !actividad { actividad = true; cambio = true }
+        if !conectada, !closed,
+           PromptRule.isPrompt(EntradaMacro(tab: self, promptRule: nil).cursorLine.trimmingCharacters(in: .whitespaces),
+                               custom: PromptRule(perfil.prompt)) {
+            conectada = true
+            cambio = true
+        }
+        if cambio { alCambiarEstado?() }
     }
 
     /// Demo: pinta `datos` como si llegaran del equipo (con su resaltado) y devuelve lo que ha salido hacia el terminal.

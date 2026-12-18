@@ -1127,21 +1127,27 @@ extension TerminalSession {
     /// El color del punto, lo mismo en palabras (VoiceOver y la ayuda: no sólo el color) y una forma para «Distinguir
     /// sin color» (Accesibilidad → Pantalla).
     func status(_ t: Theme, notice: Bool = false) -> (color: RGB, text: String, symbol: String) {
-        let ok = (t.good, L("conectada"), "circle.fill"), going = (t.warning, L("conectando"), "circle.dotted")
-        let asks = (t.warning, L("pide contraseña"), "exclamationmark.circle.fill")
+        let s = tabStatus(notice: notice)
+        return (s.color(t), s.text, s.symbol)
+    }
+
+    /// Con explorador, el de su conexión; si no, el del terminal (`TabStatus`, la regla compartida con Windows).
+    func tabStatus(notice: Bool = false) -> TabStatus {
         if let b = browser, !showConsole {
             switch b.state {
-            case .connected: return ok
-            case .connecting, .idle: return going
-            case .needsPassword: return asks
-            case .failed: return (t.bad, L("sin conexión"), "xmark.circle.fill")
+            case .connected: return .connected
+            case .connecting, .idle: return .connecting
+            case .needsPassword: return .needsPassword
+            case .failed: return .failed
             }
         }
+        var exited = false, connected = false
         switch state {
-        case .exited: return (t.bad, L("cerrada"), "xmark.circle.fill")
-        case .connecting: return going
-        case .connected: return notice ? asks : ok
+        case .exited: exited = true
+        case .connecting: break
+        case .connected: connected = true
         }
+        return .terminal(exited: exited, connected: connected, passwordNotice: notice)
     }
 }
 
@@ -1463,5 +1469,17 @@ struct Tag: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(SwiftUI.Color(color).opacity(0.6)))
+    }
+}
+
+extension TabStatus {
+    /// La forma para «Distinguir sin color» (Accesibilidad → Pantalla).
+    var symbol: String {
+        switch self {
+        case .connected: "circle.fill"
+        case .connecting: "circle.dotted"
+        case .needsPassword: "exclamationmark.circle.fill"
+        case .failed, .closed: "xmark.circle.fill"
+        }
     }
 }

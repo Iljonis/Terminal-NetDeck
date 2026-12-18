@@ -31,7 +31,11 @@ final class NetDeckWindows: SwiftApplication {
     private var espaciosDemo = WorkspaceLibrary()
     private var panelDividido: Bool { modoDivision != nil }
     private let dividir = Button()
-    private let status = TextBlock()
+    /// El aviso pasajero de abajo a la derecha (`StatusToast` del Mac): sólo lo importante de `estado`.
+    private let avisoBorde = Border()
+    private let avisoTexto = TextBlock()
+    private var avisoGeneracion = 0
+    private var ultimoEstado = ""
     private let sugerirClave = Button()
     /// «● REC» de la pestaña elegida, en la barra de estado (no encima del texto del terminal).
     private let marcaEstado = MarcaRegistro()
@@ -222,17 +226,33 @@ final class NetDeckWindows: SwiftApplication {
         buscarConFoco = foco
         estilo.halo(para: haloBuscar, color: estilo.acento.color, opacidad: 0.35, radio: 5, esquinas: 7, encendido: foco)
     }
-    /// El mensaje de la barra de estado. Los avisos (✗ errores, 🔑 contraseñas, ⎋ cortes, ⬆ versiones: `StatusNotice`)
-    /// salen con su color y en negrita, como el aviso del Mac; lo demás, apagado.
+    /// Lo último que ha pasado, como `AppModel.status` del Mac: no se ve en la barra de estado; sólo lo importante
+    /// (✗ errores, 🔑 contraseñas, ⎋ cortes, ⬆ versiones: `StatusNotice`) sale un momento como aviso. Lo demás va al registro.
     var estado: String {
-        get { status.text }
+        get { ultimoEstado }
         set {
-            status.text = newValue
-            let e = estilo
-            let aviso = StatusNotice.isImportant(newValue)
-            let s = newValue.trimmingCharacters(in: .whitespaces)
-            status.foreground = !aviso ? e.apagado : s.hasPrefix("✗") ? e.mal : s.hasPrefix("⬆") ? e.bien : e.aviso
-            status.fontWeight = FontWeight(weight: aviso ? 600 : 400)
+            ultimoEstado = newValue
+            guard !newValue.isEmpty else { return }
+            DebugLog.log("estado", newValue)
+            if StatusNotice.isImportant(newValue) { mostrarAviso(newValue) }
+        }
+    }
+
+    /// El aviso pasajero (se va solo a los ~4 s; un clic lo quita), con el color del tema: borde rojo si es un error.
+    private func mostrarAviso(_ texto: String) {
+        let e = estilo
+        avisoTexto.text = texto
+        avisoTexto.foreground = e.texto
+        avisoBorde.background = e.barra
+        avisoBorde.borderBrush = EstiloMac.pincel(texto.hasPrefix("✗") ? e.tema.bad : e.tema.accent2, alfa: 0.7)
+        avisoBorde.visibility = .visible
+        avisoGeneracion += 1
+        let generacion = avisoGeneracion
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            _ = try? self?.window?.dispatcherQueue?.tryEnqueue { [weak self] in
+                if self?.avisoGeneracion == generacion { self?.avisoBorde.visibility = .collapsed }
+            }
         }
     }
     /// El tema con el que se dibujó el marco (nil: aún no): sólo se rehace al cambiarlo.
@@ -449,10 +469,6 @@ final class NetDeckWindows: SwiftApplication {
         etiquetas.spacing = 10
         etiquetas.verticalAlignment = .center
         etiquetas.margin = Thickness(left: 0, top: 0, right: 14, bottom: 0)
-        status.fontSize = 10.5
-        status.verticalAlignment = .center
-        status.textTrimming = .characterEllipsis
-        status.margin = Thickness(left: 12, top: 0, right: 14, bottom: 0)
         temaEtiqueta.fontSize = 10.5
         temaEtiqueta.characterSpacing = 150
         temaEtiqueta.verticalAlignment = .center
@@ -461,7 +477,6 @@ final class NetDeckWindows: SwiftApplication {
         reloj.fontWeight = FontWeight(weight: 500)
         reloj.verticalAlignment = .center
         reloj.margin = Thickness(left: 0, top: 0, right: 12, bottom: 0)
-        Grid.setColumn(status, Int32(0))
         sugerirClave.visibility = .collapsed
         sugerirClave.click.addHandler { [weak self] _, _ in self?.usarSugerenciaClave() }
         Grid.setColumn(sugerirClave, 1)
@@ -469,7 +484,6 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setColumn(etiquetas, 3)
         Grid.setColumn(temaEtiqueta, 4)
         Grid.setColumn(reloj, 5)
-        barraEstado.children.append(status)
         barraEstado.children.append(sugerirClave)
         barraEstado.children.append(etiquetas)
         barraEstado.children.append(temaEtiqueta)
@@ -522,13 +536,35 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRow(capaEmergente, Int32(1))
         Grid.setRowSpan(capaEmergente, Int32(4))
         marco.children.append(capaEmergente)
+        // El aviso pasajero: abajo a la derecha, encima del terminal y de la barra de estado (`StatusToast` del Mac).
+        avisoTexto.fontSize = 11.5
+        avisoTexto.fontWeight = FontWeight(weight: 500)
+        avisoTexto.textWrapping = .wrap
+        avisoTexto.maxLines = 2
+        avisoTexto.textTrimming = .characterEllipsis
+        avisoBorde.child = avisoTexto
+        avisoBorde.maxWidth = 520
+        avisoBorde.padding = Thickness(left: 12, top: 7, right: 12, bottom: 7)
+        avisoBorde.margin = Thickness(left: 0, top: 0, right: 14, bottom: 34)
+        avisoBorde.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
+        avisoBorde.cornerRadius = EstiloMac.radio(8)
+        avisoBorde.horizontalAlignment = .right
+        avisoBorde.verticalAlignment = .bottom
+        avisoBorde.visibility = .collapsed
+        avisoBorde.pointerPressed.addHandler { [weak self] _, args in
+            args?.handled = true
+            self?.avisoBorde.visibility = .collapsed
+        }
+        Grid.setRow(avisoBorde, Int32(1))
+        Grid.setRowSpan(avisoBorde, Int32(4))
+        marco.children.append(avisoBorde)
         // Pulsar fuera de los Ajustes los cierra, como en el Mac; los demás paneles no (se perdería lo escrito).
         tarjeta.pointerPressed.addHandler { _, args in args?.handled = true }
         capaEmergente.pointerPressed.addHandler { [weak self] _, _ in
             guard let self, self.ajustes.view.visibility == .visible else { return }
             self.showPanel(nil)
         }
-        AutomationProperties.setAutomationId(status, "EstadoTerminal")
+        AutomationProperties.setAutomationId(avisoTexto, "EstadoTerminal")
         updateSplitLayout()
 
         // (las filas 0, 1 y 3 quedan vacías: los paneles siguen yendo en la 2, encima del terminal)
@@ -1068,7 +1104,6 @@ final class NetDeckWindows: SwiftApplication {
         barraEstadoBorde.borderBrush = EstiloMac.pincel(e.tema.accent2, alfa: 0.35)
         e.lineaNeon(haloEstado, color: e.acento2.color)
         marcarBuscar(buscarConFoco)
-        status.foreground = e.apagado
         temaEtiqueta.foreground = e.apagado
         temaEtiqueta.text = e.tema.name.uppercased()
         reloj.foreground = e.acento
@@ -4423,6 +4458,7 @@ final class NetDeckWindows: SwiftApplication {
                                               enviarIdioma: settings.enviarIdioma)
             let queue = window?.dispatcherQueue
             session.alRechazoAntiguo = { [weak self] rechazo in self?.ofrecerEquipoAntiguo(route, rechazo) }
+            session.alCambiarEstado = { [weak self] in self?.construirPestanas() }
             aplicarPerfil(session)
             terminals.append(session)
             prepararClaves(session)
@@ -4493,6 +4529,9 @@ final class NetDeckWindows: SwiftApplication {
     private func construirPestanas() {
         defer { guardarPestanas() }
         let e = estilo
+        for pestana in terminals {
+            pestana.visible = terminalesVisibles.contains { $0 === pestana } || ventanasPestana[ObjectIdentifier(pestana)] != nil
+        }
         tabs.children.clear()
         halosPestanas = []
         var vistaElegida: Grid?
@@ -4524,9 +4563,20 @@ final class NetDeckWindows: SwiftApplication {
         }
         for candidate in terminals {
             let elegida = candidate === selected
-            let contenido = filaLateral(columnas: [.auto, .star, .auto])
-            let punto = e.punto((candidate.closed ? e.mal : e.bien).color, diametro: 7, opacidad: 0.8, radio: 3)
+            let contenido = filaLateral(columnas: [.auto, .auto, .star, .auto, .auto])
+            // (verde conectada, ámbar conectando, rojo cerrada: `TabStatus`, igual que el Mac)
+            let estadoPestana = candidate.estadoPestana
+            let punto = e.punto(EstiloMac.color(estadoPestana.color(e.tema)), diametro: 7, opacidad: 0.8, radio: 3)
             punto.margin = Thickness(left: 0, top: 0, right: 7, bottom: 0)
+            // (en la vista dividida, su icono antes del título; si no, nada)
+            let enVistaDividida = panelDividido && terminalesVisibles.contains { $0 === candidate }
+            let marcaVista: FrameworkElement = enVistaDividida
+                ? EstiloMac.icono(Glifo.dividir, tamano: 9, color: elegida ? e.sobrePestana : e.acento2) : Border()
+            marcaVista.margin = Thickness(left: 0, top: 0, right: enVistaDividida ? 7 : 0, bottom: 0)
+            // (el «•» ámbar de «ha salido algo mientras no la veías»)
+            let marcaActividad: FrameworkElement = candidate.actividad
+                ? EstiloMac.letra("\u{2022}", tamano: 13, peso: 900, color: e.aviso) : Border()
+            marcaActividad.margin = Thickness(left: 6, top: 0, right: 0, bottom: 0)
             let titulo = EstiloMac.letra(self.titulo(candidate), tamano: 12, peso: 600,
                                          color: elegida ? e.sobrePestana : e.acento2)
             // (como el Mac: la ✕ en la activa y, en las demás, al pasar el ratón; sin ella el título se lleva el hueco)
@@ -4548,7 +4598,9 @@ final class NetDeckWindows: SwiftApplication {
                 guard let candidate else { return }
                 self?.cerrarPestana(candidate)
             }
-            colocar([punto, titulo, cerrar], en: contenido)
+            titulo.textTrimming = .characterEllipsis
+            colocar([punto, marcaVista, titulo, marcaActividad, cerrar], en: contenido)
+            ToolTipService.setToolTip(contenido, "\(self.titulo(candidate)) \u{00B7} \(estadoPestana.text)")
             let tab = Button()
             tab.content = contenido
             tab.height = 29
@@ -4567,6 +4619,9 @@ final class NetDeckWindows: SwiftApplication {
             tab.horizontalContentAlignment = .stretch
             tab.verticalAlignment = .center
             AutomationProperties.setName(tab, self.titulo(candidate))
+            AutomationProperties.setHelpText(tab, [estadoPestana.text, candidate.actividad ? L("con salida nueva") : nil,
+                                                   enVistaDividida ? L("en la vista dividida") : nil]
+                .compactMap { $0 }.joined(separator: ", "))
             tab.click.addHandler { [weak self, weak candidate] _, _ in
                 guard let candidate else { return }
                 self?.select(candidate)
