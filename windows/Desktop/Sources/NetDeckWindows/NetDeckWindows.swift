@@ -4120,8 +4120,9 @@ final class NetDeckWindows: SwiftApplication {
                 if session.closed, self.reservada(session) { self.automatizacionActiva?.abort.trip() }
                 if session.closed, self.grabando?.tab === session { self.finishRecording() }
                 if session.closed {                 // (también la de fondo: su punto, el de la sesión y MultiExec)
-                    // (a mitad de un arrastre no se rehace la barra: se rehace al soltar)
-                    if self.animacionArrastre == nil { self.construirPestanas() }
+                    // (a mitad de un arrastre o con el menú de una pestaña abierto no se rehace la barra: al soltar o cerrarlo)
+                    if self.animacionArrastre == nil && !self.menuPestanaAbierto { self.construirPestanas() }
+                    else { self.barraPendiente = true }
                     self.buildSidebar()
                     self.actualizarMultiExec()
                 }
@@ -4250,6 +4251,12 @@ final class NetDeckWindows: SwiftApplication {
                 self?.select(candidate)
             }
             let menu = MenuFlyout()
+            menu.opened.addHandler { [weak self] _, _ in self?.menuPestanaAbierto = true }
+            menu.closed.addHandler { [weak self] _, _ in
+                guard let self else { return }
+                menuPestanaAbierto = false
+                if barraPendiente { barraPendiente = false; construirPestanas() }
+            }
             var acciones: [(String, Bool, (PestanaTerminal) -> Void)] = [
                 (L("Reconectar"), candidate.route.transport != .local, { [weak self] in self?.reconectar($0) }),
                 (L("Clonar (otra pestaña igual)"), true, { [weak self] in _ = self?.open($0.route, perfil: $0.perfil) }),
@@ -4409,6 +4416,8 @@ final class NetDeckWindows: SwiftApplication {
         var cuadros = 0
     }
     private var animacionArrastre: AnimacionArrastre?
+    private var menuPestanaAbierto = false
+    private var barraPendiente = false
 
     private func iniciarArrastre(_ sesion: PestanaTerminal) {
         if selected !== sesion { select(sesion, focus: false) }
@@ -4508,6 +4517,7 @@ final class NetDeckWindows: SwiftApplication {
         if a.destino != a.origen {
             reordenar(a.sesion, en: a.destino)
         } else {
+            barraPendiente = false
             construirPestanas()                  // (por si una pestaña terminó durante el arrastre)
         }
     }
