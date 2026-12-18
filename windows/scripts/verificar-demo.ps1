@@ -268,8 +268,11 @@ Caso 'filtro-lcd' 'es' 'neo-tokyo' 'terminal' -filtro 'lcd' -pasos $muestra
 Caso 'filtro-crt' 'es' 'neo-tokyo' 'terminal' -filtro 'crt' -pasos $muestra
 Caso 'pestanas' 'es' 'neo-tokyo' 'pestañas:12' -esperar 'CerrarPestana'
 $filas = 'SFTP_Fila_sw-acceso-01.cfg'
-Caso 'explorador' 'es' 'mobaxterm-net' 'explorador' -esperar $filas
-No-Existe 'explorador-vista' 'en Windows el explorador es una ventana aparte: no se parte en dos pestanas SFTP'
+# (como el Mac: cada SFTP en su pestana, dentro de la ventana; «Vista grafica / Consola» en la barra del explorador)
+Caso 'explorador' 'es' 'mobaxterm-net' 'explorador' -esperar $filas -pasos {
+    Comprobar ([bool](Buscar 'SFTP_Modo_Grafica' 3)) "$($script:caso): «Vista grafica / Consola» en la barra del explorador"
+}
+Caso 'explorador-vista' 'es' 'neo-tokyo' 'explorador:vista' -esperar $filas
 Caso 'explorador-md5' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
     Probar-Menu (Buscar $filas) '*MD5*'
     $md5 = Elementos-Menu | Where-Object { $_.Current.Name -like '*MD5*' } | Select-Object -First 1
@@ -311,7 +314,8 @@ Caso 'explorador-copiar' 'es' 'mobaxterm-net' 'explorador' -esperar 'SFTP_Fila_s
     if (Buscar 'Doble_Saltar' 2) { Pulsar 'Doble_Saltar' }
     Remove-Item -Force $bajado -ErrorAction SilentlyContinue
 }
-# (sin el panel local: «Enviar a…», todas las columnas y «Descargar…», que pregunta la carpeta)
+# (sin el panel local: «Enviar a…» a la otra pestana SFTP, todas las columnas y «Descargar…», que pregunta la carpeta;
+# Esc cierra el menu y, con el explorador en su pestana, ya no se lleva la tarjeta por delante)
 Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-acceso-03.cfg' -pasos {
     Pulsar 'SFTP_PanelLocal'
     Comprobar (!@(Esperar 'SFTP_EnviarA' 5).Count) "$($script:caso): sin el panel local sale «Enviar a»"
@@ -320,7 +324,7 @@ Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-
     $enviar = Buscar 'SFTP_EnviarA' 3
     if ($enviar) {
         $p = Centro $enviar; Clic $p[0] $p[1]
-        Comprobar ((Contar '*Abre otra pest*') -ge 1) "$($script:caso): sin mas servidores, «Enviar a» lo dice"
+        Comprobar ((Contar 'ficheros-01 *') -ge 1) "$($script:caso): «Enviar a» ofrece la otra pestana SFTP"
         [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 500
     }
@@ -334,7 +338,7 @@ Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-
         Start-Sleep -Milliseconds 700
     }
 }
-# (dos servidores: el lateral de una pestana ssh, que luego se oculta, y la tarjeta; se envia de uno a otro)
+# (dos servidores: el lateral de una pestana ssh, que luego se oculta, y una pestana SFTP; se envia de uno a otro)
 Caso 'explorador-enviar' 'es' 'neo-tokyo' 'explorador-enviar' -esperar 'SFTP_ConectarYa' -pasos {
     $casa = Split-Path $args[0]
     Pulsar 'SFTP_ConectarYa'

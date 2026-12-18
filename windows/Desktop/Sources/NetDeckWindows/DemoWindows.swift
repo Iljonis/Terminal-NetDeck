@@ -21,7 +21,11 @@ extension NetDeckWindows {
         case "setup": showAsistente(markSeen: false)
         case "terminal": muestraDeDemo(sufijo: "")
         case "pestañas": pestanasDeDemo(Int(resto) ?? 0)
-        case "explorador": openSFTP(rutaDeDemo("ficheros-01", "192.0.2.30", .sftp))
+        case "explorador":                                    // (como el Mac: dos SFTP, cada uno en su pestaña)
+            for (nombre, equipo) in [("ficheros-01", "192.0.2.30"), ("copias-02", "198.51.100.40")] {
+                openSFTP(rutaDeDemo(nombre, equipo, .sftp))
+            }
+            if resto == "vista" { dividirEn(.side2) }          // («explorador:vista»: los dos, en una vista partida)
         case "explorador-enviar": enviarDeDemo()
         case "panel-sftp":
             guard let tab = open(rutaDeDemo("core-01", "192.0.2.10", .ssh)) else { return }
@@ -63,7 +67,7 @@ extension NetDeckWindows {
     }
 
     /// «Enviar a…» necesita dos servidores: uno al lado del terminal (el banco pulsa «Conectar ya») y, cuando ha
-    /// entrado, se oculta (sigue conectado, sin filas repetidas en pantalla) y se abre otro en la tarjeta.
+    /// entrado, se oculta (sigue conectado, sin filas repetidas en pantalla) y se abre otro en su pestaña.
     @MainActor private func enviarDeDemo() {
         guard let tab = open(rutaDeDemo("core-01", "192.0.2.10", .ssh)) else { return }
         alternarLateralSFTP(tab)

@@ -5,6 +5,9 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ## Sin publicar
 
+- **El explorador SFTP/FTP va dentro de la ventana, como en el Mac:** cada sesión SFTP o FTP abre una pestaña con el
+  explorador (también en la vista dividida) y, en las SFTP, «Vista gráfica / Consola» cambia a la consola sftp. Ya no sale
+  en una tarjeta encima del terminal. En una pestaña ssh sigue al lado (Ctrl+Mayús+B).
 - Explorador SFTP/FTP, como en el Mac: tarjeta del MD5 con «Comparar», «Enviar a…», arrastrar y soltar, «Mover a…» de varios,
   elegir la carpeta al descargar y columnas según el ancho.
 

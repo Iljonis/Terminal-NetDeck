@@ -1,3 +1,16 @@
+## 2026-12-18 · El explorador SFTP/FTP, dentro de la ventana (rama `windows/paridad-sftp`)
+- Como el Mac: una sesión SFTP/FTP es una pestaña con el `ExploradorDoble` (`PestanaExplorador.swift`), con «Vista
+  gráfica / Consola» en su barra y «Consola sftp» en el menú de la pestaña; la consola sftp arranca al pedirla
+  (`PestanaTerminal.arrancarConsola`) y FTP no tiene. Se quita la tarjeta del explorador de `showPanel`. Reglas en el
+  núcleo (`SFTPPanel.isBrowserTab` y `offersConsole`, con tests; el Mac las usa).
+- Demo: «explorador» abre dos SFTP en pestañas como el Mac y existe ya «explorador-vista» (vista partida).
+- Cerrado lo de antes: el run 50281343768 instala y desinstala bien con el .msi sin el paquete Sparse y pasa
+  «explorador-enviar»; sólo falló «explorador-completo» porque el Esc que cierra el menú cerraba también la tarjeta
+  (ya no hay tarjeta). La demo de macOS del 17-12 falló por la CI (no se le asignó máquina) y vuelta a lanzar pasó
+  (run 50283535981).
+- **Falta:** «Mover a una ventana nueva» de una pestaña SFTP/FTP (queda apagado); C14 en `NetDeckWindows.swift`; C10
+  «subir sin comprobar el remoto».
+
 ## 2026-12-17 · 1.2.3 preparada (rama `windows/version-1-2-3`)
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.

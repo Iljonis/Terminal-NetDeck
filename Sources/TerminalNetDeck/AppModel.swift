@@ -689,7 +689,7 @@ final class AppModel {
 
     /// Pestaña SFTP/FTP: vista gráfica (explorador) o la consola sftp. La consola arranca la primera vez que se pide.
     func setConsole(_ on: Bool, in s: TerminalSession) {
-        guard s.browser != nil, !on || s.route.transport == .sftp else { return }
+        guard s.browser != nil, !on || SFTPPanel.offersConsole(s.route) else { return }
         s.showConsole = on
         if on {
             s.startIfNeeded()
@@ -866,7 +866,7 @@ final class AppModel {
         }
         wire(s)
         refreshProfile(s)
-        if route.transport == .sftp || route.transport == .ftp { s.browser = RemoteBrowser(route: route, model: self) }
+        if SFTPPanel.isBrowserTab(route) { s.browser = RemoteBrowser(route: route, model: self) }
         // (el explorador lateral recordado como visible: se ve, y conecta cuando entre el terminal)
         let panelKey = SFTPPanel.key(for: route)
         if SFTPPanel.offers(route), panelStore.layout(for: panelKey).visible {

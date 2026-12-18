@@ -971,7 +971,7 @@ struct SessionTabMenu: View {
             Button(L("Abrir el registro")) { NSWorkspace.shared.open(f) }
         }
         MenuDivider()
-        if session.browser != nil, session.route.transport == .sftp {
+        if session.browser != nil, SFTPPanel.offersConsole(session.route) {
             Button(session.showConsole ? L("Vista gráfica") : L("Consola sftp")) { model.setConsole(!session.showConsole, in: session) }
         }
         if SFTPPanel.offers(session.route) {

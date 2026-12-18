@@ -18,7 +18,7 @@ final class NetDeckWindows: SwiftApplication {
     private var filasTerminal: [Grid] = []
     private var separadoresTerminal: [Border] = []
     private var pesosDivision: [String: [Double]] = [:]
-    private var terminalesVisibles: [PestanaTerminal?] = [nil]
+    var terminalesVisibles: [PestanaTerminal?] = [nil]
     private var disposicionMostrada: DisposicionTerminal?
     private var panelesMostrados = 0
     private var vistaGuardada: (modo: DisposicionTerminal, paneles: [PestanaTerminal])?
@@ -79,8 +79,8 @@ final class NetDeckWindows: SwiftApplication {
     private var excluidasMulti: Set<ObjectIdentifier> = []
     private var entrandoPorLista: Set<ObjectIdentifier> = []
     private lazy var grupoMulti = MainActor.assumeIsolated { MultiExecGroup() }
-    /// El explorador de la tarjeta: carpetas de este equipo a la izquierda y el servidor a la derecha.
-    let explorador = ExploradorDoble()
+    /// Dónde va el explorador de las pestañas SFTP/FTP en cada panel (como el Mac: dentro de la ventana, no en la tarjeta).
+    let huecosExplorador = HuecosExplorador()
     private let marcoSFTPLateral = Grid()
     private let zonaSFTPLateral = Border()
     private let asaSFTP = Border()
@@ -494,7 +494,6 @@ final class NetDeckWindows: SwiftApplication {
             guard let self else { return }
             self.tarjeta.maxHeight = max(200, self.capaEmergente.actualHeight - 40)
             self.ajustes.ajustarAlto(self.capaEmergente.actualHeight - 60)
-            self.explorador.ajustarAlto(self.capaEmergente.actualHeight - 60)
         }
         Grid.setRow(capaEmergente, Int32(1))
         Grid.setRowSpan(capaEmergente, Int32(4))
@@ -561,21 +560,6 @@ final class NetDeckWindows: SwiftApplication {
             trasSelectorColor = nil
             volver()
         }
-        Grid.setRow(explorador.view, Int32(2))
-        contenidoTarjeta.children.append(explorador.view)
-        explorador.onClose = { [weak self] in self?.showPanel(nil) }
-        explorador.enqueue = { [weak self] action in
-            _ = try? self?.window?.dispatcherQueue?.tryEnqueue { action() }
-        }
-        // (el panel local: si se ve y la carpeta de cada conexión, en panel-sftp.json como en el Mac)
-        explorador.carpetaRecordada = { [weak self] clave in self?.ajustesSFTP.localFolder(for: clave) }
-        explorador.recordarCarpeta = { [weak self] carpeta, clave in
-            guard let self, !isDemo else { return }
-            try? ajustesSFTP.setLocalFolder(carpeta, for: clave)
-        }
-        explorador.panelLocalVisible = { [weak self] in self?.ajustesSFTP.local.visible ?? true }
-        explorador.recordarPanelLocal = { [weak self] visible in try? self?.ajustesSFTP.setLocal(visible: visible) }
-        explorador.remoto.ledger = ledgerClaves
         // (las copias de todos los exploradores, en el hilo de la ventana como lo demás)
         ColaTransferencias.compartida.enqueue = { [weak self] action in
             _ = try? self?.window?.dispatcherQueue?.tryEnqueue { action() }
@@ -1021,7 +1005,7 @@ final class NetDeckWindows: SwiftApplication {
         asaSFTP.background = e.transparente
         textoEsperaSFTP.foreground = e.texto
         iconoEsperaSFTP.foreground = e.acento2
-        explorador.aplicarEstilo()
+        for tab in terminals { tab.explorador?.aplicarEstilo() }
         for panel in panelesSFTP.values { panel.explorador.aplicarEstilo() }
         e.separador(ladoBorde, banda: haloLado, orilla: .derecha)
         e.separador(pieBorde, banda: haloPie, orilla: .arriba)
@@ -2029,16 +2013,12 @@ final class NetDeckWindows: SwiftApplication {
         tarjeta.horizontalAlignment = avisos.contains { $0 === panel } ? .center : .stretch
         // Ajustes, como en el Mac: hasta 1000×720, sin márgenes y con su propio «Cerrar».
         let sonAjustes = panel === ajustes.view
-        // (el explorador, con sus dos paneles, como FileZilla: más ancho)
-        tarjeta.maxWidth = sonAjustes ? 1000 : panel === explorador.view ? 1500 : 900
+        tarjeta.maxWidth = sonAjustes ? 1000 : 900
         tarjeta.padding = sonAjustes ? Thickness(left: 0, top: 0, right: 0, bottom: 0)
                                      : Thickness(left: 8, top: 8, right: 8, bottom: 8)
         tarjeta.cornerRadius = EstiloMac.radio(sonAjustes ? 14 : 12)
         cerrarTarjeta.visibility = sonAjustes ? .collapsed : .visible
         if sonAjustes { ajustes.ajustarAlto(capaEmergente.actualHeight - 60) }
-        // (cerrar la tarjeta del explorador sólo lo oculta, como «Ocultar» en el Mac, FileZilla o WinSCP: la conexión sigue
-        // y al volver al mismo servidor se reutiliza; se cierra al conectar a otro o al salir de la app)
-        if panel === explorador.view { explorador.ajustarAlto(capaEmergente.actualHeight - 60) }
         editor.view.visibility = panel === editor.view ? .visible : .collapsed
         listas.view.visibility = panel === listas.view ? .visible : .collapsed
         ajustes.view.visibility = panel === ajustes.view ? .visible : .collapsed
@@ -2050,7 +2030,6 @@ final class NetDeckWindows: SwiftApplication {
         multi.view.visibility = panel === multi.view ? .visible : .collapsed
         confirmarMulti.view.visibility = panel === confirmarMulti.view ? .visible : .collapsed
         if panel !== confirmarMulti.view { confirmarMulti.onConfirm = nil }
-        explorador.view.visibility = panel === explorador.view ? .visible : .collapsed
         tuneles.view.visibility = panel === tuneles.view ? .visible : .collapsed
         actualizacion.view.visibility = panel === actualizacion.view ? .visible : .collapsed
         botones.view.visibility = panel === botones.view ? .visible : .collapsed
@@ -4012,13 +3991,55 @@ final class NetDeckWindows: SwiftApplication {
         }
     }
 
-    /// Abre el explorador SFTP (ssh con el subsistema sftp) en el area principal.
-    func openSFTP(_ route: ConnectionRoute) {
-        if !explorador.sigueCon(route.title, ftp: false) {
-            explorador.prepararLocal(clave: SFTPPanel.key(for: route))
-            guard conectarExplorador(explorador.remoto, ruta: route) else { return }
+    /// Abre el explorador SFTP (ssh con el subsistema sftp) en una pestaña, como el Mac.
+    func openSFTP(_ route: ConnectionRoute) { open(route) }
+
+    /// El explorador de una pestaña SFTP/FTP recién abierta (`PestanaExplorador`): cableado como el del lateral
+    /// (lo recordado, el Llavero y el hilo de la ventana) y conectado.
+    private func prepararPestanaExplorador(_ tab: PestanaTerminal) {
+        let pestana = PestanaExplorador(route: tab.route)
+        tab.explorador = pestana
+        let explorador = pestana.explorador
+        explorador.enqueue = { [weak self] action in
+            _ = try? self?.window?.dispatcherQueue?.tryEnqueue { action() }
         }
-        showPanel(explorador.view)
+        // (el panel local: si se ve y la carpeta de cada conexión, en panel-sftp.json como en el Mac)
+        explorador.carpetaRecordada = { [weak self] clave in self?.ajustesSFTP.localFolder(for: clave) }
+        explorador.recordarCarpeta = { [weak self] carpeta, clave in
+            guard let self, !isDemo else { return }
+            try? ajustesSFTP.setLocalFolder(carpeta, for: clave)
+        }
+        explorador.panelLocalVisible = { [weak self] in self?.ajustesSFTP.local.visible ?? true }
+        explorador.recordarPanelLocal = { [weak self] visible in try? self?.ajustesSFTP.setLocal(visible: visible) }
+        explorador.remoto.ledger = ledgerClaves
+        pestana.alElegir = { [weak self, weak tab] consola in
+            if let self, let tab { ponerConsola(consola, en: tab) }
+        }
+        // (el punto de la pestaña y el de su panel siguen a la conexión del explorador)
+        explorador.alCambiarEstado = { [weak self] in
+            self?.construirPestanas()
+            self?.actualizarCabecerasDivision()
+        }
+        conectarPestanaExplorador(tab)
+    }
+
+    /// Conecta (o vuelve a conectar) el explorador de una pestaña: SFTP con el subsistema de ssh; FTP con la contraseña
+    /// guardada que valga o, si no, la que se pide dentro del explorador (`FTPLogin` decide cuáles), como el Mac.
+    func conectarPestanaExplorador(_ tab: PestanaTerminal) {
+        guard let explorador = tab.explorador?.explorador else { return }
+        let route = tab.route
+        explorador.prepararLocal(clave: SFTPPanel.key(for: route))
+        guard route.transport == .ftp else {
+            _ = conectarExplorador(explorador.remoto, ruta: route)
+            return
+        }
+        let acceso = MainActor.assumeIsolated {
+            let user = FTPLogin.user(route, sessions: sessions)
+            return ExploradorSFTP.AccesoFTP(route: route, user: user,
+                                            guardarEn: FTPLogin.saveTarget(route, user: user, sessions: sessions),
+                                            candidatas: FTPLogin.candidates(route, user: user, sessions: sessions))
+        }
+        explorador.remoto.connectFTP(acceso, automatica: settings.contrasenaAutomatica && !isDemo, guardable: !isDemo)
     }
 
     private func connect() {
@@ -4062,34 +4083,13 @@ final class NetDeckWindows: SwiftApplication {
     @discardableResult
     func open(_ route: ConnectionRoute, perfil: TerminalProfile? = nil) -> PestanaTerminal? {
         if !isDemo { SessionFile.repairPermissions() }
-        if route.transport == .sftp {
-            openSFTP(route)
-            return nil
-        }
-        if route.transport == .ftp {
-            guard route.jumps.isEmpty else {
-                estado = L("FTP requiere una conexión directa")
-                return nil
-            }
-            estado = ""
-            if explorador.sigueCon(route.title, ftp: true) {                    // (ya conectado: sin pedir la contraseña)
-                showPanel(explorador.view)
-                return nil
-            }
-            // (como el Mac: la guardada que valga o, si no, la contraseña dentro del explorador; `FTPLogin` decide cuáles)
-            let acceso = MainActor.assumeIsolated {
-                let user = FTPLogin.user(route, sessions: sessions)
-                return ExploradorSFTP.AccesoFTP(route: route, user: user,
-                                                guardarEn: FTPLogin.saveTarget(route, user: user, sessions: sessions),
-                                                candidatas: FTPLogin.candidates(route, user: user, sessions: sessions))
-            }
-            explorador.prepararLocal(clave: SFTPPanel.key(for: route))
-            explorador.remoto.connectFTP(acceso, automatica: settings.contrasenaAutomatica && !isDemo, guardable: !isDemo)
-            showPanel(explorador.view)
+        if route.transport == .ftp, !route.jumps.isEmpty {
+            estado = L("FTP requiere una conexión directa")
             return nil
         }
         do {
-            if let problem = route.launchProblem() { throw RemoteError(problem) }
+            // (SFTP y FTP abren el explorador: lo que falte para la consola se dice al pedirla)
+            if !SFTPPanel.isBrowserTab(route), let problem = route.launchProblem() { throw RemoteError(problem) }
             let config = isDemo && !route.isLocal && route.transport != .serial
                 ? try configDemoSSH() : MainActor.assumeIsolated { sessions.source }
             let perfil = perfil ?? route.transientProfile ?? MainActor.assumeIsolated { route.sessionName.flatMap { sessions.profile(named: $0)?.terminal } }
@@ -4101,6 +4101,7 @@ final class NetDeckWindows: SwiftApplication {
             session.alRechazoAntiguo = { [weak self] rechazo in self?.ofrecerEquipoAntiguo(route, rechazo) }
             aplicarPerfil(session)
             terminals.append(session)
+            if SFTPPanel.isBrowserTab(route) { prepararPestanaExplorador(session) }
             prepararClaves(session)
             aplicarResaltado(session)
             if settings.grabarSesiones { empezarRegistro(session) }
@@ -4138,7 +4139,7 @@ final class NetDeckWindows: SwiftApplication {
         }
     }
 
-    private func select(_ session: PestanaTerminal?, focus: Bool = true) {
+    func select(_ session: PestanaTerminal?, focus: Bool = true) {
         if let session, let index = terminalesVisibles.firstIndex(where: { $0 === session }) {
             panelActivo = index
         } else if let modo = modoDivision {
@@ -4166,7 +4167,7 @@ final class NetDeckWindows: SwiftApplication {
     /// Pestañas como las del Mac: de 29 de alto (96 a 200 de ancho), con chaflán en neón y esquinas redondeadas en los
     /// demás, con el punto de estado, el título y la ✕ en la elegida; la elegida, del color de la pestaña del tema y con
     /// su halo; las demás, del panel.
-    private func construirPestanas() {
+    func construirPestanas() {
         let e = estilo
         tabs.children.clear()
         halosPestanas = []
@@ -4200,7 +4201,7 @@ final class NetDeckWindows: SwiftApplication {
         for candidate in terminals {
             let elegida = candidate === selected
             let contenido = filaLateral(columnas: [.auto, .star, .auto])
-            let punto = e.punto((candidate.closed ? e.mal : e.bien).color, diametro: 7, opacidad: 0.8, radio: 3)
+            let punto = e.punto(colorPunto(candidate).color, diametro: 7, opacidad: 0.8, radio: 3)
             punto.margin = Thickness(left: 0, top: 0, right: 7, bottom: 0)
             let titulo = EstiloMac.letra(self.titulo(candidate), tamano: 12, peso: 600,
                                          color: elegida ? e.sobrePestana : e.acento2)
@@ -4251,7 +4252,8 @@ final class NetDeckWindows: SwiftApplication {
                 (L("Reconectar"), candidate.route.transport != .local, { [weak self] in self?.reconectar($0) }),
                 (L("Clonar (otra pestaña igual)"), true, { [weak self] in _ = self?.open($0.route, perfil: $0.perfil) }),
                 (L("Renombrar la pestaña…"), true, { [weak self] in self?.renombrarPestana($0) }),
-                (L("Mover a una ventana nueva"), !candidate.closed && terminals.count > 1, { [weak self] in self?.detach($0) }),
+                (L("Mover a una ventana nueva"), !candidate.closed && terminals.count > 1 && candidate.explorador == nil,
+                 { [weak self] in self?.detach($0) }),
             ]
             if nombresPestana[ObjectIdentifier(candidate)] != nil {
                 acciones.insert((L("Volver al nombre del equipo"), true, { [weak self] tab in
@@ -4271,6 +4273,12 @@ final class NetDeckWindows: SwiftApplication {
                     if !excluidasMulti.insert(id).inserted { excluidasMulti.remove(id) }
                     actualizarMultiExec()
                     construirPestanas()
+                }))
+            }
+            if candidate.explorador != nil, SFTPPanel.offersConsole(candidate.route) {
+                acciones.append((candidate.consola ? L("Vista gráfica") : L("Consola sftp"), !candidate.closed, { [weak self] tab in
+                    self?.select(tab)
+                    self?.ponerConsola(!tab.consola, en: tab)
                 }))
             }
             if SFTPPanel.offers(candidate.route) {
@@ -4579,7 +4587,8 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func detach(_ tab: PestanaTerminal) {
-        guard !tab.closed, !reservada(tab), grabando?.tab !== tab else { return }
+        // (la ventana aparte sólo pinta el terminal: el explorador de una pestaña SFTP/FTP se queda aquí; PENDIENTE)
+        guard !tab.closed, tab.explorador == nil, !reservada(tab), grabando?.tab !== tab else { return }
         let id = ObjectIdentifier(tab)
         let window = Window()
         let vista = VistaTerminal(id: "PantallaTerminalSeparada")
@@ -4826,19 +4835,21 @@ final class NetDeckWindows: SwiftApplication {
         let cabecera = Grid()
         cabecera.height = 24
         let contenido = Grid()
-        for tipo: GridUnitType in [.auto, .star] {
+        // (cabecera, la barra de la consola sftp y el terminal; en una pestaña SFTP/FTP, el explorador va encima de él)
+        for tipo: GridUnitType in [.auto, .auto, .star] {
             let fila = RowDefinition()
             fila.height = GridLength(value: 1, gridUnitType: tipo)
             contenido.rowDefinitions.append(fila)
         }
         contenido.children.append(cabecera)
-        Grid.setRow(vista.surface, 1)
+        Grid.setRow(vista.surface, 2)
         contenido.children.append(vista.surface)
+        huecosExplorador.anadir(a: contenido, fila: 1)
         let borde = Border()
         borde.child = contenido
         marcosTerminal.append(borde)
         // (el halo del panel activo, por fuera del borde de 1 px de la vista dividida)
-        halosPaneles.append(Halo(en: contenido, fuera: 1, filas: 2))
+        halosPaneles.append(Halo(en: contenido, fuera: 1, filas: 3))
         cabecerasTerminal.append(cabecera)
         let surface = vista.surface
         vista.alDesplazar = { [weak self] in self?.render(index) }
@@ -5005,7 +5016,7 @@ final class NetDeckWindows: SwiftApplication {
         }
     }
 
-    private func actualizarCabecerasDivision() {
+    func actualizarCabecerasDivision() {
         let e = estilo
         for separador in separadoresTerminal { separador.background = e.panel }
         for index in terminalesVisibles.indices where cabecerasTerminal.indices.contains(index) {
@@ -5056,7 +5067,7 @@ final class NetDeckWindows: SwiftApplication {
             selector.height = 24
             selector.padding = Thickness(left: 9, top: 0, right: 4, bottom: 0)
             let etiqueta = filaLateral(columnas: [.auto, .star])
-            let punto = EstiloMac.letra("●", tamano: 9, color: tab.closed ? e.mal : e.bien)
+            let punto = EstiloMac.letra("●", tamano: 9, color: colorPunto(tab))
             punto.margin = Thickness(left: 0, top: 0, right: 7, bottom: 0)
             colocar([punto, EstiloMac.letra(titulo(tab), tamano: 11.5, peso: 700, color: color)], en: etiqueta)
             selector.content = etiqueta
@@ -5111,6 +5122,7 @@ final class NetDeckWindows: SwiftApplication {
             }
             colocar(elementos, en: cabecera)
         }
+        mostrarExploradores()
     }
 
     private let brushTransparente = SolidColorBrush(Color(a: 0, r: 0, g: 0, b: 0))
@@ -5134,7 +5146,7 @@ final class NetDeckWindows: SwiftApplication {
     /// clic (ya lo avisa `EditorSesion`: «el menú “+” lo devuelve al botón al cerrarse»). Con un panel abierto no se
     /// repite: el foco es de sus campos.
     // no verificado en Windows
-    private func focusTerminal() {
+    func focusTerminal() {
         // (con el asistente delante, el teclado es suyo)
         if hayAsistente { return asistente.enfocar() }
         guard vistas.indices.contains(panelActivo) else { return }
@@ -5149,7 +5161,7 @@ final class NetDeckWindows: SwiftApplication {
         for index in terminalesVisibles.indices { resize(index) }
     }
 
-    private func resize(_ index: Int) {
+    func resize(_ index: Int) {
         let surface = vistas[index].surface
         guard let tab = terminalEn(index), surface.actualWidth > 20, surface.actualHeight > 16 else { return }
         vestirTerminal(vistas[index], tab)

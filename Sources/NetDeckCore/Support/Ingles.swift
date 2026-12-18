@@ -1619,6 +1619,8 @@ enum Ingles {
             "Save it in the Keychain as “%@”",
         "La consola sftp de siempre (put, get, ls…)":
             "The usual sftp console (put, get, ls…)",
+        "La consola sftp ha terminado: la vista gráfica sigue conectada":
+            "The sftp console has ended: the graphical view is still connected",
         "Las carpetas se borran con todo lo que llevan dentro. No se puede deshacer.":
             "Folders are deleted with everything inside. This can't be undone.",
         "Más de %@ archivos: cópialos por partes":

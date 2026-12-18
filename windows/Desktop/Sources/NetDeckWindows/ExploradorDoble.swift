@@ -2,7 +2,7 @@ import Foundation
 import NetDeckCore
 import WinUI
 
-/// El explorador SFTP/FTP de la tarjeta con dos paneles, como el del Mac (`TwoPaneBrowser`) y FileZilla: a la izquierda
+/// El explorador SFTP/FTP de una pestaña SFTP/FTP, con dos paneles, como el del Mac (`TwoPaneBrowser`) y FileZilla: a la izquierda
 /// las carpetas de este equipo (`ExploradorSFTP` en modo `local`, sobre `LocalFileSystem`) y a la derecha el servidor;
 /// en medio, → sube lo elegido a la izquierda y ← baja lo elegido a la derecha. También se copia arrastrando una fila
 /// de un panel al otro y con doble clic en un archivo. Si algo ya existe en el destino, una barra pregunta una vez:
@@ -79,7 +79,6 @@ final class ExploradorDoble: @unchecked Sendable {
         view.content = raiz
         view.verticalScrollBarVisibility = .disabled
         view.horizontalScrollBarVisibility = .disabled
-        view.visibility = .collapsed                   // (lo enseña la ventana con `showPanel`, como los demás paneles)
         remoto.view.visibility = .visible               // (los dos nacen plegados; el local, hasta `prepararLocal`)
         mostrarColumnas(false)
         local.estrecho = true
@@ -109,15 +108,17 @@ final class ExploradorDoble: @unchecked Sendable {
         mostrarLocal(panelLocalVisible(), reconectar: otra)
     }
 
-    func sigueCon(_ label: String, ftp: Bool) -> Bool { remoto.sigueCon(label, ftp: ftp) }
-
     func disconnect() {
         remoto.disconnect()
         local.disconnect()
     }
 
-    /// En la tarjeta del área principal, del alto de la ventana (como los Ajustes): hasta 720.
-    func ajustarAlto(_ disponible: Double) { raiz.height = max(320, min(720, disponible)) }
+    /// El punto de la pestaña y cuándo cambia: los del servidor.
+    var punto: ExploradorSFTP.Punto { remoto.punto }
+    var alCambiarEstado: (() -> Void)? {
+        get { remoto.alCambiarEstado }
+        set { remoto.alCambiarEstado = newValue }
+    }
 
     func aplicarEstilo() {
         let e = EstiloMac.actual

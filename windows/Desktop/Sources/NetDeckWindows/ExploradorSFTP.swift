@@ -44,7 +44,21 @@ final class ExploradorSFTP: @unchecked Sendable {
     /// `pideClave`: FTP sin una contraseña guardada que valga (con el motivo, si la guardada no ha valido).
     private enum Estado { case conectando, conectado, pideClave(String?), fallo(String) }
     private let compacto: Bool
-    private var estado = Estado.conectando
+    private var estado = Estado.conectando { didSet { alCambiarEstado?() } }
+    /// Ha cambiado la conexión (el punto de la pestaña SFTP/FTP, como el del Mac, es el de su explorador).
+    var alCambiarEstado: (() -> Void)?
+    /// El punto de la pestaña: conectada, conectando, pide la contraseña o sin conexión.
+    enum Punto { case conectada, conectando, pideClave, sinConexion }
+    var punto: Punto {
+        switch estado {
+        case .conectado: fs == nil ? .sinConexion : .conectada
+        case .conectando: .conectando
+        case .pideClave: .pideClave
+        case .fallo: .sinConexion
+        }
+    }
+    /// «Vista gráfica / Consola» de la pestaña (lo pone la ventana), tras «Panel local», como en el Mac.
+    let huecoModo = Border()
     private(set) var etiqueta = ""
     private var esFTP = false
     /// Volver a conectar con lo mismo («Reintentar»).
@@ -223,9 +237,6 @@ final class ExploradorSFTP: @unchecked Sendable {
         Self.registro = Self.registro.filter { $0.valor != nil } + [Debil(valor: self)]
     }
 
-    /// En la tarjeta del área principal, del alto de la ventana (como los Ajustes): hasta 720.
-    func ajustarAlto(_ disponible: Double) { if !compacto { raiz.height = max(320, min(720, disponible)) } }
-
     /// Los colores del tema elegido (al crearlo y al cambiar de tema).
     func aplicarEstilo() {
         let e = EstiloMac.actual
@@ -282,8 +293,8 @@ final class ExploradorSFTP: @unchecked Sendable {
             ? [atras, arriba, inicio, actualizar, subir, descargar, editar, borrar, mas]
             : local
             ? [atras, adelante, arriba, inicio, actualizar, PiezasExplorador.separador(), nuevaCarpeta, renombrar, borrar, enExplorador]
-            : [panelLocal, atras, adelante, arriba, inicio, actualizar, PiezasExplorador.separador(), nuevaCarpeta, subir, descargar,
-               enviarA, renombrar, editar, borrar]
+            : [panelLocal, huecoModo, PiezasExplorador.separador(), atras, adelante, arriba, inicio, actualizar,
+               PiezasExplorador.separador(), nuevaCarpeta, subir, descargar, enviarA, renombrar, editar, borrar]
         for b in orden { izquierda.children.append(b) }
         let derecha = StackPanel()
         derecha.orientation = .horizontal
@@ -303,8 +314,7 @@ final class ExploradorSFTP: @unchecked Sendable {
             }
             derecha.children.append(filtro)
             derecha.children.append(ojo)
-            // (la ✕ de la tarjeta queda encima de la esquina derecha, que es la del servidor)
-            derecha.margin = Thickness(left: 8, top: 0, right: local ? 0 : 34, bottom: 0)
+            derecha.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
         }
         barra.child = PiezasExplorador.enFila([(.auto, [izquierda]), (.star, []), (.auto, [derecha])])
         barra.padding = compacto ? Thickness(left: 6, top: 6, right: 6, bottom: 6) : Thickness(left: 10, top: 6, right: 10, bottom: 6)
@@ -559,14 +569,6 @@ final class ExploradorSFTP: @unchecked Sendable {
     private var conectado: Bool {
         if case .conectado = estado, fs != nil { return true }
         return false
-    }
-
-    /// Ya conectado (o conectando) a ese servidor: al volver a abrir el explorador se reutiliza, sin reconectar ni pedir
-    /// otra vez la contraseña (como el panel del Mac al ocultarlo y mostrarlo).
-    func sigueCon(_ label: String, ftp: Bool) -> Bool {
-        guard etiqueta == label, esFTP == ftp else { return false }
-        if case .conectando = estado { return true }
-        return conectado
     }
 
     /// `registrar`: cuenta para «Atrás» (no al ir atrás o adelante, ni al actualizar).
