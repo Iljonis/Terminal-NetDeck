@@ -18,7 +18,7 @@ public enum Idioma: String, CaseIterable, Identifiable, Sendable {
     public static let clave = "idioma"
 
     // Windows: UserDefaults guarda en HKCU\Software\Apple\... vía CFPreferences (implementado en Swift Foundation).
-    private static let guardado = Mutex<Idioma>(UserDefaults.standard.string(forKey: clave).flatMap(Idioma.init) ?? .sistema)
+    private static let guardado = Mutex<Idioma>(AppDefaults.shared.string(forKey: clave).flatMap(Idioma.init) ?? .sistema)
 
     public static var actual: Idioma {
         get { guardado.withLock { $0 } }

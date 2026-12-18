@@ -29,7 +29,7 @@ public enum TerminalHistory {
         return min(max(n, range.lowerBound), range.upperBound)
     }
 
-    public static var current: Int { lines(UserDefaults.standard.object(forKey: key)) }
+    public static var current: Int { lines(AppDefaults.shared.object(forKey: key)) }
 
     /// «2.500» / «2,500».
     public static func grouped(_ n: Int, idioma: Idioma = Idioma.actual) -> String {

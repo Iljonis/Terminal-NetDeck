@@ -107,7 +107,7 @@ struct AjustesTerminal: Equatable {
         return a
     }
 
-    static func cargar(_ defaults: UserDefaults = .standard) -> AjustesTerminal {
+    static func cargar(_ defaults: UserDefaults = AppDefaults.shared) -> AjustesTerminal {
         var a = AjustesTerminal()
         func bool(_ clave: String, _ porDefecto: Bool) -> Bool { defaults.object(forKey: clave) as? Bool ?? porDefecto }
         if let f = defaults.string(forKey: "ndFuente"), fuentes.contains(f) { a.fuente = f }
@@ -164,7 +164,7 @@ struct AjustesTerminal: Equatable {
         return a.conTamanoDelTema()
     }
 
-    func guardar(_ defaults: UserDefaults = .standard) {
+    func guardar(_ defaults: UserDefaults = AppDefaults.shared) {
         defaults.set(fuente, forKey: "ndFuente")
         defaults.set(tamano, forKey: "ndTamano")
         defaults.set(tamanoAuto, forKey: "ndTamanoAuto")
@@ -1402,8 +1402,8 @@ final class PanelAjustes {
                                                         id: "Ajustes_Idioma") { valor in
                 guard let elegido = Idioma(rawValue: valor) else { return }
                 Idioma.actual = elegido
-                UserDefaults.standard.set(elegido.rawValue, forKey: Idioma.clave)
-                UserDefaults.standard.synchronize()
+                AppDefaults.shared.set(elegido.rawValue, forKey: Idioma.clave)
+                AppDefaults.shared.synchronize()
             }),
             nota(L("El idioma se aplica del todo al volver a abrir la app.")),
         ], en: f)

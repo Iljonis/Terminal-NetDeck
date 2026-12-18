@@ -119,10 +119,10 @@ final class NetDeckWindows: SwiftApplication {
     private var recientesURL: URL { AppPaths.netdeck.appendingPathComponent("recientes") }
     private var plegadosDemo: Set<String> = []
     private var plegados: Set<String> {
-        get { isDemo ? plegadosDemo : Set(UserDefaults.standard.stringArray(forKey: "ndGruposPlegados") ?? []) }
+        get { isDemo ? plegadosDemo : Set(AppDefaults.shared.stringArray(forKey: "ndGruposPlegados") ?? []) }
         set {
             if isDemo { plegadosDemo = newValue }
-            else { UserDefaults.standard.set(Array(newValue), forKey: "ndGruposPlegados") }
+            else { AppDefaults.shared.set(Array(newValue), forKey: "ndGruposPlegados") }
         }
     }
     private let macros = PanelMacros()
@@ -263,6 +263,8 @@ final class NetDeckWindows: SwiftApplication {
     private var quedaron = OpenWindows()
     private var ultimoGuardado: [OpenWindows.Window] = []
     private var guardando = false
+    /// El último clic que conectó una sesión de la barra lateral (para no repetirlo con el segundo de un doble clic).
+    private var ultimoClicSesion: (nombre: String, cuando: UInt64)?
     /// Lo que decide si cierra cada pestaña suelta, hasta que su ventana existe y se puede vigilar por Win32.
     private var guardiaSuelta: [ObjectIdentifier: () -> Bool] = [:]
     /// Ventanas emergentes (Ajustes, Botones, Macros…): una tarjeta encima de la ventana, como las hojas del Mac.
@@ -989,7 +991,7 @@ final class NetDeckWindows: SwiftApplication {
             // Primera vez: sin sesiones guardadas y sin haber visto el asistente (nunca en la demo).
             // NETDECK_ASISTENTE=1 lo fuerza para probarlo, sin marcarlo como visto.
             let forced = ProcessInfo.processInfo.environment["NETDECK_ASISTENTE"] == "1"
-            let firstRun = !isDemo && !UserDefaults.standard.bool(forKey: "ndAsistenteVisto")
+            let firstRun = !isDemo && !AppDefaults.shared.bool(forKey: "ndAsistenteVisto")
                 && MainActor.assumeIsolated { sessions.profiles.isEmpty }
             // (con el asistente, la terminal no se abre hasta terminarlo: que no se vea detrás)
             if let ventanaPropia {
@@ -1180,6 +1182,12 @@ final class NetDeckWindows: SwiftApplication {
             },
             .orden(L("Buscar actualizaciones…"), Glifo.recargar, tecla: nil) { [weak self] in self?.checkUpdates() },
             .orden(L("Nueva ventana"), Glifo.mas, tecla: L("Ctrl+Mayús+N")) { [weak self] in self?.nuevaVentana() },
+            .orden(L("Exportar todas las sesiones (JSON)…"), Glifo.descargar, tecla: nil) { [weak self] in
+                self?.exportarSesiones(grupos: nil, csv: false)
+            },
+            .orden(L("Exportar todas las sesiones (CSV)…"), Glifo.descargar, tecla: nil) { [weak self] in
+                self?.exportarSesiones(grupos: nil, csv: true)
+            },
             .separador,
             .orden(L("Abrir el registro de depuración"), Glifo.lista, tecla: nil) { [weak self] in
                 DebugLog.flush()
@@ -1751,6 +1759,7 @@ final class NetDeckWindows: SwiftApplication {
         accionMenu(menu, L("Gestionar el grupo…")) { [weak self] in
             if let primero = perfiles.first { self?.editSession(primero) }
         }
+        if grupo != "Sin grupo" { menuDeGrupo(menu, grupo) }
         boton.contextFlyout = menu
         AutomationProperties.setName(boton, L(nombre: visible))
         boton.click.addHandler { [weak self] _, _ in
@@ -1836,10 +1845,16 @@ final class NetDeckWindows: SwiftApplication {
         AutomationProperties.setAutomationId(btn, "Sesion_\(perfil.name)")
         AutomationProperties.setName(btn, perfil.displayName)
         botonesSesion.append((perfil.name, btn, barra))
-        btn.click.addHandler { [weak self] _, _ in self?.seleccionarFilaSesion(perfil.name) }
-        btn.doubleTapped.addHandler { [weak self] _, args in
-            args?.handled = true
-            self?.openProfile(perfil)
+        // Un clic conecta (el asistente dice «haz clic en el equipo»); el clic derecho abre el menú y no llega aquí.
+        // El segundo clic de un doble clic no abre otra pestaña ni vuelve a mandar la contraseña.
+        btn.click.addHandler { [weak self] _, _ in
+            guard let self else { return }
+            let ahora = GetTickCount64()
+            if let ultimo = ultimoClicSesion, ultimo.nombre == perfil.name,
+               ahora &- ultimo.cuando < UInt64(GetDoubleClickTime()) { return }
+            ultimoClicSesion = (perfil.name, ahora)
+            seleccionarFilaSesion(perfil.name)
+            openProfile(perfil)
         }
         btn.keyDown.addHandler { [weak self] _, args in
             guard let args, args.key.rawValue == 13 else { return }
@@ -1866,6 +1881,8 @@ final class NetDeckWindows: SwiftApplication {
             buildSidebar()
         }
         menu.items.append(MenuFlyoutSeparator())
+        accionMenu(menu, L("Subir")) { [weak self] in self?.moverSesion(perfil, -1) }
+        accionMenu(menu, L("Bajar")) { [weak self] in self?.moverSesion(perfil, 1) }
         accionMenu(menu, L("Editar…")) { [weak self] in self?.editSession(perfil) }
         accionMenu(menu, L("Duplicar…")) { [weak self] in self?.duplicateProfile(perfil) }
         accionMenu(menu, L("Nueva sesión en este grupo…")) { [weak self] in self?.newSession(grupo: perfil.group) }
@@ -1887,6 +1904,75 @@ final class NetDeckWindows: SwiftApplication {
             let activa = sesion == nombre
             boton.background = activa ? estilo.acento(alfa: 0.2) : estilo.transparente
             barra.visibility = activa ? .visible : .collapsed
+        }
+    }
+
+    // MARK: - grupos y exportar (como el gestor de sesiones del Mac)
+
+    /// Renombrar, exportar, contraseña del grupo y quitarlo: lo del menú del encabezado de un grupo del Mac. Con
+    /// subcarpetas, todo alcanza también a ellas.
+    private func menuDeGrupo(_ menu: MenuFlyout, _ grupo: String) {
+        menu.items.append(MenuFlyoutSeparator())
+        accionMenu(menu, L("Renombrar grupo…")) { [weak self] in self?.pedirNombreDeGrupo(grupo) }
+        accionMenu(menu, L("Exportar el grupo (JSON)…")) { [weak self] in self?.exportarSesiones(grupos: [grupo], csv: false) }
+        accionMenu(menu, L("Exportar el grupo (CSV)…")) { [weak self] in self?.exportarSesiones(grupos: [grupo], csv: true) }
+        let actual = archivoEditable()?.groupCredentials[grupo] ?? ""
+        let clave = MenuFlyoutSubItem()
+        clave.text = L("Contraseña del grupo")
+        let ninguna = MenuFlyoutItem()
+        ninguna.text = (actual.isEmpty ? "\u{2713} " : "") + L("(ninguna)")
+        ninguna.click.addHandler { [weak self] _, _ in self?.cambiarArchivo { $0.setGroupCredential(nil, for: grupo) } }
+        clave.items.append(ninguna)
+        for nombre in credencialesDisponibles {
+            let opcion = MenuFlyoutItem()
+            opcion.text = (nombre == actual ? "\u{2713} " : "") + nombre
+            opcion.click.addHandler { [weak self] _, _ in self?.cambiarArchivo { $0.setGroupCredential(nombre, for: grupo) } }
+            clave.items.append(opcion)
+        }
+        menu.items.append(clave)
+        menu.items.append(MenuFlyoutSeparator())
+        accionMenu(menu, L("Quitar el grupo (sus sesiones pasan a General)")) { [weak self] in
+            self?.cambiarArchivo { $0.removeGroup(grupo, includingSubfolders: true) }
+        }
+    }
+
+    /// Un cambio en el archivo de sesiones, guardado con sus comprobaciones (y recargada la barra lateral).
+    private func cambiarArchivo(_ cambio: (inout SessionFile) -> Void) {
+        guard var file = archivoEditable() else { return }
+        cambio(&file)
+        _ = persistirSesiones(file)
+    }
+
+    private func pedirNombreDeGrupo(_ grupo: String) {
+        renombrar.show(title: L("Renombrar el grupo «\(grupo)»"), hint: "", text: grupo, editable: true,
+                       confirmTitle: L("Renombrar"), unaLinea: true)
+        renombrar.onConfirm = { [weak self] nuevo in
+            self?.showPanel(nil)
+            self?.cambiarArchivo { $0.renameGroup(grupo, to: nuevo, includingSubfolders: true) }
+        }
+        showPanel(renombrar.view)
+    }
+
+    private func moverSesion(_ perfil: SessionProfile, _ paso: Int) {
+        cambiarArchivo { file in
+            if let id = file.sessions.first(where: { $0.name == perfil.name })?.id { file.move(id, by: paso) }
+        }
+    }
+
+    /// JSON (todos los campos) o CSV (las columnas del importador) de todas o de unos grupos. Nunca contraseñas.
+    private func exportarSesiones(grupos: Set<String>?, csv: Bool) {
+        guard let file = archivoEditable() else { return }
+        let lista = SessionExport.select(file.sessions, groups: grupos)
+        guard !lista.isEmpty else { estado = L("✗ No hay sesiones que exportar"); return }
+        guard let owner = GetActiveWindow(),
+              let url = SelectorArchivos.guardar(titulo: L("Exportar…"), tipo: csv ? "CSV" : "JSON", patron: csv ? "*.csv" : "*.json",
+                                                 nombre: SessionExport.suggestedName(groups: grupos, csv: csv), owner: owner) else { return }
+        do {
+            try SessionExport.write(lista, csv: csv, to: url)
+            estado = L("✓ \(lista.count) exportadas a \(url.lastPathComponent) (sin contraseñas)")
+        } catch {
+            ErrorLog.error("exportar", "\(url.lastPathComponent): \(error.localizedDescription)")
+            estado = "✗ \(error.localizedDescription)"
         }
     }
 
@@ -2978,7 +3064,7 @@ final class NetDeckWindows: SwiftApplication {
 
     private func checkUpdatesOnLaunch() {
         guard !isDemo, settings.buscarActualizaciones else { return }
-        let defaults = UserDefaults.standard
+        let defaults = AppDefaults.shared
         let key = "lastUpdateCheck"
         let now = Date()
         if let last = defaults.object(forKey: key) as? Date,
@@ -3297,8 +3383,8 @@ final class NetDeckWindows: SwiftApplication {
         }
         asistente.onDone = { [weak self] in
             if markSeen {
-                UserDefaults.standard.set(true, forKey: "ndAsistenteVisto")
-                UserDefaults.standard.synchronize()
+                AppDefaults.shared.set(true, forKey: "ndAsistenteVisto")
+                AppDefaults.shared.synchronize()
             }
             self?.cerrarAsistente(alTerminar)
         }

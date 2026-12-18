@@ -1076,6 +1076,8 @@ enum Ingles {
         "Reabrir las %@ de la última vez: ":
             "Reopen the %@ from last time: ",
         "Reabrir las %@ de la última vez": "Reopen the %@ from last time",
+        "Exportar todas las sesiones (JSON)…": "Export all sessions (JSON)…",
+        "Exportar todas las sesiones (CSV)…": "Export all sessions (CSV)…",
         "sesión · usuario@equipo[:puerto]":
             "session · user@device[:port]",
         "CONECTAR":

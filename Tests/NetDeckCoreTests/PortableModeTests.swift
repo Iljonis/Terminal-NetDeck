@@ -29,4 +29,64 @@ import Testing
         try Data().write(to: raiz.appendingPathComponent(PortableMode.markerName))
         #expect(PortableMode.dataFolder(executableDirectory: raiz)?.lastPathComponent == PortableMode.dataFolderName)
     }
+
+    // MARK: - ajustes de la portable (los de UserDefaults.standard iban a %LOCALAPPDATA%, fuera de «datos»)
+
+    private static func carpetaTemporal() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ajustes-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    @Test func sinCarpetaPropiaSonLosAjustesDelSistema() {
+        #expect(AppDefaults.make(portableHome: nil) === UserDefaults.standard)
+        #expect(AppDefaults.make(portableHome: "") === UserDefaults.standard)
+    }
+
+    @Test func losAjustesSeGuardanEnElArchivoDeLaCarpeta() throws {
+        let dir = try Self.carpetaTemporal()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("ajustes.plist")
+        let a = try #require(FileDefaults(file: file))
+        a.set(true, forKey: "ndAsistenteVisto")
+        a.set(["Core", "Saltos"], forKey: "ndGruposPlegados")
+        a.set("es", forKey: "idioma")
+        a.set(5000, forKey: "scrollback")
+        a.set(0.5, forKey: "opacidad")
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        // (otra instancia, como al volver a abrir la app: lo lee del archivo)
+        let b = try #require(FileDefaults(file: file))
+        #expect(b.bool(forKey: "ndAsistenteVisto"))
+        #expect(b.stringArray(forKey: "ndGruposPlegados") == ["Core", "Saltos"])
+        #expect(b.string(forKey: "idioma") == "es")
+        #expect(b.integer(forKey: "scrollback") == 5000)
+        #expect(b.double(forKey: "opacidad") == 0.5)
+        #expect(b.object(forKey: "no-existe") == nil && !b.bool(forKey: "no-existe"))
+    }
+
+    @Test func quitarUnaClaveLaQuitaDelArchivo() throws {
+        let dir = try Self.carpetaTemporal()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("ajustes.plist")
+        let a = try #require(FileDefaults(file: file))
+        a.set("x", forKey: "k")
+        a.removeObject(forKey: "k")
+        #expect(try #require(FileDefaults(file: file)).object(forKey: "k") == nil)
+    }
+
+    @Test func lasClavesDeOtraCarpetaNoSeMezclan() throws {
+        let uno = try Self.carpetaTemporal(), otro = try Self.carpetaTemporal()
+        defer { try? FileManager.default.removeItem(at: uno); try? FileManager.default.removeItem(at: otro) }
+        try #require(FileDefaults(file: uno.appendingPathComponent("ajustes.plist"))).set(true, forKey: "ndAsistenteVisto")
+        #expect(!(try #require(FileDefaults(file: otro.appendingPathComponent("ajustes.plist")))).bool(forKey: "ndAsistenteVisto"))
+    }
+
+    @Test func conCarpetaPropiaSeUsaSuArchivo() throws {
+        let dir = try Self.carpetaTemporal()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let defaults = AppDefaults.make(portableHome: dir.path, file: dir.appendingPathComponent("ajustes.plist"))
+        #expect(defaults !== UserDefaults.standard)
+        defaults.set("x", forKey: "k")
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("ajustes.plist").path))
+    }
 }

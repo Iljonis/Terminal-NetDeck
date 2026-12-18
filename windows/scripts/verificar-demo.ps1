@@ -312,6 +312,11 @@ Caso 'menu-fondo-lista' 'es' 'neo-tokyo' 'explorador' -sub 'firmware' -esperar '
 }
 Caso 'menu-pestana' 'es' 'neo-tokyo' 'pestañas:3' -pasos { Probar-Menu (Pestanas | Select-Object -Index 1) }
 Caso 'menu-sesion' 'es' 'neo-tokyo' 'nuevo' -esperar 'Sesion_bastion' -pasos { Probar-Menu (Buscar 'Sesion_bastion') }
+Caso 'menu-grupo' 'es' 'neo-tokyo' 'nuevo' -esperar 'Grupo_Core' -pasos {
+    Probar-Menu (Buscar 'Grupo_Core') '*Renombrar grupo*'
+    $nombres = @(Elementos-Menu | ForEach-Object { $_.Current.Name }) -join '|'
+    Comprobar ($nombres -like '*Exportar el grupo (JSON)*Exportar el grupo (CSV)*Contraseña del grupo*Quitar el grupo*') "$($script:caso): el menú del grupo («$nombres»)"
+}
 Caso 'menu-terminal' 'es' 'neo-tokyo' 'terminal' -pasos {
     $c = Centro (Buscar 'PantallaTerminal')
     # (con «Pegar con clic derecho», que viene puesto, el menú sale con Ctrl, como en el Mac)
