@@ -54,6 +54,10 @@ final class SeleccionTerminal {
         surface.pointerPressed.addHandler { [weak self] _, args in
             guard let self, let args, let contenido = self.contenido,
                   let punto = try? args.getCurrentPoint(contenido) else { return }
+            if paraLaAplicacion, punto.properties.isLeftButtonPressed || punto.properties.isRightButtonPressed {
+                empezarInforme(args, derecho: punto.properties.isRightButtonPressed, en: punto.position)
+                return
+            }
             // (el clic derecho, aquí y no con `rightTapped`: ese gesto WinUI a veces no lo da, p. ej. justo después de
             // un arrastre con el puntero capturado, y el pegado parecía «desactivarse solo»)
             if punto.properties.isRightButtonPressed, !arrastrando {
@@ -84,8 +88,13 @@ final class SeleccionTerminal {
             _ = try? self.surface?.capturePointer(args.pointer)   // (self.: el parámetro haría un ciclo de retención)
         }
         surface.pointerMoved.addHandler { [weak self] _, args in
-            guard let self, arrastrando, let args, let contenido = self.contenido,
+            guard let self, let args, let contenido = self.contenido,
                   let punto = try? args.getCurrentPoint(contenido) else { return }
+            if informando {
+                informarMovimiento(en: punto.position)
+                return
+            }
+            guard arrastrando else { return }
             // Si el botón ya no está pulsado es que la suelta se perdió (fuera de la ventana, la captura falló o un
             // repintado se la llevó): se cierra el arrastre en vez de dejar la selección pegada al ratón.
             guard punto.properties.isLeftButtonPressed else {
@@ -98,11 +107,82 @@ final class SeleccionTerminal {
             vigilarBorde()
         }
         surface.pointerReleased.addHandler { [weak self] _, args in
-            guard let self, arrastrando, let args else { return }
+            guard let self, let args else { return }
+            if informando {
+                terminarInforme(args)
+                return
+            }
+            guard arrastrando else { return }
             terminarArrastre(args.pointer)
             args.handled = true
         }
-        surface.pointerCaptureLost.addHandler { [weak self] _, _ in self?.terminarArrastre(nil) }
+        surface.pointerCaptureLost.addHandler { [weak self] _, _ in
+            self?.terminarArrastre(nil)
+            self?.informando = false
+        }
+    }
+
+    // MARK: - reporte de ratón (vim, tmux, mc…)
+
+    /// Con el modo de ratón de la aplicación activo, los clics y la rueda son para ella y no seleccionan ni desplazan;
+    /// con Mayús, el terminal selecciona (como en el Mac).
+    var paraLaAplicacion: Bool {
+        guard let tab, tab.terminal.mouseMode != .off else { return false }
+        return GetKeyState(Int32(VK_SHIFT)) >= 0
+    }
+    private var informando = false
+    private var botonInformado = 0
+    private var ultimaCeldaInformada: (col: Int, fila: Int)?
+
+    private func informar(boton: Int, soltar: Bool = false, movimiento: Bool = false, en punto: Point) {
+        guard let terminal = tab?.terminal else { return }
+        let col = min(max(0, Int(Double(punto.x) / anchoCelda)), terminal.cols - 1)
+        let fila = min(max(0, Int(Double(punto.y) / altoCelda)), terminal.rows - 1)
+        let banderas = terminal.encodeButton(button: boton, release: soltar, shift: false,
+                                             meta: GetKeyState(Int32(VK_MENU)) < 0, control: GetKeyState(Int32(VK_CONTROL)) < 0)
+        if movimiento {
+            terminal.sendMotion(buttonFlags: banderas, x: col, y: fila, pixelX: Int(punto.x), pixelY: Int(punto.y))
+        } else {
+            terminal.sendEvent(buttonFlags: banderas, x: col, y: fila, pixelX: Int(punto.x), pixelY: Int(punto.y))
+        }
+        ultimaCeldaInformada = (col, fila)
+    }
+
+    private func empezarInforme(_ args: WinUI.PointerRoutedEventArgs, derecho: Bool, en posicion: Point) {
+        alPulsar?()
+        limpiar()
+        informando = true
+        botonInformado = derecho ? 2 : 0
+        informar(boton: botonInformado, en: posicion)
+        args.handled = true
+        _ = try? surface?.capturePointer(args.pointer)
+    }
+
+    private func informarMovimiento(en punto: Point) {
+        guard let terminal = tab?.terminal, terminal.mouseMode.sendButtonTracking() else { return }
+        let col = Int(Double(punto.x) / anchoCelda), fila = Int(Double(punto.y) / altoCelda)
+        guard ultimaCeldaInformada?.col != col || ultimaCeldaInformada?.fila != fila else { return }
+        informar(boton: botonInformado, movimiento: true, en: punto)
+    }
+
+    private func terminarInforme(_ args: WinUI.PointerRoutedEventArgs) {
+        informando = false
+        if let punto = try? args.getCurrentPoint(contenido) {
+            informar(boton: botonInformado, soltar: true, en: punto.position)
+        }
+        try? surface?.releasePointerCapture(args.pointer)
+        args.handled = true
+    }
+
+    /// La rueda, como botones 4 y 5 del ratón (una vez por muesca). Devuelve si era para la aplicación.
+    func informarRueda(_ args: WinUI.PointerRoutedEventArgs) -> Bool {
+        guard paraLaAplicacion, let contenido, let punto = try? args.getCurrentPoint(contenido) else { return false }
+        let muescas = max(1, abs(Int(punto.properties.mouseWheelDelta)) / 120)
+        for _ in 0..<muescas {
+            informar(boton: punto.properties.mouseWheelDelta > 0 ? 4 : 5, en: punto.position)
+        }
+        args.handled = true
+        return true
     }
 
     func limpiar() {

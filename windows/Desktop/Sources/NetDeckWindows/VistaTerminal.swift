@@ -84,8 +84,9 @@ final class VistaTerminal {
         configurarBarra()
         layers.children.append(barraHistorial)
         surface.pointerWheelChanged.addHandler { [weak self] _, args in
-            guard let self, let tab, tab.historialMaximo > 0, let args,
-                  let punto = try? args.getCurrentPoint(surface) else { return }
+            guard let self, let tab, let args else { return }
+            if seleccion.informarRueda(args) { return }
+            guard tab.historialMaximo > 0, let punto = try? args.getCurrentPoint(surface) else { return }
             args.handled = true
             ruedaPendiente += Int(punto.properties.mouseWheelDelta)
             let pasos = ruedaPendiente / 120

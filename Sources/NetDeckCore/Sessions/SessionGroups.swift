@@ -50,7 +50,10 @@ extension SessionExport {
 
     /// Escribe el JSON o el CSV de `list` en `url`, de una vez.
     public static func write(_ list: [EditableSession], csv: Bool, to url: URL) throws {
-        if csv { try Self.csv(list).write(to: url, atomically: true, encoding: .utf8) }
-        else { try json(list).write(to: url, options: .atomic) }
+        if csv {
+            try Self.csv(list).write(to: url, atomically: true, encoding: .utf8)
+        } else {
+            try json(list).write(to: url, options: .atomic)
+        }
     }
 }

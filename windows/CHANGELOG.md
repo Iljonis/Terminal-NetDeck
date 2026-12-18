@@ -16,8 +16,14 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 - **Grupos de sesiones:** renombrar, quitar, contraseña del grupo y exportar (JSON o CSV) desde su menú; subir y bajar una
   sesión; «Exportar todas las sesiones» en el menú de ajustes.
 
+- **El ratón llega a vim, tmux y mc** cuando piden su modo de ratón: clic, arrastre y rueda; con Mayús, el terminal selecciona.
+- **El punto de la pestaña** pasa de ámbar (conectando) a verde cuando sale el prompt y a rojo al cerrarse; una pestaña con salida
+  nueva lleva un «•», y la de la vista dividida, su icono.
+
 ### Cambiado
 
+- **Los mensajes ya no salen en la barra de estado**, como en el Mac: sólo los importantes (errores, contraseñas, cortes y versiones
+  nuevas) salen un momento abajo a la derecha.
 - **Un clic en una sesión de la lista conecta** (antes hacía falta doble clic, aunque el asistente decía lo contrario). El
   segundo clic de un doble clic no abre otra pestaña.
 

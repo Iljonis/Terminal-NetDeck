@@ -125,9 +125,12 @@ Tests que faltan: ACL con SID exacto + flag PROTECTED + herencia de carpeta (los
 ### E. Paridad con el Mac («exactamente igual»)
 **Hecho el 18-12 en `windows/paridad-ventana` (sin ver en pantalla):** menú contextual del terminal, aviso al cerrar (`CloseGuard`),
 reabrir pestañas y ventanas y recordar la posición (`OpenTabsStore`), gestión de grupos y exportar JSON/CSV (`SessionGroups`), un clic
-conecta en la lista de sesiones y los ajustes de la portable en `datos` (`AppDefaults`). **Sin hacer de lo de la ventana principal:** la
-barra de estado como en el Mac (G3: mensajes en un aviso, sólo los importantes) y el estado de las pestañas (G6: punto de estado,
-actividad, llave, icono de vista dividida), el reporte de ratón y la pantalla de bienvenida. Lo de abajo es el texto de antes.
+conecta en la lista de sesiones y los ajustes de la portable en `datos` (`AppDefaults`). Después, también: la barra de estado como en el Mac (G3:
+mensajes en un aviso, sólo los importantes), el estado de las pestañas (G6: punto conectando/conectada/cerrada, «•» de salida nueva,
+icono de vista dividida) y el reporte de ratón a vim/tmux/mc. **Sin hacer de lo de la ventana principal:** el aviso de contraseña en
+la pestaña (llave y «pide contraseña»: Windows no tiene `notices`), «Distinguir sin color», el título de pestaña cortado por el centro,
+el movimiento del ratón sin botón y la rueda como flechas en el búfer alterno, y la pantalla de bienvenida (no se ha mirado cómo es en el
+Mac). Lo de abajo es el texto de antes.
 El cuerpo del PR tenía errores: los modos de botón son los MISMOS que en el Mac (run, type, pass, clave, login, session); importar `.tema` SÍ existe; MD5 existe a medias («Calcular MD5»); `ButtonFile.merge/render/renameGroup/moveGroup`,
 `SessionExport`, `OpenWindows`, `GroupTree`, `JumpBatchRunner`, `MacroLibrary`, `TunnelLibrary` ya están en NetDeckCore: sólo falta la interfaz. Las ~15 claves sin inglés son 15 de 664.
 Falta de verdad (interfaz, B): menú contextual del terminal (clic derecho), selección por palabra/línea, reporte de ratón (vim/tmux/mc), reabrir pestañas y ventanas, posición de ventana, aviso al cerrar con conexiones,
