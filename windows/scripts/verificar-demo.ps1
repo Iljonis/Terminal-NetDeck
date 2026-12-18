@@ -324,7 +324,11 @@ Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-
     $enviar = Buscar 'SFTP_EnviarA' 3
     if ($enviar) {
         $p = Centro $enviar; Clic $p[0] $p[1]
-        Comprobar ((Contar 'ficheros-01 *') -ge 1) "$($script:caso): «Enviar a» ofrece la otra pestana SFTP"
+        Start-Sleep -Milliseconds 400
+        $items = Elementos-Menu
+        $nombres = @($items | ForEach-Object { $_.Current.Name }) -join ' | '
+        Guardar-Paso "$($script:caso)-enviar"
+        Comprobar ([bool]($items | Where-Object { $_.Current.Name -like 'ficheros-01 *' })) "$($script:caso): «Enviar a» ofrece la otra pestana SFTP ($nombres)"
         [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 500
     }
