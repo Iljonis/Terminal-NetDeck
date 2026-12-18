@@ -24,14 +24,17 @@ public enum AppDefaults {
     }
 }
 
-/// Un `UserDefaults` que guarda en un plist suyo. Cubre lo que usa la app (valores simples, listas de textos).
+/// Un `UserDefaults` que guarda en un plist suyo. Cubre lo que usa la app (valores simples, listas de textos). Como el
+/// del sistema, deja que la línea de órdenes mande: `-idioma en` (la demo) o `-scrollback 5000` ganan a lo guardado.
 final class FileDefaults: UserDefaults {
     private let file: URL
+    private let arguments: [String]
     private let lock = NSLock()
     private var values: [String: Any]
 
-    init?(file: URL) {
+    init?(file: URL, arguments: [String] = CommandLine.arguments) {
         self.file = file
+        self.arguments = arguments
         let data = try? Data(contentsOf: file)
         values = data.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] } ?? [:]
         super.init(suiteName: nil)
@@ -53,7 +56,12 @@ final class FileDefaults: UserDefaults {
         try? data.write(to: file, options: .atomic)
     }
 
-    override func object(forKey key: String) -> Any? { read { $0[key] } }
+    private func argument(_ key: String) -> String? {
+        guard let i = arguments.firstIndex(of: "-" + key), i + 1 < arguments.count else { return nil }
+        return arguments[i + 1]
+    }
+
+    override func object(forKey key: String) -> Any? { argument(key) ?? read { $0[key] } }
     override func set(_ value: Any?, forKey key: String) { change { $0[key] = value } }
     override func removeObject(forKey key: String) { change { $0[key] = nil } }
     override func set(_ value: Bool, forKey key: String) { set(value as Any, forKey: key) }
@@ -75,9 +83,13 @@ final class FileDefaults: UserDefaults {
         default: false
         }
     }
-    override func integer(forKey key: String) -> Int { (object(forKey: key) as? NSNumber)?.intValue ?? 0 }
-    override func double(forKey key: String) -> Double { (object(forKey: key) as? NSNumber)?.doubleValue ?? 0 }
-    override func float(forKey key: String) -> Float { (object(forKey: key) as? NSNumber)?.floatValue ?? 0 }
+    override func integer(forKey key: String) -> Int {
+        (object(forKey: key) as? NSNumber)?.intValue ?? (object(forKey: key) as? String).flatMap { Int($0) } ?? 0
+    }
+    override func double(forKey key: String) -> Double {
+        (object(forKey: key) as? NSNumber)?.doubleValue ?? (object(forKey: key) as? String).flatMap { Double($0) } ?? 0
+    }
+    override func float(forKey key: String) -> Float { Float(double(forKey: key)) }
     override func url(forKey key: String) -> URL? { string(forKey: key).flatMap(URL.init(string:)) }
 
     override func synchronize() -> Bool { save(read { $0 }); return true }

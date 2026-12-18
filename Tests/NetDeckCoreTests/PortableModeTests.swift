@@ -89,4 +89,16 @@ import Testing
         defaults.set("x", forKey: "k")
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("ajustes.plist").path))
     }
+
+    @Test func laLineaDeOrdenesMandaComoEnElSistema() throws {
+        let dir = try Self.carpetaTemporal()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("ajustes.plist")
+        try #require(FileDefaults(file: file, arguments: [])).set("es", forKey: "idioma")
+        // (la demo abre la app con «-idioma en»: gana a lo guardado, sin tocar el archivo)
+        let b = try #require(FileDefaults(file: file, arguments: ["NetDeck.exe", "-idioma", "en", "-scrollback", "5000"]))
+        #expect(b.string(forKey: "idioma") == "en")
+        #expect(b.integer(forKey: "scrollback") == 5000)
+        #expect(try #require(FileDefaults(file: file, arguments: [])).string(forKey: "idioma") == "es")
+    }
 }

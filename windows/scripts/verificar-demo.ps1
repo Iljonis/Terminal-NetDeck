@@ -92,9 +92,9 @@ function Probar-Menu($e, [string]$opcion = '') {
 }
 
 # Las pestanas, de izquierda a derecha (los botones de la barra de arriba que se llaman como una pestana)
-function Pestanas {
+function Pestanas([double]$arriba = 0) {
     $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-    return @(Todos $c | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
+    return @(Todos $c | Where-Object { $_.Current.BoundingRectangle.Y -lt ($arriba + 40) -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
              Sort-Object { $_.Current.BoundingRectangle.X })
 }
 
@@ -372,14 +372,15 @@ Caso 'reabrir' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
     $ventana = & $deLaApp
     $ahora = $ventana.Current.BoundingRectangle
     Comprobar ([Math]::Abs($ahora.X - $antes.X) -le 16 -and [Math]::Abs($ahora.Y - $antes.Y) -le 16 -and [Math]::Abs($ahora.Width - $antes.Width) -le 16) "$($script:caso): la ventana sale donde estaba ($antes → $ahora)"
-    $sin = (Pestanas).Count
+    $sin = (Pestanas $ahora.Y).Count
     Pulsar 'Nuevo'
     $entrada = Todo-Visible | Where-Object { $_.Current.Name -like 'Reabrir las * de la última vez' } | Select-Object -First 1
     Comprobar ([bool]$entrada) "$($script:caso): el menú «+» ofrece reabrirlas"
     Guardar-Paso "$($script:caso)-menu"
     if ($entrada) { $entrada.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep -Seconds 3
-    Comprobar ((Pestanas).Count -ge $sin + $cuantas) "$($script:caso): vuelven las $cuantas pestañas (había $sin, ahora $((Pestanas).Count))"
+    $despues = (Pestanas $ahora.Y).Count
+    Comprobar ($despues -ge $sin + $cuantas) "$($script:caso): vuelven las $cuantas pestañas (había $sin, ahora $despues)"
 }
 
 # ---------- resumen ----------
