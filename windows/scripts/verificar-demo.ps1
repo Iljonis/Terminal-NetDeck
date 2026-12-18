@@ -324,7 +324,8 @@ Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-
         [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 500
     }
-    $bajar = Buscar 'SFTP_Descargar' 3
+    $bajar = Buscar 'SFTP_Descargar' 8
+    Comprobar ([bool]$bajar) "$($script:caso): esta el boton «Descargar»"
     if ($bajar) {
         $p = Centro $bajar; Clic $p[0] $p[1]
         Comprobar (!@(Esperar '*nde guardo*' 8).Count) "$($script:caso): «Descargar» pregunta la carpeta"
@@ -337,7 +338,7 @@ Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-
 Caso 'explorador-enviar' 'es' 'neo-tokyo' 'explorador-enviar' -esperar 'SFTP_ConectarYa' -pasos {
     $casa = Split-Path $args[0]
     Pulsar 'SFTP_ConectarYa'
-    Comprobar (!@(Esperar 'Doble_Separador', 'SFTP_Fila_backups' 25).Count) "$($script:caso): se abre el segundo servidor"
+    Comprobar (!@(Esperar 'Doble_Bajar', 'SFTP_Fila_backups' 25).Count) "$($script:caso): se abre el segundo servidor"
     Doble-Clic (Buscar 'SFTP_Fila_backups')
     $archivo = 'SFTP_Fila_core-01-2026-10-14.cfg'
     Comprobar (!@(Esperar $archivo 8).Count) "$($script:caso): doble clic entra en la carpeta"
