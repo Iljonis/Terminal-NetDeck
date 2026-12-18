@@ -140,11 +140,13 @@ final class PestanaTerminal: TerminalDelegate {
     private func mirarEstado() {
         var cambio = false
         if !visible, !actividad { actividad = true; cambio = true }
-        if !conectada, !closed,
-           PromptRule.isPrompt(EntradaMacro(tab: self, promptRule: nil).cursorLine.trimmingCharacters(in: .whitespaces),
-                               custom: PromptRule(perfil.prompt)) {
-            conectada = true
-            cambio = true
+        if !conectada, !closed {
+            let fila = terminal.buffer.totalLinesTrimmed + terminal.getTopVisibleRow() + terminal.getCursorLocation().y
+            let linea = terminal.getScrollInvariantLine(row: fila)?.textoWindows.trimmingCharacters(in: .whitespaces) ?? ""
+            if PromptRule.isPrompt(linea, custom: PromptRule(perfil.prompt)) {
+                conectada = true
+                cambio = true
+            }
         }
         if cambio { alCambiarEstado?() }
     }
