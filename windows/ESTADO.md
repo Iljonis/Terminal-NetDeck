@@ -2,6 +2,18 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-17 · Paridad de la ventana principal (rama `windows/paridad-ventana`)
+- **Hecho y subido, sin verificar en Windows:** menú contextual del terminal; aviso al cerrar con conexiones
+  (`CloseGuard`); reabrir pestañas y ventanas y recordar la posición (`OpenTabsStore`). `./test.sh` en verde en el
+  Mac (851 tests). La app de Windows aún no se sabe si compila: los runs de `windows-release.yml` no habían
+  terminado, y la demo nueva (casos `menu-terminal`, `cerrar-con-conexiones`, `reabrir`) no se ha visto pasar.
+- **Demo de macOS:** falta en verde (cambian `App.swift`, `AppModel.swift` y `AppCore.swift`). El run 50113078966
+  falló porque GitHub no asignó un runner; el de `10e5d97` seguía en marcha.
+- **Sin hacer:** gestión de grupos, exportar sesiones JSON/CSV, barra de estado y pestañas como en el Mac (G3, G6).
+  Al hacer G3, los casos `espacios` de la demo leen `EstadoTerminal` y habrá que cambiarlos.
+- **Falta:** mirar las capturas de `demo-windows` y `demo-mac`; actualizar `docs/agentes/paridad.md`,
+  `windows/PENDIENTE.md` y los dos CHANGELOG.
+
 ## 2026-12-17 · Lo del primer día, a `main` (PR desde `windows/textos-primer-dia`)
 - Entran los tres trabajos de abajo del 16 y el 17: credenciales, asistente a ventana entera, textos y la demo en GitHub.
   Comprobado: `./test.sh`, privacidad, formato y paridad en verde; demo del Mac 53 ✓ y la de Windows sin fallos.
