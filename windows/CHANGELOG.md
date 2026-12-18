@@ -15,6 +15,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 ### Añadido
 
 - **Túneles:** duplicar uno y entrar por varios saltos, desde el panel.
+- **Cada contraseña guardada lleva su usuario habitual**, como en el Mac: la predeterminada ya no tiene un campo de usuario
+  aparte, y al elegir una contraseña en un equipo sin usuario se rellena el suyo. Un equipo con otro usuario no cambia.
 
 ### Corregido
 

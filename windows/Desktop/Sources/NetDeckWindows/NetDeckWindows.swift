@@ -703,17 +703,32 @@ final class NetDeckWindows: SwiftApplication {
         llavero.onUsarPorDefecto = { [weak self] nombre in
             guard let self else { return "" }
             var nuevos = settings
-            nuevos.usuarioClavePorDefecto = DefaultCredential.initialUser(saved: nuevos.usuarioClavePorDefecto, name: "")
             nuevos.clavePorDefecto = nombre
             saveAjustes(nuevos)
-            return nuevos.usuarioClavePorDefecto
+            return nuevos.credencialPorDefecto?.user ?? ""
+        }
+        llavero.usuarioHabitual = { [weak self] nombre in self?.settings.usuariosClave.user(of: nombre) }
+        llavero.onUsuarioGuardado = { [weak self] usuario, antes, anterior, nuevo in
+            guard let self else { return }
+            var cambios = settings
+            cambios.usuariosClave.saved(user: usuario, original: antes, from: anterior, to: nuevo)
+            saveAjustes(cambios)
+        }
+        llavero.onBorrada = { [weak self] ref in
+            guard let self, ref.service == .named else { return }
+            var cambios = settings
+            cambios.usuariosClave.remove(ref.account)
+            if cambios.clavePorDefecto == ref.account { cambios.clavePorDefecto = "" }
+            saveAjustes(cambios)
         }
         llavero.onEstado = { [weak self] texto in self?.estado = texto }
         llavero.onRenombrada = { [weak self] anterior, nueva in
             guard let self else { return }
-            if anterior.service == .named, settings.clavePorDefecto == anterior.account {
+            if anterior.service == .named, nueva.service == .named {
+                // (el usuario viaja con el nombre antes que la predeterminada: nunca se queda un instante sin él)
                 var cambios = settings
-                cambios.clavePorDefecto = nueva.account
+                cambios.usuariosClave.rename(anterior.account, to: nueva.account)
+                if cambios.clavePorDefecto == anterior.account { cambios.clavePorDefecto = nueva.account }
                 saveAjustes(cambios)
             }
             recargarSesiones()
@@ -1949,6 +1964,10 @@ final class NetDeckWindows: SwiftApplication {
         estado = ""
         let credenciales = nombresCredenciales()
         let saltos = MainActor.assumeIsolated { sessions.profiles.filter { $0.name != session.name }.map(\.name) }
+        editor.usuariosClave = settings.usuariosClave
+        editor.predeterminada = settings.credencialPorDefecto
+        editor.credencialDelGrupo = session.credential.isEmpty
+            ? MainActor.assumeIsolated { sessions.profiles.first { $0.name == original }?.namedCredential } : nil
         editor.show(session, original: original, estilo: estilo, credenciales: credenciales, saltos: saltos)
         editor.focusName()
         showPanel(editor.view)
@@ -3530,6 +3549,7 @@ final class NetDeckWindows: SwiftApplication {
 
     func showLlavero(cuenta: String? = nil, nueva: Bool = false, volverAAjustes: Bool = false) {
         volverAContrasenas = volverAAjustes
+        llavero.pedirUsuario = !volverABotones      // (los botones no tienen usuario)
         llavero.mostrar(cuenta: cuenta, nueva: nueva)
         showPanel(llavero.view)
     }

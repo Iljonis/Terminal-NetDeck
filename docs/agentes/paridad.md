@@ -57,6 +57,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Asistente de primer arranque a ventana entera, con «Cómo funciona» | 🟡 | El Mac tiene además «Ubicación» e «Instalar»; Windows, «Registro» y «Tu primer equipo». En Windows falta la vista previa de temas al pasar el ratón |
 | Listas, vista dividida, MultiExec en vivo | ✅ | |
 | Credenciales | 🟡 | En Windows falta escribir a mano una guardada desde el botón de la llave y la lista en Ajustes → Contraseñas |
+| Usuario habitual de cada contraseña con nombre (2026-12-18) | ✅ | `CredentialUsers` y `CredentialValidation.formState(user:)` una vez en el núcleo; Windows: formulario del Llavero con «Usuario» y «Nombre (opcional)» (sin usuario en los botones), la predeterminada sin campo aparte en Ajustes y «Entra con» que rellena el usuario si el equipo no tiene ninguno (sin compilar en Windows al escribir esto; no mira si el equipo tiene credencial propia en el Llavero, para no leerlo en el hilo de la interfaz) |
 | Accesibilidad | 🟡 | Windows no detecta el alto contraste del sistema |
 | «¿Guardar la que has escrito?» al teclear una contraseña y entrar (`TypedPassword`) | 🟡 | Sólo el Mac. Windows guarda desde el cuadro del askpass, pero no lo tecleado en el terminal (telnet, por ejemplo), aunque tiene el interruptor en Ajustes |
 | «Equipo antiguo» ofrecido al fallar la negociación de algoritmos (`LegacySSH`) | 🟡 | Sólo Windows lo ofrece en un aviso (1.2.2); en el Mac hay que activarlo a mano en la sesión. La detección ya está en el núcleo ⚙️ |

@@ -2,6 +2,16 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-18 · Usuario habitual de cada contraseña (rama `windows/paridad-paneles`, sin PR)
+- Núcleo copiado tal cual de la rama `tests/margen-tunel` (sin commit allí): `CredentialUsers`, `formState(user:originalUser:)`
+  y sus textos. En `Ingles.swift` se han dejado las dos claves que esa rama quita («Ponle un nombre…» y «Ninguna: la escribo
+  yo al entrar»), porque el Mac de esta rama aún las usa; y «Usuario, tal cual lo pide el equipo», «Indica el usuario para
+  activar…» y «Guarda aquí una contraseña con un nombre…» ya no las usa Windows: quitarlas al juntar las dos ramas.
+- Windows: `PanelLlavero` (Usuario, Nombre opcional, usuario bajo el nombre, borrar quita el usuario y la predeterminada),
+  `PanelAjustes` (sin campo de usuario: `usuariosClave` y `credencialPorDefecto`), `EditorSesion` («Entra con»,
+  usuario rellenado) y cableado mínimo en `NetDeckWindows.swift`. `probar-interfaz.ps1` escribe el usuario.
+- **Sin compilar ni ver en pantalla al escribir esto.** `test.ps1` no incluye `CredentialUsersTests`.
+
 ## 2026-12-17 · Paneles y diálogos como los del Mac (rama `windows/paridad-paneles`, sin PR)
 - Piezas comunes en `EstiloMac+Controles`; Llavero, Túneles (con duplicar y saltos; lógica en `TunnelEditing`), Espacios,
   Buscar en el terminal, Conexión rápida y botones del resto; revisión del pegado como la del Mac («Pegar» entero).

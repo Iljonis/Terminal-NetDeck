@@ -48,6 +48,12 @@ final class PanelEditorSesion {
     private let serie = StackPanel()
     private let perfil = StackPanel()
     private let extra = StackPanel()
+    /// El usuario habitual de cada contraseña con nombre y la predeterminada (de Ajustes), para rellenar el usuario al elegir una
+    /// y decir cuál se usa sin elegir ninguna.
+    var usuariosClave = CredentialUsers()
+    var predeterminada: DefaultCredential?
+    /// La contraseña que el grupo da a esta sesión, si la sesión no tiene una propia.
+    var credencialDelGrupo: String?
     private var draft = EditableSession(name: "")
     private var original: String?
     /// Los alias de las demás sesiones (en minúsculas): el que sale de un nombre con espacios no repite ninguno.
@@ -101,6 +107,8 @@ final class PanelEditorSesion {
             }
         }
         kind.selectionChanged.addHandler { [weak self] _, _ in self?.kindChanged() }
+        credential.selectionChanged.addHandler { [weak self] _, _ in self?.credencialElegida() }
+        user.textChanged.addHandler { [weak self] _, _ in self?.refrescarOpcionesClave() }
         desplegar.click.addHandler { [weak self] _, _ in
             guard let self else { return }
             masOpciones.toggle()
@@ -174,9 +182,12 @@ final class PanelEditorSesion {
         seccion(L("CONTRASEÑA DE ESTE EQUIPO"), en: passwords)
         credenciales = ["", "-"] + disponibles.filter { !$0.isEmpty && $0 != "-" }
         if !credenciales.contains(session.credential) { credenciales.append(session.credential) }
-        cambiarOpciones(credential, [L("La del grupo o la propia de este equipo"), L("Ninguna del grupo")] + credenciales.dropFirst(2),
+        cambiarOpciones(credential, [etiquetaPorOmision(usuario: session.user), L("Ninguna del grupo")] + credenciales.dropFirst(2),
                          indice: credenciales.firstIndex(of: session.credential) ?? 0)
-        campo(L("Contraseña"), credential, en: passwords)
+        campo(L("Entra con"), credential, en: passwords)
+        let aclaracion = EstiloMac.letra(L("Sólo se escribe cuando la pide el usuario de este equipo."), tamano: 11, color: estilo.apagado)
+        aclaracion.textWrapping = .wrap
+        passwords.children.append(aclaracion)
 
         recargarPuertos()
         serialDevice.placeholderText = "COM3"
@@ -287,6 +298,38 @@ final class PanelEditorSesion {
         b.background = estilo.panel
         b.click.addHandler { _, _ in accion() }
         return b
+    }
+
+    /// Lo que pasa sin elegir ninguna: la del grupo o, si el usuario de este equipo es el de la predeterminada, ésa.
+    private func etiquetaPorOmision(usuario: String) -> String {
+        if let grupo = credencialDelGrupo { return L("La del grupo: \(grupo)") }
+        let escrito = usuario.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let predeterminada, !escrito.isEmpty, predeterminada.user == escrito {
+            return L("La predeterminada: \(predeterminada.name)")
+        }
+        return L("La del grupo o la propia de este equipo")
+    }
+
+    /// Al escribir el usuario cambia cuál sería la predeterminada: se rehace la primera opción, sin mover la elegida.
+    private func refrescarOpcionesClave() {
+        guard !loading else { return }
+        let elegida = Int(credential.selectedIndex)
+        loading = true
+        defer { loading = false }
+        cambiarOpciones(credential, [etiquetaPorOmision(usuario: user.text), L("Ninguna del grupo")] + credenciales.dropFirst(2),
+                        indice: elegida)
+    }
+
+    /// Al elegir una contraseña en un equipo sin usuario se escribe el habitual de esa contraseña, a la vista; con otro
+    /// usuario no se toca (la contraseña vale también para ése).
+    private func credencialElegida() {
+        guard !loading, credenciales.indices.contains(Int(credential.selectedIndex)) else { return }
+        let nombre = credenciales[Int(credential.selectedIndex)]
+        guard let habitual = usuariosClave.prefill(for: nombre, current: user.text) else { return }
+        loading = true
+        user.text = habitual
+        loading = false
+        refrescarOpcionesClave()
     }
 
     private func cambiarOpciones(_ combo: ComboBox, _ valores: [String], indice: Int) {

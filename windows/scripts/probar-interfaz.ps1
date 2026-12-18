@@ -155,6 +155,10 @@ try {
 
     $nombre = Buscar 'Llavero_Nombre'
     if (!$nombre) { throw 'No se ve el formulario de la credencial' }
+    # (una credencial nueva pide su usuario habitual; el nombre es opcional)
+    $sinUsuario = Buscar 'Llavero_Falta' 3
+    Comprobar ([bool]($sinUsuario -and $sinUsuario.Current.Name -match 'escribe el usuario')) 'una credencial nueva sin usuario dice que falta el usuario'
+    Escribir (Buscar 'Llavero_Usuario') 'tu.usuario'
     Escribir $nombre $nombrePrueba
     $cajas = Cajas-Clave
     Comprobar ($cajas.Count -eq 2) "el formulario tiene dos cajas de contrasena (hay $($cajas.Count))"

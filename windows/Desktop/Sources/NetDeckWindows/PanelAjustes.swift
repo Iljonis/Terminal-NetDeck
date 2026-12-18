@@ -63,13 +63,13 @@ struct AjustesTerminal: Equatable {
     var contrasenaAutomatica = true
     var ofrecerGuardar = true
     var modoClaveEquipo = PasswordAutomation.Mode.suggest
-    var clavePorDefecto = ""
-    var usuarioClavePorDefecto = ""
-    var credencialPorDefecto: DefaultCredential? {
-        let u = usuarioClavePorDefecto.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !u.isEmpty, !clavePorDefecto.isEmpty else { return nil }
-        return .init(name: clavePorDefecto, user: u)
+    /// La contraseña con nombre de los equipos que no tienen una propia; su usuario es el habitual de cada contraseña.
+    var clavePorDefecto = "" {
+        didSet { usuariosClave.adopt(clavePorDefecto) }
     }
+    /// El usuario habitual de cada contraseña con nombre (`CredentialUsers`, como en el Mac).
+    var usuariosClave = CredentialUsers()
+    var credencialPorDefecto: DefaultCredential? { usuariosClave.defaultCredential(name: clavePorDefecto) }
     var grabarSesiones = true
     var carpetaRegistros = SessionLogger.defaultDirectory.path
     var depuracion = true
@@ -143,8 +143,8 @@ struct AjustesTerminal: Equatable {
         a.ofrecerGuardar = bool("offerSaveTyped", true)
         a.modoClaveEquipo = defaults.string(forKey: "devicePasswordMode").flatMap(PasswordAutomation.Mode.init(rawValue:)) ?? .suggest
         a.clavePorDefecto = defaults.string(forKey: "defaultCredentialName") ?? ""
-        a.usuarioClavePorDefecto = DefaultCredential.initialUser(saved: defaults.string(forKey: "defaultCredentialUser"),
-                                                                 name: a.clavePorDefecto)
+        // (después del nombre: `CredentialUsers.load` pasa el «Usuario exacto» de antes a ser el habitual de esa contraseña)
+        a.usuariosClave = CredentialUsers.load(from: defaults)
         a.grabarSesiones = bool("logEnabled", true)
         if ProcessInfo.processInfo.environment["NETDECK_DESKTOP_DEMO"] != "1" {
             a.carpetaRegistros = defaults.string(forKey: "logPath") ?? a.carpetaRegistros
@@ -194,7 +194,7 @@ struct AjustesTerminal: Equatable {
         defaults.set(ofrecerGuardar, forKey: "offerSaveTyped")
         defaults.set(modoClaveEquipo.rawValue, forKey: "devicePasswordMode")
         defaults.set(clavePorDefecto, forKey: "defaultCredentialName")
-        defaults.set(usuarioClavePorDefecto, forKey: "defaultCredentialUser")
+        defaults.set(usuariosClave.byName, forKey: CredentialUsers.storageKey)
         defaults.set(grabarSesiones, forKey: "logEnabled")
         defaults.set(carpetaRegistros, forKey: "logPath")
         defaults.set(depuracion, forKey: "debugLog")
@@ -549,7 +549,7 @@ final class PanelAjustes {
                  boton(L("Gestionar contrase\u{00F1}as\u{2026}"), id: "Ajustes_GestionarContrasenas") { [weak self] in
                      self?.onManagePasswords?()
                  }),
-        ], pie: L("Guarda aquí una contraseña con un nombre (por ejemplo, «Red») y elígela en los equipos que la usen. Si cambia, la cambias sólo aquí."),
+        ], pie: L("Guarda aquí cada usuario con su contraseña y elígelo en los equipos que lo usen. Si la contraseña cambia, la cambias sólo aquí."),
            en: f)
         let modos: [(PasswordAutomation.Mode, String)] = [(.autoType, L("Ponerla sola")), (.suggest, L("Preguntarme antes (sale un botón)")),
                                                          (.off, L("No hacer nada"))]
@@ -576,21 +576,14 @@ final class PanelAjustes {
             boton(L("Nueva…"), id: "Contrasenas_Nueva") { [weak self] in self?.onEditarCredencial?(nil) },
         ]
         if !actual.isEmpty {
-            let usuario = TextBox()
-            usuario.text = settings.usuarioClavePorDefecto
-            usuario.placeholderText = L("tu.usuario")
-            usuario.minWidth = 240
-            let falta = texto(L("Indica el usuario para activar la credencial predeterminada."), tamano: 11)
-            falta.foreground = estilo.aviso
-            let sinUsuario = { (u: String) in u.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            falta.visibility = sinUsuario(usuario.text) ? .visible : .collapsed
-            usuario.textChanged.addHandler { [weak self] origen, _ in
-                guard let campo = origen as? TextBox else { return }
-                falta.visibility = sinUsuario(campo.text) ? .visible : .collapsed
-                self?.cambiar { $0.usuarioClavePorDefecto = campo.text }
+            // (el usuario ya no se escribe aquí: es el habitual de la contraseña, que se cambia en «Editar credencial…»)
+            if let predeterminada = settings.credencialPorDefecto {
+                filas.append(texto(L("Se pone sola en los equipos que pidan el usuario «\(predeterminada.user)»."), tamano: 11))
+            } else {
+                let falta = texto(L("Para que se ponga sola, escribe su usuario en «Editar credencial…»."), tamano: 11)
+                falta.foreground = estilo.aviso
+                filas.append(falta)
             }
-            filas.append(fila(L("Usuario, tal cual lo pide el equipo"), usuario))
-            filas.append(falta)
             let editar = boton(L("Editar credencial…"), id: "Contrasenas_Editar") { [weak self] in self?.onEditarCredencial?(actual) }
             editar.isEnabled = disponibles.contains(actual)
             filas.append(editar)
