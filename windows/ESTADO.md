@@ -10,7 +10,13 @@
 - Windows: `PanelLlavero` (Usuario, Nombre opcional, usuario bajo el nombre, borrar quita el usuario y la predeterminada),
   `PanelAjustes` (sin campo de usuario: `usuariosClave` y `credencialPorDefecto`), `EditorSesion` («Entra con»,
   usuario rellenado) y cableado mínimo en `NetDeckWindows.swift`. `probar-interfaz.ps1` escribe el usuario.
-- **Sin compilar ni ver en pantalla al escribir esto.** `test.ps1` no incluye `CredentialUsersTests`.
+- CI de 90127f9: compila, `probar-interfaz.ps1` pasa (crea la credencial con usuario) y la demo de Windows también. Vistos
+  en pantalla: el formulario nuevo («Usuario», «Nombre (opcional)», «Para guardar, escribe el usuario.») y Ajustes →
+  Contraseñas sin campo de usuario. **Sin ver:** usuario bajo el nombre de una guardada, la predeterminada con usuario,
+  «Entra con» del editor de sesión y su relleno del usuario; sin comparar con el Mac nuevo (su rama no está en main).
+  No mira si el equipo tiene credencial propia en el Llavero para la primera opción de «Entra con».
+  `test.ps1` no incluye `CredentialUsersTests`.
+- La portable enseña `datos/AppData/Roaming/Terminal NetDeck/botones.txt` (visto en la CI, capturas 48).
 
 ## 2026-12-17 · Paneles y diálogos como los del Mac (rama `windows/paridad-paneles`, sin PR)
 - Piezas comunes en `EstiloMac+Controles`; Llavero, Túneles (con duplicar y saltos; lógica en `TunnelEditing`), Espacios,
