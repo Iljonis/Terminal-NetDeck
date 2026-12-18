@@ -405,7 +405,7 @@ final class PanelTuneles {
 
     private func drawStatus() {
         let e = EstiloMac.actual
-        statusText.text = message.isEmpty ? AppPaths.tilde(TunnelLibrary.defaultURL.path) : message
+        statusText.text = message.isEmpty ? AppPaths.shown(TunnelLibrary.defaultURL.path) : message
         statusText.foreground = message.hasPrefix("\u{2717}") ? e.mal : e.apagado
     }
 

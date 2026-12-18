@@ -842,7 +842,7 @@ final class PanelAjustes {
     /// El tema con sus colores a medida, como uno nuevo entre los importados; y se pasa a él (como el Mac).
     private func guardarTemaNuevo(_ tema: Theme) {
         let biblioteca = TemasTerminal.biblioteca()
-        let carpeta = AppPaths.tilde(biblioteca.importDirectory.path)
+        let carpeta = AppPaths.shown(biblioteca.importDirectory.path)
         onPedirTexto?(L("Guardar como tema nuevo"), L("Con los colores de ahora. Se guarda en \(carpeta)."),
                       L("\(tema.name) a medida"), L("Guardar")) { [weak self] nombre in
             guard let self else { return }
@@ -1211,7 +1211,7 @@ final class PanelAjustes {
         restaurar.isEnabled = settings.carpetaRegistros != porDefecto
         apartado(L("Registro de las sesiones"), [
             interruptor(L("Grabar todas las sesiones a un archivo"), settings.grabarSesiones, id: "Registro_Auto") { $0.grabarSesiones = $1 },
-            fila(AppPaths.tilde(carpeta.path), enLinea([
+            fila(AppPaths.shown(carpeta.path), enLinea([
                 boton(L("Elegir carpeta…"), id: "Registro_Elegir") { [weak self] in
                     guard let self, let carpeta = onElegirCarpetaRegistro?() else { return }
                     cambiar { $0.carpetaRegistros = carpeta.path }

@@ -102,6 +102,24 @@ function Recorrer-App {
 $nombrePrueba = 'prueba-interfaz'
 $valorPrueba = 'Prueba1234'
 
+# La portable tal cual, sin NETDECK_HOME: las rutas que se enseñan son las de «datos», no unas que parecen del usuario
+function Ver-Portable {
+    $marcador = Join-Path (Split-Path -Parent $Exe) 'NetDeck.portable'
+    if (!(Test-Path -LiteralPath $marcador)) { return }
+    $antes = $env:NETDECK_HOME
+    Remove-Item Env:NETDECK_HOME
+    try {
+        Abrir-App
+        if (Buscar 'Asistente_OmitirTodo' 3) { Pulsar 'Asistente_OmitirTodo' }
+        Pulsar 'Botones'
+        Guardar-Paso 'ver-portable-botones'
+        $texto = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+        $rutas = @(Todos $texto | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'botones\.txt$' })
+        Comprobar ([bool]($rutas | Where-Object { $_ -like 'datos/*' })) "en la portable, botones.txt sale en datos ($($rutas -join ' | '))"
+        Cerrar-App
+    } finally { $env:NETDECK_HOME = $antes }
+}
+
 try {
     cmdkey.exe "/delete:netdeck:$nombrePrueba" | Out-Null
     Abrir-App
@@ -177,6 +195,7 @@ try {
     } else { Comprobar $false 'se ve la lista de credenciales' }
     Cerrar-App
     Recorrer-App
+    Ver-Portable
 } catch {
     Guardar-Paso 'error'
     $script:fallos += $_.Exception.Message

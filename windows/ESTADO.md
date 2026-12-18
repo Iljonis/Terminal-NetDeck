@@ -10,6 +10,11 @@
 - Falta: mirar `pegar-revision` de la demo; hueco vacío en Llavero (ocultar `aviso` y `usoTexto` sin texto); confirmar la
   demo del Mac (no arrancó por falta de máquina en GitHub y se relanzó). No vistos en pantalla: editor de botones, Listas,
   Huecos, Buscar en el terminal y Conexión rápida. `test.ps1` no incluye la suite `TunnelEditingTests`.
+- Después: la CI de 0bbf766 en verde (demo 46 bien, 0 fallos) y `pegar-revision` y Túneles mirados, bien; la demo del
+  Mac de 17ae490, en verde. El hueco de Llavero se deja: su panel lo cambia otra sesión.
+- La portable enseña sus rutas como «datos/…» (`AppPaths.shown`), no como «~/AppData/…»; `probar-interfaz.ps1` la abre
+  ahora sin `NETDECK_HOME` y lo comprueba. La ✕ ya no tapa la ruta del editor de botones.
+- Brillo neón comparado con el Mac: diferencias en W3 de `PENDIENTE.md`, sin arreglar.
 
 ## 2026-12-17 · Lo del primer día, a `main` (PR desde `windows/textos-primer-dia`)
 - Entran los tres trabajos de abajo del 16 y el 17: credenciales, asistente a ventana entera, textos y la demo en GitHub.

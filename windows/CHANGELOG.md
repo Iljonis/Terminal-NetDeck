@@ -16,6 +16,11 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 - **Túneles:** duplicar uno y entrar por varios saltos, desde el panel.
 
+### Corregido
+
+- **La versión portable enseñaba sus archivos como si estuvieran en tu AppData** (`~/AppData/Roaming/…`): ahora dice
+  `datos/…`, que es donde están.
+
 ## 1.2.3 - 2026-12-17
 
 ### Corregido

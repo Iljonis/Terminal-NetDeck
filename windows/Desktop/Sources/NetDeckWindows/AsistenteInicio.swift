@@ -575,7 +575,7 @@ final class AsistenteInicio {
                                               id: "Asistente_GrabarSesiones") { $0.grabarSesiones = $1 })
         contenido.children.append(sectionTitle(L("Carpeta de los registros")))
         let ruta = TextBlock()
-        ruta.text = AppPaths.tilde(ajustes.urlRegistro.path)
+        ruta.text = AppPaths.shown(ajustes.urlRegistro.path)
         ruta.textWrapping = .wrap
         ruta.isTextSelectionEnabled = true
         ruta.fontFamily = EstiloMac.fuenteMono

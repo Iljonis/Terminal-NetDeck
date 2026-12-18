@@ -119,6 +119,7 @@ final class PanelBotones {
         ruta.textTrimming = .characterEllipsis
         ruta.horizontalAlignment = .right
         ruta.verticalAlignment = .center
+        ruta.margin = Thickness(left: 8, top: 0, right: 34, bottom: 0)   // (sitio para la ✕ de la tarjeta)
         Grid.setColumn(porGrupos, 1)
         Grid.setColumn(ruta, 2)
         for v in [etiquetaBarra as FrameworkElement, porGrupos, ruta] { arriba.children.append(v) }
@@ -286,7 +287,7 @@ final class PanelBotones {
         posicion.selectedIndex = Int32(Self.posiciones.firstIndex(of: barra) ?? 0)
         porGrupos.isChecked = grupos
         cargando = false
-        ruta.text = AppPaths.tilde(ButtonFile.defaultURL.path)
+        ruta.text = AppPaths.shown(ButtonFile.defaultURL.path)
         ToolTipService.setToolTip(ruta, ruta.text)
         mensaje.text = ""
         ocultarPregunta()

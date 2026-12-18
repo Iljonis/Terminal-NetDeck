@@ -41,7 +41,15 @@ Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
   (`ms-appx:///Fonts/…`); si no, pasar a `file:///`. W15 hecho después: la portable baja su .zip, comprueba el
   sha256 (sin firma: decisión del autor) y, con «Actualizar ahora», se sustituye sola conservando `datos` (`PortableUpdate`).
   W3: los temas que brillan son los mismos que en el Mac (`Theme.glows`); en Windows el halo se calculaba con σ = r/2 y
-  salía la mitad de ancho y más flojo: ahora σ = r (`NeonGlow`). Falta verlo en pantalla al lado del Mac.
+  salía la mitad de ancho y más flojo: ahora σ = r (`NeonGlow`).
+  **Comparado el 17-12** (neo-tokyo, capturas de `demo-mac` y `demo-windows`); **sin arreglar**:
+  - Pestaña elegida y botón del panel lateral: el Mac tiene un halo difuso que se apaga poco a poco; Windows, una banda
+    plana de unos 4 px con el borde duro, rectangular (en la pestaña no sigue el chaflán).
+  - Punto de estado: en Windows se ven los aros.
+  - El botón principal de un panel («Guardar» de Macros), el campo con foco y los interruptores brillan en el Mac; en
+    Windows, no (allí la opción «Confirmar antes de reproducir» es además una casilla, no un interruptor).
+  - Aparte del halo: el tema pone letra monoespaciada en pestañas, botones, paneles y barra de estado del Mac; Windows
+    usa Segoe UI (la cadena `ui` de `ThemeMetrics`, en G).
 - **Aviso para Codex:** `windows/scripts/test.ps1` no ejecuta `PortableUpdateTests`, `LegacySSHTests`, `FontFileNamesTests`,
   `NeonGlowTests`, `UpdateCheckerWindowsTests` ni `PortableModeTests` (no están en `$suitesWindows`). Pasan con `--filter`.
 
