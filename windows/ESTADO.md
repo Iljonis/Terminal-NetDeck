@@ -7,10 +7,11 @@
   (Job Object, conservando su consola); el panel SFTP ya no se cierra al cortarse la pestaña.
 - **CI:** los tests salieron en rojo sin el arreglo y el núcleo en verde con él. Después se añadió que la terminal
   local abra en la carpeta personal y que la barra lateral se entere del fin (puntos 3 y 6 del gist).
-- **Demo de Windows (run 50114140045, commit 1c0347e): 45 bien, 1 con fallos.** Falla `menu-pestana` («el clic derecho
-  abre un menu (0 opciones)»). Causa probable, sin comprobar: una pestaña de demo agota su conexión, `construirPestanas()`
-  rehace la barra y se cierra el menú abierto. Siguiente paso: no rehacer la barra con un menú de pestaña abierto (como
-  con el arrastre) y repetir la demo. Las capturas de ese run no se han revisado.
+- **Demo de Windows (run 50262184990, commit a30a632): 46 bien, 0 con fallos.** Antes fallaban `pestanas-cristal` y
+  `menu-pestana`: las pestañas de demo agotan su conexión y se cierran solas, y la barra se rehacía a mitad de la
+  prueba. Ahora no se rehace con un arrastre o un menú de pestaña abierto. Capturas vistas: `menu-pestana` (10
+  opciones) y `panel-sftp` (el explorador sigue abierto tras cerrarse la sesión, con «Conexión cerrada»).
+  Sin ver: el resto de capturas; la demo de macOS sobre el último commit.
 - **Siguiente paso:** subir sólo el commit de los tests (en `windows.yml` deben fallar los de ConPTY «acaba la salida» y el
   del nieto del túnel; el de la salida capturada no, es de no regresión), después el arreglo, y lanzar
   `windows-release.yml` en la rama: es lo único que compila la interfaz y pasa la demo de Windows.
