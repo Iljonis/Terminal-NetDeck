@@ -321,6 +321,17 @@ Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-
     Comprobar (!@(Esperar 'SFTP_EnviarA' 5).Count) "$($script:caso): sin el panel local sale «Enviar a»"
     $c = Centro (Buscar 'SFTP_Fila_sw-acceso-03.cfg'); Clic $c[0] $c[1]
     Guardar-Paso "$($script:caso)-columnas"
+    # (la otra pestana SFTP, abierta a la vez y por detras: debe estar ya conectada al verla)
+    $boton = { param($n) Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $n)) | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 } | Select-Object -First 1 }
+    $otra = & $boton 'ficheros-01'
+    if ($otra) {
+        $c = Centro $otra; Clic $c[0] $c[1]
+        Comprobar (!@(Esperar 'SFTP_Fila_sw-acceso-03.cfg' 2).Count) "$($script:caso): la otra pestana SFTP ya esta conectada al verla"
+        [void](Esperar 'SFTP_Fila_sw-acceso-03.cfg' 10)
+        Guardar-Paso "$($script:caso)-otra"
+        $c = Centro (& $boton 'copias-02'); Clic $c[0] $c[1]
+        [void](Esperar 'SFTP_Fila_sw-acceso-03.cfg' 5)
+    }
     $enviar = Buscar 'SFTP_EnviarA' 3
     if ($enviar) {
         $p = Centro $enviar; Clic $p[0] $p[1]
