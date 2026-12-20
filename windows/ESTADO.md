@@ -8,6 +8,9 @@
   píxel en píxel y unos encima de otros (la luz en cada píxel es la de la sombra del Mac, medida en su captura), y la tira
   no tiene margen a los lados (pasa a `tabsScroll.margin`: las pestañas quedan donde estaban).
 - El cambio está en el núcleo, pero el Mac no pinta con `NeonGlow`. Cableado de tres líneas en `NetDeckWindows.swift`.
+- CI de 357c037: Windows (compilación, interfaz y demo), núcleo y demo de macOS en verde. Visto en las capturas: la
+  pestaña elegida y los botones encendidos se apagan poco a poco, con la misma luz encima de la pestaña que en la captura
+  del Mac, y el punto de estado sin aros. Sin ver al 125 o 150 %.
 
 ## 2026-12-18 · Usuario habitual de cada contraseña (rama `windows/paridad-paneles`, sin PR)
 - Núcleo copiado tal cual de la rama `tests/margen-tunel` (sin commit allí): `CredentialUsers`, `formState(user:originalUser:)`
