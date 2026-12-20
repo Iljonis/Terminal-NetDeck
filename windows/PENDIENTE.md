@@ -43,9 +43,9 @@ Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
   W3: los temas que brillan son los mismos que en el Mac (`Theme.glows`); en Windows el halo se calculaba con σ = r/2 y
   salía la mitad de ancho y más flojo: ahora σ = r (`NeonGlow`).
   **Comparado el 17-12** (neo-tokyo, capturas de `demo-mac` y `demo-windows`); **sin arreglar**:
-  - Pestaña elegida y botón del panel lateral: el Mac tiene un halo difuso que se apaga poco a poco; Windows, una banda
-    plana de unos 4 px con el borde duro, rectangular (en la pestaña no sigue el chaflán).
-  - Punto de estado: en Windows se ven los aros.
+  - Pestaña elegida, botones y punto de estado: **arreglado el 20-12** (el halo eran 6 aros de 4 px, o de 1,5 en el punto,
+    y la tira de pestañas lo cortaba a 4 o 5 px: ahora cae píxel a píxel y a los lados se corta donde el Mac). Falta verlo
+    con la pantalla al 125 o 150 %.
   - El botón principal de un panel («Guardar» de Macros), el campo con foco y los interruptores brillan en el Mac; en
     Windows, no (allí la opción «Confirmar antes de reproducir» es además una casilla, no un interruptor).
   - Aparte del halo: el tema pone letra monoespaciada en pestañas, botones, paneles y barra de estado del Mac; Windows

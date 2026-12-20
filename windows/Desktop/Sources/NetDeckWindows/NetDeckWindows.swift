@@ -293,13 +293,14 @@ final class NetDeckWindows: SwiftApplication {
         tabs.orientation = .horizontal
         tabs.spacing = 4
         tabs.verticalAlignment = .center
-        // (sitio para el halo de la elegida, que el ScrollViewer recortaría: la barra mide 40 y las pestañas, 29)
-        tabs.padding = Thickness(left: 4, top: 5, right: 4, bottom: 5)
+        // (sitio arriba y abajo para el halo de la elegida: la barra mide 40 y las pestañas, 29. A los lados, como el Mac,
+        // se corta donde acaba la tira: con un margen de 4 px se veía un canto)
+        tabs.padding = Thickness(left: 0, top: 5, right: 0, bottom: 5)
         tabsScroll.content = tabs
         tabsScroll.horizontalScrollBarVisibility = .auto
         tabsScroll.verticalScrollBarVisibility = .disabled
         tabsScroll.verticalAlignment = .center
-        tabsScroll.margin = Thickness(left: 6, top: 0, right: 6, bottom: 0)
+        tabsScroll.margin = Thickness(left: 10, top: 0, right: 10, bottom: 0)
         tabsScroll.horizontalScrollMode = .enabled
         tabsScroll.pointerWheelChanged.addHandler { [weak self] _, args in
             guard let self, let args, tabsScroll.scrollableWidth > 0,
@@ -1517,7 +1518,7 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Las pestañas no pasan de lo que dejan los iconos y los botones de la ventana (el resto, desplazando).
     private func ajustarAnchoPestanas() {
-        let libre = barraSuperior.actualWidth - iconos.actualWidth - 140 - 80
+        let libre = barraSuperior.actualWidth - iconos.actualWidth - 140 - 88
         tabsScroll.maxWidth = max(120, libre)
     }
 

@@ -22,6 +22,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 - **La versión portable enseñaba sus archivos como si estuvieran en tu AppData** (`~/AppData/Roaming/…`): ahora dice
   `datos/…`, que es donde están.
+- **El brillo de neón de la pestaña elegida se veía como un marco escalonado**: ahora se apaga poco a poco, como en el
+  Mac. Lo mismo en el punto de estado y en los demás halos.
 
 ## 1.2.3 - 2026-12-17
 

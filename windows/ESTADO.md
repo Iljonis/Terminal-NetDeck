@@ -2,6 +2,13 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-20 · Brillo de neón de las pestañas (rama `windows/paridad-paneles`, sin PR)
+- Causa: `NeonGlow.rings` daba 6 aros pegados de 4 px (tres veces el radio, entre 6) y `tabs.padding` sólo dejaba 4 o 5 px
+  antes de que el `ScrollViewer` recortase: se veía un marco, no una sombra. Ahora los aros nacen todos en el borde, de
+  píxel en píxel y unos encima de otros (la luz en cada píxel es la de la sombra del Mac, medida en su captura), y la tira
+  no tiene margen a los lados (pasa a `tabsScroll.margin`: las pestañas quedan donde estaban).
+- El cambio está en el núcleo, pero el Mac no pinta con `NeonGlow`. Cableado de tres líneas en `NetDeckWindows.swift`.
+
 ## 2026-12-18 · Usuario habitual de cada contraseña (rama `windows/paridad-paneles`, sin PR)
 - Núcleo copiado tal cual de la rama `tests/margen-tunel` (sin commit allí): `CredentialUsers`, `formState(user:originalUser:)`
   y sus textos. En `Ingles.swift` se han dejado las dos claves que esa rama quita («Ponle un nombre…» y «Ninguna: la escribo
