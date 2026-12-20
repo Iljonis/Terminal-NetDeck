@@ -140,11 +140,14 @@ extension ExploradorSFTP {
 
     /// Un menú que se rellena cada vez que se abre: los exploradores a los que enviar pueden haber cambiado desde que
     /// se pintó la fila o la barra.
+    /// El menú que se rellena es el `sender` del evento: el objeto Swift de `menu` no lo guarda nadie (WinUI sólo guarda
+    /// el suyo), así que con `[weak menu]` el evento lo encontraba vacío y el menú de la barra se quedaba con lo del
+    /// primer momento («Abre otra pestaña…» aunque ya hubiera otra).
     static func menuAlAbrir(_ rellenar: @escaping (MenuFlyout) -> Void) -> MenuFlyout {
         let menu = MenuFlyout()
         rellenar(menu)
-        menu.opening.addHandler { [weak menu] _, _ in
-            guard let menu else { return }
+        menu.opening.addHandler { sender, _ in
+            guard let menu = sender as? MenuFlyout else { return }
             menu.items.clear()
             rellenar(menu)
         }
