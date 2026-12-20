@@ -7,6 +7,12 @@
   busca en el árbol visual lo que en el Mac brilla (mismas opacidades y radios) y le pinta el `Halo` de siempre,
   recortado a lo que dejan ver los desplazamientos. Ningún panel cambia; sólo se marcan los segmentos y el botón principal
   del asistente. Cableado de seis líneas en `NetDeckWindows.swift`.
+- **Fallo y arreglo:** con un bucle en otro hilo que despertaba la interfaz 10 veces por segundo, `probar-interfaz.ps1`
+  fallaba (en «Usuario» entraba «tu.» y el resto caía en «Nombre»; run 50654572654, dos veces, y pasaba con el commit
+  anterior) aunque el tema no brillase y no se dibujase nada. Con un `DispatcherQueueTimer` del propio hilo de la
+  interfaz (run 50668243676) pasa y la demo no tarda más (578 s frente a 613–620). **Sin medir:** teclear con un tema que
+  brilla (la prueba de interfaz usa Liquid Glass) ni cuánto cuesta cada recorrido; si pesa, el brillo debe ir en cada
+  control, como en el Mac, y no en una capa que mira el árbol.
 
 ## 2026-12-20 · Brillo de neón de las pestañas (rama `windows/paridad-paneles`, sin PR)
 - Causa: `NeonGlow.rings` daba 6 aros pegados de 4 px (tres veces el radio, entre 6) y `tabs.padding` sólo dejaba 4 o 5 px

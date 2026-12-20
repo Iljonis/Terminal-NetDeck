@@ -24,10 +24,6 @@ final class BrilloControles {
     private let visible: FrameworkElement
     private let estilo: () -> EstiloMac?
     private var reloj: DispatcherQueueTimer?
-    /// En la demo, cuánto ha tardado el peor recorrido, junto a sus capturas.
-    private static let medida = ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"]
-        .map { URL(fileURLWithPath: $0 + ".brillo.txt") }
-    private var peor = 0.0
     private var pintado = ""
 
     private struct Luz {
@@ -53,13 +49,7 @@ final class BrilloControles {
     private func pintar() {
         var luces: [Luz] = []
         if visible.visibility == .visible, let e = estilo(), e.brilla {
-            let antes = Date()
             recorrer(raiz, e, ventana: nil, en: &luces)
-            let tarda = Date().timeIntervalSince(antes) * 1000
-            if let medida = Self.medida, tarda > peor {
-                peor = tarda
-                try? "\(Int(tarda.rounded())) ms, \(luces.count) luces".write(to: medida, atomically: true, encoding: .utf8)
-            }
         }
         let firma = luces.map { (l: Luz) -> String in
             let sitio = "\(l.x) \(l.y) \(l.ancho) \(l.alto) \(l.color) \(l.opacidad)"
