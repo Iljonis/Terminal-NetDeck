@@ -2,6 +2,12 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-20 · Brillo de los controles de los paneles (rama `windows/paridad-paneles`, sin PR)
+- `BrilloControles.swift`: una capa que no recibe el ratón encima de la tarjeta y del asistente; 10 veces por segundo
+  busca en el árbol visual lo que en el Mac brilla (mismas opacidades y radios) y le pinta el `Halo` de siempre,
+  recortado a lo que dejan ver los desplazamientos. Ningún panel cambia; sólo se marcan los segmentos y el botón principal
+  del asistente. Cableado de seis líneas en `NetDeckWindows.swift`.
+
 ## 2026-12-20 · Brillo de neón de las pestañas (rama `windows/paridad-paneles`, sin PR)
 - Causa: `NeonGlow.rings` daba 6 aros pegados de 4 px (tres veces el radio, entre 6) y `tabs.padding` sólo dejaba 4 o 5 px
   antes de que el `ScrollViewer` recortase: se veía un marco, no una sombra. Ahora los aros nacen todos en el borde, de

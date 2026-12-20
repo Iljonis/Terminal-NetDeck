@@ -247,6 +247,8 @@ final class NetDeckWindows: SwiftApplication {
     /// Ventanas emergentes (Ajustes, Botones, Macros…): una tarjeta encima de la ventana, como las hojas del Mac.
     private let capaEmergente = Grid()
     private let tarjeta = Border()
+    private lazy var brilloTarjeta = BrilloControles(contenidoTarjeta, mientras: capaEmergente) { [weak self] in self?.estilo }
+    private lazy var brilloAsistente = BrilloControles(asistente.view, mientras: asistente.view) { [weak self] in self?.estilo }
     private let contenidoTarjeta = Grid()
     private let cerrarTarjeta = Button()
     private var hayEmergente: Bool { capaEmergente.visibility == .visible }
@@ -471,6 +473,9 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRow(asistente.view, Int32(1))
         Grid.setRowSpan(asistente.view, Int32(4))
         marco.children.append(asistente.view)
+        Grid.setRow(brilloAsistente.capa, Int32(1))
+        Grid.setRowSpan(brilloAsistente.capa, Int32(4))
+        marco.children.append(brilloAsistente.capa)
 
         // Capa de ventanas emergentes: el terminal sigue detrás (oscurecido); se cierra con la ✕ o con Esc, no al
         // pulsar fuera, para no perder lo escrito en un formulario.
@@ -483,6 +488,7 @@ final class NetDeckWindows: SwiftApplication {
         let interior = Grid()
         interior.children.append(contenidoTarjeta)
         interior.children.append(cerrarTarjeta)
+        interior.children.append(brilloTarjeta.capa)
         tarjeta.child = interior
         tarjeta.maxWidth = 900
         tarjeta.margin = Thickness(left: 40, top: 20, right: 40, bottom: 20)

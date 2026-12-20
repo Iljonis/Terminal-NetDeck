@@ -46,8 +46,8 @@ Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
   - Pestaña elegida, botones y punto de estado: **arreglado el 20-12** (el halo eran 6 aros de 4 px, o de 1,5 en el punto,
     y la tira de pestañas lo cortaba a 4 o 5 px: ahora cae píxel a píxel y a los lados se corta donde el Mac). Falta verlo
     con la pantalla al 125 o 150 %.
-  - El botón principal de un panel («Guardar» de Macros), el campo con foco y los interruptores brillan en el Mac; en
-    Windows, no (allí la opción «Confirmar antes de reproducir» es además una casilla, no un interruptor).
+  - Botón principal, campo con foco e interruptores de los paneles: **hecho el 20-12** (`BrilloControles`, una capa
+    encima de cada hoja). Sigue siendo una casilla, y no un interruptor como en el Mac, «Confirmar antes de reproducir».
   - Aparte del halo: el tema pone letra monoespaciada en pestañas, botones, paneles y barra de estado del Mac; Windows
     usa Segoe UI (la cadena `ui` de `ThemeMetrics`, en G).
 - **Aviso para Codex:** `windows/scripts/test.ps1` no ejecuta `PortableUpdateTests`, `LegacySSHTests`, `FontFileNamesTests`,

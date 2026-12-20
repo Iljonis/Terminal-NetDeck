@@ -24,6 +24,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   `datos/…`, que es donde están.
 - **El brillo de neón de la pestaña elegida se veía como un marco escalonado**: ahora se apaga poco a poco, como en el
   Mac. Lo mismo en el punto de estado y en los demás halos.
+- **En los temas que brillan faltaba el brillo de los paneles:** ahora brillan el botón principal, los demás al pasar el
+  ratón, los interruptores, casillas y segmentos elegidos y el campo en el que escribes, como en el Mac.
 
 ## 1.2.3 - 2026-12-17
 

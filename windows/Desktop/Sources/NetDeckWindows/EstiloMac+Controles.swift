@@ -78,6 +78,7 @@ extension EstiloMac {
             let on = o.valor == actual
             b.content = Self.letra(o.texto, tamano: 12, peso: on ? 600 : 400, color: on ? sobrePestana : texto)
             b.background = on ? pestana : panel(alfa: 0.6)
+            if on { b.name = BrilloControles.segmento }
             b.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
             b.cornerRadius = Self.radio(5)
             b.padding = Thickness(left: 12, top: 4, right: 12, bottom: 4)
