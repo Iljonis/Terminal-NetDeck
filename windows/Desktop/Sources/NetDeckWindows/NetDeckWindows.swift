@@ -4529,6 +4529,8 @@ final class NetDeckWindows: SwiftApplication {
     private func construirPestanas() {
         defer { guardarPestanas() }
         let e = estilo
+        // (rehacer la tira la deja en el principio: se conserva dónde estaba, que ahora se rehace también al conectar)
+        let desplazamiento = tabsScroll.horizontalOffset
         for pestana in terminals {
             pestana.visible = terminalesVisibles.contains { $0 === pestana } || ventanasPestana[ObjectIdentifier(pestana)] != nil
         }
@@ -4697,6 +4699,9 @@ final class NetDeckWindows: SwiftApplication {
             pestanaALaVista = selected.map(ObjectIdentifier.init)
             try? tabs.updateLayout()
             try? vistaElegida.startBringIntoView()
+        } else if desplazamiento > 0 {
+            try? tabs.updateLayout()
+            _ = try? tabsScroll.changeView(desplazamiento, nil, nil, true)
         }
     }
 

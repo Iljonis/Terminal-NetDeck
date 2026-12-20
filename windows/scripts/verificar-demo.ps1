@@ -265,9 +265,15 @@ $espacios = {
     # (como el Mac, el mensaje «guardado» no se ve: sólo lo importante sale como aviso. Se mira la lista de espacios;
     # buscar «demo» en toda la ventana daria con el «PS-DEMO>» del terminal)
     Start-Sleep -Seconds 1
+    # (la lista es un desplegable y, al guardar, queda elegido el espacio nuevo: su valor es el nombre)
     $lista = Buscar 'Espacios_Lista' 3
-    $nombres = if ($lista) { @($lista.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join '|' } else { '' }
-    Comprobar ($nombres -match 'demo') "$($script:caso): el espacio queda guardado en la lista («$nombres»)"
+    $nombres = ''
+    if ($lista) {
+        try { $nombres = $lista.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch {
+            try { $nombres = (@($lista.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | ForEach-Object { $_.Current.Name }) -join '|') } catch { $nombres = $lista.Current.Name }
+        }
+    }
+    Comprobar ($nombres -match 'demo') "$($script:caso): el espacio queda guardado y elegido en la lista («$nombres»)"
 }
 Caso 'espacios' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
 Caso 'espacios-en' 'en' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
@@ -379,7 +385,11 @@ Caso 'reabrir' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
     Guardar-Paso "$($script:caso)-menu"
     if ($entrada) { $entrada.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep -Seconds 3
-    $despues = (Pestanas $ahora.Y).Count
+    # (con la ventana estrecha, la tira esconde las que no caben: se cuentan maximizada)
+    $ventana = & $deLaApp
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized)
+    Start-Sleep -Seconds 2
+    $despues = (Pestanas 0).Count
     Comprobar ($despues -ge $sin + $cuantas) "$($script:caso): vuelven las $cuantas pestañas (había $sin, ahora $despues)"
 }
 
