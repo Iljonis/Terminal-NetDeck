@@ -200,6 +200,8 @@ final class NetDeckWindows: SwiftApplication {
     private var halosPestanas: [Halo] = []
     /// La última pestaña hasta la que se deslizó la tira (para no pisar la rueda del ratón en cada repintado).
     private var pestanaALaVista: ObjectIdentifier?
+    /// Cómo repintar el punto, el «•» y la ayuda de cada pestaña de la tira sin rehacerla.
+    private var pintoresPestana: [ObjectIdentifier: () -> Void] = [:]
     private var halosPaneles: [Halo] = []
     private var halosBotones: [Halo] = []
     /// Arrastrar los botones de la barra para cambiarlos de sitio (y de categoría), como en el Mac.
@@ -4458,7 +4460,11 @@ final class NetDeckWindows: SwiftApplication {
                                               enviarIdioma: settings.enviarIdioma)
             let queue = window?.dispatcherQueue
             session.alRechazoAntiguo = { [weak self] rechazo in self?.ofrecerEquipoAntiguo(route, rechazo) }
-            session.alCambiarEstado = { [weak self] in self?.construirPestanas() }
+            // (sólo se repinta su estado: rehacer la tira entera la devolvía al principio y la elegida se perdía de vista)
+            session.alCambiarEstado = { [weak self, weak session] in
+                guard let self, let session else { return }
+                pintoresPestana[ObjectIdentifier(session)]?()
+            }
             aplicarPerfil(session)
             terminals.append(session)
             prepararClaves(session)
@@ -4536,6 +4542,7 @@ final class NetDeckWindows: SwiftApplication {
         }
         tabs.children.clear()
         halosPestanas = []
+        pintoresPestana = [:]
         var vistaElegida: Grid?
         if panelDividido || vistaGuardada != nil {
             let cuenta = panelDividido ? terminalesVisibles.compactMap { $0 }.count : (vistaGuardada?.paneles.count ?? 0)
@@ -4566,9 +4573,8 @@ final class NetDeckWindows: SwiftApplication {
         for candidate in terminals {
             let elegida = candidate === selected
             let contenido = filaLateral(columnas: [.auto, .auto, .star, .auto, .auto])
-            // (verde conectada, ámbar conectando, rojo cerrada: `TabStatus`, igual que el Mac)
-            let estadoPestana = candidate.estadoPestana
-            let punto = e.punto(EstiloMac.color(estadoPestana.color(e.tema)), diametro: 7, opacidad: 0.8, radio: 3)
+            let punto = Grid()
+            punto.verticalAlignment = .center
             punto.margin = Thickness(left: 0, top: 0, right: 7, bottom: 0)
             // (en la vista dividida, su icono antes del título; si no, nada)
             let enVistaDividida = panelDividido && terminalesVisibles.contains { $0 === candidate }
@@ -4576,8 +4582,7 @@ final class NetDeckWindows: SwiftApplication {
                 ? EstiloMac.icono(Glifo.dividir, tamano: 9, color: elegida ? e.sobrePestana : e.acento2) : Border()
             marcaVista.margin = Thickness(left: 0, top: 0, right: enVistaDividida ? 7 : 0, bottom: 0)
             // (el «•» ámbar de «ha salido algo mientras no la veías»)
-            let marcaActividad: FrameworkElement = candidate.actividad
-                ? EstiloMac.letra("\u{2022}", tamano: 13, peso: 900, color: e.aviso) : Border()
+            let marcaActividad = EstiloMac.letra("\u{2022}", tamano: 13, peso: 900, color: e.aviso)
             marcaActividad.margin = Thickness(left: 6, top: 0, right: 0, bottom: 0)
             let titulo = EstiloMac.letra(self.titulo(candidate), tamano: 12, peso: 600,
                                          color: elegida ? e.sobrePestana : e.acento2)
@@ -4602,7 +4607,6 @@ final class NetDeckWindows: SwiftApplication {
             }
             titulo.textTrimming = .characterEllipsis
             colocar([punto, marcaVista, titulo, marcaActividad, cerrar], en: contenido)
-            ToolTipService.setToolTip(contenido, "\(self.titulo(candidate)) \u{00B7} \(estadoPestana.text)")
             let tab = Button()
             tab.content = contenido
             tab.height = 29
@@ -4621,9 +4625,20 @@ final class NetDeckWindows: SwiftApplication {
             tab.horizontalContentAlignment = .stretch
             tab.verticalAlignment = .center
             AutomationProperties.setName(tab, self.titulo(candidate))
-            AutomationProperties.setHelpText(tab, [estadoPestana.text, candidate.actividad ? L("con salida nueva") : nil,
-                                                   enVistaDividida ? L("en la vista dividida") : nil]
-                .compactMap { $0 }.joined(separator: ", "))
+            // (verde conectada, ámbar conectando, rojo cerrada: `TabStatus`, igual que el Mac)
+            let pintar = { [weak self, weak candidate] in
+                guard let self, let candidate else { return }
+                let estadoPestana = candidate.estadoPestana
+                punto.children.clear()
+                punto.children.append(e.punto(EstiloMac.color(estadoPestana.color(e.tema)), diametro: 7, opacidad: 0.8, radio: 3))
+                marcaActividad.visibility = candidate.actividad ? .visible : .collapsed
+                ToolTipService.setToolTip(contenido, "\(self.titulo(candidate)) \u{00B7} \(estadoPestana.text)")
+                AutomationProperties.setHelpText(tab, [estadoPestana.text, candidate.actividad ? L("con salida nueva") : nil,
+                                                       enVistaDividida ? L("en la vista dividida") : nil]
+                    .compactMap { $0 }.joined(separator: ", "))
+            }
+            pintar()
+            pintoresPestana[ObjectIdentifier(candidate)] = pintar
             tab.click.addHandler { [weak self, weak candidate] _, _ in
                 guard let candidate else { return }
                 self?.select(candidate)
