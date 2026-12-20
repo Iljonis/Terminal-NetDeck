@@ -8,6 +8,10 @@
   «explorador-enviar»; sólo falló «explorador-completo» porque el Esc que cierra el menú cerraba también la tarjeta
   (ya no hay tarjeta). La demo de macOS del 17-12 falló por la CI (no se le asignó máquina) y vuelta a lanzar pasó
   (run 50283535981).
+- La demo con dos pestañas SFTP destapó un fallo de antes: el menú «Enviar a…» de la barra no se rehacía al abrirse
+  (`menuAlAbrir` usaba `[weak menu]` y el objeto Swift del menú no lo guarda nadie). Arreglado con el `sender`.
+- Comprobado en GitHub (2026-12-20, `9d17ea8`): Windows compila, instala y desinstala; demo de Windows 51 bien, 0 con
+  fallos, 6 que no existen; demo de macOS en verde (run 50303122315, sobre `7f909b4`: lo de después sólo toca Windows).
 - **Falta:** «Mover a una ventana nueva» de una pestaña SFTP/FTP (queda apagado); C14 en `NetDeckWindows.swift`; C10
   «subir sin comprobar el remoto».
 
