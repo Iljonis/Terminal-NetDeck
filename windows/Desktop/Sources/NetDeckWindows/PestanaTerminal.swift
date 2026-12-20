@@ -139,7 +139,8 @@ final class PestanaTerminal: TerminalDelegate {
 
     private func mirarEstado() {
         var cambio = false
-        if !visible, !actividad { actividad = true; cambio = true }
+        // (ConPTY manda secuencias al arrancar que no pintan nada: eso no es «salida nueva»)
+        if !visible, !actividad, !screen.allSatisfy(\.isWhitespace) { actividad = true; cambio = true }
         if !conectada, !closed {
             let fila = terminal.buffer.totalLinesTrimmed + terminal.getTopVisibleRow() + terminal.getCursorLocation().y
             let linea = terminal.getScrollInvariantLine(row: fila)?.textoWindows.trimmingCharacters(in: .whitespaces) ?? ""
