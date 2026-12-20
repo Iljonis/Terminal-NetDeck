@@ -1,8 +1,10 @@
 import Foundation
 import NetDeckCore
 import struct UWP.Color
+import WinAppSDK
 import struct WindowsFoundation.Point
 import struct WindowsFoundation.Rect
+import struct WindowsFoundation.TimeSpan
 import WinUI
 
 /// El brillo de neón de los controles de una hoja, con las sombras del Mac (`ThemedButtonStyle`, `NeonLabel`,
@@ -13,14 +15,19 @@ import WinUI
 /// shortcut: recorre el árbol visual 10 veces por segundo mientras la hoja está a la vista; si pesa en un panel grande,
 /// pasar a los eventos de foco, ratón y cambio de cada control.
 final class BrilloControles {
-    /// Nombres con los que se marcan los botones que no se distinguen por su relleno de acento.
+    /// Nombres con los que se marcan los botones que brillan (por el color no vale: en algunos temas la fila elegida de una
+    /// lista va del mismo acento y en el Mac no brilla).
     static let segmento = "NetDeck.segmento", principal = "NetDeck.principal"
 
     let capa = Canvas()
     private let raiz: FrameworkElement
     private let visible: FrameworkElement
     private let estilo: () -> EstiloMac?
-    private var tarea: Task<Void, Never>?
+    private var reloj: DispatcherQueueTimer?
+    /// En la demo, cuánto ha tardado el peor recorrido, junto a sus capturas.
+    private static let medida = ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"]
+        .map { URL(fileURLWithPath: $0 + ".brillo.txt") }
+    private var peor = 0.0
     private var pintado = ""
 
     private struct Luz {
@@ -35,21 +42,24 @@ final class BrilloControles {
         self.visible = visible
         self.estilo = estilo
         capa.isHitTestVisible = false
-        tarea = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 100_000_000)
-                guard let self else { return }
-                _ = try? self.capa.dispatcherQueue?.tryEnqueue { [weak self] in self?.pintar() }
-            }
-        }
+        // (el reloj de la propia interfaz: con un bucle en otro hilo que la despertaba 10 veces por segundo, lo que se
+        // tecleaba llegaba tarde y caía en el campo siguiente, run 50654572654)
+        reloj = try? capa.dispatcherQueue?.createTimer()
+        reloj?.interval = TimeSpan(duration: 1_000_000)          // (100 ms, en pasos de 100 ns)
+        _ = reloj?.tick.addHandler { [weak self] _, _ in self?.pintar() }
+        _ = try? reloj?.start()
     }
-
-    deinit { tarea?.cancel() }
 
     private func pintar() {
         var luces: [Luz] = []
         if visible.visibility == .visible, let e = estilo(), e.brilla {
+            let antes = Date()
             recorrer(raiz, e, ventana: nil, en: &luces)
+            let tarda = Date().timeIntervalSince(antes) * 1000
+            if let medida = Self.medida, tarda > peor {
+                peor = tarda
+                try? "\(Int(tarda.rounded())) ms, \(luces.count) luces".write(to: medida, atomically: true, encoding: .utf8)
+            }
         }
         let firma = luces.map { (l: Luz) -> String in
             let sitio = "\(l.x) \(l.y) \(l.ancho) \(l.alto) \(l.color) \(l.opacidad)"
@@ -102,11 +112,10 @@ final class BrilloControles {
             return
         }
         if let b = elemento as? Button {
-            let fondo = (b.background as? SolidColorBrush)?.color
             if !b.isEnabled { return }
             if b.name == Self.segmento {
                 anotar(b, acento, 0.5, 4, esquinas: 5, ventana, &luces)
-            } else if b.name == Self.principal || fondo.map({ igual($0, acento) }) == true {
+            } else if b.name == Self.principal {
                 anotar(b, acento, 0.55, 6, esquinas: 5, ventana, &luces)
             } else if b.borderThickness.left > 0, b.isPointerOver {
                 let color = (b.borderBrush as? SolidColorBrush)?.color ?? acento
@@ -144,8 +153,6 @@ final class BrilloControles {
         return Rect(x: x, y: y, width: max(0, min(a.x + a.width, b.x + b.width) - x),
                     height: max(0, min(a.y + a.height, b.y + b.height) - y))
     }
-
-    private func igual(_ a: Color, _ b: Color) -> Bool { a.a == b.a && a.r == b.r && a.g == b.g && a.b == b.b }
 
     /// La pieza `nombre` de la plantilla de un control.
     private func parte(_ nombre: String, de elemento: DependencyObject) -> FrameworkElement? {

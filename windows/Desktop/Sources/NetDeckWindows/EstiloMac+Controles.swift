@@ -37,6 +37,7 @@ extension EstiloMac {
     func rotular(_ b: Button, _ titulo: String, glifo: String? = nil, papel: Papel = .normal) {
         vestir(b)
         b.content = Self.contenido(titulo, glifo: glifo, peso: papel == .normal ? 500 : 600)
+        b.name = papel == .principal ? BrilloControles.principal : ""
         AutomationProperties.setName(b, titulo)
         // (se puede llamar otra vez sobre el mismo botón para cambiarle el papel: se fija todo en cada caso)
         let color = papel == .destructivo ? tema.bad : tema.accent
