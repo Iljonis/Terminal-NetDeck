@@ -2,6 +2,16 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-20 · Paridad de la ventana principal, verificada en CI (rama `windows/paridad-ventana`, `9cb72c9`)
+- **Hecho:** menú contextual del terminal, aviso al cerrar, reabrir pestañas y posición, grupos y exportar, un clic conecta,
+  ajustes de la portable en `datos`, mensajes como aviso pasajero, estado de las pestañas y ratón a vim/tmux/mc. Demo de
+  Windows: 50 bien, 0 con fallos (run 50660633641). Demo de macOS en verde en `f244298` (desde entonces no cambia `Sources/`).
+- **Sin ver en pantalla (la demo no lo cubre):** el aviso pasajero, el ratón en vim/mc y los ajustes de la portable en `datos`.
+- **Sin hacer:** llave y «pide contraseña» en la pestaña, «Distinguir sin color», título cortado por el centro, ratón sin
+  botón, rueda como flechas en el búfer alterno y pantalla de bienvenida.
+- **Al fusionar:** puede chocar en `NetDeckWindows.swift` (ramas `paridad-paneles` y `fin-de-proceso`), `PestanaTerminal.swift`
+  (`fin-de-proceso`) e `Ingles.swift` (paneles).
+
 ## 2026-12-17 · Paridad de la ventana principal (rama `windows/paridad-ventana`)
 - **Hecho y subido, sin verificar en Windows:** menú contextual del terminal; aviso al cerrar con conexiones
   (`CloseGuard`); reabrir pestañas y ventanas y recordar la posición (`OpenTabsStore`). `./test.sh` en verde en el
