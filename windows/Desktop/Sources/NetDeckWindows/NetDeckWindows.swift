@@ -4703,6 +4703,8 @@ final class NetDeckWindows: SwiftApplication {
             barra.buttonInactiveForegroundColor = EstiloMac.color(e.tema.dim)
             barra.buttonHoverBackgroundColor = EstiloMac.color(e.tema.panel)
         }
+        // (los controles con los colores del tema, como en la principal: si no, el explorador sale con los grises de Windows)
+        if let recursos = (detached.window.content as? FrameworkElement)?.resources { e.vestirControles(recursos) }
         detached.vista.invalidate()
         detached.vista.estiloRegistro = estilo
         vestirTerminal(detached.vista, detached.session)
