@@ -571,6 +571,7 @@ struct SetupContent: View {
 }
 
 /// Muestra de salida coloreada con las reglas activas y los colores que tocan.
+/// Sin `.textSelection`: al cambiar las reglas, su capa de selección dejó la 1.2.4 colgada redibujando sin parar.
 struct HighlightPreview: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
@@ -581,7 +582,6 @@ struct HighlightPreview: View {
     var body: some View {
         Text(attributed)
             .font(SwiftUI.Font(model.terminalFont))
-            .textSelection(.enabled)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(SwiftUI.Color(t.background))

@@ -25,6 +25,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   or failing with “ssh -G did not respond within 10 s”.
 - Highlighting no longer paints the Spanish word “los” red: `LOS` and `LOF` (loss of signal and of frame) only count in
   capitals.
+- macOS: Settings → Highlighting could freeze the app after “Add the new built-in ones”. The color preview is no longer
+  selectable text, which is where it got stuck redrawing.
 
 ## [1.2.4] - 2026-12-21
 
