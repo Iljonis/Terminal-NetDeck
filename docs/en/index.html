@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<!-- Versión en inglés de docs/index.html: si cambias una, cambia la otra. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terminal NetDeck: SSH client for network engineers on Mac and Windows</title>
+  <meta name="description" content="Free, open-source SSH client for macOS and Windows: jump hosts, MultiExec, safe paste, SFTP, serial console and Cisco, Juniper, Huawei and Nokia highlighting.">
+  <meta name="theme-color" content="#0a0a20">
+  <link rel="canonical" href="https://iljonis.github.io/Terminal-NetDeck/en/">
+  <link rel="alternate" hreflang="es" href="https://iljonis.github.io/Terminal-NetDeck/">
+  <link rel="alternate" hreflang="en" href="https://iljonis.github.io/Terminal-NetDeck/en/">
+  <link rel="alternate" hreflang="x-default" href="https://iljonis.github.io/Terminal-NetDeck/en/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://iljonis.github.io/Terminal-NetDeck/en/">
+  <meta property="og:title" content="Terminal NetDeck: SSH client for network engineers">
+  <meta property="og:description" content="Free and open source, for macOS and Windows.">
+  <meta property="og:image" content="https://iljonis.github.io/Terminal-NetDeck/capturas/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../web.css">
+</head>
+<body>
+  <a class="saltar" href="#contenido">Skip to content</a>
+  <header class="cabecera">
+    <nav class="ancho" aria-label="Main">
+      <a class="marca" href="./"><img src="../icono.svg" alt="" width="30" height="30">Terminal NetDeck</a>
+      <a class="seccion" href="#funciones">Features</a>
+      <a class="seccion" href="#comparacion">Comparison</a>
+      <a class="seccion" href="#instalar">Install</a>
+      <a class="seccion" href="#preguntas">FAQ</a>
+      <a href="https://github.com/Iljonis/Terminal-NetDeck">GitHub</a>
+      <a href="../" hreflang="es" lang="es">Español</a>
+    </nav>
+  </header>
+
+  <main id="contenido">
+    <div class="portada ancho">
+      <div class="texto">
+        <h1>The SSH client for network engineers, on Mac and Windows</h1>
+        <div>
+          <p class="entrada">It protects your Active Directory account, warns you before a <code>reload</code> goes out and puts device output in colour. Free, with no session limit.</p>
+          <div class="botones">
+            <a class="boton lleno" href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest/download/Terminal-NetDeck.dmg">Download for Mac</a>
+            <a class="boton" href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest">Download for Windows</a>
+          </div>
+          <p class="nota">macOS 15 or later on Apple silicon. 64-bit Windows 10 (2004) and 11. <a href="#instalar">One step before you open it</a>.</p>
+        </div>
+      </div>
+      <img class="captura" src="../capturas/portada-liquid-glass-en.png" width="1600" height="983" fetchpriority="high" alt="Terminal NetDeck on macOS: sessions in folders on the left and Cisco router output with interfaces, IPs and states in colour">
+    </div>
+
+    <section id="funciones">
+      <div class="ancho">
+        <h2>Why choose Terminal NetDeck</h2>
+        <dl class="lista fuerte">
+          <div><dt>It looks after your domain account</dt><dd>Each password is typed automatically only for its own user and device. If the default one fails, the app stops trying it for 15 minutes in every tab.</dd></div>
+          <div><dt>It warns about dangerous commands</dt><dd>A <code>reload</code> or a <code>write erase</code> is flagged before you paste it, and needs confirming before it goes to several devices.</dd></div>
+          <div><dt>It understands your devices</dt><dd>It comes with highlighting rules for Cisco, Juniper, Huawei and Nokia. They work from the first connection and you can change them to suit you.</dd></div>
+          <div><dt>It doesn't tie you in</dt><dd>Your sessions are kept in <code>ssh_config</code>, a standard format. The app is free and open source, with no session limit, on Mac and Windows.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho dos">
+        <div>
+          <h2>Paste configs without the scares</h2>
+          <p>Before sending a long block, the app shows it to you and flags dangerous commands such as <code>reload</code>. Safe paste goes line by line, waits for the prompt and stops if the device returns an error.</p>
+          <p>MultiExec types into several devices at once, and dangerous commands need confirming there too.</p>
+        </div>
+        <div class="recorte"><img src="../capturas/revisar-pegado.png" width="1600" height="983" loading="lazy" alt="Paste review dialog (in Spanish) with an interface configuration and the reload command flagged as dangerous"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho dos">
+        <div>
+          <h2>Your sessions, in the <code>ssh_config</code> you know</h2>
+          <p>Keep them in folders and open them through your jump hosts. The format is standard, so <code>ssh core-01</code> also works from any other terminal. Coming from SecureCRT, MobaXterm or PuTTY? Import them.</p>
+          <h3>Passwords kept by the system</h3>
+          <p>They go to the macOS Keychain or Windows Credential Manager, never into a session file. Give each one a name and reuse it for a session or a whole folder.</p>
+        </div>
+        <pre tabindex="0" aria-label="Example session in ssh_config"><i># @grupo Core</i>
+
+Host core-01
+    <i># @clave Main network</i>
+    HostName 192.0.2.11
+    User your.user
+    ProxyJump bastion</pre>
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho">
+        <h2>Built-in SFTP and FTP browser</h2>
+        <p class="previo">Upload, download and copy files directly between two servers. Every copy is checked with MD5, and the old file is not replaced until it finishes. You can also open it next to the terminal, using the same session.</p>
+        <img class="captura" src="../capturas/explorador.png" width="1600" height="910" loading="lazy" alt="Two SFTP servers in split view, with backup and firmware folders, permissions and sizes">
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho dos">
+        <div>
+          <h2>Network highlighting, your way</h2>
+          <p>Interfaces, IPs, states, BGP, optical power and syslog are in colour with nothing to set up. It comes with rules for Cisco, Juniper, Huawei, Nokia and Linux.</p>
+          <p>You can customise all of it: choose the colours, edit or turn off any rule, and add your own with a live preview.</p>
+        </div>
+        <div class="recorte reglas"><img src="../capturas/resaltado.png" width="1600" height="910" loading="lazy" alt="Highlighting rule editor (in Spanish), with a live preview of Juniper and Cisco output and the New rule button"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho">
+        <h2>More than 80 themes, plus your own</h2>
+        <p class="previo">Change the colours of any theme, save it as a new one and share it. Choose the font too and, if you like, a screen filter: CRT, LCD, phosphor or hologram.</p>
+        <div class="dos iguales">
+          <img class="captura" src="../capturas/neon-glass.png" width="1600" height="983" loading="lazy" alt="Neón Tokio theme, with glass and a neon glow">
+          <img class="captura" src="../capturas/filtro-crt.png" width="1600" height="983" loading="lazy" alt="Terminal 3270 theme with the CRT screen filter">
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho">
+        <h2>On Windows 10 and 11 too</h2>
+        <p class="previo">A native app with the same sessions, themes and highlighting as on the Mac. It includes OpenSSH, and there is a portable version that needs no install.</p>
+        <img class="captura" src="../capturas/windows-portada.png" width="1418" height="775" loading="lazy" alt="Terminal NetDeck on Windows 11, with sessions in folders and Juniper and Cisco output in colour">
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho">
+        <h2>More tools for everyday work</h2>
+        <dl class="lista">
+          <div><dt>Jump hosts</dt><dd>Chained hops with <code>ProxyJump</code>. Tabs share the connection to the bastion.</dd></div>
+          <div><dt>Serial console and Telnet</dt><dd>Connect to the console port with the speed and parity the device needs, and send BREAK from the menu.</dd></div>
+          <div><dt>SSH tunnels</dt><dd>Local, remote and SOCKS, with their status in view.</dd></div>
+          <div><dt>Device lists</dt><dd>Run the same command on many devices behind a jump host.</dd></div>
+          <div><dt>Buttons and macros</dt><dd>Your usual commands one click away or on F1 to F12, with placeholders for the values that change.</dd></div>
+          <div><dt>Logs</dt><dd>Save sessions as text and search all of them at once, by device and date.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="comparacion">
+      <div class="ancho">
+        <h2>Comparison with SecureCRT and MobaXterm</h2>
+        <div class="tabla" tabindex="0" role="region" aria-label="Comparison table">
+          <table>
+            <thead><tr><td></td><th scope="col">Terminal NetDeck</th><th scope="col">SecureCRT</th><th scope="col">MobaXterm</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Platforms</th><td>macOS and Windows</td><td>macOS, Windows and Linux</td><td>Windows</td></tr>
+              <tr><th scope="row">Price</th><td>Free</td><td>$119</td><td>Free up to 12 sessions; Pro, $69</td></tr>
+              <tr><th scope="row">Open source</th><td>Yes, MIT</td><td>No</td><td>No</td></tr>
+              <tr><th scope="row">Sessions in <code>ssh_config</code></th><td>Yes</td><td>Own format</td><td>Own format</td></tr>
+              <tr><th scope="row">SFTP browser</th><td>SFTP and FTP</td><td>With SecureFX, separate</td><td>Yes</td></tr>
+              <tr><th scope="row">Network device highlighting</th><td>Rules included and editable</td><td>Keywords you define</td><td>Yes, with editable syntaxes</td></tr>
+              <tr><th scope="row">Warning on multi-line paste</th><td>Yes, and flags dangerous commands</td><td>Yes</td><td>Yes</td></tr>
+              <tr><th scope="row">Type into several sessions</th><td>Yes, confirming if dangerous</td><td>Yes</td><td>Yes</td></tr>
+              <tr><th scope="row">Scripting</th><td>Macros and buttons</td><td>Python, VBScript and others</td><td>Macros</td></tr>
+              <tr><th scope="row">Remote desktop</th><td>No</td><td>No</td><td>RDP and VNC</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="nota pie">Based on what each product publishes as of December 2026, without testing every version. Prices before tax, for one user. <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/README.en.md#comparison-with-securecrt-mobaxterm-iterm2-and-royal-tsx">Full table, with iTerm2 and Royal TSX</a>.</p>
+      </div>
+    </section>
+
+    <section id="instalar">
+      <div class="ancho">
+        <h2>Install on Mac and Windows</h2>
+        <p class="previo">The app doesn't carry a paid Apple or Microsoft signature yet, so both systems warn you the first time. The code is on GitHub and you can build it yourself.</p>
+        <div class="dos iguales">
+          <div>
+            <h3>On the Mac</h3>
+            <ol>
+              <li>Download <a href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest/download/Terminal-NetDeck.dmg">Terminal-NetDeck.dmg</a> and drag the app to Applications.</li>
+              <li>Open it. When macOS warns you, go to System Settings → Privacy &amp; Security and click “Open Anyway”.</li>
+              <li>Follow the assistant: sessions, theme, font and passwords.</li>
+            </ol>
+            <p>Prefer the Terminal? This command replaces step 2: it removes the “downloaded from the internet” mark from this app only.</p>
+            <pre class="orden">sudo xattr -cr "/Applications/Terminal NetDeck.app"</pre>
+          </div>
+          <div>
+            <h3>On Windows</h3>
+            <ol>
+              <li>From the <a href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest">latest release</a>, download the file ending in <code>Setup.exe</code>.</li>
+              <li>Open it. If SmartScreen warns you, click “More info” and “Run anyway”.</li>
+              <li>Follow the assistant.</li>
+            </ol>
+            <p>There is also an <code>.msi</code> and a portable <code>.zip</code> that needs no install or administrator rights. All three include OpenSSH.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="preguntas">
+      <div class="ancho">
+        <h2>Frequently asked questions</h2>
+        <details><summary>Is it free? Does it collect data?</summary><p>It is free, MIT licensed and needs no account. It sends no usage data. It checks GitHub once a day for a new version, and you can turn that off.</p></details>
+        <details><summary>How does it update?</summary><p>The app tells you when there is a new version. It installs nothing until you click “Update now”, and it checks the download first.</p></details>
+        <details><summary>Does it respect my SSH configuration and keys?</summary><p>Yes. On the Mac it uses the system <code>ssh</code>, with your keys, your agent and your <code>known_hosts</code>. Its sessions live in a separate file, linked with an <code>Include</code> in your <code>~/.ssh/config</code>.</p></details>
+        <details><summary>Does it run on an Intel Mac or on Linux?</summary><p>The download is for Apple silicon. On Intel you can build it from source, although we don't test it there. There is no Linux version.</p></details>
+        <details><summary>Where is the manual?</summary><p>In the <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/README.en.md">README on GitHub</a>, with the first steps, the shortcuts and every feature.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="ancho">
+      <nav aria-label="Project links">
+        <a href="https://github.com/Iljonis/Terminal-NetDeck">Code on GitHub</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/issues/new/choose">Report a bug</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/LICENSE">MIT license</a>
+      </nav>
+      <p>© 2026 Jonay / Iljonis. An independent project, not affiliated with the brands mentioned, which belong to their owners.</p>
+    </div>
+  </footer>
+</body>
+</html>
