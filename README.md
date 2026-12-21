@@ -12,7 +12,7 @@ y Nokia. En castellano o en inglés.
 [![Descargar para macOS](https://img.shields.io/badge/macOS-Terminal--NetDeck.dmg-ff2e88?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 [![Descargar para Windows](https://img.shields.io/badge/Windows-Setup.exe-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-Versión actual: **[v1.2.3](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.3)** · macOS 15 o posterior
+Versión actual: **[v1.2.4](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.4)** · macOS 15 o posterior
 (Apple Silicon) · Windows 10 (2004) y Windows 11 x64 · código abierto (MIT)
 
 [![Última versión](https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?label=versi%C3%B3n&color=ff2e88)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
@@ -60,22 +60,22 @@ scripting completo: para eso están las macros, los botones y las listas de equi
 2. Autorízala una vez (no está notarizada): `sudo xattr -cr "/Applications/Terminal NetDeck.app"`.
 3. Ábrela: el asistente configura sesiones, tema, fuente, contraseñas y resaltado.
 
-**En Windows 10/11:** descarga `Terminal-NetDeck-1.2.3-Setup.exe` de la misma
+**En Windows 10/11:** descarga `Terminal-NetDeck-1.2.4-Setup.exe` de la misma
 [página](https://github.com/Iljonis/Terminal-NetDeck/releases/latest) y ejecútalo. Hay `.msi` y versión portable `.zip`
 (sin instalar ni ser administrador); los tres llevan dentro todo lo que necesitan. Detalles en [Windows](#windows).
 
 ¿Prefieres compilarla? `git clone https://github.com/Iljonis/Terminal-NetDeck.git && cd Terminal-NetDeck && ./install.sh`
 (macOS 15.6+ y Swift 6.2). Todos los detalles, en [Instalación](#instalación-y-primer-uso-en-macos-15-sequoia).
 
-## Novedades de 1.2.3
+## Novedades de 1.2.4
 
-- **Más fácil la primera vez** (Mac y Windows): el asistente explica cómo funciona la app, el editor de sesión deja lo
-  avanzado plegado y las contraseñas se explican en lenguaje corriente.
-- **Contraseñas:** el formulario dice qué falta para guardar y ofrece usar la nueva como predeterminada. En Windows, la
-  predeterminada ahora sí se escribe.
-- **Asistente a ventana entera en Windows**, como en el Mac.
-- **Arreglos en Windows:** la revisión antes de pegar enseña todas las líneas, «Guardar» del editor queda a la vista y
-  la pestaña elegida no se esconde cuando hay muchas.
+- **Temas de NyaTerm:** «Importar tema…» acepta su `.json` además de los `.tema` (Mac y Windows).
+- **Interfaces físicas y lógicas, en colores distintos:** agregados, loopbacks, túneles, IRB/SVI y puentes salen en
+  magenta, como las VLAN; los puertos, en el color de siempre. Con reglas propias, añádela con «Añadir las nuevas de serie».
+- **Sabes qué color editas:** «Personalizar colores» dice qué pinta cada uno y el nombre de cada color ANSI, y los
+  colores del resaltado enseñan qué reglas los usan.
+- **Botones de colores:** cada botón puede llevar su color (Ajustes → Botones → Color).
+- **Tema nuevo: 4Cayetanus**, negro cálido con los azules de GitHub.
 
 ## Novedades de 1.2.2
 
