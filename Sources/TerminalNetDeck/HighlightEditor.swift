@@ -174,7 +174,6 @@ struct HighlightRuleEditor: View {
                     let h = draft.map { Highlighter(rules: [$0], palette: palette(th)) }
                     Text(HighlightPreview.render(sample, with: h, palette: palette(th), theme: th))
                         .font(SwiftUI.Font(model.terminalFont))
-                        .textSelection(.enabled)
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(SwiftUI.Color(th.background))
