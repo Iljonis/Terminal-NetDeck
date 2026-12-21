@@ -42,7 +42,7 @@ git tag -a "v$V" -m "Terminal NetDeck $V" && git push origin "v$V"
 A la vez, «tests» (`./test.sh` y `tools/test_ssh_local.sh`) y «dmg» (el tag es igual que `VERSION`, `./install.sh --dmg`
 y `tools/privacidad.sh --binario`); después, la demo sobre la `.app` del paquete (`tools/verificar_paquete.sh`) en tres
 partes (`pestanas-interaccion`, `pestanas-cristal` y `pantallas`) y, si todo pasa, «release» hace `gh release create`, con
-las notas sacadas de los commits desde el tag anterior. Seguimiento:
+las notas de `tools/notas_release.sh`: las «Novedades de X.Y.Z» de los dos README y la tabla de descargas. Seguimiento:
 ```bash
 gh run list -L 4; gh run watch <id> --exit-status; gh release view "v$V"
 ```

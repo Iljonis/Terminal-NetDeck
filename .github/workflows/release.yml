@@ -41,6 +41,8 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           defaults write -g AppleLanguages -array es en
           swift --version
+      - name: Hay notas de esta versión (en castellano y en inglés)
+        run: tools/notas_release.sh "${GITHUB_REF_NAME#v}"
       - name: .dmg
         run: NETDECK_REPO="$GITHUB_REPOSITORY" ./install.sh --dmg
       - name: Privacidad del binario
@@ -104,7 +106,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0          # historia y tags: las notas salen de los commits desde el tag anterior
+          fetch-depth: 0          # historia y tags: las notas enlazan los cambios desde el tag anterior
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dmg
@@ -112,13 +114,9 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        # Notas: título y viñetas de cada commit desde el tag anterior (--generate-notes sólo mira PRs y aquí no hay)
         run: |
           anterior=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
-          {
-            git log --no-merges --format='### %s%n%n%b' ${anterior:+"$anterior.."}"$GITHUB_REF_NAME"
-            echo "Descarga \`Terminal-NetDeck.dmg\` (macOS 15 o posterior); si ya la tienes, la app lo ofrece en «Actualizar ahora»."
-            [ -z "$anterior" ] || echo "**Cambios**: https://github.com/$GITHUB_REPOSITORY/compare/$anterior...$GITHUB_REF_NAME"
-          } > notas.md
-          gh release create "$GITHUB_REF_NAME" dist/Terminal-NetDeck.dmg --title "Terminal NetDeck ${GITHUB_REF_NAME#v}" \
+          tools/notas_release.sh "${GITHUB_REF_NAME#v}" "$anterior" > notas.md
+          (cd dist && sha256sum Terminal-NetDeck.dmg > Terminal-NetDeck.dmg.sha256)
+          gh release create "$GITHUB_REF_NAME" dist/Terminal-NetDeck.dmg dist/Terminal-NetDeck.dmg.sha256 --title "Terminal NetDeck ${GITHUB_REF_NAME#v}" \
             --notes-file notas.md --verify-tag

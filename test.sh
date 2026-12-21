@@ -14,6 +14,7 @@ tools/comprobar_paridad.sh
 tools/test_paridad.sh
 tools/test_osv.sh
 tools/test_qa.sh
+tools/notas_release.sh "$(sed -n 's/^VERSION=//p' install.sh)" >/dev/null   # (los README explican la versión actual)
 tools/test_actualizacion.sh
 # (los tests, con una carpeta personal de prueba: ni su error.log ni sus copias van a las tuyas)
 NETDECK_HOME=$(mktemp -d)
