@@ -5,6 +5,9 @@ name: Demo macOS
 
 on:
   push:
+    # (ni en main ni en los tags: ya se ha pasado en la rama y release.yml la repite sobre el paquete. Cada pasada ocupa
+    # 18 min uno de los pocos Mac simultáneos de GitHub, y la Release se quedaba en cola detrás)
+    branches-ignore: [main]
     paths: ['Sources/**', 'Package.swift', 'Package.resolved', 'tools/**', '.github/workflows/demo.yml']
   workflow_dispatch:
 

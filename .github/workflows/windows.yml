@@ -83,9 +83,7 @@ jobs:
           if-no-files-found: ignore
 
   test:
-    name: Tests del núcleo
-    needs: build
-    if: always()  # ejecutar aunque build falle
+    name: Tests del núcleo            # (a la vez que «build»: no usa nada suyo)
     runs-on: windows-2022            # (por lo mismo que en «build»)
     # Sin continue-on-error: un test en rojo pone el PR en rojo.
     timeout-minutes: 90

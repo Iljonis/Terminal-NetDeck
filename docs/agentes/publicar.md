@@ -17,5 +17,7 @@ seguimiento de la Release y qué hacer si falla.
    sobre todo si es de seguridad) y de Windows App SDK 1.5, y si la hay, cambia URL, sha256 y versión a la vez.
 2. Commit, push, `git tag -a vX.Y.Z -m "Terminal NetDeck X.Y.Z"` y `git push origin vX.Y.Z`.
 3. Nada más. `.github/workflows/release.yml` comprueba que el tag y `VERSION` coinciden, pasa los tests, hace el
-   .dmg, ejecuta `tools/privacidad.sh --binario` y crea la Release con el .dmg. La app se la ofrece («Actualizar
+   .dmg, ejecuta `tools/privacidad.sh --binario` y crea la Release con el .dmg y su
+   sha256. Las notas salen solas de «Novedades de X.Y.Z» y «New in X.Y.Z» (`tools/notas_release.sh`): escríbelas para
+   quien usa la app. La app se la ofrece («Actualizar
    ahora») a quien tenga una versión anterior, también a tu copia instalada.
