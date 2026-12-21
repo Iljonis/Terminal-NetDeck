@@ -4595,9 +4595,27 @@ final class NetDeckWindows: SwiftApplication {
         vista.registroEnLaVista = true            // (esta ventana no tiene barra de estado)
         let detached = VentanaPestana(window: window, vista: vista, session: tab)
         let e = estilo
-        let root = StackPanel()
-        root.orientation = .horizontal
+        // (como la principal: la barra de título es la de la app, con «Devolver pestaña», el nombre, la zona para
+        //  arrastrar la ventana y el sitio de los botones de Windows; no la blanca de Windows)
+        window.extendsContentIntoTitleBar = true
+        let root = Grid()
+        root.height = 40
         root.background = e.barra
+        root.borderBrush = e.pestana
+        root.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 2)
+        for ancho in [GridLength(value: 1, gridUnitType: .auto), GridLength(value: 1, gridUnitType: .auto),
+                      GridLength(value: 1, gridUnitType: .star), GridLength(value: 140, gridUnitType: .pixel)] {
+            let columna = ColumnDefinition()
+            columna.width = ancho
+            root.columnDefinitions.append(columna)
+        }
+        let titulo = EstiloMac.letra(tab.title, tamano: 12, peso: 600, color: e.texto)
+        titulo.verticalAlignment = .center
+        titulo.textTrimming = .characterEllipsis
+        Grid.setColumn(titulo, 1)
+        let arrastre = Grid()
+        arrastre.background = e.transparente
+        Grid.setColumn(arrastre, 2)
         let volver = Button()
         volver.content = EstiloMac.letra(L("Devolver pestaña"), tamano: 12, peso: 500, color: e.texto)
         volver.background = e.panel(alfa: 0.6)
@@ -4605,10 +4623,14 @@ final class NetDeckWindows: SwiftApplication {
         volver.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
         volver.cornerRadius = EstiloMac.radio(5)
         EstiloMac.conservarColores(volver, encima: e.acento(alfa: 0.18), pulsado: e.acento(alfa: 0.3), borde: e.acento(alfa: 0.6))
-        volver.margin = Thickness(left: 8, top: 4, right: 8, bottom: 4)
+        volver.margin = Thickness(left: 8, top: 4, right: 10, bottom: 4)
+        volver.verticalAlignment = .center
         AutomationProperties.setAutomationId(volver, "DevolverPestana")
         volver.click.addHandler { [weak self] _, _ in self?.returnToMain(id) }
         root.children.append(volver)
+        root.children.append(titulo)
+        root.children.append(arrastre)
+        try? window.setTitleBar(arrastre)
         let grid = Grid()
         grid.background = e.fondo
         // (como en un panel: la barra de la consola sftp y, encima del terminal, el explorador de una pestaña SFTP/FTP)
@@ -4697,8 +4719,8 @@ final class NetDeckWindows: SwiftApplication {
             barra.inactiveBackgroundColor = fondo
             barra.foregroundColor = EstiloMac.color(e.tema.text)
             barra.inactiveForegroundColor = EstiloMac.color(e.tema.dim)
-            barra.buttonBackgroundColor = fondo
-            barra.buttonInactiveBackgroundColor = fondo
+            barra.buttonBackgroundColor = Color(a: 0, r: 0, g: 0, b: 0)       // (sobre la barra de la app, como en la principal)
+            barra.buttonInactiveBackgroundColor = Color(a: 0, r: 0, g: 0, b: 0)
             barra.buttonForegroundColor = EstiloMac.color(e.tema.text)
             barra.buttonInactiveForegroundColor = EstiloMac.color(e.tema.dim)
             barra.buttonHoverBackgroundColor = EstiloMac.color(e.tema.panel)
