@@ -677,7 +677,15 @@ public final class TunnelProcess: @unchecked Sendable {
             if self.lock.withLock({ self.readOutput() }) { h.readabilityHandler = nil }
         }
         let src = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: .global())
-        src.setEventHandler { [weak self] in self?.reap(); src.cancel() }
+        let hijo = child
+        src.setEventHandler { [weak self] in
+            // (el aviso puede llegar antes de que el hijo se pueda recoger, y no se repite: se espera sin WNOHANG, como
+            // en ChildProcess, y entonces se recoge)
+            var info = siginfo_t()
+            while waitid(P_PID, id_t(hijo), &info, WEXITED | WNOWAIT) < 0, errno == EINTR {}
+            self?.reap()
+            src.cancel()
+        }
         exitSource = src
         src.resume()
         reap()                                                 // (también si salió antes de instalar el aviso)

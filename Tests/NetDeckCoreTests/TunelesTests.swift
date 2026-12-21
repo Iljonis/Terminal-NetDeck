@@ -784,6 +784,17 @@ import Testing
         }
     }
 
+    /// El aviso de salida puede llegar antes de que el proceso se pueda recoger (más con muchos a la vez): no puede
+    /// tirarse. `exited` sólo lo pone ese aviso.
+    @Test func muchasSalidasALaVezNoSePierden() async throws {
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let exe = try script("exit 37")
+        for _ in 0..<40 {
+            let tanda = try (0..<20).map { _ in try TunnelProcess(executable: exe, arguments: [], environment: env) }
+            try #require(await until(30) { tanda.allSatisfy(\.exited) })
+        }
+    }
+
     @Test func siMuereElPadreNoQuedaElProxyCommand() async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
         let pid = dir.appendingPathComponent("hijo")
