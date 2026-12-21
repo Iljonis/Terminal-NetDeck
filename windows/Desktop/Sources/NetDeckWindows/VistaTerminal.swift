@@ -47,6 +47,8 @@ final class VistaTerminal {
     var alDesplazar: (() -> Void)?
     /// Clic derecho sobre el terminal, con el punto dentro de `surface`; devuelve si lo ha usado (menú o pegar).
     var alClicDerecho: ((Point) -> Bool)?
+    /// Las flechas de la rueda en el búfer alterno, por el mismo camino que las teclas (macros y MultiExec).
+    var alTeclear: ((String) -> Void)?
     var copiarAlSeleccionar: Bool {
         get { seleccion.copiarAlSeleccionar }
         set { seleccion.copiarAlSeleccionar = newValue }
@@ -86,13 +88,19 @@ final class VistaTerminal {
         surface.pointerWheelChanged.addHandler { [weak self] _, args in
             guard let self, let tab, let args else { return }
             if seleccion.informarRueda(args) { return }
-            guard tab.historialMaximo > 0, let punto = try? args.getCurrentPoint(surface) else { return }
+            let destino = WheelRoute.resolve(shift: GetKeyState(Int32(VK_SHIFT)) < 0,
+                                             alternateBuffer: tab.terminal.isCurrentBufferAlternate,
+                                             alternateScroll: tab.terminal.alternateScrollMode)
+            guard destino == .arrows || (destino == .scrollback && tab.historialMaximo > 0),
+                  let punto = try? args.getCurrentPoint(surface) else { return }
             args.handled = true
             ruedaPendiente += Int(punto.properties.mouseWheelDelta)
             let pasos = ruedaPendiente / 120
             guard pasos != 0 else { return }
             ruedaPendiente %= 120
-            desplazar(tab.historialFila - pasos * 3)
+            guard destino == .arrows else { return desplazar(tab.historialFila - pasos * 3) }
+            let flechas = WheelRoute.keys(up: pasos > 0, applicationCursor: tab.terminal.applicationCursor, lines: abs(pasos) * 3)
+            if let alTeclear { alTeclear(flechas) } else { tab.write(flechas) }
         }
         seleccion.alPulsar = { [weak self] in self?.alActivar?() }
         seleccion.alAutodesplazar = { [weak self] paso in

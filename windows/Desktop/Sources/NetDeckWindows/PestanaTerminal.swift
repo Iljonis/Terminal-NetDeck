@@ -32,6 +32,10 @@ final class PestanaTerminal: TerminalDelegate {
     var visible = true { didSet { if visible { actividad = false } } }
     /// Una vez que cambia lo que enseña la pestaña (conectada, actividad): la ventana rehace la tira.
     var alCambiarEstado: (() -> Void)?
+    /// El aviso de contraseña pendiente (la llave de la pestaña y «pide contraseña»).
+    var avisoClave: PasswordAutomation.Event? {
+        didSet { if (avisoClave == nil) != (oldValue == nil) { alCambiarEstado?() } }
+    }
     private(set) var cursorVisible = true
     /// Una vez, si ssh no se entiende con un equipo viejo (`LegacySSH`): la ventana ofrece «Equipo antiguo».
     var alRechazoAntiguo: ((LegacySSH.Refusal) -> Void)?
@@ -135,7 +139,7 @@ final class PestanaTerminal: TerminalDelegate {
     }
 
     /// El estado del punto de la pestaña (`TabStatus`, la regla del núcleo que también usa el Mac).
-    var estadoPestana: TabStatus { .terminal(exited: closed, connected: conectada, passwordNotice: false) }
+    var estadoPestana: TabStatus { .terminal(exited: closed, connected: conectada, passwordNotice: avisoClave != nil) }
 
     private func mirarEstado() {
         var cambio = false

@@ -2832,6 +2832,7 @@ enum Ingles {
         "Archivos de sesión": "Session files",
         "No se puede abrir el selector de archivos (Windows: %@)": "Could not open the file picker (Windows: %@)",
         "Ctrl+Mayús+L": "Ctrl+Shift+L",
+        "Ctrl+Mayús+M": "Ctrl+Shift+M",
         "Ctrl+Mayús+T": "Ctrl+Shift+T",
         "Mostrar en el Explorador": "Show in File Explorer",
         "Seguir a Windows (claro / oscuro)": "Follow Windows (light / dark)",

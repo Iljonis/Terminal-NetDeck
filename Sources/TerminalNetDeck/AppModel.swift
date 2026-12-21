@@ -1169,20 +1169,9 @@ final class AppModel {
     // MARK: - contraseñas
 
     private func handle(_ e: PasswordAutomation.Event, in s: TerminalSession) {
-        switch e {
-        case .typed(let r): status = L("🔑 «\(r)» escrita en \(s.title)"); notices[s.id] = nil
-        case .confirmed: notices[s.id] = nil
-        case .cancelled: status = L("⎋ Contraseña cancelada"); notices[s.id] = nil
-        case .failed(let r):
-            status = L("🔑 «\(r)» no ha valido: bloqueada 15 min en todas las pestañas")
-            notices[s.id] = e
-            core.refreshBlocked()
-        case .rejected(let r): status = L("🔑 «\(r)» no ha valido: escríbela tú"); notices[s.id] = e
-        case .manual(.keychainUnavailable):
-            status = L("🔑 No se ha podido leer el Llavero (¿bloqueado?): escribe tú la contraseña en \(s.title) o elígela en 🔑")
-            notices[s.id] = e
-        case .suggested, .manual: notices[s.id] = e
-        }
+        if let text = e.status(in: s.title) { status = text }
+        notices[s.id] = e.notice
+        if case .failed = e { core.refreshBlocked() }
     }
 
     func typePassword(_ ref: CredentialRef, in s: TerminalSession) {

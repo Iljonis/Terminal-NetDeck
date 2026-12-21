@@ -48,6 +48,8 @@ struct AjustesTerminal: Equatable {
     var divisionApilada = false
     var interlineado = 1.0
     var filtroActivo = true
+    /// Rejilla y líneas de barrido en la portada (`crtEffect` del Mac).
+    var efectoCRT = true
     var filtro = ScreenFilter.automatic
     var intensidad = ScreenFilter.defaultIntensity
     var resaltado = true
@@ -80,7 +82,7 @@ struct AjustesTerminal: Equatable {
     var botonesPorGrupos = true
     var listaSesiones = true
     var sesionInicio = ""
-    var terminalLocalInicio = true
+    var terminalLocalInicio = false
     var buscarActualizaciones = true
     var enviarIdioma = false
     /// Qué botones de la barra superior están ocultos (el catálogo y su guardado, en el núcleo: `ToolbarLayout`).
@@ -125,6 +127,7 @@ struct AjustesTerminal: Equatable {
         let interlineado = defaults.double(forKey: "ndInterlineado")
         if TerminalFont.lineSpacings.contains(interlineado) { a.interlineado = interlineado }
         a.filtroActivo = bool("ndFiltroActivo", true)
+        a.efectoCRT = bool("crtEffect", true)
         a.filtro = defaults.string(forKey: "ndFiltroTerminal") ?? ScreenFilter.automatic
         if let value = defaults.object(forKey: "ndFiltroIntensidad") as? Double { a.intensidad = ScreenFilter.intensity(value) }
         // (la clave del Mac, «highlightEnabled»; la de antes en Windows, «ndResaltadoTerminal», si aún no la hay)
@@ -157,7 +160,7 @@ struct AjustesTerminal: Equatable {
         a.botonesPorGrupos = bool("ndBotonesPorGrupos", true)
         a.listaSesiones = bool("ndListaSesiones", true)
         a.sesionInicio = defaults.string(forKey: "ndSesionInicio") ?? ""
-        a.terminalLocalInicio = bool("ndTerminalLocalInicio", true)
+        a.terminalLocalInicio = bool("ndTerminalLocalInicio", false)    // (apagada, como en el Mac: sale la portada)
         a.buscarActualizaciones = bool("ndBuscarActualizaciones", true)
         a.enviarIdioma = bool("ndEnviarIdioma", false)
         a.barra = ToolbarLayout(stored: defaults.stringArray(forKey: ToolbarLayout.storageKey))
@@ -178,6 +181,7 @@ struct AjustesTerminal: Equatable {
         defaults.set(divisionApilada, forKey: "ndDivisionApilada")
         defaults.set(interlineado, forKey: "ndInterlineado")
         defaults.set(filtroActivo, forKey: "ndFiltroActivo")
+        defaults.set(efectoCRT, forKey: "crtEffect")
         defaults.set(filtro, forKey: "ndFiltroTerminal")
         defaults.set(intensidad, forKey: "ndFiltroIntensidad")
         defaults.set(resaltado, forKey: Self.claveResaltado)
@@ -1444,6 +1448,8 @@ final class PanelAjustes {
         ], en: f)
         apartado(L("Ventana"), [
             interruptor(L("Mostrar la lista de sesiones"), settings.listaSesiones, id: "Ajustes_ListaSesiones") { $0.listaSesiones = $1 },
+            interruptor(L("Efecto CRT en la portada (rejilla y líneas de barrido)"), settings.efectoCRT,
+                        id: "Ajustes_EfectoCRT") { $0.efectoCRT = $1 },
         ], en: f)
     }
 }

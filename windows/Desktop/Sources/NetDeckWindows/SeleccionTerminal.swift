@@ -94,7 +94,10 @@ final class SeleccionTerminal {
                 informarMovimiento(en: punto.position)
                 return
             }
-            guard arrastrando else { return }
+            guard arrastrando else {
+                if paraLaAplicacion { informarMovimiento(en: punto.position, sinBoton: true) }
+                return
+            }
             // Si el botón ya no está pulsado es que la suelta se perdió (fuera de la ventana, la captura falló o un
             // repintado se la llevó): se cierra el arrastre en vez de dejar la selección pegada al ratón.
             guard punto.properties.isLeftButtonPressed else {
@@ -158,11 +161,13 @@ final class SeleccionTerminal {
         _ = try? surface?.capturePointer(args.pointer)
     }
 
-    private func informarMovimiento(en punto: Point) {
-        guard let terminal = tab?.terminal, terminal.mouseMode.sendButtonTracking() else { return }
+    /// Sin botón pulsado sólo lo pide el modo «cualquier movimiento» (1003), y va como una suelta, como en el Mac.
+    private func informarMovimiento(en punto: Point, sinBoton: Bool = false) {
+        guard let terminal = tab?.terminal,
+              sinBoton ? terminal.mouseMode.sendMotionEvent() : terminal.mouseMode.sendButtonTracking() else { return }
         let col = Int(Double(punto.x) / anchoCelda), fila = Int(Double(punto.y) / altoCelda)
         guard ultimaCeldaInformada?.col != col || ultimaCeldaInformada?.fila != fila else { return }
-        informar(boton: botonInformado, movimiento: true, en: punto)
+        informar(boton: sinBoton ? 0 : botonInformado, soltar: sinBoton, movimiento: true, en: punto)
     }
 
     private func terminarInforme(_ args: WinUI.PointerRoutedEventArgs) {

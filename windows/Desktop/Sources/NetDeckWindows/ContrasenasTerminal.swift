@@ -10,6 +10,8 @@ final class ContrasenasTerminal {
     private var entrada = MacroRecorder(allowScreenFallback: true, soloConexiones: true)
     private var pendiente = false
     private(set) var conectado = false
+    /// Contraseña escrita, pedida o fallida: la ventana pone la llave en la pestaña y lo dice.
+    var alSuceso: ((PasswordAutomation.Event) -> Void)?
 
     init(io: EntradaMacro, ledger: CredentialLedger, modo: PasswordAutomation.Mode) {
         self.io = io
@@ -38,7 +40,7 @@ final class ContrasenasTerminal {
             guard !io.tab.closed else { return }
             if !conectado, PromptRule.isPrompt(io.cursorLine, custom: io.promptRule) { conectado = true }
             guard conectado, automatizacion.mode != .off else { return }
-            _ = await automatizacion.observe(io, gate: gate)
+            if let suceso = await automatizacion.observe(io, gate: gate) { alSuceso?(suceso) }
         }
     }
 
@@ -53,6 +55,7 @@ final class ContrasenasTerminal {
         gate.abortAll()
         entrada.resetLine()
         automatizacion.cancelCommand()
+        io.tab.avisoClave = nil
     }
 
     func cerrar() {

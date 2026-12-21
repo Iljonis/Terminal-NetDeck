@@ -211,18 +211,26 @@ Caso 'pestanas-interaccion' 'es' 'neo-tokyo' 'pestañas:6' -pasos $bateria
 Caso 'pestanas-cristal' 'es' 'liquid-glass' 'pestañas:6' -pasos $bateria
 
 # ---------- los mismos casos que verificar_demo.sh, en su orden ----------
-$sinPortada = 'Windows no tiene la portada con conexion rapida (Welcome del Mac)'
 $muestra = { param($base) Comprobar-Muestra $base }
-No-Existe 'cristal-portada' $sinPortada
-No-Existe 'cristal-claro-portada' $sinPortada
+Caso 'cristal-portada' 'es' 'liquid-glass' '' -esperar 'Portada_Destino'
+Caso 'cristal-claro-portada' 'en' 'liquid-glass-claro' '' -esperar 'Portada_Destino'
 Caso 'cristal-terminal' 'es' 'liquid-glass' 'terminal' -pasos $muestra
 Caso 'cristal-claro-terminal' 'es' 'liquid-glass-claro' 'terminal' -pasos $muestra
 Caso 'cristal-pestanas' 'es' 'liquid-glass' 'pestañas:12' -esperar 'CerrarPestana'
 $menuNuevo = { Pulsar 'Nuevo'; Comprobar ((Contar '*SFTP*') -ge 1) "$($script:caso): el menu «+» se abre" }
 Caso 'cristal-nuevo' 'es' 'liquid-glass' 'nuevo' -pasos $menuNuevo
 Caso 'cristal-claro-nuevo' 'en' 'liquid-glass-claro' 'nuevo' -pasos $menuNuevo
-No-Existe 'portada' $sinPortada
-No-Existe 'portada-en' $sinPortada
+Caso 'portada' 'es' 'neo-tokyo' '' -esperar 'Portada_Destino', 'Portada_Conectar' -pasos {
+    Guardar-Paso "$($script:caso)-inicio"
+    (Buscar 'Portada_Destino').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('core-01')
+    Start-Sleep -Milliseconds 800
+    Guardar-Paso "$($script:caso)-coinciden"
+    Pulsar 'Portada_Conectar'
+    [void]@(Esperar 'CerrarPestana')
+    Comprobar ([bool](Buscar 'CerrarPestana' 3)) "$($script:caso): la conexion rapida abre la pestana"
+    Comprobar (-not (Buscar 'Portada_Destino' 1)) "$($script:caso): con pestanas no hay portada"
+}
+Caso 'portada-en' 'en' 'neo-tokyo' '' -esperar 'Portada_Destino'
 Caso 'terminal-mobaxterm' 'es' 'mobaxterm-net' 'terminal' -pasos $muestra
 Caso 'terminal-neo-tokyo' 'es' 'neo-tokyo' 'terminal' -pasos $muestra
 Caso 'terminal-papel' 'es' 'papel' 'terminal' -pasos $muestra
