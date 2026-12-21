@@ -4,7 +4,7 @@
 param(
     [string]$SourceDir = (Join-Path $env:LOCALAPPDATA 'NetDeckInstaller\files'),
     [string]$Out      = (Join-Path $env:LOCALAPPDATA 'NetDeckInstaller\NetDeckWindows.msi'),
-    [string]$Version  = '1.2.3'
+    [string]$Version  = '1.2.4'
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path

@@ -633,6 +633,13 @@ final class NetDeckWindows: SwiftApplication {
             contenidoTarjeta.children.append(view)
         }
         botones.onUse = { [weak self] in self?.useCommandButton($0) }
+        botones.onElegirColor = { [weak self] actual, terminar in
+            guard let self else { terminar(nil); return }
+            self.elegirColor(actual, volver: { [weak self] in
+                guard let self else { return }
+                self.showPanel(self.botones.view)
+            }, terminar: terminar)
+        }
         botones.onGuardar = { [weak self] file in self?.guardarBotones(file) }
         botones.onRecargar = { [weak self] in
             guard let self else { return nil }
@@ -827,8 +834,8 @@ final class NetDeckWindows: SwiftApplication {
         }
         ajustes.onElegirTemas = {
             guard let owner = GetActiveWindow() else { return [] }
-            return try SelectorArchivos.abrirVarios(titulo: L("Importar .tema…"), tipo: L("Temas (.tema)"),
-                                                    patron: "*.tema", owner: owner)
+            return try SelectorArchivos.abrirVarios(titulo: L("Importar tema…"), tipo: L("Temas (.tema, .json de NyaTerm)"),
+                                                    patron: "*.tema;*.json", owner: owner)
         }
         ajustes.onElegirDestino = { nombre in
             guard let owner = GetActiveWindow() else { return nil }
@@ -1357,7 +1364,7 @@ final class NetDeckWindows: SwiftApplication {
     /// el ratón encima se rellena de ese color con su halo. Clic derecho: «Editar…», «Copiar la orden» y «Mover a la
     /// categoría». Se arrastra para cambiarlo de sitio (`arrastreBarra`).
     private func chipBoton(_ boton: CommandButton, estilo e: EstiloMac) -> Halo {
-        let tono = colorModo(boton.mode)
+        let tono = boton.tint(in: estilo.tema)
         let esquina = e.tema.style == .neon ? 3.0 : 6.0
         let color = EstiloMac.pincel(tono), legible = EstiloMac.pincel(tono.readable)
         let contenido = StackPanel()
@@ -1487,17 +1494,6 @@ final class NetDeckWindows: SwiftApplication {
         } catch {
             ErrorLog.error("botones", "ordenar: \(error.localizedDescription)")
             estado = "\u{2717} " + error.localizedDescription
-        }
-    }
-
-    private func colorModo(_ modo: CommandButton.Mode) -> RGB {
-        let t = estilo.tema
-        switch modo {
-        case .run: return t.accent2
-        case .type: return t.accent
-        case .pass, .clave: return t.bad
-        case .login: return t.special
-        case .session: return t.good
         }
     }
 

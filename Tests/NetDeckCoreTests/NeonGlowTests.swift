@@ -6,12 +6,12 @@ import Testing
 /// degradados en lugar de la sombra de SwiftUI).
 @Suite struct NeonGlowTests {
     /// Brillan el estilo de neón y los de «brillo = sí»; del catálogo, todos menos Liquid Glass y Windows 11 (y sus
-    /// versiones claras). «Reducir transparencia» no lo quita.
+    /// versiones claras) y 4Cayetanus (fluent, sobria). «Reducir transparencia» no lo quita.
     @Test func quéTemasBrillan() throws {
         let all = try ThemeTests.catalogThemes()
         let apagados = Set(all.filter { !$0.glows }.map(\.id))
-        #expect(apagados == ["liquid-glass", "liquid-glass-claro", "windows-11", "windows-11-claro"])
-        #expect(all.filter(\.glows).count == all.count - 4)
+        #expect(apagados == ["4cayetanus", "liquid-glass", "liquid-glass-claro", "windows-11", "windows-11-claro"])
+        #expect(all.filter(\.glows).count == all.count - 5)
         #expect(all.allSatisfy { $0.solid.glows == $0.glows })
         var cristal = try #require(all.first { $0.id == "liquid-glass" })
         cristal.glowing = true

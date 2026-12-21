@@ -1,3 +1,8 @@
+## 2026-12-21 · 1.2.4 preparada (desde el Mac, rama `claude/nyaterm-theme-import-highlights-e30fd3`)
+- Temas de NyaTerm, interfaces lógicas en magenta, colores explicados, botones con color y el tema 4Cayetanus, en las
+  dos apps. OpenSSH (10.4) y Windows App SDK (1.5.250108004) siguen siendo los últimos.
+- El código de Windows lo compila el run de «Windows Release» lanzado a mano sobre la rama.
+
 ## 2026-12-17 · 1.2.3 preparada (rama `windows/version-1-2-3`)
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.

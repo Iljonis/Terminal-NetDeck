@@ -10,6 +10,31 @@ extension ThemeOverrides {
         "pestaña": L("Pestaña activa"), "selección": L("Selección"), "cursor": L("Cursor"),
     ] }
 
+    /// Qué pinta cada color de `colorKeys`, para saber qué se está cambiando.
+    public static var uses: [String: String] { [
+        "fondo": L("La ventana y el terminal"), "texto": L("El texto normal del terminal y de la app"),
+        "acento": L("Botones, iconos activos, bordes y reloj"),
+        "acento2": L("Títulos, iconos y pestañas sin elegir"),
+        "pestaña": L("La pestaña y la opción elegidas"), "selección": L("El texto seleccionado en el terminal"),
+        "cursor": L("El cursor del terminal"),
+    ] }
+
+    /// Lo que no se ve en `uses`: el resaltado sale de estos colores.
+    public static var usesNote: String {
+        L("«Acento» también colorea las interfaces físicas en el terminal y «Acento 2», las IP, si el resaltado va con los colores del tema y no fija otros. Los demás colores del texto resaltado se eligen en Ajustes → Resaltado.")
+    }
+
+    public static var ansiNote: String {
+        L("Los usan los equipos y programas que ya mandan su texto en color (ls, vi, htop…). Arriba, los normales; abajo, los intensos.")
+    }
+
+    /// El nombre estándar del color ANSI `i` (0…15), sea cual sea el que lleva: «rojo», «rojo intenso».
+    public static func ansiName(_ i: Int) -> String {
+        let names: [Tono] = [.negro, .rojo, .verde, .amarillo, .azul, .magenta, .cian, .blanco]
+        let name = names[i % 8].nombre
+        return i < 8 ? name : L("\(name) intenso")
+    }
+
     /// El color que se ve de `key` (las de `colorKeys` y «ansi0»…«ansi15») en `t`; el fondo, opaco.
     public static func color(_ key: String, in t: Theme) -> RGB {
         if key.hasPrefix("ansi"), let i = Int(key.dropFirst(4)), t.ansi.indices.contains(i) { return t.ansi[i] }
@@ -47,7 +72,7 @@ extension ThemeLibrary {
         }
     }
 
-    /// «Importar .tema…» de un archivo: lo que se dice de él («Tema «…» importado» o el archivo y el error).
+    /// «Importar tema…» de un archivo: lo que se dice de él («Tema «…» importado» o el archivo y el error).
     public func importReport(_ file: URL) -> String {
         do {
             let t = try importTheme(file: file)

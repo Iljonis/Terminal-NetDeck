@@ -7,7 +7,7 @@ Huawei y Nokia. Gratis y de código abierto (MIT): una alternativa a SecureCRT y
 
 [![Descargar para Windows](https://img.shields.io/badge/Descargar-Setup.exe_para_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-> **Versión 1.2.3** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador.
+> **Versión 1.2.4** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador.
 > Consulta el [estado del port](ESTADO.md) y el [informe de verificación](resultados/escritorio-2026-11-19.md) para ver
 > qué se ha probado en la ventana y qué queda pendiente.
 
@@ -108,7 +108,7 @@ MobaXterm y de los demás formatos se omiten. Las sesiones se guardan en `%USERP
 | Sección | Qué puedes configurar |
 |---|---|
 | Contraseñas | Credenciales del Administrador de credenciales de Windows, opciones «Al conectar» y credencial «Por defecto» vinculada al usuario exacto |
-| Temas | Galería, «Personalizar colores…», «Importar .tema…» y «Seguir a Windows (claro / oscuro)» con un tema para cada modo |
+| Temas | Galería, «Personalizar colores…», «Importar tema…» y «Seguir a Windows (claro / oscuro)» con un tema para cada modo |
 | Fuentes | Fuente de interfaz y del terminal, tamaño e interlineado |
 | Resaltado | Origen de las reglas, vista previa y colores |
 | Terminal | Historial, selección y copia, filtros CRT, LCD, fósforo y holograma, e intensidad |

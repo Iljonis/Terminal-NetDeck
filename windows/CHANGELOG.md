@@ -5,6 +5,20 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ## Sin publicar
 
+## 1.2.4 - 2026-12-21
+
+### Añadido
+
+- **«Importar tema…» acepta los temas de NyaTerm** (`.json`), además de los `.tema`.
+- **Interfaces lógicas en otro color** (agregados, loopbacks, túneles, IRB/SVI, puentes): magenta, como las VLAN.
+- **Botones con color propio** (Ajustes → Botones → Color), guardado en `botones.txt` como `[#rrggbb]`.
+- **Tema 4Cayetanus.**
+
+### Cambiado
+
+- «Personalizar colores» dice qué pinta cada color y el nombre de cada color ANSI; los colores del resaltado, qué
+  reglas los usan.
+
 ## 1.2.3 - 2026-12-17
 
 ### Corregido

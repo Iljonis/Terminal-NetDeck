@@ -742,8 +742,27 @@ enum Ingles {
             "Light",
         "Oscuro":
             "Dark",
-        "Importar .tema…":
-            "Import .tema…",
+        "Importar tema…":
+            "Import Theme…",
+        "Un .tema de NetDeck o un .json de NyaTerm": "A NetDeck .tema or a NyaTerm .json",
+        "no es un tema de NyaTerm (un .json con «name» y «colors»)": "not a NyaTerm theme (a .json with “name” and “colors”)",
+        "La ventana y el terminal": "The window and the terminal",
+        "El texto normal del terminal y de la app": "Normal text in the terminal and the app",
+        "Botones, iconos activos, bordes y reloj": "Buttons, active icons, borders and clock",
+        "Títulos, iconos y pestañas sin elegir": "Headings, icons and unselected tabs",
+        "La pestaña y la opción elegidas": "The selected tab and option",
+        "El texto seleccionado en el terminal": "Selected text in the terminal",
+        "El cursor del terminal": "The terminal cursor",
+        "«Acento» también colorea las interfaces físicas en el terminal y «Acento 2», las IP, si el resaltado va con los colores del tema y no fija otros. Los demás colores del texto resaltado se eligen en Ajustes → Resaltado.":
+            "“Accent” also colors physical interfaces in the terminal and “Accent 2”, IP addresses, when highlighting uses the theme’s colors and sets no others. The remaining highlighted text colors are chosen in Settings → Highlighting.",
+        "Los usan los equipos y programas que ya mandan su texto en color (ls, vi, htop…). Arriba, los normales; abajo, los intensos.":
+            "Used by devices and programs that already send colored text (ls, vi, htop…). Normal ones on top; bright ones below.",
+        "%@ intenso": "bright %@",
+        "Ninguna regla lo usa": "No rule uses it",
+        "Color": "Color",
+        "Color del botón": "Button color",
+        "%@ (el del modo)": "%@ (the mode’s)",
+        "Usar el del modo": "Use the mode’s",
         "Fuente":
             "Font",
         "Automática: la del tema (%@)":
@@ -1874,8 +1893,8 @@ enum Ingles {
             "Highlight colors (theme “%@”)",
         "Volver a los del tema":
             "Back to the theme ones",
-        "Sólo cambian el texto que colorea el resaltado en el terminal, y sólo con este tema: la interfaz y los demás temas siguen igual. Las reglas piden el hueco («f.green»): aquí eliges su color, y el nombre de al lado dice el que se ve.":
-            "Only the text the highlighting colors in the terminal changes, and only with this theme: the interface and the other themes stay as they are. Rules ask for the slot (“f.green”): here you choose its color, and the name next to it says the one you see.",
+        "Sólo cambian el texto que colorea el resaltado en el terminal, y sólo con este tema: la interfaz y los demás temas siguen igual. Las reglas piden el hueco («f.green»): aquí eliges su color, el nombre de al lado dice el que se ve y debajo sale qué reglas lo usan.":
+            "Only the text the highlighting colors in the terminal changes, and only with this theme: the interface and the other themes stay as they are. Rules ask for the slot (“f.green”): here you choose its color, the name next to it says the one you see and below it are the rules that use it.",
         "rojo": "red",
         "naranja": "orange",
         "amarillo": "yellow",
@@ -2511,7 +2530,7 @@ enum Ingles {
         "Personalizar colores…": "Customize Colors…",
         "personalizado": "customized",
         "Elegir el color de «%@»": "Choose the color for “%@”",
-        "ANSI %@: %@": "ANSI %@: %@",
+        "ANSI %@ (%@): %@": "ANSI %@ (%@): %@",
         "Se lee mal: contraste %@:1 (mínimo %@:1)": "Hard to read: contrast %@:1 (minimum %@:1)",
         "Opacidad del fondo": "Background opacity",
         "Volver a la del tema": "Back to the theme’s",
@@ -2833,6 +2852,7 @@ enum Ingles {
         "Mostrar en el Explorador": "Show in File Explorer",
         "Seguir a Windows (claro / oscuro)": "Follow Windows (light / dark)",
         "Temas (.tema)": "Themes (.tema)",
+        "Temas (.tema, .json de NyaTerm)": "Themes (.tema, NyaTerm .json)",
         "SecureCRT (la carpeta Sessions o un .ini), MobaXterm (.mxtsessions/.mobaconf), PuTTY (.reg), electerm (.json), ":
             "SecureCRT (the Sessions folder or an .ini), MobaXterm (.mxtsessions/.mobaconf), PuTTY (.reg), electerm (.json), ",
         "Exporta las sesiones de MobaXterm como .mxtsessions o elige una copia .mobaconf que incluya sesiones.":

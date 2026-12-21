@@ -241,7 +241,7 @@ final class PanelAjustes {
     private weak var formularioAnterior: StackPanel?
     var credencialesConNombre: (() -> [String])?
     var onEditarCredencial: ((String?) -> Void)?
-    /// «Importar .tema…»: los archivos elegidos (varios a la vez, como en el Mac).
+    /// «Importar tema…»: los archivos elegidos (varios a la vez, como en el Mac).
     var onElegirTemas: (() throws -> [URL])?
     /// «Exportar .tema…»: dónde guardarlo, con el nombre propuesto (nil = cancelado).
     var onElegirDestino: ((String) -> URL?)?
@@ -769,7 +769,7 @@ final class PanelAjustes {
                 personalizarTema.toggle()
                 construirSeccion()
             },
-            boton(L("Importar .tema…"), id: "Temas_Importar") { [weak self] in self?.importarTema() },
+            boton(L("Importar tema…"), id: "Temas_Importar") { [weak self] in self?.importarTema() },
         ]))
         if !mensajeTema.isEmpty { controles.append(nota(mensajeTema)) }
         apartado(nil, controles, en: f)
@@ -859,6 +859,10 @@ final class PanelAjustes {
             let nombres = StackPanel()
             nombres.orientation = .vertical
             nombres.children.append(EstiloMac.letra(titulo, tamano: 12, peso: capa[clave] != nil ? 700 : 400, color: estilo.texto))
+            let uso = EstiloMac.letra(ThemeOverrides.uses[clave] ?? "", tamano: 10.5, color: estilo.apagado)
+            uso.textWrapping = .wrap
+            uso.maxWidth = 130
+            nombres.children.append(uso)
             nombres.children.append(EstiloMac.letra(color.nombre, tamano: 10.5, color: estilo.apagado))
             var partes: [FrameworkElement] = [elegirColor(clave, L("Elegir el color de «\(titulo)»"), color, tema: tema.id), nombres]
             if let aviso = avisos[clave] { partes.append(iconoAviso(aviso)) }
@@ -869,7 +873,9 @@ final class PanelAjustes {
             if linea.count == 3 { filas.append(enLinea(linea, separacion: 6)); linea = [] }
         }
         if !linea.isEmpty { filas.append(enLinea(linea, separacion: 6)) }
+        filas.append(nota(ThemeOverrides.usesNote))
         filas.append(EstiloMac.letra(L("Colores ANSI del terminal"), tamano: 11.5, peso: 700, color: estilo.acento2))
+        filas.append(nota(ThemeOverrides.ansiNote))
         for inicio in [0, 8] {
             filas.append(enLinea((inicio..<inicio + 8).map { i in
                 let clave = "ansi\(i)"
@@ -877,8 +883,9 @@ final class PanelAjustes {
                 let celda = StackPanel()
                 celda.orientation = .vertical
                 celda.spacing = 2
-                celda.width = 46
-                celda.children.append(elegirColor(clave, L("ANSI \(String(i)): \(color.nombre)"), color, tema: tema.id))
+                celda.width = 56
+                celda.children.append(elegirColor(clave, L("ANSI \(String(i)) (\(ThemeOverrides.ansiName(i))): \(color.nombre)"), color, tema: tema.id))
+                celda.children.append(EstiloMac.letra(ThemeOverrides.ansiName(i % 8), tamano: 10.5, color: estilo.apagado))
                 var pie: [FrameworkElement] = [EstiloMac.letra("\(i)", tamano: 10.5, peso: capa[clave] != nil ? 700 : 400,
                                                                color: estilo.apagado)]
                 if let aviso = avisos[clave] { pie.append(iconoAviso(aviso)) }

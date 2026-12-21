@@ -32,7 +32,7 @@ enum SelectorArchivos {
         return URL(fileURLWithPath: String(decoding: ruta.prefix { $0 != 0 }, as: UTF16.self))
     }
 
-    /// Varios archivos a la vez («Importar .tema…» del Mac). Con uno, el búfer trae su ruta; con varios, la carpeta y
+    /// Varios archivos a la vez («Importar tema…» del Mac). Con uno, el búfer trae su ruta; con varios, la carpeta y
     /// detrás cada nombre, separados por un 0 y con dos al final.
     // no verificado en Windows
     static func abrirVarios(titulo: String, tipo: String, patron: String, owner: HWND) throws -> [URL] {

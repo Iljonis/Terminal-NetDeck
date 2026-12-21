@@ -1,0 +1,28 @@
+# 4Cayetanus — Para ivan con todo el cariño
+# Temática de la app (sacada de un tema de NyaTerm estilo GitHub oscuro: negro cálido, azul y la paleta de GitHub).
+
+nombre    = 4Cayetanus
+grupo     = Sobrias
+orden     = 48
+estilo    = fluent
+fuentes   = JetBrains Mono, IBM Plex Mono, Fira Code      # la 1ª es la oficial; las otras, recomendadas
+fuente_interfaz = sistema
+tamaño    = 14
+
+fondo         = #0c0a09                  # fondo de la ventana y del terminal
+texto         = #fafaf9                  # texto normal
+barra         = #0c0a09                  # barra de pestañas y de botones
+panel         = #1c1917                  # pestañas y botones inactivos
+pestaña       = #3b82f6                  # pestaña activa
+sobre_pestaña = #0d1117                  # texto sobre la pestaña activa
+acento        = #58a6ff                  # interfaces físicas, prompt del equipo, reloj
+acento2       = #39c5cf                  # IPs, rutas, enlaces
+bien          = #3fb950                  # up, established, 0% loss
+mal           = #ff7b72                  # down, errores, alarmas
+especial      = #bc8cff                  # interfaces lógicas, VLAN, dBm, MAC
+apagado       = #8b949e                  # fechas, descripciones, @ del prompt
+cursor        = #c9d1d9
+selección     = #264f78
+menu          = ☰ Menú
+reloj         = %H:%M
+ansi          = #484f58, #ff7b72, #3fb950, #d29922, #58a6ff, #bc8cff, #39c5cf, #b1bac4, #8b949e, #ffa198, #3fb950, #e3b341, #79c0ff, #d2a8ff, #56d4dd, #f0f6fc
