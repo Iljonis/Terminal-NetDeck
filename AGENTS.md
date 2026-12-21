@@ -35,9 +35,13 @@ si cambias uno, cambia el otro.
 - **Mensajes y rutas:** los errores van a `ErrorLog`, sin secretos. Lo que ve el usuario, por `model.status`; sólo los
   que empiezan por ✗ 🔑 ⎋ ⬆ salen como aviso. Rutas en pantalla siempre con `AppPaths.tilde(…)`.
 - **Pestañas al arrancar:** no se guardan ni se reabren las de loopback (127.x/localhost) ni las de las capturas.
-- **Paridad Mac ↔ Windows:** la lógica va UNA vez en `NetDeckCore` y las dos apps sólo la pintan; ninguna función se copia
-  entre `Sources/TerminalNetDeck` y `windows/Desktop` (lo vigila `tools/comprobar_paridad.sh`); una función nueva o un
-  cambio visible llega a las dos en el mismo PR o queda anotado en la matriz → docs/agentes/paridad.md.
+- **Paridad Mac ↔ Windows (regla del autor, sin excepciones por gusto):** la app de Windows es EXACTAMENTE la del Mac:
+  mismo diseño, mismos colores, mismo sitio para cada cosa y mismo flujo. Ejemplo: el explorador SFTP/FTP va dentro de
+  la ventana del terminal (pestaña y panel lateral), nunca en una ventana o tarjeta emergente. El Mac es la referencia:
+  antes de pintar una pantalla en Windows, lee su vista del Mac y cópiala. Una diferencia que no la imponga la
+  plataforma es un fallo, no una decisión. La lógica va UNA vez en `NetDeckCore` y las dos apps sólo la pintan; ninguna
+  función se copia entre `Sources/TerminalNetDeck` y `windows/Desktop` (lo vigila `tools/comprobar_paridad.sh`); una
+  función nueva o un cambio visible llega a las dos en el mismo PR o queda anotado en la matriz → docs/agentes/paridad.md.
 - **Ejemplos y tests sin datos reales:** IPs `192.0.2.x` / `198.51.100.x` / `203.0.113.x` (RFC 5737), `tu.usuario`,
   `core-01`, `bastion`.
 

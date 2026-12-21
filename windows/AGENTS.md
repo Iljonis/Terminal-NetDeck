@@ -3,6 +3,10 @@
 Este archivo y `windows/CLAUDE.md` (Claude Code) son el mismo: si cambias uno, cambia el otro. Las reglas de la raíz
 (`CLAUDE.md` / `AGENTS.md`) siguen valiendo todas; aquí sólo va lo que cambia o se añade al trabajar desde Windows.
 
+**La regla que manda sobre todas: Windows es EXACTAMENTE el Mac** (mismo diseño, colores, sitio de cada cosa y flujo;
+el explorador SFTP/FTP, por ejemplo, va dentro de la ventana del terminal, no en una tarjeta emergente). Antes de
+pintar una pantalla, lee su vista del Mac. Detalle: regla 0 de `docs/agentes/paridad.md`.
+
 ## Al empezar cada sesión
 1. Lee `windows/ESTADO.md` (dónde se quedó) y el paso que toque de `windows/PLAN.md`. No hace falta leer el resto del
    plan: cada paso trae su propio contexto. Lee también el apartado «Convenciones» del plan.
