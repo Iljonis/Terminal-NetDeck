@@ -98,6 +98,28 @@ function Recorrer-App {
     Remove-Item Env:NETDECK_DESKTOP_DEMO
 }
 
+# Teclear con un tema que brilla: la capa del brillo de los paneles no debe retrasar lo que se escribe
+# (con un bucle en otro hilo, el usuario se partia entre dos cajas)
+function Teclear-Con-Brillo {
+    $env:NETDECK_DESKTOP_DEMO = '1'
+    $env:NETDECK_DEMO_TEMA = 'netdeck-cyberpunk'
+    try {
+        Abrir-App
+        Abrir-Ajustes
+        Pulsar 'Ajustes_Seccion_contrasenas'
+        Pulsar 'Contrasenas_Nueva'
+        Escribir (Buscar 'Llavero_Usuario') 'tu.usuario'
+        Escribir (Buscar 'Llavero_Nombre') 'prueba-brillo'
+        Guardar-Paso 'teclear-con-brillo'
+        $valor = { param($id) (Buscar $id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+        Comprobar ((& $valor 'Llavero_Usuario') -eq 'tu.usuario') 'con un tema que brilla, el usuario se escribe entero'
+        Comprobar ((& $valor 'Llavero_Nombre') -eq 'prueba-brillo') 'con un tema que brilla, el nombre se escribe entero'
+        Cerrar-Paneles
+    } catch { Comprobar $false "teclear con brillo ($($_.Exception.Message))" }
+    Cerrar-App
+    Remove-Item Env:NETDECK_DESKTOP_DEMO, Env:NETDECK_DEMO_TEMA
+}
+
 # (valor de prueba de este script; la credencial se borra al acabar)
 $nombrePrueba = 'prueba-interfaz'
 $valorPrueba = 'Prueba1234'
@@ -199,6 +221,7 @@ try {
     } else { Comprobar $false 'se ve la lista de credenciales' }
     Cerrar-App
     Recorrer-App
+    Teclear-Con-Brillo
     Ver-Portable
 } catch {
     Guardar-Paso 'error'
