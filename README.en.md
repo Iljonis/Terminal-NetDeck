@@ -43,7 +43,7 @@ pasting configs while dreading a `reload`. Terminal NetDeck brings all of that i
 
 ## Features
 
-| | |
+| Feature | What it does |
 |---|---|
 | 🔐 **Named passwords** | Assigned to sessions, groups or buttons. If the default one fails, it isn't typed automatically again for 15 minutes, so your Active Directory account doesn't get locked. |
 | 🛡️ **Jump hosts and tunnels** | Chained `ProxyJump` over a single connection to the bastion, plus local, remote and SOCKS tunnels. |
@@ -144,7 +144,7 @@ has changed, [open an issue](https://github.com/Iljonis/Terminal-NetDeck/issues)
 
 ## Documentation
 
-| | |
+| Document | Contents |
 |---|---|
 | [Full guide](docs/guide.en.md) | Features, [getting started](docs/guide.en.md#getting-started), [shortcuts](docs/guide.en.md#keyboard-shortcuts) and [FAQ](docs/guide.en.md#faq) |
 | [Windows guide](windows/README.md) | Installation, shortcuts, importing and building (in Spanish) |

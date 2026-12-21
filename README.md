@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest"><img alt="versión" src="https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?style=flat-square&label=versión&color=ff2e88&labelColor=1b1b2f"></a>
+  <a href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest"><img alt="versión" src="https://img.shields.io/github/v/release/Iljonis/Terminal-NetDeck?style=flat-square&label=versi%C3%B3n&color=ff2e88&labelColor=1b1b2f"></a>
   <a href="https://github.com/Iljonis/Terminal-NetDeck/releases"><img alt="descargas" src="https://img.shields.io/github/downloads/Iljonis/Terminal-NetDeck/total?style=flat-square&label=descargas&color=ff2e88&labelColor=1b1b2f"></a>
   <a href="https://github.com/Iljonis/Terminal-NetDeck/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/Iljonis/Terminal-NetDeck/tests.yml?branch=main&style=flat-square&label=tests&labelColor=1b1b2f"></a>
   <a href="LICENSE"><img alt="licencia: MIT" src="https://img.shields.io/badge/licencia-MIT-ff2e88?style=flat-square&labelColor=1b1b2f"></a>
@@ -43,7 +43,7 @@ juegue una mala pasada.**
 
 ## Funciones
 
-| | |
+| Función | Qué hace |
 |---|---|
 | 🔐 **Contraseñas con nombre** | Asignadas a sesiones, grupos o botones. Si la predeterminada falla, no se vuelve a escribir sola en 15 minutos, para no bloquear tu cuenta de Active Directory. |
 | 🛡️ **Saltos y túneles** | `ProxyJump` encadenado con una sola conexión al bastión, y túneles locales, remotos y SOCKS. |
@@ -144,7 +144,7 @@ cambiado, [abre un issue](https://github.com/Iljonis/Terminal-NetDeck/issues) y 
 
 ## Documentación
 
-| | |
+| Documento | Contenido |
 |---|---|
 | [Guía completa](docs/guia.md) | Funciones, [primeros pasos](docs/guia.md#primeros-pasos), [atajos](docs/guia.md#atajos-de-teclado) y [preguntas frecuentes](docs/guia.md#preguntas-frecuentes) |
 | [Guía de Windows](windows/README.md) | Instalación, atajos, importación y compilación |
