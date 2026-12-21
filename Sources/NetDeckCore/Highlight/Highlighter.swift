@@ -6,19 +6,36 @@ import Foundation
 /// top…). Lo que llega partido (un carácter UTF-8 o una secuencia de escape a medias) espera al siguiente trozo.
 /// No es seguro entre hilos: se usa siempre desde la misma cola.
 public final class Highlighter: @unchecked Sendable {
-    public var rules: [HighlightRule]
-    public var palette: [String: RGB]
+    public var rules: [HighlightRule] { didSet { resetCache() } }
+    public var palette: [String: RGB] { didSet { resetCache() } }
     public var enabled = true
     /// Líneas más largas no se resaltan (salidas enormes de una sola línea).
     public var maxLine = 4096
+    /// Deuda de reglas tolerada antes de dejar de resaltar (medido: 50 reglas cuestan ×2600 frente a sólo
+    /// tokenizar un chorro de líneas; sin este freno, una salida que no para dejaría el resaltado minutos por
+    /// detrás). Se amortiza con el tiempo real: una ráfaga puntual no lo activa y, al parar la salida, se recupera.
+    public var budgetMs: Double = 50
+    /// Líneas evaluadas de verdad por las reglas (sin contar los aciertos de caché): para medir el ahorro.
+    public private(set) var matchCount = 0
 
     private var carry: [UInt8] = []
     private var deviceSGR: [[UInt8]] = []
     private var altScreen = false
+    private let now: @Sendable () -> Date
+    private var lastCheck: Date?, debtMs = 0.0
+    /// Estilos ya calculados por línea (frecuente en tablas con filas repetidas: rutas, MACs, interfaces…).
+    private var lineCache: [String: [HighlightStyle?]] = [:], lineCacheOrder: [String] = []
+    private let lineCacheCapacity = 256
+    /// Coste estimado por regla y línea (medido: ~0,0015 ms, una cifra fija y no un cronómetro por línea) y cuánto
+    /// del tiempo real cuenta como «gratis» antes de que la deuda empiece a subir.
+    private static let costPerRuleMs = 0.0015, freeShare = 0.5
 
-    public init(rules: [HighlightRule] = [], palette: [String: RGB] = [:]) {
+    public init(
+        rules: [HighlightRule] = [], palette: [String: RGB] = [:], now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.rules = rules
         self.palette = palette
+        self.now = now
     }
 
     // MARK: - flujo
@@ -71,12 +88,10 @@ public final class Highlighter: @unchecked Sendable {
         var isEscape: Bool
     }
 
-    private func line(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
-        let b = Array(bytes)
-        let tokens = Self.tokenize(b)
-        // texto (sin escapes) y, por cada unidad UTF-16, su byte
+    /// Texto (sin escapes) de una línea y, por cada unidad UTF-16, el byte de `b` de donde vino.
+    private func decodeText(_ b: [UInt8], tokens: [Token]) -> (text: String, unitByte: [Int]) {
         var scalars = String.UnicodeScalarView()
-        var unitByte: [Int] = []                                   // utf16 → índice de byte en `b`
+        var unitByte: [Int] = []
         for t in tokens where !t.isEscape {
             var i = t.range.lowerBound
             while i < t.range.upperBound {
@@ -86,12 +101,18 @@ public final class Highlighter: @unchecked Sendable {
                 i += len
             }
         }
-        let text = String(scalars)
+        return (String(scalars), unitByte)
+    }
+
+    private func line(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
+        let b = Array(bytes)
+        let tokens = Self.tokenize(b)
+        let (text, unitByte) = decodeText(b, tokens: tokens)
         var styleAtByte: [Int: HighlightStyle] = [:]
         // (si la línea entra o sale de pantalla completa, tampoco se toca)
         let toggles = tokens.contains { $0.isEscape && Self.altToggle(Array(b[$0.range])) != nil }
-        if !altScreen, !toggles, b.count <= maxLine, text.contains(where: { $0.isLetter || $0.isNumber }) {
-            let styles = match(text, utf16Count: unitByte.count)
+        if !altScreen, !toggles, b.count <= maxLine, text.contains(where: { $0.isLetter || $0.isNumber }), !isOverBudget() {
+            let styles = cachedMatch(text, utf16Count: unitByte.count)
             for (u, s) in styles.enumerated() where s != nil { styleAtByte[unitByte[u]] = s }
         }
         // salida: abrir/cerrar nuestros estilos; las secuencias del equipo, tal cual
@@ -148,6 +169,27 @@ public final class Highlighter: @unchecked Sendable {
         }
         return styles
     }
+
+    /// Estilos de una línea: de caché si el texto ya salió antes, si no, evaluando las reglas y anotando su coste.
+    private func cachedMatch(_ text: String, utf16Count n: Int) -> [HighlightStyle?] {
+        if let cached = lineCache[text] { return cached }
+        let styles = match(text, utf16Count: n)
+        matchCount += 1
+        debtMs += Double(rules.count) * Self.costPerRuleMs
+        lineCache[text] = styles
+        lineCacheOrder.append(text)
+        if lineCacheOrder.count > lineCacheCapacity { lineCache.removeValue(forKey: lineCacheOrder.removeFirst()) }
+        return styles
+    }
+
+    private func isOverBudget() -> Bool {
+        let t = now()
+        if let last = lastCheck { debtMs = max(0, debtMs - t.timeIntervalSince(last) * 1000 * Self.freeShare) }
+        lastCheck = t
+        return debtMs > budgetMs
+    }
+
+    private func resetCache() { lineCache.removeAll(); lineCacheOrder.removeAll() }
 
     private func sgr(_ s: HighlightStyle) -> [UInt8] {
         var p: [String] = []
