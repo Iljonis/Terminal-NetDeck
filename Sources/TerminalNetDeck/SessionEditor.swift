@@ -75,8 +75,8 @@ struct SessionEditor: View {
             if let ref = changing { PasswordChangeSheet(ref: ref) { message = $0 } }
         }
         .sheet(isPresented: $creatingCredential) {
-            CredentialEditorSheet(ref: nil, namedOnly: true) { ref, result in
-                if let i = index { file.sessions[i].credential = ref.account }
+            CredentialEditorSheet(ref: nil, namedOnly: true, usualUser: index.map { file.sessions[$0].user } ?? "") { ref, result in
+                if let i = index { use(ref.account, at: i) }
                 message = result
             }
         }
@@ -447,9 +447,12 @@ struct SessionEditor: View {
                 let hasDevice = model.hasCredential(.device(user, host))
                 let group = file.groupCredentials[file.sessions[i].group] ?? ""
                 HStack {
-                    ThemedPicker(L("Contraseña"), selection: s.credential) { o in
+                    let byDefault = model.settings.defaultCredential.flatMap { $0.user == user ? $0.name : nil }
+                    ThemedPicker(L("Entra con"), selection: Binding(get: { file.sessions[i].credential },
+                                                                    set: { use($0, at: i) })) { o in
                         o.append(("", !group.isEmpty ? L("La del grupo: \(group)")
-                                      : hasDevice ? L("La propia de este equipo") : L("Ninguna: la escribo yo al entrar")))
+                                      : hasDevice ? L("La propia de este equipo")
+                                      : byDefault.map { L("La predeterminada: \($0)") } ?? L("La escribo yo")))
                         if file.sessions[i].credential == "-" || (!group.isEmpty && hasDevice) {
                             o.append(("-", hasDevice ? L("La propia de este equipo") : L("Ninguna del grupo")))
                         }
@@ -469,8 +472,20 @@ struct SessionEditor: View {
                 }
                 inUse(file.sessions[i], user: user, host: host, hasDevice: hasDevice)
             } header: { header(L("CONTRASEÑA DE ESTE EQUIPO")) } footer: {
-                Text(L("La app nunca pone la contraseña de un usuario distinto del que te piden.")).font(.caption)
+                Text(L("Sólo se escribe cuando la pide el usuario de este equipo.")).font(.caption)
             }
+    }
+
+    private func use(_ credential: String, at i: Int) {
+        file.sessions[i].credential = credential
+        fillUser(from: credential, at: i)
+    }
+
+    /// Al elegir una contraseña en un equipo sin usuario, se escribe el habitual de esa contraseña (a la vista).
+    private func fillUser(from credential: String, at i: Int) {
+        if let user = model.settings.credentialUsers.prefill(for: credential, current: file.sessions[i].user) {
+            file.sessions[i].user = user
+        }
     }
 
     /// Cuál usará de verdad (en el orden en que se prueban) y «Cambiar contraseña…» para sustituirla.

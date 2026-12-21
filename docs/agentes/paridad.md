@@ -5,6 +5,12 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 `./test.sh`).
 
 ## Reglas
+0. **Windows es el Mac, exactamente.** (Autor, 2026-12-18.) Mismo diseño, colores, orden, sitio de cada cosa y flujo.
+   El Mac es la referencia: antes de pintar o cambiar una pantalla de Windows, se lee su vista del Mac y se copia su
+   estructura (dónde vive: pestaña, panel lateral, hoja, menú; qué abre qué). Una pantalla que en el Mac va dentro de la
+   ventana del terminal no puede ser en Windows una ventana, tarjeta o diálogo emergente. Lo que no coincide y no lo
+   impone la plataforma (regla 5) es un fallo y se arregla; si no se arregla ya, queda en la matriz como deuda. Ningún
+   agente decide por su cuenta que «en Windows queda mejor así».
 1. **Una lógica, un sitio.** Todo lo que no sea pintar (buscar, validar, decidir, formatear, leer y escribir archivos,
    reglas de pestañas, de contraseñas, de pegado) vive en `Sources/NetDeckCore`, sin AppKit, SwiftUI ni WinUI, con tests
    que corren en macOS. `Sources/TerminalNetDeck` y `windows/Desktop` sólo la llaman y la pintan. Copiar una función de
@@ -47,6 +53,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Túneles: saltos y duplicar | ⚙️ | `Tunnel.jump` existe; falta la interfaz |
 | SFTP/FTP: selección múltiple, arrastrar y soltar, cola, filtro, ocultos, «Enviar a…», `verifyTransfers` | 🟡 | Aspecto, filtro, ocultos, orden y atrás/adelante ya en las dos (`RemoteListing`, `RemoteHistory`; Windows sin compilar). Desde el 2026-11-30, también en las dos (Windows sin compilar): cola de copias con su panel y «Comprobar MD5» (`TransferRun`, `TransferStatus`, `TransferQueue`), selección con Ctrl/Mayús (`RemoteSelection`), árbol desplegable (`RemoteListing.tree`) y la contraseña FTP dentro del explorador (`FTPLogin`). Faltan en Windows arrastrar y soltar (subir desde el Explorador y mover filas), «Enviar a…» (servidor a servidor), elegir la carpeta al descargar (va a Descargas) y el panel del MD5 con «Comparar» |
 | SFTP/FTP de dos paneles (como FileZilla): carpetas locales a la izquierda, servidor a la derecha, ← → , arrastrar entre paneles, doble clic, nombres repetidos (sustituir / mantener los dos / saltar), ocultar el panel local | 🟡→✅ | Lógica única en el núcleo: `LocalFileSystem` (el disco como un `RemoteFileSystem`; en Windows «/» = las unidades), `TransferRunner` (copia de carpetas enteras, la del Mac), `TransferNames` y lo recordado en `SFTPPanelStore` (`local`). Windows (`ExploradorDoble`, sin probar a mano): el borde entre paneles se arrastra (`PaneSplit`, núcleo; doble clic = mitad y mitad; el Mac usa `HSplitView`) |
+| SFTP/FTP dentro de la ventana del terminal: la sesión sftp/ftp es una pestaña cuyo contenido es el explorador (con «Consola sftp» en el menú de la pestaña) y el explorador lateral de una pestaña ssh (⇧⌘B en el Mac) | ❌ | Mac: `RemoteBrowserView` en la pestaña y `SFTPPanel` al lado. Windows: `ExploradorDoble` sale en una tarjeta emergente (`showPanel` → `capaEmergente`, `explorador.view`). Pedido por el autor el 2026-12-18: moverlo a la pestaña y al panel lateral, sin tarjeta |
 | Columnas del explorador según el ancho del panel (Permisos y Propietario, luego Modificado, se quitan antes que aplastar el nombre) | 🟡 | Regla única en el núcleo (`ExplorerColumns.fit`, con tests). El Mac la usa en `RemoteBrowserView` (2026-12-09); Windows aún pinta sus columnas fijas: pendiente de usarla en `ExploradorDoble` |
 | Resaltado: reglas (encender, editar, duplicar, ordenar, borrar, nuevas y restaurar las de serie), editor con vista previa, colores con nombre | 🟡→✅ | Lógica única en `HighlightStore` (`HighlightRuleBook`, `HighlightSample`…); Windows sin compilar (2026-11-27). El fondo de un trozo en las vistas previas, con `TextHighlighter` en las posiciones de `HighlightSample.backgrounds` (2026-11-30, sin compilar) |
 | Temas: 85, importar varios `.tema`, galería con etiquetas y menú, personalizar colores, guardar como tema nuevo, exportar `.tema` | 🟡→✅ | `ThemeChoices` + `ThemeOverrides`; Windows sin compilar (2026-11-27) |
@@ -56,6 +63,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 | Listas, vista dividida, MultiExec en vivo | ✅ | |
 | Credenciales | 🟡 | En Windows falta escribir a mano una guardada desde el botón de la llave y la lista en Ajustes → Contraseñas |
 | Accesibilidad | 🟡 | Windows no detecta el alto contraste del sistema |
+| Usuario habitual de cada contraseña guardada (`CredentialUsers`): pedirlo en el formulario, predeterminada sin campo aparte y rellenar el equipo sin usuario | 🟡 | Mac (2026-12-17). Windows sigue con `defaultCredentialUser` en `PanelAjustes` y el formulario de `PanelLlavero` sin usuario |
 | «¿Guardar la que has escrito?» al teclear una contraseña y entrar (`TypedPassword`) | 🟡 | Sólo el Mac. Windows guarda desde el cuadro del askpass, pero no lo tecleado en el terminal (telnet, por ejemplo), aunque tiene el interruptor en Ajustes |
 | «Equipo antiguo» ofrecido al fallar la negociación de algoritmos (`LegacySSH`) | 🟡 | Sólo Windows lo ofrece en un aviso (1.2.2); en el Mac hay que activarlo a mano en la sesión. La detección ya está en el núcleo ⚙️ |
 | Marca ● REC del registro | 🟡 | Windows la lleva en la barra de estado (1.2.2); el Mac, en la esquina del terminal |

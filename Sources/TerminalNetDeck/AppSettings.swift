@@ -13,8 +13,14 @@ final class AppSettings {
     var offerSaveTyped: Bool { didSet { d.set(offerSaveTyped, forKey: "offerSaveTyped") } }
     /// Las de los EQUIPOS a los que saltas desde una sesión («ssh equipo»): escribir sola, sugerir o nada.
     var devicePasswordMode: PasswordAutomation.Mode { didSet { d.set(devicePasswordMode.rawValue, forKey: "devicePasswordMode") } }
-    var defaultCredentialName: String { didSet { d.set(defaultCredentialName, forKey: "defaultCredentialName") } }
-    var defaultCredentialUser: String { didSet { d.set(defaultCredentialUser, forKey: "defaultCredentialUser") } }
+    var defaultCredentialName: String {
+        didSet {
+            d.set(defaultCredentialName, forKey: "defaultCredentialName")
+            credentialUsers.adopt(defaultCredentialName)
+        }
+    }
+    /// El usuario habitual de cada contraseña con nombre.
+    var credentialUsers: CredentialUsers { didSet { d.set(credentialUsers.byName, forKey: CredentialUsers.storageKey) } }
     var themeID: String { didSet { d.set(themeID, forKey: "themeID") } }
     /// Como «tema auto» de NetDeck: uno de día y otro de noche, siguiendo al Mac.
     var themeAuto: Bool { didSet { d.set(themeAuto, forKey: "themeAuto") } }
@@ -157,7 +163,7 @@ final class AppSettings {
         offerSaveTyped = d.object(forKey: "offerSaveTyped") as? Bool ?? true
         devicePasswordMode = PasswordAutomation.Mode(rawValue: d.string(forKey: "devicePasswordMode") ?? "") ?? .suggest
         defaultCredentialName = d.string(forKey: "defaultCredentialName") ?? ""
-        defaultCredentialUser = d.string(forKey: "defaultCredentialUser") ?? AppPaths.userName
+        credentialUsers = CredentialUsers.load(from: d)
         let starting = Theme.startingIDs(previousUser: previousUser)
         let themes = (fixed: d.string(forKey: "themeID") ?? starting.fixed,
                       light: d.string(forKey: "themeLight") ?? starting.light,
@@ -199,11 +205,7 @@ final class AppSettings {
         logPath = d.string(forKey: "logPath") ?? SessionLogger.defaultDirectory.path
     }
 
-    var defaultCredential: DefaultCredential? {
-        let user = defaultCredentialUser.trimmingCharacters(in: .whitespacesAndNewlines)
-        return defaultCredentialName.isEmpty || user.isEmpty ? nil
-            : DefaultCredential(name: defaultCredentialName, user: user)
-    }
+    var defaultCredential: DefaultCredential? { credentialUsers.defaultCredential(name: defaultCredentialName) }
 
     var sshConfigURL: URL { URL(fileURLWithPath: AppPaths.expand(sshConfigPath)) }
 

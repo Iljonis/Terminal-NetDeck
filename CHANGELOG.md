@@ -10,6 +10,20 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A single click on a saved session now connects (it used to take a double click).
+- macOS: saved passwords now keep their usual username. The default one is configured on the password itself (the
+  separate “exact username” box is gone, your setting is kept), and picking a password on a device without a username
+  fills it in. A password picked on a device with another username still works for that user.
+
+### Fixed
+
+- macOS: under load, the app could miss that an ssh tunnel process had ended, leaving the tunnel starting or active,
+  or failing with “ssh -G did not respond within 10 s”.
+- Highlighting no longer paints the Spanish word “los” red: `LOS` and `LOF` (loss of signal and of frame) only count in
+  capitals.
+
 ## [1.2.3] - 2026-12-17
 
 ### Changed

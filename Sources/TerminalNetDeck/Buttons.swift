@@ -281,7 +281,7 @@ struct ButtonEditor: View {
         }
         .onAppear { if !loaded { load() } }
         .sheet(item: $newCredential) { n in
-            CredentialEditorSheet(ref: nil, namedOnly: true, name: n.name, password: n.password) { ref, result in
+            CredentialEditorSheet(ref: nil, namedOnly: true, name: n.name, password: n.password, askUser: false) { ref, result in
                 n.apply(ref.account)
                 message = result + " · " + L("pulsa «Guardar» para quitarla de botones.txt (sus copias .anterior y .original la conservan)")
             }

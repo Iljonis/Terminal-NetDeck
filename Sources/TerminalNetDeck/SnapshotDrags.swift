@@ -223,7 +223,7 @@ enum SnapshotDrags {
     }
 
     /// El teclado sigue en el terminal de la elegida: tras pulsar la pestaña ya elegida, tras el clic derecho en ella
-    /// (con su menú ya cerrado) y tras el doble clic en una sesión de la lista (en la pestaña nueva). Se apunta si va con
+    /// (con su menú ya cerrado) y tras el clic en una sesión de la lista (en la pestaña nueva). Se apunta si va con
     /// «Navegación con teclado», donde un clic podría dárselo a la pestaña: `-AppleKeyboardUIMode 2` no la enciende (ni
     /// en los argumentos ni en las preferencias de la casa temporal), sólo Ajustes del Sistema.
     private static func focusSuite(_ model: AppModel, _ w: NSWindow) async {
@@ -256,15 +256,18 @@ enum SnapshotDrags {
             .min { $0.value.minY < $1.value.minY }
         guard let row else { check(false, "foco: ninguna sesión a la vista en la lista"); return }
         let n = model.tabs.count, p = CGPoint(x: row.value.minX + 40, y: row.value.midY)
-        for count in [1, 2] {
+        func pulsa(_ count: Int) async {
             post(.leftMouseDown, p, w, clicks: count)
             try? await Task.sleep(for: .milliseconds(40))
             post(.leftMouseUp, p, w, clicks: count)
             try? await Task.sleep(for: .milliseconds(40))
         }
+        await pulsa(1)
         let landed = await until { model.tabs.count == n + 1 && model.current.map { w.firstResponder === $0.view } == true }
-        check(landed, "foco: doble clic en la sesión «\(row.key.dropFirst(7))» → el terminal de su pestaña nueva (\(responder(w)))")
+        check(landed, "foco: un clic en la sesión «\(row.key.dropFirst(7))» → el terminal de su pestaña nueva (\(responder(w)))")
+        await pulsa(2)                                         // el segundo clic de un doble clic
         try? await Task.sleep(for: .milliseconds(400))
+        check(model.tabs.count == n + 1, "lista: el doble clic no abre una segunda pestaña (\(model.tabs.count - n) nuevas)")
         await newTabFocus(model, w)
     }
 

@@ -32,9 +32,13 @@ public enum CredentialValidation {
         case missing(String)
     }
 
-    /// `original`: la que se está editando, o nil si es nueva.
+    /// `original`: la que se está editando, o nil si es nueva. `user`: el usuario habitual si el formulario lo pide (nil:
+    /// no lo pide); una nueva no se guarda sin él y cambiar sólo el usuario de una ya guardada también se guarda.
     public static func formState(original: CredentialRef?, target: CredentialRef, password: String,
-                                 repeated: String) -> FormState {
+                                 repeated: String, user: String? = nil, originalUser: String = "") -> FormState {
+        if original == nil, target.service == .named, let user, user.trimmed.isEmpty {
+            return .missing(L("Para guardar, escribe el usuario."))
+        }
         if target.service == .device, target.account.hasPrefix("@") || target.account.hasSuffix("@") {
             return .missing(L("Para guardar, rellena el usuario y el equipo."))
         }
@@ -44,7 +48,7 @@ public enum CredentialValidation {
         do { try validateReference(target) } catch { return .missing(error.localizedDescription) }
         if password.isEmpty {
             if original == nil || !repeated.isEmpty { return .missing(L("Para guardar, escribe la contraseña.")) }
-            return original == target ? .unchanged : .ready
+            return original == target && (user.map { $0.trimmed == originalUser.trimmed } ?? true) ? .unchanged : .ready
         }
         if repeated.isEmpty { return .missing(L("Para guardar, repite la contraseña en la segunda caja.")) }
         return password == repeated ? .ready : .missing(L("Las dos contraseñas no coinciden."))

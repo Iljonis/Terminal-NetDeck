@@ -49,14 +49,15 @@ struct PasswordSettings: View {
                 if !message.isEmpty { Text(message).font(t.ui(11)) }
                 if let offered, s.defaultCredentialName.isEmpty {
                     Button(L("Usar como predeterminada")) {
-                        s.defaultCredentialUser = DefaultCredential.initialUser(saved: s.defaultCredentialUser, name: "")
                         s.defaultCredentialName = offered
-                        message = L("Se usará en los equipos que pidan el usuario «\(s.defaultCredentialUser)» y no tengan contraseña propia.")
+                        if let d = s.defaultCredential {
+                            message = L("Se usará en los equipos que pidan el usuario «\(d.user)» y no tengan contraseña propia.")
+                        }
                         self.offered = nil
                     }
                 }
             } header: { Text(L("Contraseñas")) } footer: {
-                Text(L("Guarda aquí una contraseña con un nombre (por ejemplo, «Red») y elígela en los equipos que la usen. Si cambia, la cambias sólo aquí.")).font(t.ui(11))
+                Text(L("Guarda aquí cada usuario con su contraseña y elígelo en los equipos que lo usen. Si la contraseña cambia, la cambias sólo aquí.")).font(t.ui(11))
             }
             Section {
                 Toggle(L("Poner mi contraseña guardada al conectar"), isOn: $s.sessionAutoPassword)
@@ -82,11 +83,11 @@ struct PasswordSettings: View {
                     Button(L("Nueva…")) { edition = Edition(ref: nil) }
                 }
                 if !s.defaultCredentialName.isEmpty {
-                    LabeledContent(L("Usuario, tal cual lo pide el equipo")) {
-                        TextField("", text: $s.defaultCredentialUser, prompt: Text(L("tu.usuario"))).frame(maxWidth: 380)
-                    }
-                    if s.defaultCredentialUser.trimmingCharacters(in: .whitespaces).isEmpty {
-                        Text(L("Indica el usuario para activar la credencial predeterminada.")).font(.caption).foregroundStyle(.orange)
+                    if let d = s.defaultCredential {
+                        Text(L("Se pone sola en los equipos que pidan el usuario «\(d.user)».")).font(.caption)
+                    } else {
+                        Text(L("Para que se ponga sola, escribe su usuario en «Editar credencial…».")).font(.caption)
+                            .foregroundStyle(.orange)
                     }
                     Button(L("Editar credencial…")) { edit(.named(s.defaultCredentialName)) }
                         .disabled(!model.hasCredential(.named(s.defaultCredentialName)))
@@ -122,7 +123,7 @@ struct PasswordSettings: View {
             Image(systemName: ref.service == .named ? "key.fill" : "server.rack")
             VStack(alignment: .leading, spacing: 2) {
                 Text(ref.account).lineLimit(1).truncationMode(.middle)
-                Text(usage(ref) ?? L("Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.")).font(t.ui(10.5)).foregroundStyle(.secondary).lineLimit(2)
+                Text(detail(ref)).font(t.ui(10.5)).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer()
             if model.ledger.isBlocked(ref) {
@@ -134,6 +135,13 @@ struct PasswordSettings: View {
             Button(L("Cambiar…")) { edit(ref) }.help(L("Cambiar el nombre o la contraseña"))
             Button(role: .destructive) { delete(ref) } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
         }
+    }
+
+    /// Bajo el nombre: su usuario habitual y dónde se usa.
+    private func detail(_ ref: CredentialRef) -> String {
+        let user = ref.service == .named ? model.settings.credentialUsers.user(of: ref.account) : nil
+        let use = usage(ref) ?? L("Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.")
+        return [user, use].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func usage(_ ref: CredentialRef) -> String? {
@@ -162,7 +170,13 @@ struct PasswordSettings: View {
         Task {
             let detail = [usage(ref), L("Las asignaciones que la usen quedarán sin contraseña guardada."), L("No se puede deshacer.")].compactMap { $0 }.joined(separator: "\n")
             guard await ThemedAlert.confirm(L("¿Borrar «\(ref.account)» del Llavero?"), message: detail, ok: L("Borrar"), destructive: true) else { return }
-            do { try await model.store.deleteInBackground(ref) }
+            do {
+                try await model.store.deleteInBackground(ref)
+                if ref.service == .named {
+                    model.settings.credentialUsers.remove(ref.account)
+                    if model.settings.defaultCredentialName == ref.account { model.settings.defaultCredentialName = "" }
+                }
+            }
             catch { message = error.localizedDescription }
             model.keychainRevision += 1
         }
@@ -181,18 +195,25 @@ struct CredentialEditorSheet: View {
     @Stored private var name = ""
     @Stored private var user = ""
     @Stored private var host = ""
+    /// El habitual de una con nombre, y el que tenía al abrir.
+    @Stored private var usualUser = ""
+    /// Si pide el usuario habitual (no en los botones ni las listas, que no tienen usuario).
+    private let askUser: Bool
+    @Stored private var originalUser = ""
     @Stored private var first = ""
     @Stored private var second = ""
     @Stored private var error = ""
     @Stored private var busy = false
 
     /// `name` y `password`: para guardar en el Llavero lo que estaba escrito a la vista (p. ej. en un botón).
-    init(ref: CredentialRef?, namedOnly: Bool = false, name: String = "", password: String = "",
-         done: @escaping (CredentialRef, String) -> Void = { _, _ in }) {
+    init(ref: CredentialRef?, namedOnly: Bool = false, name: String = "", password: String = "", usualUser: String = "",
+         askUser: Bool = true, done: @escaping (CredentialRef, String) -> Void = { _, _ in }) {
         self.ref = ref; self.namedOnly = namedOnly; self.done = done
         _service = Stored(initialValue: ref?.service ?? .named)
         _name = Stored(initialValue: ref?.service == .named ? ref?.account ?? "" : name)
         _first = Stored(initialValue: password); _second = Stored(initialValue: password)
+        _usualUser = Stored(initialValue: usualUser)
+        self.askUser = askUser
         var user = "", host = ""
         if let ref, ref.service == .device {
             if let at = ref.account.lastIndex(of: "@") {
@@ -203,11 +224,14 @@ struct CredentialEditorSheet: View {
     }
 
     private var destination: CredentialRef {
-        service == .named ? .named(name.trimmingCharacters(in: .whitespacesAndNewlines))
+        // (una nueva sin nombre se llama como su usuario)
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return service == .named ? .named(typed.isEmpty && ref == nil ? usualUser.trimmingCharacters(in: .whitespacesAndNewlines) : typed)
             : .device(user.trimmingCharacters(in: .whitespacesAndNewlines), host.trimmingCharacters(in: .whitespacesAndNewlines))
     }
     private var state: CredentialValidation.FormState {
-        CredentialValidation.formState(original: ref, target: destination, password: first, repeated: second)
+        CredentialValidation.formState(original: ref, target: destination, password: first, repeated: second,
+                                       user: askUser && service == .named ? usualUser : nil, originalUser: originalUser)
     }
 
     var body: some View {
@@ -221,14 +245,19 @@ struct CredentialEditorSheet: View {
                         }
                     }
                     if service == .named {
-                        LabeledContent(L("Nombre")) { TextField("", text: $name, prompt: Text(L("Ponle un nombre que reconozcas, por ejemplo «Red»"))) }
+                        if askUser {
+                            LabeledContent(L("Usuario")) { TextField("", text: $usualUser, prompt: Text(L("tu.usuario"))) }
+                        }
+                        LabeledContent(ref == nil && askUser ? L("Nombre (opcional)") : L("Nombre")) {
+                            TextField("", text: $name, prompt: Text(ref == nil && askUser ? L("Si lo dejas vacío, se usa el usuario") : ""))
+                        }
                     } else {
                         LabeledContent(L("Usuario")) { TextField("", text: $user) }
                         LabeledContent(L("Equipo")) { TextField("", text: $host, prompt: Text("core-01")) }
                     }
                 } header: { Text(ref == nil ? L("Nueva credencial") : L("Editar credencial")) } footer: {
                     Text(service == .named
-                         ? L("Al renombrarla se actualizan sus asignaciones en sesiones, grupos, botones, listas y la predeterminada.")
+                         ? L("El usuario es el habitual: si la eliges en un equipo con otro usuario, vale también para él.")
                          : L("La cuenta propia corresponde a ese usuario y equipo. Para contraseñas distintas según el servicio, usa credenciales con nombre."))
                         .font(.caption)
                 }
@@ -253,23 +282,33 @@ struct CredentialEditorSheet: View {
                     .keyboardShortcut(.defaultAction).disabled(state != .ready)
             }.padding(12)
         }
-        .frame(width: 540, height: 420)
+        .frame(width: 540, height: 460)
         .background(SwiftUI.Color(t.background.opaque))
         .foregroundStyle(SwiftUI.Color(t.text))
         .tint(SwiftUI.Color(t.accent))
         .themedControls()
         .disabled(busy)
         .interactiveDismissDisabled(busy)
+        .onAppear {
+            guard askUser, service == .named, let ref, let stored = model.settings.credentialUsers.user(of: ref.account) else { return }
+            usualUser = stored
+            originalUser = stored
+        }
     }
 
     private func save() {
         let target = destination, password = first.isEmpty ? nil : first
+        let typedUser = usualUser, previousUser = originalUser
         busy = true; error = ""
         first = ""; second = ""
         Task {
             defer { busy = false }
             do {
                 let message = try await model.guardarCredencial(from: ref, to: target, password: password)
+                if askUser, target.service == .named {
+                    model.settings.credentialUsers.saved(user: typedUser, original: previousUser,
+                                                         from: ref?.account, to: target.account)
+                }
                 done(target, message)
                 dismiss()
             } catch { self.error = error.localizedDescription }

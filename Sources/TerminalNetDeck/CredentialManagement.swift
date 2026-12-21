@@ -53,6 +53,10 @@ extension AppModel {
             reloadSessions(); reloadButtons()
             throw error
         }
+        // (antes de la primera espera: la predeterminada nunca se queda un instante sin su usuario)
+        if source.service == .named, target.service == .named {
+            settings.credentialUsers.rename(source.account, to: target.account)
+        }
         if source.service == .named, settings.defaultCredentialName == source.account {
             settings.defaultCredentialName = target.account
         }

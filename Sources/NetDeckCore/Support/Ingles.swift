@@ -2296,6 +2296,27 @@ enum Ingles {
         "Sólo la del mismo usuario que piden. Si escribes tú la de una sesión y entra, te pregunta si la guardas (no la de un ssh que lanzas desde ella). Los códigos de un solo uso, siempre a mano.":
             "Only the one for the exact user asked. If you type a session's password yourself and it works, you are asked whether to save it (not for an ssh you start from inside it). One-time codes are always typed by hand.",
         "Para guardar, rellena el usuario y el equipo.": "To save, fill in the user and the device.",
+        "Guarda aquí cada usuario con su contraseña y elígelo en los equipos que lo usen. Si la contraseña cambia, la cambias sólo aquí.":
+            "Save each username with its password here and pick it on the devices that use it. When the password changes, you change it only here.",
+        "Se pone sola en los equipos que pidan el usuario «%@».":
+            "Typed automatically on devices that ask for the username “%@”.",
+        "Para que se ponga sola, escribe su usuario en «Editar credencial…».":
+            "To have it typed automatically, add its username in “Edit credential…”.",
+        "Nombre (opcional)":
+            "Name (optional)",
+        "Si lo dejas vacío, se usa el usuario":
+            "Leave it empty to use the username",
+        "El usuario es el habitual: si la eliges en un equipo con otro usuario, vale también para él.":
+            "This is the usual username: if you pick this password on a device with another user, it works for that user too.",
+        "Entra con":
+            "Logs in with",
+        "La predeterminada: %@":
+            "The default one: %@",
+        "La escribo yo":
+            "I type it myself",
+        "Sólo se escribe cuando la pide el usuario de este equipo.":
+            "Only typed when this device’s user is the one asked for.",
+        "Para guardar, escribe el usuario.": "To save it, type the username.",
         "Para guardar, ponle un nombre.": "To save, give it a name.",
         "Para guardar, escribe la contraseña.": "To save, type the password.",
         "Para guardar, repite la contraseña en la segunda caja.": "To save, type the password again in the second box.",
@@ -2341,8 +2362,6 @@ enum Ingles {
             "For several devices",
         "Sólo para un equipo":
             "For one device only",
-        "Ponle un nombre que reconozcas, por ejemplo «Red»":
-            "A name you will recognise, for example “Network”",
         "Escríbela otra vez":
             "Type it again",
         "Una sesión es un equipo guardado: con un clic entras en él.":
@@ -2369,8 +2388,6 @@ enum Ingles {
             "More options (you do not need them)",
         "La propia de este equipo":
             "This device's own",
-        "Ninguna: la escribo yo al entrar":
-            "None: I type it when I log in",
         "Ninguna del grupo":
             "Not the group's",
         "CONTRASEÑA DE ESTE EQUIPO":

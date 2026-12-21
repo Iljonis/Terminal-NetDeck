@@ -360,7 +360,7 @@ struct ListSheet: View {
     var body: some View {
         Group { if embedded { manager } else { sheet } }
             .sheet(isPresented: $creatingCredential) {
-                CredentialEditorSheet(ref: nil, namedOnly: true) { ref, result in credential = ref.account; message = result }
+                CredentialEditorSheet(ref: nil, namedOnly: true, askUser: false) { ref, result in credential = ref.account; message = result }
             }
             .onAppear {
                 if embedded { model.settingsLeave = (token, { dirty }, { await confirmLeave() }) }
