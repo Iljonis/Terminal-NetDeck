@@ -10,6 +10,10 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   en una tarjeta encima del terminal. En una pestaña ssh sigue al lado (Ctrl+Mayús+B).
 - **«Enviar a…» de la barra del explorador no veía los servidores abiertos después:** decía «Abre otra pestaña SFTP o
   FTP» aunque ya hubiera otra conectada. Ahora el menú se rehace cada vez que se abre.
+- **«Mover a una ventana nueva» vale también para las pestañas SFTP y FTP:** el explorador se va con ella sin cortar la
+  conexión, y «Devolver pestaña» lo trae de vuelta.
+- **La barra del explorador ya no se corta en la vista dividida:** si no cabe, quita iconos como en el Mac y, en un panel
+  estrecho, deja lo de cada día y pone el resto en «⋯».
 - Explorador SFTP/FTP, como en el Mac: tarjeta del MD5 con «Comparar», «Enviar a…», arrastrar y soltar, «Mover a…» de varios,
   elegir la carpeta al descargar y columnas según el ancho.
 

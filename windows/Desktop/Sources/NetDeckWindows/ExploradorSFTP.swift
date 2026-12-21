@@ -59,6 +59,12 @@ final class ExploradorSFTP: @unchecked Sendable {
     }
     /// «Vista gráfica / Consola» de la pestaña (lo pone la ventana), tras «Panel local», como en el Mac.
     let huecoModo = Border()
+    /// Con la barra mínima no cabe `huecoModo`: «Consola sftp» va en «⋯» (nil: FTP o el lateral, sin consola).
+    var abrirConsola: (() -> Void)?
+    /// Los iconos y las rayas de la barra, en su orden, y lo que mide `huecoModo` (la letra cambia con el tema).
+    private var piezasBarra: [FrameworkElement] = []
+    private var rayasBarra: [FrameworkElement] = []
+    private var anchoModo = 0.0
     private(set) var etiqueta = ""
     private var esFTP = false
     /// Volver a conectar con lo mismo («Reintentar»).
@@ -224,6 +230,7 @@ final class ExploradorSFTP: @unchecked Sendable {
         raiz.sizeChanged.addHandler { [weak self] _, _ in
             guard let self, raiz.actualWidth > 0 else { return }
             ancho = raiz.actualWidth
+            ajustarBarra()
             guard conectado, columnas != columnasPintadas else { return }
             pintarCabecera()
             pintarLista()
@@ -289,13 +296,19 @@ final class ExploradorSFTP: @unchecked Sendable {
         izquierda.orientation = .horizontal
         izquierda.spacing = compacto ? 3 : 6
         // (el orden del Mac; el lateral, como allí, con lo de cada día a la vista y el resto en «⋯»)
-        let orden: [FrameworkElement] = compacto
+        rayasBarra = [PiezasExplorador.separador(), PiezasExplorador.separador()]
+        piezasBarra = compacto
             ? [atras, arriba, inicio, actualizar, subir, descargar, editar, borrar, mas]
             : local
-            ? [atras, adelante, arriba, inicio, actualizar, PiezasExplorador.separador(), nuevaCarpeta, renombrar, borrar, enExplorador]
-            : [panelLocal, huecoModo, PiezasExplorador.separador(), atras, adelante, arriba, inicio, actualizar,
-               PiezasExplorador.separador(), nuevaCarpeta, subir, descargar, enviarA, renombrar, editar, borrar]
-        for b in orden { izquierda.children.append(b) }
+            ? [atras, adelante, arriba, inicio, actualizar, rayasBarra[0], nuevaCarpeta, renombrar, borrar, enExplorador, mas]
+            : [panelLocal, huecoModo, rayasBarra[0], atras, adelante, arriba, inicio, actualizar,
+               rayasBarra[1], nuevaCarpeta, subir, descargar, enviarA, renombrar, editar, borrar, mas]
+        huecoModo.sizeChanged.addHandler { [weak self] _, _ in
+            guard let self, huecoModo.actualWidth > 0, huecoModo.actualWidth != anchoModo else { return }
+            anchoModo = huecoModo.actualWidth
+            ajustarBarra()
+        }
+        for b in piezasBarra { izquierda.children.append(b) }
         let derecha = StackPanel()
         derecha.orientation = .horizontal
         derecha.spacing = 6
@@ -775,10 +788,9 @@ final class ExploradorSFTP: @unchecked Sendable {
         ToolTipService.setToolTip(actualizar, conectado ? L("Actualizar") : L("Reconectar"))
         nuevaCarpeta.isEnabled = libre
         enExplorador.isEnabled = libre
-        panelLocal.visibility = alternarLocal == nil ? .collapsed : .visible
         if let glifoPanelLocal { EstiloMac.actual.marcarIcono(panelLocal, glifo: glifoPanelLocal, activo: localVisible) }
         ToolTipService.setToolTip(panelLocal, localVisible ? L("Ocultar el panel local") : L("Panel local: las carpetas de este equipo al lado"))
-        for b in [subir, descargar, enviarA] { b.visibility = estrecho ? .collapsed : .visible }   // (las flechas del medio)
+        ajustarBarra()
         subir.isEnabled = libre
         descargar.isEnabled = libre && hay
         enviarA.isEnabled = libre && hay
@@ -786,16 +798,56 @@ final class ExploradorSFTP: @unchecked Sendable {
         editar.isEnabled = libre && e.map { $0.kind == .file && ArchivosExplorador.localName($0.name) != nil } == true && renombra
             && !local
         borrar.isEnabled = libre && hay
-        mas.isEnabled = libre
+        mas.isEnabled = libre || abrirConsola != nil           // (la consola, también sin conexión, como en el Mac)
         filtro.isEnabled = conectado
         if let glifoOjo { EstiloMac.actual.marcarIcono(ojo, glifo: glifoOjo, activo: listado.showHidden) }
-        if compacto { mas.flyout = Self.menuAlAbrir { [weak self] menu in self?.rellenarMas(menu) } }
+        mas.flyout = Self.menuAlAbrir { [weak self] menu in self?.rellenarMas(menu) }
     }
 
-    /// «⋯» del lateral: lo que no cabe en la barra (como el Mac).
+    /// Cuánta barra cabe, como el `ViewThatFits` del Mac: entera o sin atrás/adelante ni renombrar. Si tampoco cabe (la
+    /// vista partida), la del lateral, con lo demás en «⋯»: en el Mac se corta por los lados.
+    private enum Barra: CaseIterable { case entera, estrecha, minima }
+
+    private func escondidas(en barra: Barra) -> [FrameworkElement] {
+        var fuera: [FrameworkElement] = estrecho ? [subir, descargar, enviarA] : []        // (las flechas del medio)
+        if alternarLocal == nil { fuera.append(panelLocal) }
+        switch barra {
+        case .entera: fuera.append(mas)
+        case .estrecha: fuera += [mas, atras, adelante, renombrar]
+        case .minima: fuera += [huecoModo, adelante, nuevaCarpeta, enviarA, renombrar] + rayasBarra
+        }
+        return fuera
+    }
+
+    /// Lo que ocupa: márgenes, iconos de 30, rayas de 5 y 6 entre piezas; y el filtro (110 como poco) y el ojo.
+    private func necesita(_ barra: Barra) -> Double {
+        let fuera = escondidas(en: barra)
+        var total = barra == .minima ? 20.0 : 20.0 + 8 + 110 + 6 + 30
+        for pieza in piezasBarra where !fuera.contains(where: { $0 === pieza }) {
+            let raya = rayasBarra.contains { $0 === pieza }
+            total += 6 + (pieza === huecoModo ? anchoModo : raya ? 5 : 30)
+        }
+        return total
+    }
+
+    private func ajustarBarra() {
+        guard !compacto else { return }
+        let barra = (local ? [Barra.entera, .minima] : Barra.allCases).first { necesita($0) <= ancho } ?? .minima
+        let fuera = escondidas(en: barra)
+        for pieza in piezasBarra { pieza.visibility = fuera.contains { $0 === pieza } ? .collapsed : .visible }
+        filtro.visibility = barra == .minima ? .collapsed : .visible
+        ojo.visibility = filtro.visibility
+        filtro.width = min(local || estrecho ? 150 : 200, max(110, 110 + ancho - necesita(barra)))
+        // (sin el campo a la vista, un filtro puesto escondería archivos sin decirlo)
+        if barra == .minima, !filtro.text.isEmpty { filtro.text = "" }
+    }
+
+    /// «⋯» del lateral y de la barra mínima: lo que no cabe en la barra (como el Mac).
     private func rellenarMas(_ menu: MenuFlyout) {
         let item = PiezasExplorador.item
-        menu.items.append(item(L("Nueva carpeta…")) { [weak self] in self?.beginNewFolder() })
+        let nueva = item(L("Nueva carpeta…")) { [weak self] in self?.beginNewFolder() }
+        nueva.isEnabled = nuevaCarpeta.isEnabled
+        menu.items.append(nueva)
         let renombrarItem = item(L("Renombrar…")) { [weak self] in
             if let e = self?.elegida { self?.beginRename(e) }
         }
@@ -804,6 +856,8 @@ final class ExploradorSFTP: @unchecked Sendable {
         menu.items.append(item(listado.showHidden ? L("Esconder los ocultos") : L("Mostrar los ocultos")) { [weak self] in
             self?.alternarOcultos()
         })
+        if let abrirConsola { menu.items.append(item(L("Consola sftp"), abrirConsola)) }
+        guard !local, !estrecho else { return }                 // (con dos paneles se envía desde el menú de la fila)
         menu.items.append(MenuFlyoutSeparator())
         for i in opcionesEnviar({ [weak self] in self?.elegidas ?? [] }) {
             if seleccion.isEmpty { i.isEnabled = false }

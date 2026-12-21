@@ -36,6 +36,7 @@ final class PestanaExplorador {
         barraConsola.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 1)
         explorador.remoto.huecoModo.child = selectorExplorador
         explorador.remoto.huecoModo.verticalAlignment = .center
+        if conConsola { explorador.remoto.abrirConsola = { [weak self] in self?.alElegir(true) } }
         pintar()
     }
 
@@ -172,6 +173,14 @@ extension NetDeckWindows {
             if pestana != nil, !consola { vistas[index].surface.visibility = .collapsed }
         }
         huecosExplorador.colocar(paneles)
+        // (después: una pestaña que se acaba de sacar a su ventana ya ha dejado su panel)
+        for separada in ventanasPestana.values {
+            guard let pestana = separada.session.explorador else { continue }
+            let consola = separada.session.consola
+            pestana.mostrar(consola: consola)
+            separada.vista.surface.visibility = consola ? .visible : .collapsed
+            separada.huecos.colocar([(pestana, consola)])
+        }
     }
 
     /// «Vista gráfica / Consola» de una pestaña SFTP (`AppModel.setConsole` del Mac): la consola arranca la primera vez;
@@ -195,6 +204,9 @@ extension NetDeckWindows {
         if on, let index = terminalesVisibles.firstIndex(where: { $0 === tab }) {
             resize(index)
             focusTerminal()
+        } else if on, let separada = ventanasPestana[ObjectIdentifier(tab)] {
+            resizeDetached(separada)
+            _ = try? separada.vista.surface.focus(.programmatic)
         }
     }
 

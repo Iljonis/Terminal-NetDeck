@@ -272,7 +272,41 @@ $filas = 'SFTP_Fila_sw-acceso-01.cfg'
 Caso 'explorador' 'es' 'mobaxterm-net' 'explorador' -esperar $filas -pasos {
     Comprobar ([bool](Buscar 'SFTP_Modo_Grafica' 3)) "$($script:caso): «Vista grafica / Consola» en la barra del explorador"
 }
-Caso 'explorador-vista' 'es' 'neo-tokyo' 'explorador:vista' -esperar $filas
+# (en media ventana cada panel lleva la barra corta, sin el filtro y con «mas» al final: nada se sale por la derecha)
+Caso 'explorador-vista' 'es' 'neo-tokyo' 'explorador:vista' -esperar $filas -pasos {
+    Comprobar ((Contar 'SFTP_Mas') -eq 2) "$($script:caso): la barra corta en los dos paneles ($(Contar 'SFTP_Mas') con «mas»)"
+    Comprobar ((Contar 'SFTP_Filtro') -eq 0) "$($script:caso): sin medio filtro cortado"
+}
+Caso 'explorador-ventana' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
+    $boton = { param($n) Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $n)) | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 } | Select-Object -First 1 }
+    # (lo que hay en la ventana aparte, y no en la principal)
+    $enSuelta = { param($id)
+        $limite = (Get-Date).AddSeconds(8)
+        do {
+            $v = Ventanas-App | Where-Object { $_.Current.Name -like '*copias-02' } | Select-Object -First 1
+            $e = if ($v) { $v.FindFirst($Todo, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id))) }
+            if ($e -and -not $e.Current.IsOffscreen) { return $e }
+            Start-Sleep -Milliseconds 400
+        } while ((Get-Date) -lt $limite)
+    }
+    # (con el panel local a la vista «Enviar a» esta en el menu de la fila: se abre antes y despues de moverla)
+    Probar-Menu (Buscar $filas) 'ficheros-01 *'
+    [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 500
+    Probar-Menu (& $boton 'copias-02') 'Mover a una ventana nueva'
+    $mover = Elementos-Menu | Where-Object { $_.Current.Name -eq 'Mover a una ventana nueva' } | Select-Object -First 1
+    if ($mover) { $mover.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    $fila = & $enSuelta $filas
+    Comprobar ([bool]$fila) "$($script:caso): la ventana nueva lleva el explorador conectado"
+    Comprobar (-not (& $boton 'copias-02')) "$($script:caso): la pestana ya no esta en la principal"
+    Guardar-Paso "$($script:caso)-suelta"
+    if ($fila) { Probar-Menu $fila 'ficheros-01 *' }
+    [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 500
+    Pulsar 'DevolverPestana'
+    Comprobar ([bool](& $boton 'copias-02')) "$($script:caso): «Devolver pestana» la trae a la principal"
+    Comprobar (!@(Esperar $filas).Count) "$($script:caso): el explorador vuelve con ella"
+}
 Caso 'explorador-md5' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
     Probar-Menu (Buscar $filas) '*MD5*'
     $md5 = Elementos-Menu | Where-Object { $_.Current.Name -like '*MD5*' } | Select-Object -First 1

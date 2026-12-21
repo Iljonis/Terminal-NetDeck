@@ -166,7 +166,7 @@ Por impacto visible:
 6. **Pestañas (A+B).** Mac: mismo ancho (96-200), alto 29, punto de 7 px con 5 estados (`status`, `M/ContentView.swift:1068`), ✕ de 24×24 al pasar el ratón,
    «•» de actividad, 🔑, icono de vista dividida, título cortado por el centro. Windows: ancho según contenido, «●» sólo verde/rojo, ✕ sólo en la activa, sin «•» ni 🔑,
    corte al final. `TabStatus` a Core, ✕ al hover, `TrimmingMode` (`W:3445-3577`).
-7. **Menús contextuales (A datos, B render).** Pestaña: falta separadores entre bloques, «Mover a la ventana…» y «Consola sftp» (hecho el 2026-12-18: «Consola sftp / Vista gráfica» en las pestañas SFTP; «Mover a una ventana nueva» queda apagado en ellas); sobra «Enviar BREAK»; «Cerrar» (Mac) frente a
+7. **Menús contextuales (A datos, B render).** Pestaña: falta separadores entre bloques, «Mover a la ventana…» y «Consola sftp» (hecho el 2026-12-18: «Consola sftp / Vista gráfica» en las pestañas SFTP; «Mover a una ventana nueva» en ellas, el 2026-12-21); sobra «Enviar BREAK»; «Cerrar» (Mac) frente a
    «Cerrar pestaña (Ctrl+Mayús+W)»; «Buscar… (⌘F)» frente a «Buscar en el terminal». Windows usa `MenuFlyout` nativo, sin barra de acento ni iconos. Una lista de
    entradas compartida renderizada con `MenuLista`.
 8. **Menú «+» (B).** Mismo orden y textos, pero: radio de fila sin `t.corner`, sin barra de neón de 2 px ni línea superior en temas con brillo, hover que la plantilla de Button pisa

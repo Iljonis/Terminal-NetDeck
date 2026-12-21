@@ -44,12 +44,13 @@ final class NetDeckWindows: SwiftApplication {
     var terminals: [PestanaTerminal] = []
     private var arrastrePestana: (sesion: PestanaTerminal, x: Double, y: Double, activo: Bool)?
     private var botonIzquierdoAbajo = false
-    private struct VentanaPestana {
+    struct VentanaPestana {
         let window: Window
         let vista: VistaTerminal
         let session: PestanaTerminal
+        let huecos = HuecosExplorador()
     }
-    private var ventanasPestana: [ObjectIdentifier: VentanaPestana] = [:]
+    private(set) var ventanasPestana: [ObjectIdentifier: VentanaPestana] = [:]
     private weak var selected: PestanaTerminal?
     var sessions: SessionManager!
     private let sidebar = StackPanel()
@@ -1005,7 +1006,7 @@ final class NetDeckWindows: SwiftApplication {
         asaSFTP.background = e.transparente
         textoEsperaSFTP.foreground = e.texto
         iconoEsperaSFTP.foreground = e.acento2
-        for tab in terminals { tab.explorador?.aplicarEstilo() }
+        for tab in terminals + ventanasPestana.values.map(\.session) { tab.explorador?.aplicarEstilo() }
         for panel in panelesSFTP.values { panel.explorador.aplicarEstilo() }
         e.separador(ladoBorde, banda: haloLado, orilla: .derecha)
         e.separador(pieBorde, banda: haloPie, orilla: .arriba)
@@ -4252,7 +4253,7 @@ final class NetDeckWindows: SwiftApplication {
                 (L("Reconectar"), candidate.route.transport != .local, { [weak self] in self?.reconectar($0) }),
                 (L("Clonar (otra pestaña igual)"), true, { [weak self] in _ = self?.open($0.route, perfil: $0.perfil) }),
                 (L("Renombrar la pestaña…"), true, { [weak self] in self?.renombrarPestana($0) }),
-                (L("Mover a una ventana nueva"), !candidate.closed && terminals.count > 1 && candidate.explorador == nil,
+                (L("Mover a una ventana nueva"), !candidate.closed && terminals.count > 1,
                  { [weak self] in self?.detach($0) }),
             ]
             if nombresPestana[ObjectIdentifier(candidate)] != nil {
@@ -4587,8 +4588,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func detach(_ tab: PestanaTerminal) {
-        // (la ventana aparte sólo pinta el terminal: el explorador de una pestaña SFTP/FTP se queda aquí; PENDIENTE)
-        guard !tab.closed, tab.explorador == nil, !reservada(tab), grabando?.tab !== tab else { return }
+        guard !tab.closed, !reservada(tab), grabando?.tab !== tab else { return }
         let id = ObjectIdentifier(tab)
         let window = Window()
         let vista = VistaTerminal(id: "PantallaTerminalSeparada")
@@ -4611,15 +4611,16 @@ final class NetDeckWindows: SwiftApplication {
         root.children.append(volver)
         let grid = Grid()
         grid.background = e.fondo
-        let menuRow = RowDefinition()
-        menuRow.height = GridLength(value: 1, gridUnitType: .auto)
-        let bodyRow = RowDefinition()
-        bodyRow.height = GridLength(value: 1, gridUnitType: .star)
-        grid.rowDefinitions.append(menuRow)
-        grid.rowDefinitions.append(bodyRow)
-        Grid.setRow(vista.surface, 1)
+        // (como en un panel: la barra de la consola sftp y, encima del terminal, el explorador de una pestaña SFTP/FTP)
+        for alto in [GridUnitType.auto, .auto, .star] {
+            let fila = RowDefinition()
+            fila.height = GridLength(value: 1, gridUnitType: alto)
+            grid.rowDefinitions.append(fila)
+        }
+        Grid.setRow(vista.surface, 2)
         grid.children.append(root)
         grid.children.append(vista.surface)
+        detached.huecos.anadir(a: grid, fila: 1)
         window.title = "Terminal NetDeck · " + tab.title
         window.content = grid
 
@@ -4668,6 +4669,7 @@ final class NetDeckWindows: SwiftApplication {
         do {
             try window.activate()
             removeFromMain(tab)
+            mostrarExploradores()
             _ = try? vista.surface.focus(.programmatic)
         } catch {
             ventanasPestana[id] = nil
@@ -4678,6 +4680,7 @@ final class NetDeckWindows: SwiftApplication {
     private func returnToMain(_ id: ObjectIdentifier) {
         guard let detached = ventanasPestana.removeValue(forKey: id) else { return }
         terminals.append(detached.session)
+        detached.huecos.colocar([])                             // (el explorador vuelve a la ventana con la pestaña)
         try? detached.window.close()
         try? window?.activate()
         showPanel(nil)
@@ -4708,7 +4711,7 @@ final class NetDeckWindows: SwiftApplication {
                               cursorActive: true, brush: brush)
     }
 
-    private func resizeDetached(_ detached: VentanaPestana) {
+    func resizeDetached(_ detached: VentanaPestana) {
         let vista = detached.vista
         guard vista.surface.actualWidth > 22, vista.surface.actualHeight > 16 else { return }
         detached.session.resize(cols: vista.columnas, rows: vista.filas)
