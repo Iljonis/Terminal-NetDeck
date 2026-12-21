@@ -1,0 +1,6 @@
+# Archivos ignorados que se copian a cada worktree nuevo de Claude Code (sintaxis de .gitignore).
+# El grafo de graphify y sus hooks: así cada sesión lo tiene sin reconstruirlo desde cero.
+graphify-out/
+.claude/settings.json
+.claude/CLAUDE.md
+.claude/skills/graphify/
