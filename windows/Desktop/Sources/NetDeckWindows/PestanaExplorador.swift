@@ -52,6 +52,12 @@ final class PestanaExplorador {
         pintar()
     }
 
+    /// Al sacarla a su ventana o devolverla: menús y globos de ayuda nuevos (`ExploradorDoble.cambiaDeVentana`).
+    func cambiaDeVentana() {
+        explorador.cambiaDeVentana()
+        pintar()
+    }
+
     /// Al cerrar la pestaña (o la app): sin avisar a la ventana, que ya la está quitando.
     func cerrar() {
         explorador.alCambiarEstado = nil

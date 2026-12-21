@@ -4669,6 +4669,7 @@ final class NetDeckWindows: SwiftApplication {
         do {
             try window.activate()
             removeFromMain(tab)
+            tab.explorador?.cambiaDeVentana()
             mostrarExploradores()
             _ = try? vista.surface.focus(.programmatic)
         } catch {
@@ -4681,6 +4682,7 @@ final class NetDeckWindows: SwiftApplication {
         guard let detached = ventanasPestana.removeValue(forKey: id) else { return }
         terminals.append(detached.session)
         detached.huecos.colocar([])                             // (el explorador vuelve a la ventana con la pestaña)
+        detached.session.explorador?.cambiaDeVentana()
         try? detached.window.close()
         try? window?.activate()
         showPanel(nil)

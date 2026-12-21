@@ -46,7 +46,6 @@ final class PanelTransferencias {
         md5.fontSize = 10.5
         md5.minWidth = 0
         md5.verticalAlignment = .center
-        ToolTipService.setToolTip(md5, L("Al acabar cada archivo se vuelve a leer del destino y su MD5 tiene que ser el de lo leído del origen; si no, no se guarda. Con destino remoto tarda más (se lee dos veces)."))
         AutomationProperties.setAutomationId(md5, "SFTP_ComprobarMD5")
         md5.checked.addHandler { [weak self] _, _ in self?.cola.verificar = true }
         md5.unchecked.addHandler { [weak self] _, _ in self?.cola.verificar = false }
@@ -80,6 +79,7 @@ final class PanelTransferencias {
 
     func aplicarEstilo() {
         let e = EstiloMac.actual
+        ToolTipService.setToolTip(md5, L("Al acabar cada archivo se vuelve a leer del destino y su MD5 tiene que ser el de lo leído del origen; si no, no se guarda. Con destino remoto tarda más (se lee dos veces)."))
         view.background = e.barra
         view.borderBrush = e.acento2
         titulo.foreground = e.acento

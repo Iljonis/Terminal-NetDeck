@@ -120,12 +120,22 @@ final class ExploradorDoble: @unchecked Sendable {
         set { remoto.alCambiarEstado = newValue }
     }
 
+    /// Al pasar a otra ventana (la pestaña sale a la suya o vuelve): WinUI ata cada menú y globo de ayuda a la primera
+    /// ventana en que se abre y, abierto en otra, cierra la app. Se hacen de nuevo.
+    func cambiaDeVentana() {
+        remoto.rehacerMenus()
+        local.rehacerMenus()
+        aplicarEstilo()
+        pintarFlechas()
+    }
+
     func aplicarEstilo() {
         let e = EstiloMac.actual
         remoto.aplicarEstilo()
         local.aplicarEstilo()
         flechas.background = e.barra
         pintarAsa()
+        ToolTipService.setToolTip(asa, L("Arrastra para cambiar el ancho de los paneles (doble clic: mitad y mitad)"))
         e.vestirIcono(subir, Glifo.adelante, ayuda: L("Subir lo elegido al servidor"), id: "Doble_Subir")
         e.vestirIcono(bajar, Glifo.atras, ayuda: L("Bajar lo elegido a este equipo"), id: "Doble_Bajar")
         conflicto.aplicarEstilo()
@@ -139,7 +149,6 @@ final class ExploradorDoble: @unchecked Sendable {
         rayaAsa.width = 2
         rayaAsa.horizontalAlignment = .center
         asa.child = rayaAsa
-        ToolTipService.setToolTip(asa, L("Arrastra para cambiar el ancho de los paneles (doble clic: mitad y mitad)"))
         AutomationProperties.setAutomationId(asa, "Doble_Separador")
         asa.pointerEntered.addHandler { [weak self] _, _ in
             self?.conRaton = true

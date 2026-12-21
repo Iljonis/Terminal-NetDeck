@@ -177,7 +177,7 @@ final class ExploradorSFTP: @unchecked Sendable {
         listaVisor.content = list
         listaVisor.verticalScrollBarVisibility = .auto
         listaVisor.horizontalScrollBarVisibility = .disabled
-        listaVisor.contextFlyout = menuCarpeta()
+        rehacerMenus()
         // (soltar en el fondo de la lista: a la carpeta abierta, también desde el Explorador de Windows)
         aceptarSueltas(en: listaVisor, carpeta: { [weak self] in self?.current ?? "/" }, externos: true)
         estadoPanel.spacing = 14
@@ -341,9 +341,6 @@ final class ExploradorSFTP: @unchecked Sendable {
         nuevaCarpeta.click.addHandler { [weak self] _, _ in self?.beginNewFolder() }
         subir.click.addHandler { [weak self] _, _ in self?.pickUploadFile() }
         descargar.click.addHandler { [weak self] _, _ in if let self { download(elegidas) } }
-        enviarA.flyout = Self.menuAlAbrir { [weak self] menu in
-            for i in self?.opcionesEnviar({ [weak self] in self?.elegidas ?? [] }) ?? [] { menu.items.append(i) }
-        }
         renombrar.click.addHandler { [weak self] _, _ in if let e = self?.elegida { self?.beginRename(e) } }
         editar.click.addHandler { [weak self] _, _ in if let e = self?.elegida { self?.beginEdit(e) } }
         borrar.click.addHandler { [weak self] _, _ in if let self { beginDelete(elegidas) } }
@@ -351,6 +348,14 @@ final class ExploradorSFTP: @unchecked Sendable {
         panelLocal.click.addHandler { [weak self] _, _ in self?.alternarLocal?() }
         enExplorador.click.addHandler { [weak self] _, _ in self?.mostrarEnExplorador(self?.elegida) }
         ocultar.click.addHandler { [weak self] _, _ in self?.cerrarLateral() }
+    }
+
+    /// Los menús que no se rehacen al pintar (los de las filas y «⋯» sí): al crearlo y al cambiar de ventana.
+    func rehacerMenus() {
+        listaVisor.contextFlyout = menuCarpeta()
+        enviarA.flyout = Self.menuAlAbrir { [weak self] menu in
+            for i in self?.opcionesEnviar({ [weak self] in self?.elegidas ?? [] }) ?? [] { menu.items.append(i) }
+        }
     }
 
     /// «Ocultar» del lateral: cierra la conexión y el panel.
