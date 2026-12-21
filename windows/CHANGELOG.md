@@ -16,12 +16,19 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 - **Grupos de sesiones:** renombrar, quitar, contraseña del grupo y exportar (JSON o CSV) desde su menú; subir y bajar una
   sesión; «Exportar todas las sesiones» en el menú de ajustes.
 
-- **El ratón llega a vim, tmux y mc** cuando piden su modo de ratón: clic, arrastre y rueda; con Mayús, el terminal selecciona.
+- **El ratón llega a vim, tmux y mc** cuando piden su modo de ratón: clic, arrastre, rueda y movimiento; con Mayús, el terminal
+  selecciona. En vim o less sin modo de ratón, la rueda mueve el cursor.
+- **Portada sin pestañas**, como en el Mac: conexión rápida (también por un salto), reabrir, tus sesiones y los atajos, con su
+  efecto CRT en Ajustes.
+- **La pestaña enseña la llave** cuando piden contraseña, corta el título por el centro y, con contraste alto o filtros de color,
+  dice el estado también con la forma.
 - **El punto de la pestaña** pasa de ámbar (conectando) a verde cuando sale el prompt y a rojo al cerrarse; una pestaña con salida
   nueva lleva un «•», y la de la vista dividida, su icono.
 
 ### Cambiado
 
+- **Al arrancar sale la portada** en vez de una terminal local; se vuelve a lo de antes en Ajustes → «Abrir una terminal local al
+  arrancar».
 - **Los mensajes ya no salen en la barra de estado**, como en el Mac: sólo los importantes (errores, contraseñas, cortes y versiones
   nuevas) salen un momento abajo a la derecha.
 - **Un clic en una sesión de la lista conecta** (antes hacía falta doble clic, aunque el asistente decía lo contrario). El

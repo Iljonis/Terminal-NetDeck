@@ -2,6 +2,7 @@ import Foundation
 import NetDeckCore
 import struct WindowsFoundation.Point
 import struct WindowsFoundation.Rect
+import struct WindowsFoundation.Size
 import WinUI
 
 /// La portada del Mac (`Welcome`), sin pestañas: rótulo, conexión rápida, «Reabrir», sesiones y atajos.
@@ -24,6 +25,11 @@ final class Portada {
     private var icono: ((SessionProfile) -> (String, SolidColorBrush))?
     private var salto = ""
     private var columnas = 4
+    // (fijas: el envoltorio Swift de un control creado al pintar se libera enseguida y un manejador que lo guarde
+    // como `weak` ya no lo encuentra; así se quedaba sin pintar la rejilla)
+    private let capaCRT = Grid()
+    private let atajosZona = StackPanel()
+    private var crt = false
 
     init() {
         view.visibility = .collapsed
@@ -43,11 +49,14 @@ final class Portada {
             args.handled = true
             conectar()
         }
+        capaCRT.isHitTestVisible = false
         view.sizeChanged.addHandler { [weak self] _, args in
             guard let self, let args else { return }
+            let ancho = Double(args.newSize.width)
+            pintarCRT(ancho, Double(args.newSize.height))
+            pintarAtajos(ancho)
             // (fichas de 200 como mínimo, con 12 de separación, en 900 como mucho)
-            let ancho = min(Double(args.newSize.width), 900) - 60
-            let caben = max(1, Int((ancho + 12) / 212))
+            let caben = max(1, Int((min(ancho, 900) - 60 + 12) / 212))
             if caben != columnas { columnas = caben; pintarSesiones() }
         }
     }
@@ -78,7 +87,9 @@ final class Portada {
         }
         luz.background = degradado
         view.children.append(luz)
-        if crt, neon { view.children.append(fondoCRT()) }
+        self.crt = crt && neon
+        view.children.append(capaCRT)
+        pintarCRT(view.actualWidth, view.actualHeight)
 
         columna.spacing = 28
         columna.maxWidth = 900
@@ -104,7 +115,8 @@ final class Portada {
         }
         sesionesZona.spacing = 10
         columna.children.append(sesionesZona)
-        columna.children.append(atajos())
+        columna.children.append(atajosZona)
+        pintarAtajos(view.actualWidth)
         rejilla.content = columna
         view.children.append(rejilla)
         pintarSesiones()
@@ -266,12 +278,14 @@ final class Portada {
         return b
     }
 
-    private func atajos() -> StackPanel {
+    /// En una fila, como en el Mac; con las teclas de Windows no siempre caben y siguen en la de debajo.
+    private func pintarAtajos(_ total: Double) {
+        atajosZona.children.clear()
+        atajosZona.spacing = 8
         let e = estilo
-        let fila = StackPanel()
-        fila.orientation = .horizontal
-        fila.spacing = 8
-        fila.horizontalAlignment = .center
+        let disponible = min(total > 0 ? total : 900, 900) - 60
+        var fila = StackPanel()
+        var ocupado = 0.0
         for (tecla, que) in [(L("Ctrl+Mayús+K"), L("Conectar")), (L("Ctrl+Mayús+T"), L("Terminal local")),
                              (L("Ctrl+Mayús+L"), L("Listas")), (L("Ctrl+Mayús+V"), L("Pegado seguro")),
                              (L("Ctrl+Mayús+M"), L("MultiExec")), (L("Esc"), L("Cancelar")), ("Ctrl+,", L("Ajustes"))] {
@@ -286,9 +300,20 @@ final class Portada {
             marco.cornerRadius = EstiloMac.radio(5)
             marco.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
             marco.borderBrush = e.panel
+            try? marco.measure(Size(width: 10000, height: 100))
+            let ancho = Double(marco.desiredSize.width)
+            if ocupado == 0 || ocupado + 8 + ancho > disponible {
+                fila = StackPanel()
+                fila.orientation = .horizontal
+                fila.spacing = 8
+                fila.horizontalAlignment = .center
+                atajosZona.children.append(fila)
+                ocupado = ancho
+            } else {
+                ocupado += 8 + ancho
+            }
             fila.children.append(marco)
         }
-        return fila
     }
 
     /// El rótulo de píxeles (`Banner.grid`, 5×5), con el leve desfase cromático del Mac.
@@ -316,30 +341,24 @@ final class Portada {
     }
 
     /// La rejilla en perspectiva y las líneas de barrido (`GridBackground` del Mac).
-    private func fondoCRT() -> Grid {
-        let capa = Grid()
-        capa.isHitTestVisible = false
-        capa.sizeChanged.addHandler { [weak self, weak capa] _, args in
-            guard let self, let capa, let args else { return }
-            let ancho = Double(args.newSize.width), alto = Double(args.newSize.height)
-            let horizonte = alto * 0.55
-            capa.children.clear()
-            for i in 0..<14 {
-                let y = horizonte + pow(Double(i) / 13, 1.8) * (alto - horizonte)
-                capa.children.append(linea((0, y), (ancho, y), alfa: 0.05 + 0.10 * Double(i) / 13))
-            }
-            for i in -12...12 {
-                capa.children.append(linea((ancho / 2 + Double(i) * 18, horizonte), (ancho / 2 + Double(i) * ancho / 10, alto), alfa: 0.10))
-            }
-            let barrido = GeometryGroup()
-            barrido.fillRule = .nonzero
-            for y in stride(from: 0.0, to: alto, by: 3) { barrido.children.append(rect(0, y, ancho, 1)) }
-            let dibujo = WinUI.Path()
-            dibujo.data = barrido
-            dibujo.fill = EstiloMac.pincel(RGB.black, alfa: 0.18)
-            capa.children.append(dibujo)
+    private func pintarCRT(_ ancho: Double, _ alto: Double) {
+        capaCRT.children.clear()
+        guard crt, ancho > 0, alto > 0 else { return }
+        let horizonte = alto * 0.55
+        for i in 0..<14 {
+            let y = horizonte + pow(Double(i) / 13, 1.8) * (alto - horizonte)
+            capaCRT.children.append(linea((0, y), (ancho, y), alfa: 0.05 + 0.10 * Double(i) / 13))
         }
-        return capa
+        for i in -12...12 {
+            capaCRT.children.append(linea((ancho / 2 + Double(i) * 18, horizonte), (ancho / 2 + Double(i) * ancho / 10, alto), alfa: 0.10))
+        }
+        let barrido = GeometryGroup()
+        barrido.fillRule = .nonzero
+        for y in stride(from: 0.0, to: alto, by: 3) { barrido.children.append(rect(0, y, ancho, 1)) }
+        let dibujo = WinUI.Path()
+        dibujo.data = barrido
+        dibujo.fill = EstiloMac.pincel(RGB.black, alfa: 0.18)
+        capaCRT.children.append(dibujo)
     }
 
     private func linea(_ desde: (Double, Double), _ hasta: (Double, Double), alfa: Double) -> WinUI.Path {
