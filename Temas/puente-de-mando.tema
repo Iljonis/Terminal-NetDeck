@@ -20,5 +20,7 @@ mal           = #ff6666                  # down, errores, alarmas
 especial      = #cc99cc                  # dBm, MAC, rosa/morado
 apagado       = #997766                  # fechas, descripciones, @ del prompt
 menu          = LCARS 47                 # texto del botón de menú (arriba a la derecha)
+# (acento y especial son el mismo lila: sin esto no se distinguen las interfaces físicas de las lógicas)
+resaltado     = magenta #99ccff
 reloj         = %H:%M                    # formato del reloj (%H:%M = hora:minutos)
 ansi          = #000000, #ff6666, #66cc99, #ffcc66, #9999ff, #cc99cc, #99ccff, #ffcc99, #997766, #ff8c8c, #8cd9b2, #ffd98c, #b2b2ff, #d9b2d9, #b2d9ff, #ffe6cc

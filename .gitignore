@@ -24,3 +24,4 @@ windows/resultados/*.log
 
 # Recurso con el icono del .exe: lo genera windows/scripts/desktop.ps1 desde NetDeck.rc
 windows/Desktop/NetDeck.res
+graphify-out/

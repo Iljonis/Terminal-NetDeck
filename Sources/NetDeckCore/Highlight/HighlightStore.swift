@@ -274,6 +274,16 @@ extension HighlightStyle {
         return twice ? "\(c.nombre) f.\(value)" : c.nombre
     }
 
+    /// Qué reglas usan el color `name`, sin lo que va entre paréntesis ni repetir («Interfaces, Prompt Juniper»):
+    /// primero las que colorean todo el acierto; después, las que sólo un trozo (los prompts).
+    public static func uses(of name: String, in rules: [HighlightRule]) -> String {
+        func has(_ s: HighlightStyle) -> Bool { s.foreground == name || s.background == name }
+        let whole = rules.filter { $0.styles[0].map(has) ?? false }
+        let part = rules.filter { r in r.styles.contains { $0.key != 0 && has($0.value) } }
+        var seen = Set<String>()
+        return (whole + part).map { $0.description.components(separatedBy: " (")[0] }.filter { seen.insert($0).inserted }.joined(separator: ", ")
+    }
+
     /// «rosa, f.cyan» o «#ff0000» (para la ayuda y el lector de pantalla).
     public static func fullName(_ value: String, palette: [String: RGB]) -> String {
         palette[value].map { "\($0.nombre), f.\(value)" } ?? value

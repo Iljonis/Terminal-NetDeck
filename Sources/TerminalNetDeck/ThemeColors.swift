@@ -82,7 +82,7 @@ struct ThemeColorsEditor: View {
         let warnings = ThemeOverrides.warningsByKey(th)
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 12) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12, alignment: .leading)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12, alignment: .topLeading)],
                           alignment: .leading, spacing: 8) {
                     ForEach(ThemeOverrides.colorKeys, id: \.self) { k in
                         // (el fondo avisa con el texto: es la misma pareja)
@@ -90,8 +90,10 @@ struct ThemeColorsEditor: View {
                             warning: warnings[k])
                     }
                 }
+                note(ThemeOverrides.usesNote)
                 if model.themes.customized.isTranslucent { opacity(mine) }
                 Text(L("Colores ANSI del terminal")).font(t.ui(11.5, .bold)).foregroundStyle(SwiftUI.Color(t.accent2))
+                note(ThemeOverrides.ansiNote)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 40), spacing: 8), count: 8), spacing: 8) {
                     ForEach(0..<16, id: \.self) { i in ansiCell(i, th.ansi[i], custom: mine["ansi\(i)"] != nil, warning: warnings["ansi\(i)"]) }
                 }
@@ -121,12 +123,18 @@ struct ThemeColorsEditor: View {
         .font(t.ui(12))
     }
 
-    /// Selector, nombre, el nombre real del color, el aviso de contraste y «Restablecer».
+    private func note(_ text: String) -> some View {
+        Text(text).font(t.ui(11)).foregroundStyle(SwiftUI.Color(t.dim)).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Selector, nombre, qué pinta, el nombre real del color, el aviso de contraste y «Restablecer».
     private func row(_ k: String, title: String, color c: RGB, custom: Bool, warning: ThemeOverrides.ContrastWarning?) -> some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 6) {
             picker(k, c, help: L("Elegir el color de «\(title)»"))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(t.ui(12, custom ? .bold : .regular))
+                Text(ThemeOverrides.uses[k] ?? "").font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(c.nombre).font(.caption).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
@@ -137,7 +145,8 @@ struct ThemeColorsEditor: View {
 
     private func ansiCell(_ i: Int, _ c: RGB, custom: Bool, warning: ThemeOverrides.ContrastWarning?) -> some View {
         VStack(spacing: 2) {
-            picker("ansi\(i)", c, help: L("ANSI \(String(i)): \(c.nombre)"))
+            picker("ansi\(i)", c, help: L("ANSI \(String(i)) (\(ThemeOverrides.ansiName(i))): \(c.nombre)"))
+            Text(ThemeOverrides.ansiName(i % 8)).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             HStack(spacing: 2) {
                 Text(verbatim: "\(i)").font(.caption.monospaced().weight(custom ? .bold : .regular)).foregroundStyle(.secondary)
                 if let warning { warningIcon(warning) }

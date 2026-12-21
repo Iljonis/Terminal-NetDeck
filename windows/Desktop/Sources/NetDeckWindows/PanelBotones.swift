@@ -31,6 +31,8 @@ final class PanelBotones {
     var onExportar: (() -> URL?)?
     /// Abrir el Llavero: con un nombre, para guardar una contraseña nueva con él; sin él, para gestionarlas.
     var onLlavero: ((String?) -> Void)?
+    /// El selector de color (con el actual); al elegir, el nuevo (nil = cancelado) y se vuelve a este panel.
+    var onElegirColor: ((RGB, @escaping (RGB?) -> Void) -> Void)?
 
     private var file = ButtonFile()
     private var guardado = ButtonFile()
@@ -572,6 +574,7 @@ final class PanelBotones {
         if let k = b.hotkey, file.buttons.filter({ $0.hotkey == k }).count > 1 {
             formulario.children.append(nota(L("La tecla \(k) la usa otro botón"), color: e.aviso))
         }
+        campoColor(b, estilo: e)
         formulario.children.append(nota(ayuda(b.mode), color: e.apagado))
 
         let probar = Button()
@@ -583,6 +586,46 @@ final class PanelBotones {
             self.onUse?(self.file.buttons[j])
         }
         formulario.children.append(probar)
+    }
+
+    /// Su color en la barra (`colorRow` del Mac): la muestra abre el selector; «Usar el del modo» quita el propio.
+    // no verificado en Windows
+    private func campoColor(_ b: CommandButton, estilo e: EstiloMac) {
+        let id = b.id
+        let c = b.tint(in: e.tema)
+        let muestra = Button()
+        muestra.background = EstiloMac.pincel(c)
+        muestra.width = 30
+        muestra.height = 22
+        ToolTipService.setToolTip(muestra, L("Color del botón"))
+        AutomationProperties.setName(muestra, L("Color del botón"))
+        AutomationProperties.setAutomationId(muestra, "Botones_Color")
+        muestra.click.addHandler { [weak self] _, _ in
+            self?.onElegirColor?(c) { nuevo in
+                guard let nuevo else { return }
+                self?.editar(id, repintarLista: true, repintarFormulario: true) { $0.color = nuevo.opaque }
+            }
+        }
+        var partes: [FrameworkElement] = [
+            EstiloMac.letra(L("Color"), tamano: 12, color: e.texto), muestra,
+            EstiloMac.letra(b.color == nil ? L("\(c.nombre) (el del modo)") : c.nombre, tamano: 11, color: e.apagado),
+        ]
+        if b.color != nil {
+            let quitar = Button()
+            quitar.content = L("Usar el del modo")
+            quitar.click.addHandler { [weak self] _, _ in
+                self?.editar(id, repintarLista: true, repintarFormulario: true) { $0.color = nil }
+            }
+            partes.append(quitar)
+        }
+        let fila = StackPanel()
+        fila.orientation = .horizontal
+        fila.spacing = 8
+        for p in partes {
+            p.verticalAlignment = .center
+            fila.children.append(p)
+        }
+        formulario.children.append(fila)
     }
 
     /// Lo que hace el botón: texto para órdenes y textos; para contraseña, login y sesión se elige de una lista (las
@@ -796,7 +839,8 @@ final class PanelBotones {
         var b = file.buttons[i]
         cambio(&b)
         guard b.name != file.buttons[i].name || b.command != file.buttons[i].command || b.mode != file.buttons[i].mode
-              || b.hotkey != file.buttons[i].hotkey || b.group != file.buttons[i].group else { return }
+              || b.hotkey != file.buttons[i].hotkey || b.group != file.buttons[i].group || b.color != file.buttons[i].color
+        else { return }
         file.buttons[i] = b
         if repintarLista { pintarLista() }
         if repintarFormulario { pintarFormulario() }

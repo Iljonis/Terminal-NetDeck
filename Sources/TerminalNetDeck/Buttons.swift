@@ -74,7 +74,8 @@ struct CommandChip: View {
     @Stored private var hover = false
 
     var body: some View {
-        let c = SwiftUI.Color(color(button.mode))
+        let tint = button.tint(in: t)
+        let c = SwiftUI.Color(tint)
         Button { model.runButton(button) } label: {
             HStack(spacing: 5) {
                 Text(button.name).font(t.ui(11, .semibold)).lineLimit(1)
@@ -84,7 +85,7 @@ struct CommandChip: View {
                         .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(c.opacity(0.5)))
                 }
             }
-            .foregroundStyle(hover ? SwiftUI.Color(color(button.mode).readable) : c)
+            .foregroundStyle(hover ? SwiftUI.Color(tint.readable) : c)
             .padding(.horizontal, 9)
             .frame(height: 22)
             .background(RoundedRectangle(cornerRadius: t.neon ? 3 : 6).fill(hover ? c : SwiftUI.Color(t.panel).opacity(0.55)))
@@ -126,16 +127,6 @@ struct CommandChip: View {
             guard let p = CommandButton.loginParts(button.command) else { return "••••" }
             return "\(p.user) / \(named(p.credential))"
         default: return button.command
-        }
-    }
-
-    private func color(_ m: CommandButton.Mode) -> RGB {
-        switch m {
-        case .run: t.accent2
-        case .type: t.accent
-        case .pass, .clave: t.bad
-        case .login: t.special
-        case .session: t.good
         }
     }
 }
@@ -391,6 +382,7 @@ struct ButtonEditor: View {
             if let k = file.buttons[i].hotkey, file.buttons.filter({ $0.hotkey == k }).count > 1 {
                 Text(L("La tecla \(k) la usa otro botón")).font(.caption).foregroundStyle(.orange)
             }
+            colorRow(i)
             Text(help(file.buttons[i].mode)).font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
@@ -403,6 +395,30 @@ struct ButtonEditor: View {
 
     /// Lo que hace el botón: texto libre para órdenes y textos; para contraseña, login y sesión se elige de una lista
     /// (las contraseñas con nombre del Llavero, tus sesiones), sin tener que acordarse del nombre exacto.
+    /// Su color en la barra: el selector, el nombre del que lleva y «Usar el del modo» si tiene uno propio.
+    private func colorRow(_ i: Int) -> some View {
+        let b = file.buttons[i]
+        let c = b.tint(in: t)
+        return LabeledContent(L("Color")) {
+            HStack(spacing: 8) {
+                ColorPicker(L("Color del botón"), selection: Binding(
+                    get: { SwiftUI.Color(c) },
+                    set: { new in
+                        guard let s = NSColor(new).usingColorSpace(.sRGB) else { return }
+                        // (un color de P3 da componentes fuera de 0…1: «#rrggbb» no los cabe)
+                        func v(_ x: CGFloat) -> Double { (Double(min(max(x, 0), 1)) * 255).rounded() }
+                        file.buttons[i].color = RGB(v(s.redComponent), v(s.greenComponent), v(s.blueComponent))
+                    }), supportsOpacity: false)
+                    .labelsHidden()
+                    .accessibilityLabel(L("Color del botón"))
+                Text(b.color == nil ? L("\(c.nombre) (el del modo)") : c.nombre).font(.caption).foregroundStyle(.secondary)
+                if b.color != nil {
+                    Button(L("Usar el del modo")) { file.buttons[i].color = nil }
+                }
+            }
+        }
+    }
+
     @ViewBuilder private func commandField(_ i: Int) -> some View {
         let b = $file.buttons[i]
         switch file.buttons[i].mode {
