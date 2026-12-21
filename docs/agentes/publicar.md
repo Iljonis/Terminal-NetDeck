@@ -9,7 +9,7 @@ seguimiento de la Release y qué hacer si falla.
 
 1. Sube `VERSION` en `install.sh`, «Versión actual» en `README.md` y «Current version» en `README.en.md`. Los README
    sólo llevan las novedades de la versión actual («Novedades de X.Y.Z» / «New in X.Y.Z», que sustituyen a las de la
-   anterior); el historial va en `CHANGELOG.md` (en inglés, Keep a Changelog): pasa lo de `[Unreleased]` a una sección
+   anterior); el detalle de cada función va en `docs/guia.md` y `docs/guide.en.md`, y el historial, en `CHANGELOG.md` (en inglés, Keep a Changelog): pasa lo de `[Unreleased]` a una sección
    `[X.Y.Z] - fecha` y añade su enlace de comparación al final. Después:
    `./test.sh`, `tools/seguridad_cron.sh` y una pasada de `ecc:security-reviewer` y `ecc:opensource-sanitizer`.
    Windows lleva dentro el cliente OpenSSH y el runtime (`windows/installer/dependencias.json`), que Windows Update no
