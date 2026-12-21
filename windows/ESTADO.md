@@ -2,6 +2,15 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-21 · Lo que faltaba de la ventana principal (rama `windows/paridad-ventana`, `10993b9`)
+- **Hecho:** portada sin pestañas (con rejilla CRT y su ajuste), llave de «pide contraseña», título cortado por el centro,
+  formas con contraste alto o filtros de color, ratón sin botón y rueda como flechas en vim/less. «Terminal local al
+  arrancar» viene apagada, como en el Mac. Demo de Windows: 54 bien, 0 con fallos (run 50823781600); demo de macOS en verde
+  en `e0c82fe` (run 50788039978); `./test.sh` en verde (872).
+- **Sin ver en pantalla:** la llave, las formas, el ratón en vim/mc, la rueda en less y «Reabrir» en la portada.
+- **Sin hacer:** el panel flotante del aviso de contraseña (Windows lo ofrece en la barra de estado) y el halo y el chaflán
+  de la portada en neón.
+
 ## 2026-12-20 · Paridad de la ventana principal, verificada en CI (rama `windows/paridad-ventana`, `9cb72c9`)
 - **Hecho:** menú contextual del terminal, aviso al cerrar, reabrir pestañas y posición, grupos y exportar, un clic conecta,
   ajustes de la portable en `datos`, mensajes como aviso pasajero, estado de las pestañas y ratón a vim/tmux/mc. Demo de
