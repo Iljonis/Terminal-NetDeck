@@ -46,6 +46,30 @@ import Testing
         for w in ["Disconnected", "down", "error"] { #expect(color(of: w) == "red", "\(w)") }
     }
 
+    /// Físicas en amarillo y lógicas en magenta, el nombre entero (también con su unidad); y las dos se distinguen.
+    @Test func interfacesFisicasYLogicas() throws {
+        let h = try make()
+        func colors(_ name: String) -> [String?] {
+            let line = "x \(name) y"
+            return h.styledRuns(line).map { String(line[$0.range]) == name ? $0.style.foreground : "trozo" }
+        }
+        for n in ["xe-0/0/0", "xe-0/0/0.100", "et-0/0/1", "ge-0/0/1", "GigabitEthernet0/1", "TenGigE0/0/0/1", "100GE1/0/1",
+                  "Ethernet1/1", "eth0", "ens192", "mgmt0", "fxp0", "Gi1/0/1", "esat-1/1/1", "1/1/c1/1"] {
+            #expect(colors(n) == ["yellow"], "\(n)")
+        }
+        for n in ["ae0", "ae0.100", "lo0", "lo0.0", "Loopback0", "Port-channel10", "Po10", "Bundle-Ether100.20", "BE1",
+                  "Eth-Trunk1", "Bridge-Aggregation1", "irb.100", "BVI1", "BDI10", "Tunnel1", "st0.1", "gr-0/0/0", "nve1",
+                  "reth0", "Vlanif100", "Vlan100", "lag-10", "bond0", "br-lan", "docker0", "veth12ab", "vmbr0", "wg0", "tun0"] {
+            #expect(colors(n) == ["magenta"], "\(n)")
+        }
+        let catalog = Self.rulesFile.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Temas")
+        for t in ThemeLibrary(appDirectory: catalog, importDirectory: catalog, netdeckDirectory: nil).all().map(\.theme) {
+            let p = t.highlightPalette, a = p["yellow"]!, b = p["magenta"]!
+            let d = (pow(a.r - b.r, 2) + pow(a.g - b.g, 2) + pow(a.b - b.b, 2)).squareRoot()
+            #expect(d >= 40, "\(t.id): \(a) \(b) \(Int(d))")
+        }
+    }
+
     /// «resaltado =» sólo acepta nombres del resaltado y #hex válidos; sin él, todo sale de los colores del tema.
     @Test func coloresDelResaltadoEnElTema() throws {
         #expect(Theme.highlightColors("green #00ff00, nada #112233, red rojo, blue  #0000ff") ==
@@ -227,7 +251,7 @@ import Testing
         let ctx = "[ex:/configure service vprn \"100\"]"
         #expect(color("ex:", in: ctx) == "magenta")
         #expect(color("/configure service vprn \"100\"", in: ctx) == "blue")
-        for port in ["1/1/1", "1/1/c1/1", "1/2/c2", "esat-1/1/3", "lag-10"] {
+        for port in ["1/1/1", "1/1/c1/1", "1/2/c2", "esat-1/1/3"] {
             #expect(color(port, in: "Port \(port) is up") == "yellow", "\(port)")
         }
         #expect(color("2026/10/17", in: "5 2026/10/17 10:12:01.33 CEST MINOR: PORT #2004") == "dim")   // fecha, no puerto
@@ -395,12 +419,14 @@ import Testing
         #expect(color("error", in: "  error: configuration check-out failed", h) == "red")
     }
 
-    /// Nombres de interfaz que no salían (Cisco, NX-OS, Junos, Huawei): todos en amarillo y enteros.
+    /// Nombres de interfaz que no salían (Cisco, NX-OS, Junos, Huawei): enteros; las físicas en amarillo y las lógicas en magenta.
     @Test func interfacesQueFaltaban() throws {
         let h = try make()
-        for name in ["BDI100", "BVI1", "BE1", "nve1", "irb", "irb.100", "Twe1/0/1", "400GE1/0/1", "MEth0/0/1", "mgmt0",
-                     "Management1", "Tunnel0", "reth0", "FastEthernet0/1", "Vl10", "Ethernet1/1.100"] {
+        for name in ["Twe1/0/1", "400GE1/0/1", "MEth0/0/1", "mgmt0", "Management1", "FastEthernet0/1", "Ethernet1/1.100"] {
             #expect(color(name, in: "interface \(name) is up", h) == "yellow", "\(name)")
+        }
+        for name in ["BDI100", "BVI1", "BE1", "nve1", "irb", "irb.100", "Tunnel0", "reth0", "Vl10"] {
+            #expect(color(name, in: "interface \(name) is up", h) == "magenta", "\(name)")
         }
     }
 
@@ -409,11 +435,13 @@ import Testing
     @Test func interfacesRapidaEnLineasLargas() throws {
         let c = try HighlightConfig(contentsOf: Self.rulesFile)
         let rule = try #require(c.rules.first { $0.description == "Interfaces" })
+        let logical = try #require(c.rules.first { $0.description.hasPrefix("Interfaces lógicas") })
         let line = String(String(repeating: "x1 te f h ", count: 400).prefix(4000))
         var best = Double.infinity
         for _ in 0..<10 {
             let t0 = Date()
             _ = rule.regex.allMatches(line)
+            _ = logical.regex.allMatches(line)
             best = min(best, Date().timeIntervalSince(t0))
         }
         #expect(best < 0.005, "\(best * 1000) ms")

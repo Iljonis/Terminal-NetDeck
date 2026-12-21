@@ -28,7 +28,7 @@ Current version: **[v1.2.3](https://github.com/Iljonis/Terminal-NetDeck/releases
 ![Terminal NetDeck with the Liquid Glass theme: an SSH client for macOS with router and switch sessions in folders, a hop through the bastion and Cisco router output highlighted in colour](docs/capturas/portada-liquid-glass-en.png)
 
 [What's new](#new-in-122) · [Features](#features-for-network-engineers) · [Windows](#windows) ·
-[Themes](#-85-themes-screen-filters-and-your-own-colours) ·
+[Themes](#-86-themes-screen-filters-and-your-own-colours) ·
 [Comparison](#comparison-with-securecrt-mobaxterm-iterm2-and-royal-tsx) ·
 [Install](#installation--first-run-on-macos-15-sequoia) · [Getting started](#getting-started) · [FAQ](#faq) ·
 [Roadmap](#roadmap) · [Contributing](#contributing)
@@ -295,7 +295,7 @@ name, the app keeps that entry and tells you. External files are not rewritten; 
 
 ![Terminal NetDeck terminal settings in English: configurable scrollback and rectangular selection](docs/capturas/ajustes-en.png)
 
-### 🎨 85 themes, screen filters and your own colours
+### 🎨 86 themes, screen filters and your own colours
 
 From a 3 a.m. NOC shift to a presentation on a projector. Each one has its ANSI palette and font, can **follow the
 Mac's light or dark mode**, and **every theme passes a WCAG contrast test** (text ≥ 4.5:1). There's also the
@@ -309,14 +309,14 @@ original, **NetDeck Cyberpunk**, always there as a fallback.
   a contrast warning; reset them, save them as a new theme or export them to a `.tema` file to share it.
 - **Fonts:** sizes from 8 to 36 shown at their real size, ⌘+ / ⌘- / ⌘0, line spacing, smoothing and a warning when the
   theme's font is missing.
-- Rather start from scratch? Copy a `.tema` file from `Temas/`, change the colours and import it.
+- Rather start from scratch? Copy a `.tema` file from `Temas/`, change the colours and import it. NyaTerm themes (`.json`) can be imported too.
 
 <p align="center">
   <img src="docs/capturas/neon-glass.png" width="49%" alt="Neon Glass theme «Neón Tokio» in Terminal NetDeck: macOS 26 glass tinted in the theme's colour with a neon glow over highlighted router output">
   <img src="docs/capturas/filtro-crt.png" width="49%" alt="CRT screen filter on Terminal NetDeck's Terminal 3270 theme, applied to highlighted router output">
 </p>
 
-![Terminal NetDeck Settings → Themes: gallery of 85 macOS terminal themes with live preview](docs/capturas/temas.png)
+![Terminal NetDeck Settings → Themes: gallery of 86 macOS terminal themes with live preview](docs/capturas/temas.png)
 
 ![Your own colours in Terminal NetDeck: a theme's colour editor with live preview, contrast warning and the reset, save as new theme and export .tema buttons](docs/capturas/colores.png)
 
@@ -332,7 +332,7 @@ original, **NetDeck Cyberpunk**, always there as a fallback.
 | **Retro video games** | Portátil verde, Laboratorio, Arcade |
 
 <details>
-<summary><b>See the full catalogue: all 85 themes (✦ new families in 1.0.0)</b></summary>
+<summary><b>See the full catalogue: all 86 themes (✦ new families in 1.0.0)</b></summary>
 
 | Group | Theme | What it looks like |
 |---|---|---|
@@ -374,6 +374,7 @@ original, **NetDeck Cyberpunk**, always there as a fallback.
 |  | **Fiordo** | Arctic slate grey with frost blues (inspired by Nord): calm for long shifts. |
 |  | **Café con leche** | Light and creamy (inspired by Catppuccin Latte): daytime partner of Moca. |
 |  | **Gran ola** | Indigo ink, aged paper and Japanese woodblock blues (inspired by Kanagawa). |
+|  | **4Cayetanus** | “Para ivan con todo el cariño”: warm black with GitHub’s blues (from a NyaTerm theme). |
 |  | **Taiga** | Muted forest green with sage, sand and moss (inspired by Everforest). |
 | **Practical** | **Accesible** | For colour blindness: good in blue, bad in orange. |
 |  | **Alto contraste** | Pure white on black and colours at full strength. |

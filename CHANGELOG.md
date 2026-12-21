@@ -10,6 +10,19 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- NyaTerm themes (`.json`) can be imported from Settings → Themes, on macOS and Windows.
+- New theme «4Cayetanus» (Subdued): warm black with GitHub’s blues.
+- Command buttons can have their own color (Settings → Buttons → Color), saved in `botones.txt` as `[#rrggbb]`.
+- Highlighting tells logical interfaces (aggregates, loopbacks, tunnels, IRB/SVI, bridges) from physical ones by
+  color. If you use your own rules, add it with “Add the new built-in ones”.
+
+### Changed
+
+- The color editors say what each color is for: what it paints in the app, the standard name of each ANSI color and
+  which highlighting rules use each slot.
+
 ## [1.2.3] - 2026-12-17
 
 ### Changed

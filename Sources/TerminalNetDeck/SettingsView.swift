@@ -194,7 +194,8 @@ struct ThemeSettings: View {
                 }
                 Spacer()
                 Button(L("Personalizar colores…")) { colorsOpen = true }
-                Button(L("Importar .tema…"), action: importFile)
+                Button(L("Importar tema…"), action: importFile)
+                    .help(L("Un .tema de NetDeck o un .json de NyaTerm"))
             }
             .font(t.ui(12))
             .padding(.horizontal, 14)
@@ -239,7 +240,7 @@ struct ThemeSettings: View {
 
     private func importFile() {
         let p = NSOpenPanel()
-        p.allowedContentTypes = [UTType(filenameExtension: "tema") ?? .plainText]
+        p.allowedContentTypes = [UTType(filenameExtension: "tema") ?? .plainText, .json]
         p.allowsMultipleSelection = true
         guard p.runModal() == .OK else { return }
         message = p.urls.map { model.themes.importTheme(file: $0) }.joined(separator: " · ")
@@ -424,13 +425,15 @@ struct HighlightColorsSection: View {
         let th = model.themes.current
         let palette = model.highlightPalette(for: th)
         let mine = model.settings.highlightColors[th.id] ?? [:]
+        let rules = model.highlightConfig.enabledRules(disabled: model.settings.highlightDisabled)
         Section {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12, alignment: .topLeading)], alignment: .leading, spacing: 8) {
                 ForEach(HighlightStyle.colorNames, id: \.self) { n in
                     let c = palette[n] ?? th.text
                     // (el que no se lee sobre el fondo, como «dark», con la letra del tema y un borde en la muestra)
                     let legible = c.contraste(th.background) >= 3
-                    HStack(spacing: 6) {
+                    let uses = HighlightStyle.uses(of: n, in: rules)
+                    HStack(alignment: .top, spacing: 6) {
                         ColorPicker(n, selection: Binding(
                             get: { SwiftUI.Color(c) },
                             set: { c in
@@ -442,6 +445,7 @@ struct HighlightColorsSection: View {
                             .labelsHidden()
                             .help(L("Elegir el color de «f.\(n)»"))
                             .accessibilityLabel(L("«f.\(n)»: \(c.nombre)"))
+                            .accessibilityHint(uses)
                         // (el nombre del color que lleva, en ese color y sobre el fondo del terminal: así se ve si se
                         //  lee; debajo, el hueco con el que lo piden las reglas)
                         VStack(alignment: .leading, spacing: 1) {
@@ -454,6 +458,9 @@ struct HighlightColorsSection: View {
                                 }
                             Text(verbatim: "f.\(n)").font(.caption.monospaced()).foregroundStyle(.secondary)
                                 .padding(.leading, 6)
+                            Text(uses.isEmpty ? L("Ninguna regla lo usa") : uses).font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(2).padding(.leading, 6)
+                                .help(uses)
                         }
                         .accessibilityHidden(true)
                         if mine[n] != nil {
@@ -475,7 +482,7 @@ struct HighlightColorsSection: View {
                 .disabled(mine.isEmpty)
             }
         } footer: {
-            Text(L("Sólo cambian el texto que colorea el resaltado en el terminal, y sólo con este tema: la interfaz y los demás temas siguen igual. Las reglas piden el hueco («f.green»): aquí eliges su color, y el nombre de al lado dice el que se ve."))
+            Text(L("Sólo cambian el texto que colorea el resaltado en el terminal, y sólo con este tema: la interfaz y los demás temas siguen igual. Las reglas piden el hueco («f.green»): aquí eliges su color, el nombre de al lado dice el que se ve y debajo sale qué reglas lo usan."))
                 .font(t.ui(11))
         }
     }

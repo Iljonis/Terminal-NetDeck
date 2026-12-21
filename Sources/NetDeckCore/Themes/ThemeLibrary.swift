@@ -32,9 +32,17 @@ public struct ThemeLibrary: Sendable {
 
     public func theme(id: String) -> Theme? { all().first { $0.theme.id == id }?.theme }
 
-    /// Un .tema de cualquier sitio (se comprueba antes de copiarlo).
+    /// Un .tema de cualquier sitio (se comprueba antes de copiarlo) o un .json de NyaTerm (se guarda como .tema).
     @discardableResult
     public func importTheme(file: URL) throws -> Theme {
+        if file.pathExtension.lowercased() == "json" {
+            let (id, tema) = try NyaTermTheme.convert(Data(contentsOf: file))
+            let t = try Theme(id: id, text: tema)
+            let dest = AppPaths.ensure(importDirectory).appendingPathComponent("\(id).tema")
+            try SafeFile.backup(dest)
+            try SafeFile.write(tema, to: dest)
+            return t
+        }
         let t = try Theme(contentsOf: file)
         AppPaths.ensure(importDirectory)
         let dest = importDirectory.appendingPathComponent("\(t.id).tema")

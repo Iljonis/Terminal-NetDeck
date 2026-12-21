@@ -28,7 +28,7 @@ Versión actual: **[v1.2.3](https://github.com/Iljonis/Terminal-NetDeck/releases
 ![Terminal NetDeck con el tema Liquid Glass: cliente SSH para macOS con sesiones de routers y switches por carpetas, un salto por el bastión y la salida de un router Cisco resaltada en color](docs/capturas/portada-liquid-glass.png)
 
 [Novedades](#novedades-de-122) · [Funciones](#funciones-para-ingenieros-de-red) · [Windows](#windows) ·
-[Temas](#-85-temas-filtros-de-pantalla-y-colores-a-tu-gusto) ·
+[Temas](#-86-temas-filtros-de-pantalla-y-colores-a-tu-gusto) ·
 [Comparación](#comparación-con-securecrt-mobaxterm-iterm2-y-royal-tsx) ·
 [Instalación](#instalación-y-primer-uso-en-macos-15-sequoia) · [Primeros pasos](#primeros-pasos) ·
 [Preguntas](#preguntas-frecuentes) · [Hoja de ruta](#hoja-de-ruta) · [Contribuir](#contribuir)
@@ -296,7 +296,7 @@ siguen únicamente en el Llavero de macOS.
 
 ![Ajustes del terminal de Terminal NetDeck en inglés: historial configurable y selección rectangular](docs/capturas/ajustes-en.png)
 
-### 🎨 85 temas, filtros de pantalla y colores a tu gusto
+### 🎨 86 temas, filtros de pantalla y colores a tu gusto
 
 Desde un NOC de guardia a las tres de la mañana hasta una presentación con proyector. Todos tienen su paleta ANSI y su
 fuente, pueden **seguir al modo claro u oscuro del Mac**, y **todos pasan una prueba de contraste WCAG** (texto
@@ -309,14 +309,14 @@ fuente, pueden **seguir al modo claro u oscuro del Mac**, y **todos pasan una pr
   aviso de contraste; restablécelos, guárdalos como tema nuevo o expórtalos a un `.tema` para compartirlo.
 - **Fuentes:** tamaño de 8 a 36 viendo el tamaño real, ⌘+ / ⌘- / ⌘0, interlineado, suavizado y un aviso si falta la
   fuente del tema.
-- ¿Prefieres partir de cero? Copia un archivo `.tema` de `Temas/`, cambia los colores e impórtalo.
+- ¿Prefieres partir de cero? Copia un archivo `.tema` de `Temas/`, cambia los colores e impórtalo. También se importan los temas de NyaTerm (`.json`).
 
 <p align="center">
   <img src="docs/capturas/neon-glass.png" width="49%" alt="Tema Neon Glass «Neón Tokio» en Terminal NetDeck: cristal de macOS 26 teñido del color del tema y brillo de neón sobre la salida resaltada de un router">
   <img src="docs/capturas/filtro-crt.png" width="49%" alt="Filtro de pantalla CRT sobre el tema Terminal 3270 de Terminal NetDeck, aplicado a la salida resaltada de un router">
 </p>
 
-![Ajustes → Temas de Terminal NetDeck: galería de 85 temas de terminal para macOS con vista previa en vivo](docs/capturas/temas.png)
+![Ajustes → Temas de Terminal NetDeck: galería de 86 temas de terminal para macOS con vista previa en vivo](docs/capturas/temas.png)
 
 ![Colores a tu gusto en Terminal NetDeck: editor de colores de un tema con vista previa, aviso de contraste y los botones restablecer, guardar como tema nuevo y exportar .tema](docs/capturas/colores.png)
 
@@ -332,7 +332,7 @@ fuente, pueden **seguir al modo claro u oscuro del Mac**, y **todos pasan una pr
 | **Videojuegos retro** | Portátil verde, Laboratorio, Arcade |
 
 <details>
-<summary><b>Ver el catálogo completo: los 85 temas (✦ familias nuevas en 1.0.0)</b></summary>
+<summary><b>Ver el catálogo completo: los 86 temas (✦ familias nuevas en 1.0.0)</b></summary>
 
 | Grupo | Tema | Cómo es |
 |---|---|---|
@@ -374,6 +374,7 @@ fuente, pueden **seguir al modo claro u oscuro del Mac**, y **todos pasan una pr
 |  | **Fiordo** | Gris pizarra ártico con azules escarcha (inspirada en Nord): calma para turnos largos. |
 |  | **Café con leche** | Clara y cremosa (inspirada en Catppuccin Latte): pareja diurna de Moca. |
 |  | **Gran ola** | Tinta índigo, papel envejecido y azules de grabado japonés (inspirada en Kanagawa). |
+|  | **4Cayetanus** | Para ivan con todo el cariño: negro cálido con los azules de GitHub (sale de un tema de NyaTerm). |
 |  | **Taiga** | Verde bosque apagado con salvia, arena y musgo (inspirada en Everforest). |
 | **Prácticas** | **Accesible** | Para daltonismo: bien en azul, mal en naranja. |
 |  | **Alto contraste** | Blanco puro sobre negro y colores al máximo. |

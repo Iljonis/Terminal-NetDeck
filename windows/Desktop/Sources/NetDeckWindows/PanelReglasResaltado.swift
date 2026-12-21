@@ -58,6 +58,7 @@ extension PanelAjustes {
     func apartadoColoresResaltado(_ f: StackPanel, tema: Theme, paleta: [String: RGB]) {
         let mios = settings.coloresResaltado[tema.id] ?? [:]
         let fondo = tema.solid.background
+        let reglas = libroResaltado?()?.config.enabledRules(disabled: settings.reglasApagadas) ?? []
         var filas: [FrameworkElement] = []
         var linea: [FrameworkElement] = []
         for n in HighlightStyle.colorNames {
@@ -94,6 +95,15 @@ extension PanelAjustes {
             let hueco = EstiloMac.letra("f.\(n)", tamano: 10.5, color: estilo.apagado)
             hueco.margin = Thickness(left: 6, top: 0, right: 0, bottom: 0)
             textos.children.append(hueco)
+            let usos = HighlightStyle.uses(of: n, in: reglas)
+            let uso = EstiloMac.letra(usos.isEmpty ? L("Ninguna regla lo usa") : usos, tamano: 10.5, color: estilo.apagado)
+            uso.textWrapping = .wrap
+            uso.maxLines = 2
+            uso.textTrimming = .characterEllipsis
+            uso.maxWidth = 150
+            uso.margin = Thickness(left: 6, top: 0, right: 0, bottom: 0)
+            ToolTipService.setToolTip(uso, usos)
+            textos.children.append(uso)
             var partes: [FrameworkElement] = [muestra, textos]
             if mios[n] != nil {
                 partes.append(botonDeshacer { [weak self] in
@@ -116,7 +126,7 @@ extension PanelAjustes {
         restablecer.isEnabled = !mios.isEmpty
         filas.append(restablecer)
         apartado(L("Colores del resaltado (tema «\(tema.name)»)"), filas,
-                 pie: L("Sólo cambian el texto que colorea el resaltado en el terminal, y sólo con este tema: la interfaz y los demás temas siguen igual. Las reglas piden el hueco («f.green»): aquí eliges su color, y el nombre de al lado dice el que se ve."),
+                 pie: L("Sólo cambian el texto que colorea el resaltado en el terminal, y sólo con este tema: la interfaz y los demás temas siguen igual. Las reglas piden el hueco («f.green»): aquí eliges su color, el nombre de al lado dice el que se ve y debajo sale qué reglas lo usan."),
                  en: f)
     }
 

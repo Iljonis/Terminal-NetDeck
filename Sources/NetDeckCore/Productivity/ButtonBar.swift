@@ -1,6 +1,6 @@
 import Foundation
 
-/// Un botón de la barra (botones.txt de NetDeck): «Grupo :: modo :: Nombre [F5] :: comando».
+/// Un botón de la barra (botones.txt de NetDeck): «Grupo :: modo :: Nombre [F5] [#rrggbb] :: comando».
 public struct CommandButton: Hashable, Sendable, Identifiable {
     public enum Mode: String, CaseIterable, Sendable {
         /// Escribe la orden y pulsa Intro (varias: separadas con « ;; », una a una esperando al equipo).
@@ -38,18 +38,35 @@ public struct CommandButton: Hashable, Sendable, Identifiable {
     public var command: String
     /// «F5», «S-F5» (Mayús), «M-F5» (Opción), «C-F5» (Ctrl).
     public var hotkey: String?
+    /// Su color en la barra (opaco); nil = el de su modo (`tint`).
+    public var color: RGB?
 
-    public init(group: String, mode: Mode, name: String, command: String, hotkey: String? = nil) {
+    public init(group: String, mode: Mode, name: String, command: String, hotkey: String? = nil, color: RGB? = nil) {
         self.group = group
         self.mode = mode
         self.name = name
         self.command = command
         self.hotkey = hotkey
+        self.color = color
     }
 
     public static func == (a: Self, b: Self) -> Bool {
-        (a.group, a.mode, a.name, a.command, a.hotkey) == (b.group, b.mode, b.name, b.command, b.hotkey)
+        (a.group, a.mode, a.name, a.command, a.hotkey, a.color) == (b.group, b.mode, b.name, b.command, b.hotkey, b.color)
     }
+
+    /// El color de cada modo con el tema `t` (el de un botón sin color propio).
+    public static func tint(_ mode: Mode, in t: Theme) -> RGB {
+        switch mode {
+        case .run: t.accent2
+        case .type: t.accent
+        case .pass, .clave: t.bad
+        case .login: t.special
+        case .session: t.good
+        }
+    }
+
+    /// El color con que se pinta en la barra: el suyo o el de su modo.
+    public func tint(in t: Theme) -> RGB { color ?? Self.tint(mode, in: t) }
 
     public func hash(into h: inout Hasher) { h.combine(name); h.combine(command) }
 
@@ -98,6 +115,7 @@ public struct ButtonFile: Sendable {
 
     static let hole = Pattern(#"\{\{\s*([^{}=]+?)\s*(?:=([^{}]*))?\}\}"#, ignoreCase: false)
     static let key = Pattern(#"\s*\[((?:[SMC]-)*F(?:[1-9]|1[0-2]))\]$"#, ignoreCase: false)
+    static let colorTag = Pattern(#"\s*\[(#[0-9A-Fa-f]{6})\]$"#, ignoreCase: false)
 
     /// El de NetDeck si está; si no, el de la app.
     public static var netdeckURL: URL { AppPaths.netdeck.appendingPathComponent("botones.txt") }
@@ -139,6 +157,14 @@ public struct ButtonFile: Sendable {
             case .type: command = String(command.drop { $0 == " " })
             default: command = command.trimmingCharacters(in: .whitespaces)
             }
+            // (el color va detrás de la tecla; también se acepta delante)
+            var color: RGB?
+            func takeColor() {
+                guard color == nil, let c = Self.colorTag.group(1, in: name), let r = Self.colorTag.range(in: name) else { return }
+                color = RGB(hex: c)
+                name = String(name[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
+            }
+            takeColor()
             var hotkey: String?
             if let k = Self.key.group(1, in: name), let r = Self.key.range(in: name) {
                 name = String(name[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
@@ -146,7 +172,8 @@ public struct ButtonFile: Sendable {
                     problems.append(L("línea \(n + 1): la tecla \(k) ya la usa otro botón (éste se queda sin ella)"))
                 }
             }
-            buttons.append(CommandButton(group: group, mode: mode, name: name, command: command, hotkey: hotkey))
+            takeColor()
+            buttons.append(CommandButton(group: group, mode: mode, name: name, command: command, hotkey: hotkey, color: color))
         }
         while header.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { header.removeLast() }
     }
@@ -252,7 +279,7 @@ public struct ButtonFile: Sendable {
     public mutating func duplicateButton(_ id: CommandButton.ID, suffix: String = " 2") -> CommandButton.ID? {
         guard let i = buttons.firstIndex(where: { $0.id == id }) else { return nil }
         let o = buttons[i]
-        let c = CommandButton(group: o.group, mode: o.mode, name: o.name + suffix, command: o.command)
+        let c = CommandButton(group: o.group, mode: o.mode, name: o.name + suffix, command: o.command, color: o.color)
         buttons.insert(c, at: i + 1)
         return c.id
     }
@@ -270,7 +297,7 @@ public struct ButtonFile: Sendable {
                 continue
             }
             let k = b.hotkey.flatMap { keys.insert($0).inserted ? $0 : nil }
-            let c = CommandButton(group: b.group, mode: b.mode, name: b.name, command: b.command, hotkey: k)
+            let c = CommandButton(group: b.group, mode: b.mode, name: b.name, command: b.command, hotkey: k, color: b.color)
             let at = (buttons.lastIndex { $0.group == c.group }).map { $0 + 1 } ?? buttons.count
             buttons.insert(c, at: at)
             added += 1
@@ -369,14 +396,14 @@ public struct ButtonFile: Sendable {
 
     public func render() -> String {
         let gw = min(14, buttons.map(\.group.count).max() ?? 0)
-        let nw = min(22, buttons.map { $0.name.count + ($0.hotkey.map { $0.count + 3 } ?? 0) }.max() ?? 0)
+        let nw = min(22, buttons.map { $0.name.count + ($0.hotkey.map { $0.count + 3 } ?? 0) + ($0.color == nil ? 0 : 10) }.max() ?? 0)
         func pad(_ s: String, _ w: Int) -> String { s.count >= w ? s : s + String(repeating: " ", count: w - s.count) }
         var out = header.isEmpty ? Self.defaultHeader : header.joined(separator: "\n")
         out += "\n"
         var last: String?
         for b in buttons {
             if b.group != last { out += "\n"; last = b.group }
-            let name = b.name + (b.hotkey.map { " [\($0)]" } ?? "")
+            let name = b.name + (b.hotkey.map { " [\($0)]" } ?? "") + (b.color.map { " [\($0.opaque.description)]" } ?? "")
             out += "\(pad(b.group, gw)) :: \(pad(b.mode.rawValue, 4)) :: \(pad(name, nw)) :: \(b.command)\n"
         }
         return out
@@ -413,6 +440,7 @@ public struct ButtonFile: Sendable {
         #  modo:  run (escribe y pulsa Intro; varias con " ;; ") · type (sólo escribe) · pass (contraseña del Llavero
         #         con ese nombre) · login (usuario / nombre-contraseña) · sesion (abre esa sesión)
         #  Tecla rápida al final del nombre: [F5] · [S-F5] Mayús · [M-F5] Opción · [C-F5] Ctrl
+        #  Color propio, detrás: [#ff2e88] (si no, el de su modo)
         #  Huecos: {{interfaz}} o {{vlan=100}}: al pulsarlo te los pregunta.
         # ─────────────────────────────────────────────────────────────
         """

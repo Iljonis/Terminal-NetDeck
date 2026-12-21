@@ -108,7 +108,7 @@ MobaXterm y de los demás formatos se omiten. Las sesiones se guardan en `%USERP
 | Sección | Qué puedes configurar |
 |---|---|
 | Contraseñas | Credenciales del Administrador de credenciales de Windows, opciones «Al conectar» y credencial «Por defecto» vinculada al usuario exacto |
-| Temas | Galería, «Personalizar colores…», «Importar .tema…» y «Seguir a Windows (claro / oscuro)» con un tema para cada modo |
+| Temas | Galería, «Personalizar colores…», «Importar tema…» y «Seguir a Windows (claro / oscuro)» con un tema para cada modo |
 | Fuentes | Fuente de interfaz y del terminal, tamaño e interlineado |
 | Resaltado | Origen de las reglas, vista previa y colores |
 | Terminal | Historial, selección y copia, filtros CRT, LCD, fósforo y holograma, e intensidad |
