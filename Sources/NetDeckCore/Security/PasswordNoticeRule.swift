@@ -20,3 +20,27 @@ extension PasswordAutomation.Event {
         }
     }
 }
+
+extension PasswordAutomation.Event {
+    /// Lo que dice el panel flotante; la propuesta (`.suggested`) no tiene texto: son botones.
+    public var noticeText: String {
+        switch self {
+        case .manual(let why): L("Piden contraseña: \(Askpass.explain(why)) · o elígela en 🔑")
+        case .failed(let r): L("«\(r.account)» no ha valido: bloqueada 15 min en todas las pestañas (cuenta AD)")
+        case .rejected(let r): L("«\(r.account)» no ha valido: escríbela tú o elige otra en 🔑")
+        case .suggested, .typed, .confirmed, .cancelled: ""
+        }
+    }
+}
+
+extension PasswordAutomation.ManualResult {
+    /// Lo que se dice al elegir `ref` en el panel; nil, nada.
+    public func chosenStatus(_ ref: CredentialRef) -> String? {
+        switch self {
+        case .pending:
+            L("🔑 Otra autenticación con «\(ref.account)» sigue pendiente; escríbela a mano o, si ya terminó, restablécela en Ajustes → Contraseñas → «Restablecer pendiente»")
+        case .missing: L("🔑 «\(ref)» no está en el Llavero")
+        case .typed, .notAsked, .busy: nil
+        }
+    }
+}

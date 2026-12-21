@@ -18,7 +18,12 @@ final class Portada {
     private let columna = StackPanel()
     private let caja = Border()
     private let filaRapida = Grid()
-    private let botonSalto = Button()
+    // (los botones y halos, guardados: sus manejadores los miran como `weak`)
+    private var botonSalto: BotonNeon?
+    private var botonConectar: BotonNeon?
+    private var botonReabrir: BotonNeon?
+    private var haloCaja: Halo?
+    private var halosFichas: [Halo] = []
     private var estilo = EstiloMac(tema: nil)
     private var sesiones: [SessionProfile] = []
     private var favoritas: Set<String> = []
@@ -40,10 +45,15 @@ final class Portada {
         }
         filaRapida.columnSpacing = 10
         caja.child = filaRapida
-        destino.gotFocus.addHandler { [weak self] _, _ in self?.caja.borderBrush = self?.estilo.acento(alfa: 0.9) }
-        destino.lostFocus.addHandler { [weak self] _, _ in self?.caja.borderBrush = self?.estilo.acento(alfa: 0.35) }
+        haloCaja = Halo(envolviendo: caja)
+        destino.gotFocus.addHandler { [weak self] _, _ in self?.pintarCaja(conFoco: true) }
+        destino.lostFocus.addHandler { [weak self] _, _ in self?.pintarCaja(conFoco: false) }
         AutomationProperties.setAutomationId(destino, "Portada_Destino")
-        destino.textChanged.addHandler { [weak self] _, _ in self?.pintarSesiones() }
+        destino.textChanged.addHandler { [weak self] _, _ in
+            guard let self else { return }
+            botonConectar?.activo = !destino.text.isEmpty
+            pintarSesiones()
+        }
         destino.keyDown.addHandler { [weak self] _, args in
             guard let self, let args, args.key.rawValue == 13 else { return }
             args.handled = true
@@ -107,11 +117,13 @@ final class Portada {
         lema.horizontalAlignment = .center
         rotulo.children.append(lema)
         columna.children.append(rotulo)
-        columna.children.append(conexionRapida())
-        if let reabrir {
-            let ultimas = boton(reabrir.titulo, glifo: Glifo.recargar, color: e.bien, id: "Portada_Reabrir", accion: reabrir.accion)
-            ultimas.horizontalAlignment = .center
-            columna.children.append(ultimas)
+        conexionRapida()
+        if let haloCaja { columna.children.append(haloCaja.vista) }
+        botonReabrir = reabrir.map { BotonNeon($0.titulo, glifo: Glifo.recargar, tinte: e.tema.good, estilo: e,
+                                               id: "Portada_Reabrir", accion: $0.accion) }
+        if let botonReabrir {
+            botonReabrir.vista.horizontalAlignment = .center
+            columna.children.append(botonReabrir.vista)
         }
         sesionesZona.spacing = 10
         columna.children.append(sesionesZona)
@@ -129,28 +141,7 @@ final class Portada {
         alConectar?(texto, salto)
     }
 
-    private func boton(_ titulo: String, glifo: String, color: SolidColorBrush, id: String, accion: @escaping () -> Void) -> Button {
-        let fila = StackPanel()
-        fila.orientation = .horizontal
-        fila.spacing = 6
-        fila.children.append(EstiloMac.icono(glifo, tamano: 11, color: color))
-        fila.children.append(EstiloMac.letra(titulo, tamano: 11, peso: 700, color: color))
-        let b = Button()
-        b.content = fila
-        b.height = 28
-        b.padding = Thickness(left: 12, top: 0, right: 12, bottom: 0)
-        b.cornerRadius = EstiloMac.radio(6)
-        b.background = estilo.panel(alfa: 0.6)
-        b.borderBrush = color
-        b.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        EstiloMac.conservarColores(b, encima: estilo.panel(alfa: 0.9), pulsado: estilo.acento(alfa: 0.3), borde: color)
-        AutomationProperties.setName(b, titulo)
-        AutomationProperties.setAutomationId(b, id)
-        b.click.addHandler { _, _ in accion() }
-        return b
-    }
-
-    private func conexionRapida() -> Border {
+    private func conexionRapida() {
         let e = estilo
         filaRapida.children.clear()
         let flecha = EstiloMac.icono(Glifo.flechaDerecha, tamano: 15, color: e.acento)
@@ -167,25 +158,21 @@ final class Portada {
             item.text = titulo
             item.click.addHandler { [weak self] _, _ in
                 self?.salto = valor
-                self?.rotularSalto()
+                self?.botonSalto?.rotular(self?.rotuloSalto ?? "")
             }
             saltos.items.append(item)
         }
         opcion(L("Directo"), "")
         saltos.items.append(MenuFlyoutSeparator())
         for p in sesiones { opcion("\u{27F5} \(p.displayName)", p.name) }
-        rotularSalto()
-        botonSalto.flyout = saltos
-        botonSalto.height = 28
-        botonSalto.background = e.panel(alfa: 0.6)
-        botonSalto.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-        botonSalto.cornerRadius = EstiloMac.radio(6)
-        EstiloMac.conservarColores(botonSalto, encima: e.panel(alfa: 0.9), pulsado: e.acento(alfa: 0.3))
-        AutomationProperties.setAutomationId(botonSalto, "Portada_Salto")
-        let conectarBoton = boton(L("CONECTAR"), glifo: Glifo.flechaDerecha, color: e.acento, id: "Portada_Conectar") { [weak self] in
-            self?.conectar()
-        }
-        for (i, pieza) in [flecha as FrameworkElement, destino, botonSalto, conectarBoton].enumerated() {
+        let elegir = BotonNeon(rotuloSalto, glifo: Glifo.salto, tinte: e.tema.accent2, estilo: e, id: "Portada_Salto")
+        elegir.boton.flyout = saltos
+        let conectarBoton = BotonNeon(L("CONECTAR"), glifo: "\u{E751}", tinte: e.tema.accent, estilo: e,
+                                      id: "Portada_Conectar") { [weak self] in self?.conectar() }
+        conectarBoton.activo = !destino.text.isEmpty
+        (botonSalto, botonConectar) = (elegir, conectarBoton)
+        for (i, pieza) in [flecha as FrameworkElement, destino, elegir.vista, conectarBoton.vista].enumerated() {
+            if i > 1 { pieza.verticalAlignment = .center }
             Grid.setColumn(pieza, Int32(i))
             filaRapida.children.append(pieza)
         }
@@ -194,17 +181,23 @@ final class Portada {
         caja.cornerRadius = EstiloMac.radio(10)
         caja.background = e.panel(alfa: 0.75)
         caja.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        caja.borderBrush = e.acento(alfa: 0.35)
-        return caja
+        pintarCaja(conFoco: destino.focusState != .unfocused)
     }
 
-    private func rotularSalto() {
-        botonSalto.content = EstiloMac.letra(salto.isEmpty ? L("directo") : "\u{27F5} \(salto)", tamano: 11, peso: 700,
-                                             color: estilo.acento2)
+    /// El borde y el brillo de la caja, más fuertes con el foco (el `shadow` de `quickConnect` del Mac).
+    private func pintarCaja(conFoco: Bool) {
+        let e = estilo
+        caja.borderBrush = e.acento(alfa: conFoco ? 0.9 : 0.35)
+        // (14 aros: con un radio tan grande, los 6 de siempre se ven como franjas)
+        haloCaja?.pintar(e.acento.color, aros: NeonGlow.rings(radius: e.halo(14), opacity: conFoco ? 0.45 : 0.15, count: 14),
+                         esquinas: 10)
     }
+
+    private var rotuloSalto: String { salto.isEmpty ? L("directo") : "\u{27F5} \(salto)" }
 
     private func pintarSesiones() {
         sesionesZona.children.clear()
+        halosFichas = []
         let e = estilo
         let q = destino.text.trimmingCharacters(in: .whitespaces).lowercased()
         let coinciden = q.isEmpty ? sesiones : sesiones.filter { p in
@@ -238,7 +231,7 @@ final class Portada {
     }
 
     /// Como una fila de la lista de sesiones: icono y color del tipo, ★, usuario@equipo y su carpeta.
-    private func ficha(_ perfil: SessionProfile) -> Button {
+    private func ficha(_ perfil: SessionProfile) -> FrameworkElement {
         let e = estilo
         let cabecera = StackPanel()
         cabecera.orientation = .horizontal
@@ -257,7 +250,12 @@ final class Portada {
         cuerpo.children.append(EstiloMac.letra(donde, tamano: 10.5, color: e.apagado))
         if let grupo = perfil.group {
             let ruta = GroupTree.components(grupo).map { L(nombre: $0) }.joined(separator: " \u{203A} ")
-            cuerpo.children.append(EstiloMac.letra(ruta, tamano: 9.5, peso: 600, color: e.acento))
+            let carpeta = StackPanel()
+            carpeta.orientation = .horizontal
+            carpeta.spacing = 4
+            carpeta.children.append(EstiloMac.icono(Glifo.carpeta, tamano: 8.5, color: e.acento))
+            carpeta.children.append(EstiloMac.letra(ruta, tamano: 9.5, peso: 600, color: e.acento))
+            cuerpo.children.append(carpeta)
         }
         let b = Button()
         b.content = cuerpo
@@ -266,16 +264,35 @@ final class Portada {
         b.horizontalContentAlignment = .left
         b.verticalContentAlignment = .top
         b.padding = Thickness(left: 12, top: 12, right: 12, bottom: 12)
-        b.cornerRadius = EstiloMac.radio(e.tema.style == .neon ? 0 : 10)
-        b.background = e.panel(alfa: 0.55)
+        // (en neón, chaflán y brillo al pasar el ratón: el relleno y el borde los pinta el halo, detrás del botón)
+        let neon = e.tema.style == .neon
+        b.cornerRadius = EstiloMac.radio(neon ? 0 : 10)
+        b.background = neon ? e.transparente : e.panel(alfa: 0.55)
         b.borderBrush = e.acento(alfa: 0.2)
-        b.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        EstiloMac.conservarColores(b, encima: e.panel(alfa: 0.95), pulsado: e.acento(alfa: 0.3), borde: e.acento(alfa: 0.9))
+        let grueso = neon ? 0.0 : 1.0
+        b.borderThickness = Thickness(left: grueso, top: grueso, right: grueso, bottom: grueso)
+        EstiloMac.conservarColores(b, encima: neon ? e.transparente : e.panel(alfa: 0.95),
+                                   pulsado: e.acento(alfa: 0.3), borde: e.acento(alfa: 0.9))
         AutomationProperties.setName(b, perfil.displayName)
         AutomationProperties.setAutomationId(b, "Portada_Sesion")
         ToolTipService.setToolTip(b, perfil.summary ?? perfil.endpoint.description)
         b.click.addHandler { [weak self] _, _ in self?.alAbrir?(perfil) }
-        return b
+        guard neon else { return b }
+        let halo = Halo(envolviendo: b)
+        halo.trazo = e.acento(alfa: 0.2)
+        halo.chaflan(12, relleno: e.panel(alfa: 0.55))
+        halosFichas.append(halo)
+        b.pointerEntered.addHandler { [weak self, weak halo] _, _ in self?.pintarFicha(halo, encima: true) }
+        b.pointerExited.addHandler { [weak self, weak halo] _, _ in self?.pintarFicha(halo, encima: false) }
+        return halo.vista
+    }
+
+    private func pintarFicha(_ halo: Halo?, encima: Bool) {
+        guard let halo else { return }
+        let e = estilo
+        halo.relleno = e.panel(alfa: encima ? 0.95 : 0.55)
+        halo.trazo = e.acento(alfa: encima ? 0.9 : 0.2)
+        halo.pintar(e.acento.color, aros: NeonGlow.rings(radius: e.halo(10), opacity: encima ? 0.4 : 0), esquinas: 0)
     }
 
     /// En una fila, como en el Mac; con las teclas de Windows no siempre caben y siguen en la de debajo.
@@ -323,7 +340,7 @@ final class Portada {
         let lienzo = Canvas()
         lienzo.width = Double(malla.first?.count ?? 0) * celda + 3
         lienzo.height = 5 * celda
-        for (pincel, dx) in [(EstiloMac.pincel(estilo.tema.accent2, alfa: 0.55), -3.0), (estilo.acento, 0.0)] {
+        func pixeles(_ dx: Double) -> WinUI.Path {
             let grupo = GeometryGroup()
             grupo.fillRule = .nonzero
             for (y, fila) in malla.enumerated() {
@@ -333,6 +350,18 @@ final class Portada {
             }
             let dibujo = WinUI.Path()
             dibujo.data = grupo
+            return dibujo
+        }
+        // (el brillo del Mac, sombra de radio 12: cada capa es un trazo redondeado alrededor de todos los píxeles)
+        for capa in NeonGlow.layers(radius: estilo.halo(12), opacity: 0.75, count: 12) {
+            let dibujo = pixeles(0)
+            dibujo.stroke = EstiloMac.pincel(estilo.tema.accent, alfa: capa.alpha)
+            dibujo.strokeThickness = 2 * (capa.inner + capa.width)
+            dibujo.strokeLineJoin = .round
+            lienzo.children.append(dibujo)
+        }
+        for (pincel, dx) in [(EstiloMac.pincel(estilo.tema.accent2, alfa: 0.55), -3.0), (estilo.acento, 0.0)] {
+            let dibujo = pixeles(dx)
             dibujo.fill = pincel
             lienzo.children.append(dibujo)
         }

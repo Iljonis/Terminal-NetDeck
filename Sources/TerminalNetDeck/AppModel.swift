@@ -1192,13 +1192,9 @@ final class AppModel {
             // (ocupada mientras se lee el Llavero: no se pasa a otra ventana a medias y el aviso sale en la suya)
             let sw = s.gate.begin()
             defer { s.gate.end(sw) }
-            switch await s.passwords.choose(ref, offer: offer.id, into: s) {
-            case .typed: notices[s.id] = nil
-            case .pending:
-                status = L("🔑 Otra autenticación con «\(ref.account)» sigue pendiente; escríbela a mano o, si ya terminó, restablécela en Ajustes → Contraseñas → «Restablecer pendiente»")
-            case .missing: status = L("🔑 «\(ref)» no está en el Llavero")
-            case .notAsked, .busy: break
-            }
+            let result = await s.passwords.choose(ref, offer: offer.id, into: s)
+            if result == .typed { notices[s.id] = nil }
+            if let text = result.chosenStatus(ref) { status = text }
         }
     }
 

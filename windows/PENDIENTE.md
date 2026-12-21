@@ -129,8 +129,8 @@ conecta en la lista de sesiones y los ajustes de la portable en `datos` (`AppDef
 mensajes en un aviso, sólo los importantes), el estado de las pestañas (G6: punto conectando/conectada/cerrada, «•» de salida nueva,
 icono de vista dividida) y el reporte de ratón a vim/tmux/mc. **Hecho el 21-12 (misma rama):** llave de
 «pide contraseña», título cortado por el centro, formas con contraste alto o filtros de color, ratón sin botón, rueda como
-flechas en vim/less y la portada. **Queda:** el panel flotante del aviso de contraseña (Windows lo ofrece en la barra de
-estado) y el halo y el chaflán de la portada en neón. Lo de abajo es el texto de antes.
+flechas en vim/less y la portada. El panel flotante del aviso de contraseña y el halo y el chaflán de la
+portada en neón, hechos también el 21-12. Lo de abajo es el texto de antes.
 El cuerpo del PR tenía errores: los modos de botón son los MISMOS que en el Mac (run, type, pass, clave, login, session); importar `.tema` SÍ existe; MD5 existe a medias («Calcular MD5»); `ButtonFile.merge/render/renameGroup/moveGroup`,
 `SessionExport`, `OpenWindows`, `GroupTree`, `JumpBatchRunner`, `MacroLibrary`, `TunnelLibrary` ya están en NetDeckCore: sólo falta la interfaz. Las ~15 claves sin inglés son 15 de 664.
 Falta de verdad (interfaz, B): menú contextual del terminal (clic derecho), selección por palabra/línea, reporte de ratón (vim/tmux/mc), reabrir pestañas y ventanas, posición de ventana, aviso al cerrar con conexiones,

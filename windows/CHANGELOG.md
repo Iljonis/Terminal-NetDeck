@@ -20,6 +20,9 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   selecciona. En vim o less sin modo de ratón, la rueda mueve el cursor.
 - **Portada sin pestañas**, como en el Mac: conexión rápida (también por un salto), reabrir, tus sesiones y los atajos, con su
   efecto CRT en Ajustes.
+- **Panel de contraseña sobre el terminal**, como en el Mac: qué escribir, o por qué no se ha escrito. Sustituye al botón
+  «Escribir «…»» de la barra de estado.
+- **La portada brilla en neón**: el rótulo, la caja de conexión y las fichas, con su esquina cortada.
 - **La pestaña enseña la llave** cuando piden contraseña, corta el título por el centro y, con contraste alto o filtros de color,
   dice el estado también con la forma.
 - **El punto de la pestaña** pasa de ámbar (conectando) a verde cuando sale el prompt y a rojo al cerrarse; una pestaña con salida

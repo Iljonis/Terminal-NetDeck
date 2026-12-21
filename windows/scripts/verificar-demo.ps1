@@ -295,8 +295,8 @@ Caso 'barra-minima-en' 'en' 'neo-tokyo' 'nuevo' -ocultos 'NuevaLocal,PegarSeguro
 }
 Caso 'ajustes-contrasenas' 'es' 'neo-tokyo' 'settings:contraseñas' -esperar 'Contrasenas_Nueva'
 Caso 'ajustes-credencial' 'es' 'neo-tokyo' 'settings:credencial' -esperar 'Llavero_Nombre', 'Llavero_Guardar'
-No-Existe 'password-selector' 'Windows solo tiene el boton «Escribir «…»» de la barra de estado: no hay selector'
-No-Existe 'password-selector-en' 'Windows no tiene el selector de contrasenas'
+Caso 'password-selector' 'es' 'neo-tokyo' 'password-selector' -esperar 'AvisoClave_Escribir'
+Caso 'password-selector-en' 'en' 'papel' 'password-selector' -esperar 'AvisoClave_Escribir'
 Caso 'credencial-bloqueada' 'es' 'neo-tokyo' 'credencial-bloqueada' -esperar 'Llavero_Desbloquear'
 Caso 'credencial-bloqueada-en' 'en' 'papel' 'credencial-bloqueada' -esperar 'Llavero_Desbloquear'
 Caso 'ajustes-terminal' 'es' 'neo-tokyo' 'settings:terminal' -esperar 'Ajustes_Historial'

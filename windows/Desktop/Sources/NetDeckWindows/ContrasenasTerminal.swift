@@ -13,9 +13,10 @@ final class ContrasenasTerminal {
     /// Contraseña escrita, pedida o fallida: la ventana pone la llave en la pestaña y lo dice.
     var alSuceso: ((PasswordAutomation.Event) -> Void)?
 
-    init(io: EntradaMacro, ledger: CredentialLedger, modo: PasswordAutomation.Mode) {
+    init(io: EntradaMacro, ledger: CredentialLedger, modo: PasswordAutomation.Mode,
+         store: CredentialStore = KeychainStore()) {
         self.io = io
-        automatizacion = PasswordAutomation(mode: modo, store: KeychainStore(), ledger: ledger)
+        automatizacion = PasswordAutomation(mode: modo, store: store, ledger: ledger)
         automatizacion.onlySuggestDevices = io.tab.route.manualHop == true
     }
 
@@ -53,6 +54,11 @@ final class ContrasenasTerminal {
 
     func cancelar() {
         gate.abortAll()
+        descartar()
+    }
+
+    /// La ✕ del panel (`dismissPasswordNotice` del Mac): se deja de esperar la contraseña, sin parar macros.
+    func descartar() {
         entrada.resetLine()
         automatizacion.cancelCommand()
         io.tab.avisoClave = nil

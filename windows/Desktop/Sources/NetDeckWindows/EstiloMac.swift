@@ -430,6 +430,12 @@ final class Halo {
         rejilla.children.insertAt(0, capa)
     }
 
+    /// El borde de 1 px del contorno con chaflán (las fichas de la portada).
+    var trazo: Brush? {
+        get { fondo.stroke }
+        set { fondo.stroke = newValue }
+    }
+
     /// Pestaña de neón: el relleno y los aros siguen la esquina cortada (se rehacen al cambiar de tamaño).
     func chaflan(_ corte: Double, relleno: Brush) {
         self.corte = corte

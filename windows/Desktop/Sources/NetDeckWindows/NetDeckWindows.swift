@@ -17,6 +17,7 @@ final class NetDeckWindows: SwiftApplication {
     private let portada = Portada()
     var vistas: [VistaTerminal] = []
     private var marcosTerminal: [Border] = []
+    private var avisosClave: [AvisoClave] = []
     private var cabecerasTerminal: [Grid] = []
     private var filasTerminal: [Grid] = []
     private var separadoresTerminal: [Border] = []
@@ -38,10 +39,9 @@ final class NetDeckWindows: SwiftApplication {
     private let avisoTexto = TextBlock()
     private var avisoGeneracion = 0
     private var ultimoEstado = ""
-    private let sugerirClave = Button()
     /// «● REC» de la pestaña elegida, en la barra de estado (no encima del texto del terminal).
     private let marcaEstado = MarcaRegistro()
-    private var clavesTerminal: [ObjectIdentifier: ContrasenasTerminal] = [:]
+    var clavesTerminal: [ObjectIdentifier: ContrasenasTerminal] = [:]
     lazy var ledgerClaves = CredentialLedger.shared()
     private var volverAContrasenas = false
     /// El Llavero se abrió desde el editor de botones («Nueva…», «Gestionar…»): al cerrarlo se vuelve a él.
@@ -481,14 +481,10 @@ final class NetDeckWindows: SwiftApplication {
         reloj.fontWeight = FontWeight(weight: 500)
         reloj.verticalAlignment = .center
         reloj.margin = Thickness(left: 0, top: 0, right: 12, bottom: 0)
-        sugerirClave.visibility = .collapsed
-        sugerirClave.click.addHandler { [weak self] _, _ in self?.usarSugerenciaClave() }
-        Grid.setColumn(sugerirClave, 1)
         Grid.setColumn(marcaEstado.boton, 2)
         Grid.setColumn(etiquetas, 3)
         Grid.setColumn(temaEtiqueta, 4)
         Grid.setColumn(reloj, 5)
-        barraEstado.children.append(sugerirClave)
         barraEstado.children.append(etiquetas)
         barraEstado.children.append(temaEtiqueta)
         barraEstado.children.append(reloj)
@@ -3938,7 +3934,7 @@ final class NetDeckWindows: SwiftApplication {
                     default: break
                     }
                 }
-                self?.actualizarSugerenciaClave()
+                self?.pintarAvisosClave()
             }
             tab.avisoClave = nil
             control.alSuceso = { [weak self, weak tab] suceso in
@@ -3968,7 +3964,7 @@ final class NetDeckWindows: SwiftApplication {
                 control.cerrar()
             }
         }
-        actualizarSugerenciaClave()
+        pintarAvisosClave()
         actualizarMultiExec()
     }
 
@@ -4000,29 +3996,27 @@ final class NetDeckWindows: SwiftApplication {
         if !circulada { tab.write(texto) }
     }
 
-    private func actualizarSugerenciaClave() {
-        let cuenta = MainActor.assumeIsolated {
-            selected.flatMap { clavesTerminal[ObjectIdentifier($0)]?.automatizacion.offer?.refs.first?.account }
-        }
-        sugerirClave.visibility = cuenta == nil ? .collapsed : .visible
-        if let cuenta {
-            sugerirClave.content = EstiloMac.letra(L("Escribir «\(cuenta)»"), tamano: 10, peso: 600, color: estilo.aviso)
-            sugerirClave.padding = Thickness(left: 8, top: 0, right: 8, bottom: 0)
-            sugerirClave.cornerRadius = EstiloMac.radio(5)
-            sugerirClave.background = estilo.panel
+    /// El panel flotante de cada terminal a la vista (`SessionNotices` del Mac).
+    private func pintarAvisosClave() {
+        for (index, panel) in avisosClave.enumerated() {
+            let tab = terminalesVisibles.indices.contains(index) ? terminalEn(index) : nil
+            let oferta = MainActor.assumeIsolated {
+                tab.flatMap { clavesTerminal[ObjectIdentifier($0)]?.automatizacion.offer }
+            }
+            panel.pintar(estilo, aviso: tab?.avisoClave, oferta: oferta)
         }
     }
 
-    private func usarSugerenciaClave() {
-        guard let selected, let control = clavesTerminal[ObjectIdentifier(selected)] else { return }
-        Task { @MainActor [weak self, weak control] in
-            guard let self, let control, let oferta = control.automatizacion.offer, let ref = oferta.refs.first else { return }
+    private func elegirClave(_ ref: CredentialRef, oferta: PasswordAutomation.Offer, de tab: PestanaTerminal) {
+        guard let control = clavesTerminal[ObjectIdentifier(tab)], !tab.closed else { return }
+        Task { @MainActor [weak self, weak tab, weak control] in
+            guard let control else { return }
+            let interruptor = control.gate.begin()
+            defer { control.gate.end(interruptor) }
             let resultado = await control.automatizacion.choose(ref, offer: oferta.id, into: control.io)
-            if resultado == .typed {
-                self.estado = L("Contraseña enviada")
-                selected.avisoClave = nil
-            }
-            self.actualizarSugerenciaClave()
+            if resultado == .typed { tab?.avisoClave = nil }
+            if let texto = resultado.chosenStatus(ref) { self?.estado = texto }
+            self?.pintarAvisosClave()
         }
     }
 
@@ -4553,6 +4547,7 @@ final class NetDeckWindows: SwiftApplication {
             session.alCambiarEstado = { [weak self, weak session] in
                 guard let self, let session else { return }
                 pintoresPestana[ObjectIdentifier(session)]?()
+                pintarAvisosClave()
             }
             aplicarPerfil(session)
             terminals.append(session)
@@ -4608,7 +4603,7 @@ final class NetDeckWindows: SwiftApplication {
         selected = session
         estado = session?.closed == true ? L("Conexión cerrada") : ""
         construirPestanas()
-        actualizarSugerenciaClave()
+        pintarAvisosClave()
         actualizarMultiExec()
         mostrarLateralSFTP()
         buildSidebar()
@@ -5353,6 +5348,18 @@ final class NetDeckWindows: SwiftApplication {
         contenido.children.append(cabecera)
         Grid.setRow(vista.surface, 1)
         contenido.children.append(vista.surface)
+        let aviso = AvisoClave()
+        avisosClave.append(aviso)
+        aviso.alElegir = { [weak self] ref, oferta in
+            if let self, let tab = self.terminalEn(index) { self.elegirClave(ref, oferta: oferta, de: tab) }
+        }
+        aviso.alCerrar = { [weak self] in
+            guard let self, let tab = self.terminalEn(index) else { return }
+            MainActor.assumeIsolated { self.clavesTerminal[ObjectIdentifier(tab)]?.descartar() }
+            self.pintarAvisosClave()
+        }
+        Grid.setRow(aviso.view, 1)
+        contenido.children.append(aviso.view)
         let borde = Border()
         borde.child = contenido
         marcosTerminal.append(borde)
@@ -5545,6 +5552,7 @@ final class NetDeckWindows: SwiftApplication {
 
     private func actualizarCabecerasDivision() {
         let e = estilo
+        defer { pintarAvisosClave() }
         for separador in separadoresTerminal { separador.background = e.panel }
         for index in terminalesVisibles.indices where cabecerasTerminal.indices.contains(index) {
             let cabecera = cabecerasTerminal[index]

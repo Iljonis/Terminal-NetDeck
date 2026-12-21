@@ -53,6 +53,16 @@ public enum NeonGlow {
         }
     }
 
+    /// El halo de `rings` como capas macizas una dentro de otra, de fuera a dentro (Windows: el trazo redondeado de los
+    /// píxeles del rótulo): `alpha` es la de cada capa para que, apiladas, den la de su aro.
+    public static func layers(radius: Double, opacity: Double, count: Int = 6) -> [Ring] {
+        var below = 0.0                                        // (lo que ya dejan las capas de fuera)
+        return rings(radius: radius, opacity: opacity, count: count).reversed().map { ring in
+            defer { below = ring.alpha }
+            return Ring(inner: ring.inner, width: ring.width, alpha: (ring.alpha - below) / (1 - below))
+        }
+    }
+
     /// Degradado radial del halo de un punto de `diameter` px, en un círculo de `diameter + 2·extent` (el centro del
     /// degradado es el del punto; el último paso, transparente).
     public static func dotStops(diameter: Double, radius: Double, opacity: Double, steps: Int = 4) -> [Stop] {

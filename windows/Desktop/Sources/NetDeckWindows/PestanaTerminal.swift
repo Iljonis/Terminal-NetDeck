@@ -34,7 +34,7 @@ final class PestanaTerminal: TerminalDelegate {
     var alCambiarEstado: (() -> Void)?
     /// El aviso de contraseña pendiente (la llave de la pestaña y «pide contraseña»).
     var avisoClave: PasswordAutomation.Event? {
-        didSet { if (avisoClave == nil) != (oldValue == nil) { alCambiarEstado?() } }
+        didSet { if avisoClave != oldValue { alCambiarEstado?() } }
     }
     private(set) var cursorVisible = true
     /// Una vez, si ssh no se entiende con un equipo viejo (`LegacySSH`): la ventana ofrece «Equipo antiguo».

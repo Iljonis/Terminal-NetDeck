@@ -1,0 +1,58 @@
+import NetDeckCore
+import WinUI
+
+/// El `NeonButton` del Mac: icono y título, borde del color y, con un tema que brilla, halo al pasar el ratón o activo.
+/// Quien lo pinta lo tiene que guardar: sus manejadores lo miran como `weak`.
+final class BotonNeon {
+    let boton = Button()
+    private let halo: Halo
+    private let estilo: EstiloMac
+    private let tinte: RGB
+    private let glifo: String
+    private var titulo: String
+    private var encima = false
+    var activo = false { didSet { if activo != oldValue { pintar() } } }
+    var vista: Grid { halo.vista }
+
+    init(_ titulo: String, glifo: String, tinte: RGB, estilo: EstiloMac, id: String, accion: (() -> Void)? = nil) {
+        (self.titulo, self.glifo, self.tinte, self.estilo) = (titulo, glifo, tinte, estilo)
+        halo = Halo(envolviendo: boton)
+        boton.height = estilo.tema.style == .glass ? 28 : 26
+        boton.padding = Thickness(left: 10, top: 0, right: 10, bottom: 0)
+        boton.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
+        boton.cornerRadius = EstiloMac.radio(radio)
+        // (el teclado se queda donde estaba, como los `.focusable(false)` del Mac)
+        boton.allowFocusOnInteraction = false
+        AutomationProperties.setAutomationId(boton, id)
+        if let accion { boton.click.addHandler { _, _ in accion() } }
+        boton.pointerEntered.addHandler { [weak self] _, _ in self?.encima = true; self?.pintar() }
+        boton.pointerExited.addHandler { [weak self] _, _ in self?.encima = false; self?.pintar() }
+        pintar()
+    }
+
+    func rotular(_ nuevo: String) {
+        titulo = nuevo
+        pintar()
+    }
+
+    private var radio: Double { estilo.tema.style == .glass ? 14 : (estilo.tema.style == .fluent ? 4 : 6) }
+
+    private func pintar() {
+        let e = estilo, neon = e.tema.style == .neon
+        let color = EstiloMac.pincel(tinte)
+        let letra = activo ? EstiloMac.pincel(tinte.readable) : (encima && neon ? color : e.texto)
+        let fila = StackPanel()
+        fila.orientation = .horizontal
+        fila.spacing = 6
+        fila.children.append(EstiloMac.icono(glifo, tamano: 11, color: letra))
+        fila.children.append(EstiloMac.letra(titulo, tamano: 11.5, peso: 600, color: letra))
+        boton.content = fila
+        let fondo = activo ? color : e.panel(alfa: neon ? 0.55 : 0.75)
+        boton.background = fondo
+        let borde = neon ? EstiloMac.pincel(tinte, alfa: encima || activo ? 0.95 : 0.3) : e.linea
+        boton.borderBrush = borde
+        EstiloMac.conservarColores(boton, encima: activo ? color : e.panel(alfa: 0.9), pulsado: e.acento(alfa: 0.3), borde: borde)
+        AutomationProperties.setName(boton, titulo)
+        e.halo(para: halo, color: color.color, opacidad: 0.55, radio: 6, esquinas: radio, encendido: encima || activo)
+    }
+}
