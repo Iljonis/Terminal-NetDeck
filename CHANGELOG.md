@@ -12,6 +12,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ### Changed
 
+- Dependencies: swift-crypto 5.4.0 (Windows; BoringSSL updated) and SwiftTerm 1.99.6 (macOS; fixes a crash when
+  looking up a link).
 - A single click on a saved session now connects (it used to take a double click).
 - macOS: saved passwords now keep their usual username. The default one is configured on the password itself (the
   separate “exact username” box is gone, your setting is kept), and picking a password on a device without a username
