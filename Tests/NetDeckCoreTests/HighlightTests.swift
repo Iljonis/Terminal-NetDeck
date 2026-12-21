@@ -444,4 +444,53 @@ import Testing
             #expect(!h.styledRuns(line).isEmpty, "\(line)")
         }
     }
+
+}
+
+/// Caché por línea y freno por carga sostenida del Highlighter (medido: 50 reglas cuestan ×2600 frente a sólo
+/// tokenizar — ver `HighlightTests` para las reglas en sí).
+@Suite struct HighlightDegradeTests {
+    func make() throws -> Highlighter {
+        let c = try HighlightConfig(contentsOf: HighlightTests.rulesFile)
+        return Highlighter(rules: c.rules, palette: Theme.builtIn.highlightPalette)
+    }
+
+    /// Una línea idéntica repetida (tablas de rutas, MACs…) sólo evalúa las reglas la primera vez.
+    @Test func lineasRepetidasUsanCache() throws {
+        let h = try make()
+        let bytes = Array("router1(config)# interface GigabitEthernet0/1\n".utf8)
+        for _ in 0..<5 { _ = h.process(bytes) }
+        #expect(h.matchCount == 1)
+    }
+
+    /// Un cambio de reglas o paleta invalida la caché: no se arrastra el resaltado de las reglas anteriores.
+    @Test func cambiarLasReglasVaciaLaCache() throws {
+        let h = try make()
+        let bytes = Array("router1(config)# interface GigabitEthernet0/1\n".utf8)
+        _ = h.process(bytes)
+        #expect(h.matchCount == 1)
+        h.rules.append(contentsOf: [])
+        _ = h.process(bytes)
+        #expect(h.matchCount == 2)
+    }
+
+    /// Medido: 50 reglas cuestan ×2600 frente a sólo tokenizar (benchmark con 100k líneas: 7,4 s vs 2,8 ms). Una
+    /// salida que no para de llegar (reloj real casi parado entre líneas, como un chorro continuo) debe acabar
+    /// pasando sin resaltar en vez de dejar el resaltado minutos por detrás; al parar la salida (hueco real grande),
+    /// se recupera. Reloj inyectado: nada de temporizadores reales, para que la prueba no dependa de la máquina.
+    @Test func seDegradaBajoCargaSostenidaYSeRecupera() throws {
+        final class Reloj: @unchecked Sendable { var now = Date(timeIntervalSince1970: 0) }
+        let c = try HighlightConfig(contentsOf: HighlightTests.rulesFile)
+        let reloj = Reloj()
+        let h = Highlighter(rules: c.rules, palette: Theme.builtIn.highlightPalette, now: { reloj.now })
+        h.budgetMs = 1
+        func process(_ i: Int, advanceMs: Double) -> [UInt8] {
+            reloj.now.addTimeInterval(advanceMs / 1000)
+            return h.process(Array("BGP neighbor 192.0.2.\(i) is Up\n".utf8))
+        }
+        var degraded = false
+        for i in 0..<30 where !degraded { degraded = !process(i, advanceMs: 0.001).contains(0x1B) }
+        #expect(degraded, "una carga sostenida con el reloj casi parado debería acabar sin colorear")
+        #expect(process(999, advanceMs: 10_000).contains(0x1B), "tras un hueco real grande debería recuperarse")
+    }
 }
