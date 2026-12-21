@@ -10,9 +10,10 @@
 - **Fallo y arreglo:** con un bucle en otro hilo que despertaba la interfaz 10 veces por segundo, `probar-interfaz.ps1`
   fallaba (en «Usuario» entraba «tu.» y el resto caía en «Nombre»; run 50654572654, dos veces, y pasaba con el commit
   anterior) aunque el tema no brillase y no se dibujase nada. Con un `DispatcherQueueTimer` del propio hilo de la
-  interfaz (run 50668243676) pasa y la demo no tarda más (578 s frente a 613–620). **Sin medir:** teclear con un tema que
-  brilla (ahora lo comprueba `Teclear-Con-Brillo` de `probar-interfaz.ps1`, con NetDeck Cyberpunk, guardando una credencial) ni cuánto cuesta cada recorrido; si pesa, el brillo debe ir en cada
-  control, como en el Mac, y no en una capa que mira el árbol.
+  interfaz (run 50668243676) pasa y la demo no tarda más (578 s frente a 613–620). **Comprobado** con un tema que brilla (NetDeck Cyberpunk, `Teclear-Con-Brillo` de
+  `probar-interfaz.ps1`, run 50788150600): escribe y guarda una credencial, y el brillo sigue a su control en el campo con
+  foco y en Ajustes desplazado. **Sin medir:** cuánto cuesta cada recorrido del árbol; si pesa, el brillo debe ir en cada
+  control, como en el Mac.
 
 ## 2026-12-20 · Brillo de neón de las pestañas (rama `windows/paridad-paneles`, sin PR)
 - Causa: `NeonGlow.rings` daba 6 aros pegados de 4 px (tres veces el radio, entre 6) y `tabs.padding` sólo dejaba 4 o 5 px
