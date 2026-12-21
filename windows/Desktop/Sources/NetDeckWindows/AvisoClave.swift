@@ -73,7 +73,7 @@ final class AvisoClave {
         fila.children.append(cuerpo)
 
         let cerrar = Button()
-        cerrar.content = EstiloMac.icono(Glifo.cerrar, tamano: 10, color: estilo.apagado)
+        cerrar.content = EstiloMac.icono(Glifo.cerrar, tamano: 13, color: estilo.texto)
         cerrar.width = 24
         cerrar.height = 24
         cerrar.padding = Thickness()
