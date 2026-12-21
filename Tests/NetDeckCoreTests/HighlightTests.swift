@@ -46,6 +46,19 @@ import Testing
         for w in ["Disconnected", "down", "error"] { #expect(color(of: w) == "red", "\(w)") }
     }
 
+    /// «LOS» y «LOF» (pérdida de señal y de trama) sólo en mayúsculas: el «los» de un texto en castellano no es una avería.
+    @Test func elArticuloLosNoEsUnaAveria() throws {
+        let h = try make()
+        func rojo(_ line: String, _ word: String) throws -> Bool {
+            let r = try #require(line.range(of: word))
+            return h.styledRuns(line).contains { $0.range.overlaps(r) && $0.style.foreground == "red" }
+        }
+        #expect(try !rojo("Todos los derechos reservados.", "los"))
+        #expect(try !rojo("Los equipos del rack", "Los"))
+        #expect(try rojo("ONT 3 state: LOS", "LOS"))
+        #expect(try rojo("Alarm LOF on port 1", "LOF"))
+    }
+
     /// «resaltado =» sólo acepta nombres del resaltado y #hex válidos; sin él, todo sale de los colores del tema.
     @Test func coloresDelResaltadoEnElTema() throws {
         #expect(Theme.highlightColors("green #00ff00, nada #112233, red rojo, blue  #0000ff") ==
