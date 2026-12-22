@@ -37,6 +37,7 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
 
 | Función | Estado | Nota |
 |---|---|---|
+| Fin del proceso de una pestaña (`exit`, ssh cortado) y contraseñas de los túneles | 🟡 | Las dos se enteran. Faltan en Windows: el texto «Sesión cerrada (código N) · Intro reconectar · Esc cerrar» y esas teclas, saldar los intentos de contraseña (`settleAfterExit`), el aviso de clave de equipo cambiada y la vuelta al salto; los túneles no usan el askpass (ssh pregunta en su consola) |
 | Buscar en los registros de las sesiones | 🟡→✅ | Un único motor en el núcleo (`LogSearch`); las dos interfaces lo pintan |
 | Barra superior configurable (Ajustes → General → «Barra superior») | 🟡→✅ | Catálogo, ids y guardado únicos en `ToolbarLayout`; clave `ndToolbarOcultos`. Un solo botón «Explorador SFTP» (el lateral de la pestaña ssh; editar se hace desde él); los ids antiguos `EditarRemoto` y `PanelSFTP` migran a `ExploradorSFTP`. Windows sin compilar; `PanelEdicionRemota` queda sin botón |
 | Foco en la pestaña nueva (botón +, ⌘T, favoritas, conexión rápida) | 🟡→✅ | Un único camino «abrir ⇒ seleccionar ⇒ enfocar» |

@@ -94,8 +94,14 @@ function Probar-Menu($e, [string]$opcion = '') {
 # Las pestanas, de izquierda a derecha (los botones de la barra de arriba que se llaman como una pestana)
 function Pestanas {
     $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-    return @(Todos $c | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
-             Sort-Object { $_.Current.BoundingRectangle.X })
+    # (la barra se rehace cuando una pestaña de demo agota su conexion: los botones nuevos tardan un instante en tener sitio)
+    for ($i = 0; $i -lt 10; $i++) {
+        $p = @(Todos $c | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
+               Sort-Object { $_.Current.BoundingRectangle.X })
+        if ($p.Count) { return $p }
+        Start-Sleep -Milliseconds 200
+    }
+    return @()
 }
 
 # La salida de ejemplo en el terminal y su resaltado, como las comprueba la demo del Mac

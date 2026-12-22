@@ -590,7 +590,8 @@ public final class TunnelProcess: @unchecked Sendable {
     private let stderr: FileHandle
     private let captureOutput: Bool
     #if os(Windows)
-    private var windowsProcess: Process?
+    private let windowsChild: WindowsChild
+    private let reaped = Reaped()
     #else
     private var exitSource: DispatchSourceProcess?
     #endif
@@ -599,22 +600,21 @@ public final class TunnelProcess: @unchecked Sendable {
         let errPipe = Pipe()
 
         #if os(Windows)
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: executable)
-        proc.arguments = arguments
-        proc.environment = environment
-        proc.standardInput = FileHandle.nullDevice
-        if captureOutput {
-            proc.standardOutput = errPipe
-        } else {
-            proc.standardOutput = FileHandle.nullDevice
-        }
-        proc.standardError = errPipe
-        do { try proc.run() } catch {
-            throw TunnelError.invalid(L("No arranca \(executable): \(error.localizedDescription)"))
+        // (lanzador de `ChildProcess`: el Job Object se lleva a ssh y su ProxyCommand, y ningún nieto retiene la tubería)
+        let spawn = Result {
+            try WindowsChild(executable: executable, arguments: arguments, environment: environment, stdin: nil,
+                             stdout: captureOutput ? errPipe.fileHandleForWriting : nil, stderr: errPipe.fileHandleForWriting,
+                             console: !captureOutput)
         }
         try? errPipe.fileHandleForWriting.close()
-        let child: pid_t = proc.processIdentifier
+        let spawned: WindowsChild
+        switch spawn {
+        case .success(let s): spawned = s
+        case .failure(let e):
+            throw TunnelError.invalid(L("No arranca \(executable): \((e as? WindowsSpawnError)?.detail ?? "")"))
+        }
+        windowsChild = spawned
+        let child: pid_t = spawned.pid
         #else
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
@@ -651,23 +651,24 @@ public final class TunnelProcess: @unchecked Sendable {
         stderr = errPipe.fileHandleForReading
 
         #if os(Windows)
-        stderr.readabilityHandler = { [weak self] h in
-            guard let self else { return }
-            let d = h.availableData
-            guard !d.isEmpty else { h.readabilityHandler = nil; return }
-            self.lock.withLock { self.appendOutput(d) }
-        }
-        windowsProcess = proc
-        proc.terminationHandler = { [weak self] p in
-            guard let self else { return }
-            self.stderr.readabilityHandler = nil
-            // (lo que quedaba por leer, antes de dar el proceso por terminado: si no, `exited` podia ser true con la
-            // salida a medias y «ssh -G» parecia incompleto)
-            let rest = (try? self.stderr.readToEnd()) ?? nil
-            self.lock.withLock {
-                if let rest, !rest.isEmpty { self.appendOutput(rest) }
-                self.status = p.terminationStatus
+        // (hilo propio y no readabilityHandler: en Windows competía con la lectura final por la misma tubería)
+        let drained = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) let pipeEnd = stderr
+        Thread.detachNewThread { [weak self] in
+            var buf = [UInt8](repeating: 0, count: 4096)
+            while true {
+                var n: DWORD = 0
+                let ok = buf.withUnsafeMutableBytes { ReadFile(pipeEnd._handle, $0.baseAddress!, DWORD($0.count), &n, nil) }
+                guard ok, n > 0 else { break }
+                let d = Data(buf[..<Int(n)])
+                if let self { self.lock.withLock { self.appendOutput(d) } }
             }
+            drained.signal()
+        }
+        spawned.watch(reaped) { [weak self] in
+            // (con el Job terminado el fin de la tubería llega solo; tope por si un proceso ajeno heredó su extremo)
+            _ = drained.wait(timeout: .now() + 2)
+            self?.collect()
         }
         #else
         let fd = stderr.fileDescriptor
@@ -693,6 +694,20 @@ public final class TunnelProcess: @unchecked Sendable {
     }
 
     #if os(Windows)
+    /// Con la salida ya leída entera: si no, `exited` podía ser true a medias y «ssh -G» parecía incompleto.
+    private func collect() {
+        let code = reaped.lock.withLock { reaped.status }
+        lock.withLock { status = code }
+    }
+
+    /// Todo el Job (ssh y su ProxyCommand), sólo sin recoger aún (ver `WindowsChild.watch`).
+    private func terminateTree() {
+        reaped.lock.withLock {
+            guard reaped.status == nil else { return }
+            windowsChild.terminateTree()
+        }
+    }
+
     /// Con el candado tomado: añade lo leido, con el mismo tope que en macOS.
     private func appendOutput(_ d: Data) {
         let limit = captureOutput ? 1_048_576 : 8000
@@ -748,7 +763,7 @@ public final class TunnelProcess: @unchecked Sendable {
     deinit {
         stderr.readabilityHandler = nil
         #if os(Windows)
-        windowsProcess?.terminate()
+        terminateTree()
         #else
         exitSource?.cancel()
         signal(SIGKILL)
@@ -779,7 +794,7 @@ public final class TunnelProcess: @unchecked Sendable {
         lock.withLock {
             guard status == nil else { return }
             #if os(Windows)
-            windowsProcess?.terminate()
+            terminateTree()
             #else
             if killpg(pid, sig) != 0 { kill(pid, sig) }
             #endif

@@ -94,7 +94,7 @@ Archivos tocados que sólo compilan en Windows:
 - C1 Botón de modo `.clave`: la contraseña se escribe en un `TextBox` y se ve (`PanelBotones.swift:17,117,127`). Usar `PasswordBox` en ese modo y quitar saltos de línea (el Mac usa `SecureField`).
 - C2 `FileLock.acquire` nil → `CredentialLedger.locked` sigue SIN candado (`CredentialLedger.swift:~329`): registrar y tratar la ausencia de candado como «no escribir sola» (el bloqueo de 15 min puede fallar).
 - C3 `WindowsACL.restrict` falla en silencio (`SafeFile.swift`, `SessionFile.swift`, `AppPaths.ensure`, `repairPermissions`): `ErrorLog.warning` una vez con `GetLastError`; las copias `.original`/`.anterior` de `SafeFile.backup` nunca se restringen.
-- C4 `ConPTYProcess` y túneles sin Job Object: `terminate()` sólo mata el ssh raíz; sobreviven askpass y ProxyCommand (`ConPTYProcess.swift:~141`, `Tunnels.swift:~602`). Reutilizar `WindowsChild`. `commandLine` de ConPTY es otra copia y no entrecomilla tabuladores.
+- C4 `ConPTYProcess` sin Job Object (los túneles ya van con `WindowsChild`): `terminate()` sólo mata el ssh raíz; sobreviven askpass y ProxyCommand (`ConPTYProcess.swift`). Reutilizar `WindowsChild`. `commandLine` de ConPTY es otra copia y no entrecomilla tabuladores.
 - C5 `PestanaTerminal.swift:70-72` y `nuevaVentana`: ruta del askpass desde `CommandLine.arguments[0]`; usar `GetModuleFileNameW`.
 - C6 Rutas absolutas a `%SystemRoot%\System32` para `powershell.exe` (`NetDeckWindows.wxs:70,72`, `detectar-runtime.js:8`) y `msiexec.exe` (`UpdateChecker.launchInstaller`).
 - C7 Actualizador: fijar el firmante Authenticode y comparar la versión del MSI con el tag; liberar `InstallerLock` y la carpeta temporal tras lanzar; distinguir «UAC cancelado» de «no se pudo lanzar»;

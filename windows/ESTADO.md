@@ -7,6 +7,20 @@
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
 
+## 2026-12-17 · desde el Mac · La pestaña se entera de que su proceso acaba (rama `windows/fin-de-proceso`)
+- **Hecho:** un hilo espera el proceso y cierra la pseudoconsola (`ConPTYProcess`); los túneles van con `WindowsChild`
+  (Job Object, conservando su consola); el panel SFTP ya no se cierra al cortarse la pestaña.
+- **CI:** los tests salieron en rojo sin el arreglo y el núcleo en verde con él. Después se añadió que la terminal
+  local abra en la carpeta personal y que la barra lateral se entere del fin (puntos 3 y 6 del gist).
+- **Demo de Windows (run 50262184990, commit a30a632): 46 bien, 0 con fallos.** Antes fallaban `pestanas-cristal` y
+  `menu-pestana`: las pestañas de demo agotan su conexión y se cierran solas, y la barra se rehacía a mitad de la
+  prueba. Ahora no se rehace con un arrastre o un menú de pestaña abierto. Capturas vistas: `menu-pestana` (10
+  opciones) y `panel-sftp` (el explorador sigue abierto tras cerrarse la sesión, con «Conexión cerrada»).
+  Sin ver: el resto de capturas; la demo de macOS sobre el último commit.
+- **Siguiente paso:** subir sólo el commit de los tests (en `windows.yml` deben fallar los de ConPTY «acaba la salida» y el
+  del nieto del túnel; el de la salida capturada no, es de no regresión), después el arreglo, y lanzar
+  `windows-release.yml` en la rama: es lo único que compila la interfaz y pasa la demo de Windows.
+
 ## 2026-12-17 · Lo del primer día, a `main` (PR desde `windows/textos-primer-dia`)
 - Entran los tres trabajos de abajo del 16 y el 17: credenciales, asistente a ventana entera, textos y la demo en GitHub.
   Comprobado: `./test.sh`, privacidad, formato y paridad en verde; demo del Mac 53 ✓ y la de Windows sin fallos.

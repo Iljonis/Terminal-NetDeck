@@ -62,6 +62,35 @@ import Testing
         #expect(!ProcessAlive.isAlive(-1))
     }
 
+    // MARK: - el ssh de un túnel (`TunnelProcess`)
+
+    /// ssh ha muerto y algo que lanzó (un ProxyCommand) sigue vivo con su salida de errores abierta: el túnel tiene que
+    /// darse por terminado igual, y el nieto no queda suelto (en macOS se mata el grupo).
+    @Test func elTunelSeDaPorTerminadoAunqueElNietoSigaVivo() async throws {
+        let guion = "$n = Start-Process ping.exe -ArgumentList '-n','60','127.0.0.1' -NoNewWindow -PassThru; "
+            + "[Console]::Error.WriteLine('nieto=' + $n.Id + '='); exit 37"
+        let p = try TunnelProcess(executable: powershell,
+                                  arguments: ["-NoProfile", "-NonInteractive", "-Command", guion], environment: entorno)
+        defer { p.signal(9) }
+        #expect(await espera(30) { p.exited }, "el proceso ha salido pero no se da por terminado")
+        #expect(p.exitStatus == 37)
+        let nieto = try #require(Self.nieto(en: p.errorOutput))
+        #expect(await espera { !ProcessAlive.isAlive(nieto) })
+    }
+
+    /// Lo de «ssh -G»: salida y errores juntos y enteros en cuanto `exited` es cierto.
+    @Test func laSalidaCapturadaDeUnTunelLlegaEntera() async throws {
+        let p = try TunnelProcess(executable: cmd,
+                                  arguments: ["/c", "echo", "por-salida", "&", "echo", "por-errores", "1>&2"],
+                                  environment: entorno, captureOutput: true)
+        defer { p.signal(9) }
+        #expect(await espera(10) { p.exited })
+        #expect(p.exitStatus == 0)
+        #expect(p.errorOutput.contains("por-salida"))
+        #expect(p.errorOutput.contains("por-errores"))
+        #expect(!p.outputTruncated)
+    }
+
     // MARK: - apoyo
 
     private var sistema: String { (ProcessInfo.processInfo.environment["WINDIR"] ?? "C:\\Windows") + "\\System32" }

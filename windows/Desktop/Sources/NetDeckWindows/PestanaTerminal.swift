@@ -29,7 +29,7 @@ final class PestanaTerminal: TerminalDelegate {
     var alRechazoAntiguo: ((LegacySSH.Refusal) -> Void)?
     /// Lo primero que sale (hasta 8 KB): el rechazo de algoritmos llega al conectar, nunca después.
     private var salidaInicial = ""
-    private var rechazoVisto = false
+    private(set) var rechazoVisto = false
     // Fila absoluta anclada mientras el usuario lee el historial. nil sigue la salida en vivo.
     private var historialAncla: Int?
     private var historialLimite = 0
@@ -93,8 +93,10 @@ final class PestanaTerminal: TerminalDelegate {
             if !ofrecerGuardar { askpass[Askpass.noOfferSaveFlag] = "1" }
             environment.merge(askpass) { _, value in value }
         }
+        // (la local, en tu carpeta como en el Mac, y no en la de la app o en la que se lanzó)
         let process = try ConPTYProcess(executable: command.executable, arguments: command.arguments,
-                                        environment: environment)
+                                        environment: environment,
+                                        currentDirectory: route.isLocal ? inherited["USERPROFILE"] : nil)
         self.process = process
         salida = process.output
     }
