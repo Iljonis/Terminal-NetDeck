@@ -33,7 +33,7 @@ name: Windows Release
 on:
   push:
     tags: ['v*.*.*']          # (el mismo patrón que release.yml)
-    branches: ['windows/**', propuesta/windows]
+    branches: ['windows/**']
     paths: ['.github/workflows/windows-release.yml', 'windows/installer/**']
   workflow_dispatch:
     inputs:

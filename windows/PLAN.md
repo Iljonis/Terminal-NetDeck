@@ -18,9 +18,9 @@ apunta en [ESTADO.md](ESTADO.md) dónde se quedó.
 - **Shell:** las órdenes de este plan son de **PowerShell**. Desde Git Bash (la herramienta Bash de Claude Code en
   Windows suele ir por Git Bash), los scripts se lanzan así, con barras normales, que valen en los dos:
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/scripts/<script>.ps1`.
-- **Ramas:** el trabajo va en `propuesta/windows`; cada paso grande, en `windows/pN-<tema>` (por ejemplo
-  `windows/p4a-procesos`) con un PR contra `propuesta/windows`. Los resultados de las pruebas (P0-P2) se suben a
-  `propuesta/windows`, no a ramas desechables. Borrar una rama ya subida, sólo con el OK del autor.
+- **Ramas:** el trabajo va en ramas `windows/<tema>` que salen de `main`, con un PR contra `main`. Los pasos de abajo
+  hablan de `propuesta/windows`, la rama en la que se hizo el port: ya está fusionada y borrada. Borrar una rama ya
+  subida, sólo con el OK del autor.
 - **Tests:** nunca `swift test` a secas en Windows: `windows/scripts/test.ps1` (pone un `NETDECK_HOME` temporal, como
   `./test.sh` en macOS; sin él, los tests escribirían en tu carpeta de usuario).
 - **Resultados sin datos tuyos:** los scripts ya cambian tu carpeta de usuario por `C:\Users\<usuario>` y el destino por
