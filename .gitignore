@@ -25,8 +25,10 @@ windows/resultados/*.log
 # Recurso con el icono del .exe: lo genera windows/scripts/desktop.ps1 desde NetDeck.rc
 windows/Desktop/NetDeck.res
 
-# graphify: del mapa del proyecto sólo se sube graph.json; la caché y los informes se crean en cada equipo
+# graphify: se suben el mapa del proyecto y los nombres de sus grupos; la caché y los informes se crean en cada equipo
 graphify-out/*
 !graphify-out/graph.json
+!graphify-out/.graphify_labels.json
+!graphify-out/.graphify_labels.json.sig
 # Sus avisos para Codex llevan la ruta del programa en cada equipo
 .codex/hooks.json

@@ -4,3 +4,4 @@
 tools/demo/salida.txt -text
 # El mapa de graphify se genera: sin diferencias línea a línea y sin contar en los lenguajes del repositorio.
 graphify-out/graph.json linguist-generated=true -diff
+graphify-out/.graphify_labels.json.sig linguist-generated=true -diff
