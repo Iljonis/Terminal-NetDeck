@@ -483,7 +483,8 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
         launchRow = cursorRow
         _ = Askpass.takeGiven(session: id)      // (lo de una conexión anterior no se confirma con ésta)
         p.startProcess(executable: exe, args: args, environment: env.map { "\($0.key)=\($0.value)" },
-                       currentDirectory: route.isLocal ? AppPaths.home.path : nil)     // (la local, en tu carpeta)
+                       // (la local y la consola sftp, en tu carpeta: la de la app es «/» y `get` no puede escribir ahí)
+                       currentDirectory: route.isLocal || SFTPPanel.offersConsole(route) ? AppPaths.home.path : nil)
         DebugLog.log("pestaña", "«\(title)» #\(gen) arranca: \(exe) \(args.joined(separator: " "))"
                      + (route.thenCommand.map { " · luego en el salto: «\($0)»" } ?? "")
                      + (p.running ? "" : " · NO ARRANCA"))

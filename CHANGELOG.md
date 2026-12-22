@@ -26,6 +26,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   can be dragged by its top bar without clicking on it first.
 - macOS: under load, the app could miss that an ssh tunnel process had ended, leaving the tunnel starting or active,
   or failing with “ssh -G did not respond within 10 s”.
+- macOS: in the console of an SFTP tab, `get` saves to your home folder. It used to start in `/`, where the download
+  could not be written.
 - Highlighting no longer paints the Spanish word “los” red: `LOS` and `LOF` (loss of signal and of frame) only count in
   capitals.
 - macOS: Settings → Highlighting could freeze the app after “Add the new built-in ones”. The color preview is no longer

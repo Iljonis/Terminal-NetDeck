@@ -139,7 +139,8 @@ final class PestanaTerminal: TerminalDelegate {
         }
         if let problema = route.launchProblem() { throw RemoteError(problema) }
         let process = try ConPTYProcess(executable: pendiente.executable, arguments: pendiente.arguments,
-                                        environment: pendiente.environment)
+                                        environment: pendiente.environment,
+                                        currentDirectory: pendiente.environment["USERPROFILE"])   // (ahí deja `get` lo que baja)
         self.process = process
         consolaPendiente = nil
         let (cols, rows) = (terminal.cols, terminal.rows)
