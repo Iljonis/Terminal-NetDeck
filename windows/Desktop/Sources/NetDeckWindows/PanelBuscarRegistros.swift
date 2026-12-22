@@ -15,7 +15,7 @@ final class PanelBuscarRegistros {
     var onClose: (() -> Void)?
     var onAbrir: ((URL) -> Void)?
     var onMostrar: ((URL) -> Void)?
-    /// Copia un texto al portapapeles (si no se conecta, no salen «Copiar línea» ni «Copiar ruta»).
+    /// Copia un texto al portapapeles.
     var onCopiar: ((String) -> Void)?
     /// Lleva un bloque al hilo de WinUI.
     var enqueue: (@escaping () -> Void) -> Void = { _ in }
@@ -142,11 +142,13 @@ final class PanelBuscarRegistros {
         mostrar.content = L("Mostrar en el Explorador")
         copiarLinea.content = L("Copiar línea")
         copiarRuta.content = L("Copiar ruta")
-        AutomationProperties.setAutomationId(cerrar, "BuscarRegistros_Cerrar")
+        for (boton, id) in [(cerrar, "Cerrar"), (copiarLinea, "CopiarLinea"), (copiarRuta, "CopiarRuta")] {
+            AutomationProperties.setAutomationId(boton, "BuscarRegistros_\(id)")
+        }
         abrir.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onAbrir?($0.file) } }
         mostrar.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onMostrar?($0.file) } }
         copiarLinea.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onCopiar?($0.text) } }
-        copiarRuta.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onCopiar?($0.file.path) } }
+        copiarRuta.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onCopiar?(ArchivosExplorador.ruta($0.file)) } }
         cerrar.click.addHandler { [weak self] _, _ in
             self?.tarea?.cancel()
             self?.onClose?()
@@ -190,8 +192,6 @@ final class PanelBuscarRegistros {
         estilo.rotular(cerrar, L("Cerrar"), glifo: Glifo.cerrar)
         if aciertos.isEmpty { estado.text = L("Se busca en \(AppPaths.tilde(carpeta.path))") }
         porEquipo.visibility = .collapsed
-        copiarLinea.visibility = onCopiar == nil ? .collapsed : .visible
-        copiarRuta.visibility = onCopiar == nil ? .collapsed : .visible
         actualizarBotones()
         cargarEquipos()
         enfocar = true

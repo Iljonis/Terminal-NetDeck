@@ -59,6 +59,7 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 - Windows: the spell checker no longer underlines in red the usernames, hosts and commands you type.
 - Windows: a click on a tab, a session, a pane header or a tunnel was lost if another connection ended while the mouse
   button was down.
+- Windows: “Copy line” and “Copy path” never showed up in the log search.
 
 ### Security
 

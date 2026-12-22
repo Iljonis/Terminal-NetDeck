@@ -76,6 +76,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   ortográfico de Windows.
 - **Un clic ya no se pierde si justo entonces termina otra conexión:** la barra de pestañas, la lista de sesiones, las
   cabeceras de la vista dividida y la lista de túneles se rehacían enteras, con el botón que estabas pulsando.
+- **«Buscar en todos los registros…» tiene ya «Copiar línea» y «Copiar ruta»**, como en el Mac: los botones estaban
+  hechos, pero no salían nunca.
 - **Con el panel local en «Este equipo»** (la lista de unidades) no se copia ni se crea nada: pide elegir una carpeta.
 
 ### Seguridad

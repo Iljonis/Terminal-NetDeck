@@ -843,6 +843,7 @@ final class NetDeckWindows: SwiftApplication {
         buscarRegistros.onClose = { [weak self] in self?.showPanel(nil) }
         buscarRegistros.onAbrir = { [weak self] in self?.abrirRuta($0) }
         buscarRegistros.onMostrar = { [weak self] in self?.mostrarEnExplorador($0) }
+        buscarRegistros.onCopiar = { VistaTerminal.escribirPortapapeles($0) }
         buscarRegistros.enqueue = { [weak self] accion in _ = try? self?.window?.dispatcherQueue?.tryEnqueue { accion() } }
         Grid.setRow(edicionRemota.view, Int32(2))
         contenidoTarjeta.children.append(edicionRemota.view)

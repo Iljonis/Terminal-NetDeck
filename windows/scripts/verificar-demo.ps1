@@ -523,7 +523,15 @@ Caso 'ajustes-temas' 'es' 'neo-tokyo' 'settings:temas' -esperar 'Tema_neo-tokyo'
 Caso 'ajustes-resaltado' 'es' 'neo-tokyo' 'settings:resaltado' -esperar 'Ajustes_Resaltado'
 Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Ajustes_EditarBotones'
 Caso 'asistente' 'es' 'neo-tokyo' 'setup:0' -esperar 'Asistente_Paso', 'Asistente_OmitirTodo'
-Caso 'buscar-registros' 'es' 'neo-tokyo' 'buscar-registros' -esperar 'BuscarRegistros_Consulta', '*core-01*'
+Caso 'buscar-registros' 'es' 'neo-tokyo' 'buscar-registros' -esperar 'BuscarRegistros_Consulta', '*core-01*' -pasos {
+    Set-Clipboard ' '
+    Pulsar 'BuscarRegistros_CopiarRuta'
+    $ruta = "$(Get-Clipboard -Raw)".Trim()
+    Comprobar ($ruta -like '?:\*.log' -and (Test-Path -LiteralPath $ruta)) "$($script:caso): «Copiar ruta» copia la del registro («$ruta»)"
+    Pulsar 'BuscarRegistros_CopiarLinea'
+    $linea = "$(Get-Clipboard -Raw)".Trim()
+    Comprobar ($linea -like '*192.0.2.1*' -and (Get-Content -LiteralPath $ruta -Raw -Encoding UTF8).Contains($linea)) "$($script:caso): «Copiar línea» copia la elegida («$linea»)"
+}
 Caso 'buscar-registros-en' 'en' 'papel' 'buscar-registros:aa:bb:cc:dd:ee:ff' -esperar 'BuscarRegistros_Consulta'
 Caso 'menu-archivo' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos { Probar-Menu (Buscar $filas) '*MD5*' }
 Caso 'menu-fila-cortada' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {

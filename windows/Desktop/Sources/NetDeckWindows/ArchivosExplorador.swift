@@ -29,10 +29,14 @@ enum ArchivosExplorador {
         return cleaned.isEmpty ? nil : cleaned
     }
 
+    /// La ruta con las barras de Windows («C:\…»): `URL.path` da «C:/…».
+    static func ruta(_ url: URL) -> String {
+        url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? url.path
+    }
+
     /// «Mostrar en Finder» del Mac: el Explorador de archivos con ese archivo o carpeta elegido.
     static func mostrarEnExplorador(_ url: URL) {
-        let ruta = url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? url.path
-        let parametros = Array("/select,\"\(ruta)\"".utf16) + [0]
+        let parametros = Array("/select,\"\(ruta(url))\"".utf16) + [0]
         let explorador = Array("explorer.exe".utf16) + [0]
         _ = parametros.withUnsafeBufferPointer { parametros in
             explorador.withUnsafeBufferPointer { explorador in
