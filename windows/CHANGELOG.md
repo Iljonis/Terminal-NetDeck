@@ -10,6 +10,10 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 - **Túneles:** duplicar uno y entrar por varios saltos, desde el panel.
 - **Cada contraseña guardada lleva su usuario habitual**, como en el Mac: la predeterminada ya no tiene un campo de usuario
   aparte, y al elegir una contraseña en un equipo sin usuario se rellena el suyo. Un equipo con otro usuario no cambia.
+- **«Mover a una ventana nueva» vale también para las pestañas SFTP y FTP:** el explorador se va con ella sin cortar la
+  conexión, y «Devolver pestaña» lo trae de vuelta.
+- Explorador SFTP/FTP, como en el Mac: tarjeta del MD5 con «Comparar», «Enviar a…», arrastrar y soltar, «Mover a…» de varios,
+  elegir la carpeta al descargar y columnas según el ancho.
 
 ### Cambiado
 
@@ -17,6 +21,9 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   los avisos y el resto de paneles, sus botones.
 - **«Pegar» (Ctrl+Mayús+V o clic derecho) pega el texto entero** después de revisarlo, como en el Mac y como decía
   Ajustes; antes lo enviaba línea a línea. Para eso está «Pegado seguro…», en la propia revisión y en la barra.
+- **El explorador SFTP/FTP va dentro de la ventana, como en el Mac:** cada sesión SFTP o FTP abre una pestaña con el
+  explorador (también en la vista dividida) y, en las SFTP, «Vista gráfica / Consola» cambia a la consola sftp. Ya no sale
+  en una tarjeta encima del terminal. En una pestaña ssh sigue al lado (Ctrl+Mayús+B).
 
 ### Corregido
 
@@ -31,6 +38,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   Mac. Lo mismo en el punto de estado y en los demás halos.
 - **En los temas que brillan faltaba el brillo de los paneles:** ahora brillan el botón principal, los demás al pasar el
   ratón, los interruptores, casillas y segmentos elegidos y el campo en el que escribes, como en el Mac.
+- **La barra del explorador ya no se corta en la vista dividida:** si no cabe, quita iconos como en el Mac y, en un panel
+  estrecho, deja lo de cada día y pone el resto en «⋯».
 
 ## 1.2.4 - 2026-12-21
 

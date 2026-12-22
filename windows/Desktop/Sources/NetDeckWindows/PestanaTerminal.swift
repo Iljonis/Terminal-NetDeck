@@ -8,10 +8,16 @@ final class PestanaTerminal: TerminalDelegate {
     let title: String
     let route: ConnectionRoute
     private let id = UUID()
-    private let process: ConPTYProcess?
+    private var process: ConPTYProcess?
     private let puertoSerie: SerialPort?
     private let salida: AsyncStream<Data>
     private let finSerie: AsyncStream<Data>.Continuation?
+    /// Pestaña SFTP/FTP (`SFTPPanel.isBrowserTab`), como la del Mac: lo que se ve es el explorador; la consola sftp
+    /// (`consola`) arranca la primera vez que se pide (`arrancarConsola`). FTP no tiene consola.
+    var explorador: PestanaExplorador?
+    var consola = false
+    /// La orden de la consola sftp, hasta que se pide.
+    private var consolaPendiente: (executable: String, arguments: [String], environment: [String: String])?
     let perfil: TerminalProfile
     var temaPantalla: Theme?
     var paletaPantalla: PaletaTerminal?
@@ -86,12 +92,21 @@ final class PestanaTerminal: TerminalDelegate {
                                                       sendLocale: enviarIdioma)
         let helper = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
             .appendingPathComponent("NetDeckAskpass.exe")
-        if !demo, (route.transport == .ssh || (route.transport == .telnet && !route.jumps.isEmpty)),
+        // (sftp es ssh por debajo: la consola de una pestaña SFTP también usa el askpass)
+        if !demo, (route.transport == .ssh || route.transport == .sftp || (route.transport == .telnet && !route.jumps.isEmpty)),
            FileManager.default.fileExists(atPath: helper.path) {
             var askpass = Askpass.environment(executable: helper.path, configPath: config?.path, session: id,
                                               manual: !contrasenaAutomatica, profile: route.sessionName, route: route)
             if !ofrecerGuardar { askpass[Askpass.noOfferSaveFlag] = "1" }
             environment.merge(askpass) { _, value in value }
+        }
+        if SFTPPanel.isBrowserTab(route) {
+            // (sin proceso hasta que se pide la consola: lo que escriba llegará por este mismo canal)
+            let (salida, fin) = AsyncStream<Data>.makeStream()
+            self.salida = salida
+            finConsola = fin
+            if SFTPPanel.offersConsole(route) { consolaPendiente = (command.executable, command.arguments, environment) }
+            return
         }
         // (la local, en tu carpeta como en el Mac, y no en la de la app o en la que se lanzó)
         let process = try ConPTYProcess(executable: command.executable, arguments: command.arguments,
@@ -99,6 +114,30 @@ final class PestanaTerminal: TerminalDelegate {
                                         currentDirectory: route.isLocal ? inherited["USERPROFILE"] : nil)
         self.process = process
         salida = process.output
+    }
+
+    private var finConsola: AsyncStream<Data>.Continuation?
+
+    /// La consola sftp de una pestaña SFTP, la primera vez que se pide (luego, la misma). Error si no se puede lanzar
+    /// (`launchProblem`: falta sftp.exe) o la pestaña no tiene consola.
+    func arrancarConsola() throws {
+        guard process == nil, !closed else { return }
+        guard let pendiente = consolaPendiente, let fin = finConsola else {
+            throw RemoteError(L("FTP no tiene consola: usa la vista gráfica"))
+        }
+        if let problema = route.launchProblem() { throw RemoteError(problema) }
+        let process = try ConPTYProcess(executable: pendiente.executable, arguments: pendiente.arguments,
+                                        environment: pendiente.environment)
+        self.process = process
+        consolaPendiente = nil
+        let (cols, rows) = (terminal.cols, terminal.rows)
+        input.async { process.resize(cols: cols, rows: rows) }
+        let terminado = L("La consola sftp ha terminado: la vista gráfica sigue conectada")
+        Task.detached {
+            for await datos in process.output { fin.yield(datos) }
+            // (la pestaña no se cierra: es del explorador, que sigue con su propia conexión)
+            fin.yield(Data("\r\n\u{1b}[38;5;51m[NetDeck] \(terminado)\u{1b}[0m\r\n".utf8))
+        }
     }
 
     func observe(enqueue: @escaping (@escaping () -> Void) -> Bool, changed: @escaping () -> Void) {
@@ -336,6 +375,8 @@ final class PestanaTerminal: TerminalDelegate {
         reader = nil
         puertoSerie?.close()
         finSerie?.finish()
+        finConsola?.finish()
+        explorador?.cerrar()
         input.async { [process, id] in
             process?.terminate()
             _ = Askpass.takeAttempts(session: id)

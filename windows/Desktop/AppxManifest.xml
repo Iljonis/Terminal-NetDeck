@@ -5,8 +5,8 @@
 
   Se instala junto a NetDeckWindows.exe (windows/installer/NetDeckWindows.wxs). Registro, por usuario:
       Add-AppxPackage -Path NetDeckSparse.msix -ExternalLocation "C:\Program Files\Terminal NetDeck"
-  (el .msix lo genera `makeappx pack /nv` con este manifiesto y se firma; windows/installer/registrar-sparse.ps1 hace el
-  registro). Sin firma solo vale en modo desarrollador: Add-AppxPackage -Register AppxManifest.xml -ExternalLocation <carpeta>.
+  (el .msix lo genera `makeappx pack /nv` con este manifiesto y se firma). El instalador ya no lo registra (2026-12-18: sin
+  firma siempre fallaba y la app funciona igual). Sin firma solo vale en modo desarrollador: Add-AppxPackage -Register AppxManifest.xml -ExternalLocation <carpeta>.
 
   PENDIENTE antes de publicar:
    - Publisher: debe ser EXACTAMENTE el Subject del certificado de firma (con Azure Code Signing, el de la cuenta).

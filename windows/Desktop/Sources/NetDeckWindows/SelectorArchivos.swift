@@ -106,14 +106,27 @@ enum SelectorArchivos {
         return URL(fileURLWithPath: String(decoding: ruta.prefix { $0 != 0 }, as: UTF16.self))
     }
 
-    static func carpeta(titulo: String, owner: HWND) -> URL? {
+    /// `inicial`: la carpeta que sale elegida al abrirlo.
+    static func carpeta(titulo: String, owner: HWND, inicial: URL? = nil) -> URL? {
         var dialogo = BROWSEINFOW()
         dialogo.hwndOwner = owner
         dialogo.ulFlags = UINT(BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE)
         let nombre = Array(titulo.utf16) + [0]
-        guard let pidl = nombre.withUnsafeBufferPointer({ nombre in
-            dialogo.lpszTitle = nombre.baseAddress
-            return SHBrowseForFolderW(&dialogo)
+        let elegida = inicial?.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } }
+        let desde = Array((elegida ?? "").utf16) + [0]
+        if elegida != nil {
+            // (al abrirse, BFFM_INITIALIZED = 1, se le manda BFFM_SETSELECTIONW = WM_USER + 103 con la ruta)
+            dialogo.lpfn = { ventana, mensaje, _, datos in
+                if mensaje == 1 { _ = SendMessageW(ventana, UINT(WM_USER + 103), 1, datos) }
+                return 0
+            }
+        }
+        guard let pidl = desde.withUnsafeBufferPointer({ desde in
+            nombre.withUnsafeBufferPointer({ nombre in
+                dialogo.lParam = LPARAM(Int(bitPattern: desde.baseAddress))
+                dialogo.lpszTitle = nombre.baseAddress
+                return SHBrowseForFolderW(&dialogo)
+            })
         }) else { return nil }
         defer { CoTaskMemFree(pidl) }
         var ruta = [WCHAR](repeating: 0, count: 32768)

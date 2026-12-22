@@ -69,8 +69,8 @@ struct RemoteModeSwitch: View {
         HStack(spacing: 0) {
             segment(L("Vista gráfica"), icon: "folder.fill", on: !session.showConsole) { model.setConsole(false, in: session) }
             segment(L("Consola"), icon: "terminal.fill", on: session.showConsole) { model.setConsole(true, in: session) }
-                .disabled(session.route.transport != .sftp)
-                .help(session.route.transport == .sftp ? L("La consola sftp de siempre (put, get, ls…)")
+                .disabled(!SFTPPanel.offersConsole(session.route))
+                .help(SFTPPanel.offersConsole(session.route) ? L("La consola sftp de siempre (put, get, ls…)")
                                                        : L("FTP no tiene consola: macOS no trae cliente"))
         }
         .padding(2)

@@ -147,7 +147,13 @@ final class PanelEdicionRemota {
                 guard !Task.isCancelled, let self else { break }
                 let attrs = try? FileManager.default.attributesOfItem(atPath: localURL.path)
                 let mod = attrs?[.modificationDate] as? Date
-                guard let mod, let previa = ultima, mod > previa else { continue }
+                guard let mod else { continue }
+                // (sin fecha al descargar, se toma la primera que se lea: antes no volvía a subir nunca)
+                guard let previa = ultima else {
+                    ultima = mod
+                    continue
+                }
+                guard mod > previa else { continue }
                 ultima = mod
                 self.enqueue {
                     self.setLastMod(localURL, mod)

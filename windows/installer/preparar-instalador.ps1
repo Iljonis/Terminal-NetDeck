@@ -1,7 +1,7 @@
 ﻿# Reune en una carpeta todo lo que lleva el instalador (la entrada de NetDeckWindows.wxs):
 #   - lo que compila windows/scripts/desktop.ps1: NetDeckWindows.exe, sus .dll y el bootstrapper de Windows App SDK
 #   - los .dll del runtime de Swift (la app los busca junto al exe; desktop.ps1 los pone en el PATH)
-#   - la carpeta Temas (los temas de color del terminal), AppxManifest.xml y sus iconos, los scripts de registro del Sparse Package y, si existe, NetDeckSparse.msix
+#   - la carpeta Temas (los temas de color del terminal), AppxManifest.xml y sus iconos, quitar-sparse.ps1 (limpia un registro antiguo del Sparse Package) y, si existe, NetDeckSparse.msix
 #   - Windows App Runtime 1.5 y el cliente OpenSSH DENTRO (incluir-dependencias.ps1): la app no pide instalar nada en el PC
 # Uso (desde la raiz del repo, tras compilar con desktop.ps1):
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/installer/preparar-instalador.ps1 [-Destino carpeta]
@@ -49,7 +49,7 @@ Copy-Item (Join-Path $repo 'Resaltado') (Join-Path $Destino 'Resaltado') -Recurs
 Copy-Item (Join-Path $repo 'windows/Desktop/Fonts') (Join-Path $Destino 'Fonts') -Recurse -Force
 Copy-Item (Join-Path $desktop 'AppxManifest.xml') $Destino -Force
 Copy-Item (Join-Path $desktop 'Assets') (Join-Path $Destino 'Assets') -Recurse -Force
-Copy-Item (Join-Path $PSScriptRoot 'registrar-sparse.ps1'), (Join-Path $PSScriptRoot 'quitar-sparse.ps1') $Destino -Force
+Copy-Item (Join-Path $PSScriptRoot 'quitar-sparse.ps1') $Destino -Force
 $msix = Join-Path $PSScriptRoot 'NetDeckSparse.msix'
 if (Test-Path $msix) { Copy-Item $msix $Destino -Force }
 

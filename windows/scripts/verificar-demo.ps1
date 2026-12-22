@@ -91,6 +91,33 @@ function Probar-Menu($e, [string]$opcion = '') {
     if ($opcion) { Comprobar ([bool]($items | Where-Object { $_.Current.Name -like $opcion })) "$($script:caso): el menu tiene «$opcion»" }
 }
 
+# Arrastrar una fila es el arrastre de Windows (OLE): varios pasos y una parada antes de soltar
+function Arrastrar-Fila($de, $a) {
+    $p = Centro $de; $q = Centro $a
+    Mover $p[0] $p[1]
+    Boton-Raton 0x0002
+    foreach ($i in 1..16) { Mover ($p[0] + ($q[0] - $p[0]) * $i / 16) ($p[1] + ($q[1] - $p[1]) * $i / 16) }
+    Mover ($q[0] + 4) $q[1]
+    Start-Sleep -Milliseconds 600
+    Mover $q[0] $q[1]
+    Start-Sleep -Milliseconds 400
+    Boton-Raton 0x0004
+    Start-Sleep -Milliseconds 900
+}
+
+function Doble-Clic($e) {
+    $p = Centro $e
+    Mover $p[0] $p[1]
+    foreach ($i in 1..2) { Boton-Raton 0x0002; Boton-Raton 0x0004 }
+    Start-Sleep -Milliseconds 900
+}
+
+function Esperar-Archivo([string]$ruta, [int]$segundos = 12) {
+    $limite = (Get-Date).AddSeconds($segundos)
+    while (!(Test-Path -LiteralPath $ruta) -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 300 }
+    return (Test-Path -LiteralPath $ruta)
+}
+
 # Las pestanas, de izquierda a derecha (los botones de la barra de arriba que se llaman como una pestana)
 function Pestanas {
     $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
@@ -247,13 +274,141 @@ Caso 'filtro-lcd' 'es' 'neo-tokyo' 'terminal' -filtro 'lcd' -pasos $muestra
 Caso 'filtro-crt' 'es' 'neo-tokyo' 'terminal' -filtro 'crt' -pasos $muestra
 Caso 'pestanas' 'es' 'neo-tokyo' 'pestañas:12' -esperar 'CerrarPestana'
 $filas = 'SFTP_Fila_sw-acceso-01.cfg'
-Caso 'explorador' 'es' 'mobaxterm-net' 'explorador' -esperar $filas
-No-Existe 'explorador-vista' 'en Windows el explorador es una ventana aparte: no se parte en dos pestanas SFTP'
+# (como el Mac: cada SFTP en su pestana, dentro de la ventana; «Vista grafica / Consola» en la barra del explorador)
+Caso 'explorador' 'es' 'mobaxterm-net' 'explorador' -esperar $filas -pasos {
+    Comprobar ([bool](Buscar 'SFTP_Modo_Grafica' 3)) "$($script:caso): «Vista grafica / Consola» en la barra del explorador"
+}
+# (en media ventana cada panel lleva la barra corta, sin el filtro y con «mas» al final: nada se sale por la derecha)
+Caso 'explorador-vista' 'es' 'neo-tokyo' 'explorador:vista' -esperar $filas -pasos {
+    Comprobar ((Contar 'SFTP_Mas') -eq 2) "$($script:caso): la barra corta en los dos paneles ($(Contar 'SFTP_Mas') con «mas»)"
+    Comprobar ((Contar 'SFTP_Filtro') -eq 0) "$($script:caso): sin medio filtro cortado"
+}
+Caso 'explorador-ventana' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
+    $boton = { param($n) Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $n)) | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 } | Select-Object -First 1 }
+    # (lo que hay en la ventana aparte, y no en la principal)
+    $enSuelta = { param($id)
+        $limite = (Get-Date).AddSeconds(8)
+        do {
+            $v = Ventanas-App | Where-Object { $_.Current.Name -like '*copias-02' } | Select-Object -First 1
+            $e = if ($v) { $v.FindFirst($Todo, (New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $id))) }
+            if ($e -and -not $e.Current.IsOffscreen) { return $e }
+            Start-Sleep -Milliseconds 400
+        } while ((Get-Date) -lt $limite)
+    }
+    # (con el panel local a la vista «Enviar a» esta en el menu de la fila: se abre antes y despues de moverla)
+    Probar-Menu (Buscar $filas) 'ficheros-01 *'
+    [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 500
+    Probar-Menu (& $boton 'copias-02') 'Mover a una ventana nueva'
+    $mover = Elementos-Menu | Where-Object { $_.Current.Name -eq 'Mover a una ventana nueva' } | Select-Object -First 1
+    if ($mover) { $mover.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    $fila = & $enSuelta $filas
+    Comprobar ([bool]$fila) "$($script:caso): la ventana nueva lleva el explorador conectado"
+    Comprobar (-not (& $boton 'copias-02')) "$($script:caso): la pestana ya no esta en la principal"
+    Guardar-Paso "$($script:caso)-suelta"
+    if ($fila) { Probar-Menu $fila 'ficheros-01 *' }
+    [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 500
+    Pulsar 'DevolverPestana'
+    Comprobar ([bool](& $boton 'copias-02')) "$($script:caso): «Devolver pestana» la trae a la principal"
+    Comprobar (!@(Esperar $filas).Count) "$($script:caso): el explorador vuelve con ella"
+}
 Caso 'explorador-md5' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
     Probar-Menu (Buscar $filas) '*MD5*'
     $md5 = Elementos-Menu | Where-Object { $_.Current.Name -like '*MD5*' } | Select-Object -First 1
     if ($md5) { $md5.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Comprobar (!@(Esperar '*MD5*sw-acceso-01.cfg*').Count) "$($script:caso): sale el MD5 del archivo"
+    Comprobar (!@(Esperar 'SFTP_MD5_Hash', 'SFTP_MD5_Conocido').Count) "$($script:caso): la tarjeta del MD5 con «Comparar»"
+    $casa = Split-Path $args[0]
+    $esperado = (Get-FileHash -Algorithm MD5 (Join-Path $casa 'ficheros\sw-acceso-01.cfg')).Hash.ToLower()
+    $hash = Buscar 'SFTP_MD5_Hash' 3
+    Comprobar ($hash -and $hash.Current.Name -eq $esperado) "$($script:caso): el MD5 es el del archivo ($esperado)"
+    $caja = Buscar 'SFTP_MD5_Conocido' 3
+    if ($caja) {
+        $valor = $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+        $valor.SetValue('0' * 32)
+        Comprobar (!@(Esperar '*No coincide*' 5).Count) "$($script:caso): con otro MD5 dice que no coincide"
+        $valor.SetValue("$esperado  sw-acceso-01.cfg")
+        Comprobar (!@(Esperar '*Coincide: el archivo es*' 5).Count) "$($script:caso): con el suyo dice que coincide"
+    }
+}
+# (arrastrar una fila sobre una carpeta: se mueve en el servidor)
+Caso 'explorador-mover' 'es' 'neo-tokyo' 'explorador' -esperar $filas, 'SFTP_Fila_backups' -pasos {
+    $casa = Split-Path $args[0]
+    Arrastrar-Fila (Buscar $filas) (Buscar 'SFTP_Fila_backups')
+    Comprobar (Esperar-Archivo (Join-Path $casa 'ficheros\backups\sw-acceso-01.cfg')) "$($script:caso): arrastrar a «backups» lo mueve alli"
+    Comprobar (!(Test-Path (Join-Path $casa 'ficheros\sw-acceso-01.cfg'))) "$($script:caso): ya no esta donde estaba"
+}
+# (la flecha ← baja al panel local, que en la demo es Descargas; la segunda vez pregunta)
+Caso 'explorador-copiar' 'es' 'mobaxterm-net' 'explorador' -esperar 'SFTP_Fila_sw-acceso-02.cfg' -pasos {
+    $bajado = Join-Path $env:USERPROFILE 'Downloads\sw-acceso-02.cfg'
+    Remove-Item -Force $bajado -ErrorAction SilentlyContinue
+    $c = Centro (Buscar 'SFTP_Fila_sw-acceso-02.cfg'); Clic $c[0] $c[1]
+    Pulsar 'Doble_Bajar'
+    Comprobar (Esperar-Archivo $bajado) "$($script:caso): la flecha baja el archivo"
+    # (al acabar, el panel local lo ensena: hay dos filas con ese nombre y la del servidor es la de la derecha)
+    Start-Sleep -Seconds 2
+    Pulsar 'Doble_Bajar'
+    Comprobar (!@(Esperar 'Doble_Saltar', 'Doble_Sustituir' 8).Count) "$($script:caso): si ya esta, pregunta que hacer"
+    Guardar-Paso "$($script:caso)-pregunta"
+    if (Buscar 'Doble_Saltar' 2) { Pulsar 'Doble_Saltar' }
+    Remove-Item -Force $bajado -ErrorAction SilentlyContinue
+}
+# (sin el panel local: «Enviar a…» a la otra pestana SFTP, todas las columnas y «Descargar…», que pregunta la carpeta;
+# Esc cierra el menu y, con el explorador en su pestana, ya no se lleva la tarjeta por delante)
+Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-acceso-03.cfg' -pasos {
+    Pulsar 'SFTP_PanelLocal'
+    Comprobar (!@(Esperar 'SFTP_EnviarA' 5).Count) "$($script:caso): sin el panel local sale «Enviar a»"
+    $c = Centro (Buscar 'SFTP_Fila_sw-acceso-03.cfg'); Clic $c[0] $c[1]
+    Guardar-Paso "$($script:caso)-columnas"
+    # (la otra pestana SFTP, abierta a la vez y por detras: debe estar ya conectada al verla)
+    $boton = { param($n) Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $n)) | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 } | Select-Object -First 1 }
+    $otra = & $boton 'ficheros-01'
+    if ($otra) {
+        $c = Centro $otra; Clic $c[0] $c[1]
+        Comprobar (!@(Esperar 'SFTP_Fila_sw-acceso-03.cfg' 2).Count) "$($script:caso): la otra pestana SFTP ya esta conectada al verla"
+        [void](Esperar 'SFTP_Fila_sw-acceso-03.cfg' 10)
+        Guardar-Paso "$($script:caso)-otra"
+        $c = Centro (& $boton 'copias-02'); Clic $c[0] $c[1]
+        [void](Esperar 'SFTP_Fila_sw-acceso-03.cfg' 5)
+    }
+    $enviar = Buscar 'SFTP_EnviarA' 3
+    if ($enviar) {
+        $p = Centro $enviar; Clic $p[0] $p[1]
+        Start-Sleep -Milliseconds 400
+        $items = Elementos-Menu
+        $nombres = @($items | ForEach-Object { $_.Current.Name }) -join ' | '
+        Guardar-Paso "$($script:caso)-enviar"
+        Comprobar ([bool]($items | Where-Object { $_.Current.Name -like 'ficheros-01 *' })) "$($script:caso): «Enviar a» ofrece la otra pestana SFTP ($nombres)"
+        [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 500
+    }
+    $bajar = Buscar 'SFTP_Descargar' 8
+    Comprobar ([bool]$bajar) "$($script:caso): esta el boton «Descargar»"
+    if ($bajar) {
+        $p = Centro $bajar; Clic $p[0] $p[1]
+        Comprobar (!@(Esperar '*nde guardo*' 8).Count) "$($script:caso): «Descargar» pregunta la carpeta"
+        Guardar-Paso "$($script:caso)-carpeta"
+        [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 700
+    }
+}
+# (dos servidores: el lateral de una pestana ssh, que luego se oculta, y una pestana SFTP; se envia de uno a otro)
+Caso 'explorador-enviar' 'es' 'neo-tokyo' 'explorador-enviar' -esperar 'SFTP_ConectarYa' -pasos {
+    $casa = Split-Path $args[0]
+    Pulsar 'SFTP_ConectarYa'
+    Comprobar (!@(Esperar 'Doble_Bajar', 'SFTP_Fila_backups' 25).Count) "$($script:caso): se abre el segundo servidor"
+    Doble-Clic (Buscar 'SFTP_Fila_backups')
+    $archivo = 'SFTP_Fila_core-01-2026-10-14.cfg'
+    Comprobar (!@(Esperar $archivo 8).Count) "$($script:caso): doble clic entra en la carpeta"
+    $fila = Buscar $archivo 3
+    if ($fila) {
+        Probar-Menu $fila 'core-01 *'
+        Guardar-Paso "$($script:caso)-menu"
+        $destino = Elementos-Menu | Where-Object { $_.Current.Name -like 'core-01 *' } | Select-Object -First 1
+        if ($destino) { $destino.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+        Comprobar (Esperar-Archivo (Join-Path $casa 'ficheros\core-01-2026-10-14.cfg')) "$($script:caso): llega a la carpeta del otro servidor"
+    }
 }
 Caso 'explorador-local' 'es' 'neo-tokyo' 'explorador' -esperar $filas
 # (en Windows el panel de al lado espera a que entre la conexion: «Conectar ya» lo abre sin esperar)

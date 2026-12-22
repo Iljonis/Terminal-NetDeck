@@ -111,11 +111,11 @@ Archivos tocados que sólo compilan en Windows:
 - C9 `NETDECK_SFTP_SERVER`, `NETDECK_UPDATE_FAKE`, `NETDECK_ASISTENTE`, `NETDECK_TEMAS` y `NETDECK_DESKTOP_DEMO` (apaga el askpass): acotarlos con `#if DEBUG`.
 
 **Fiabilidad**
-- C10 `EdicionRemota`: tareas fuera del hilo de WinUI (`setEstado`/`reloadLista` desde `Task` sin `enqueue`: riesgo RPC_E_WRONG_THREAD); `lastMod` nil deja de vigilar para siempre; la subida sobrescribe sin comprobar si el remoto cambió.
+- C10 (queda sólo «la subida sobrescribe sin comprobar si el remoto cambió»; `lastMod` nil ya toma la primera fecha, 2026-12-18; `PanelEdicionRemota` no tiene quien lo abra: mejor quitar el panel y su cableado que arreglarlo) `EdicionRemota`: tareas fuera del hilo de WinUI (`setEstado`/`reloadLista` desde `Task` sin `enqueue`: riesgo RPC_E_WRONG_THREAD); `lastMod` nil deja de vigilar para siempre; la subida sobrescribe sin comprobar si el remoto cambió.
 - C11 FTP: `recv`/`WSAPoll` con error devuelven nil como «fin normal» (un LIST puede salir truncado) y el canal de datos no tiene timeout (`FTPClient.swift:~274,282`).
 - C12 `persistirSesiones` y `deleteProfile` guardan en síncrono (`ssh -G`, hasta `checkTimeout`) en el hilo de UI; usar `saveInBackground` como el Mac. `ImportadorSesiones` lee la carpeta entera en el hilo de UI.
 - C13 Resaltado en el hilo de WinUI (`PestanaTerminal.swift:~107`): pasarlo a una cola serial como `netdeck.salida` del Mac (3-8 ms por línea larga medido en macOS).
-- C14 Mensajes engañosos en `ExploradorSFTP.swift` (498-527, 549): si `list` falla tras una operación buena se dice «No se puede…»; `try?` de `SelectorArchivos.abrir` (562, `NetDeckWindows.swift:432`); botones.txt ilegible deja la barra vacía sin aviso (`:268`);
+- C14 (hecho el 2026-12-18 lo de `ExploradorSFTP.swift` y el selector de «Subir»; quedan los de `NetDeckWindows.swift`: botones.txt `:268`, `try?` `:432`, `print(error…)` `:768`) Mensajes engañosos en `ExploradorSFTP.swift` (498-527, 549): si `list` falla tras una operación buena se dice «No se puede…»; `try?` de `SelectorArchivos.abrir` (562, `NetDeckWindows.swift:432`); botones.txt ilegible deja la barra vacía sin aviso (`:268`);
   `print(error…)` (`:768`) → `ErrorLog`. En todo el cliente Windows no hay ninguna llamada a `ErrorLog`.
 - C15 Líneas partidas entre dos lecturas del `Highlighter` y OSC de título de más de 64 B (ambos también en macOS; ver D2).
 
@@ -135,7 +135,7 @@ El cuerpo del PR tenía errores: los modos de botón son los MISMOS que en el Ma
 `SessionExport`, `OpenWindows`, `GroupTree`, `JumpBatchRunner`, `MacroLibrary`, `TunnelLibrary` ya están en NetDeckCore: sólo falta la interfaz. Las ~15 claves sin inglés son 15 de 664.
 Falta de verdad (interfaz, B): menú contextual del terminal (clic derecho), selección por palabra/línea, reporte de ratón (vim/tmux/mc), reabrir pestañas y ventanas, posición de ventana, aviso al cerrar con conexiones,
 atajo cerrar ventana, pantalla de bienvenida y aviso de salida nueva, suavizado de fuente, gestión de grupos (renombrar, quitar, contraseña de grupo, subir/bajar), exportar sesiones JSON/CSV, importar/exportar botones.txt,
-exportar `.tema`, borrar un espacio de trabajo (duplicar túnel, hecho el 17-12; macros: duplicar, subir/bajar pasos y «En MultiExec», hechos el 2026-11-27 sin compilar), SFTP (arrastrar y soltar, «Enviar a…», elegir carpeta al descargar, panel del MD5; selección múltiple, cola, `verifyTransfers`, árbol y contraseña FTP hechos el 2026-11-30 sin compilar), editor de resaltado con vista previa, efecto CRT, ruta del ssh_config editable,
+exportar `.tema`, borrar un espacio de trabajo (duplicar túnel, hecho el 17-12; macros: duplicar, subir/bajar pasos y «En MultiExec», hechos el 2026-11-27 sin compilar), SFTP (arrastrar y soltar, «Enviar a…», elegir carpeta al descargar, panel del MD5, columnas según el ancho: hechos el 2026-12-18 en `windows/paridad-sftp`, demo de Windows en verde; selección múltiple, cola, `verifyTransfers`, árbol y contraseña FTP hechos el 2026-11-30 sin compilar), editor de resaltado con vista previa, efecto CRT, ruta del ssh_config editable,
 detección de alto contraste de Windows (el Mac usa `Theme.solid`), Jump List. «Nueva ventana» lanza otro proceso: no comparten estado ni `moveTab` y escriben a la vez los mismos archivos (a verificar).
 Ocho extracciones baratas a NetDeckCore con tests en el Mac (hacerlas primero, luego la interfaz): `MacroReport/PasteReport.summary`, operaciones de grupo en `SessionFile` (renameGroup/removeGroup/setGroupCredential),
 `ButtonImport`, `ButtonPlan.make` (Windows hoy escribe la contraseña a mano en `.pass`/`.login` en vez de `InputScript.login` y la política de `CredentialLedger`), `TabStrip<ID>`, `HighlightSetup`, `OpenTabsStore` + `CloseGuard`,
@@ -174,7 +174,7 @@ Por impacto visible:
 6. **Pestañas (A+B).** Mac: mismo ancho (96-200), alto 29, punto de 7 px con 5 estados (`status`, `M/ContentView.swift:1068`), ✕ de 24×24 al pasar el ratón,
    «•» de actividad, 🔑, icono de vista dividida, título cortado por el centro. Windows: ancho según contenido, «●» sólo verde/rojo, ✕ sólo en la activa, sin «•» ni 🔑,
    corte al final. `TabStatus` a Core, ✕ al hover, `TrimmingMode` (`W:3445-3577`).
-7. **Menús contextuales (A datos, B render).** Pestaña: falta separadores entre bloques, «Mover a la ventana…» y «Consola sftp»; sobra «Enviar BREAK»; «Cerrar» (Mac) frente a
+7. **Menús contextuales (A datos, B render).** Pestaña: falta separadores entre bloques, «Mover a la ventana…» y «Consola sftp» (hecho el 2026-12-18: «Consola sftp / Vista gráfica» en las pestañas SFTP; «Mover a una ventana nueva» en ellas, el 2026-12-21); sobra «Enviar BREAK»; «Cerrar» (Mac) frente a
    «Cerrar pestaña (Ctrl+Mayús+W)»; «Buscar… (⌘F)» frente a «Buscar en el terminal». Windows usa `MenuFlyout` nativo, sin barra de acento ni iconos. Una lista de
    entradas compartida renderizada con `MenuLista`.
 8. **Menú «+» (B).** Mismo orden y textos, pero: radio de fila sin `t.corner`, sin barra de neón de 2 px ni línea superior en temas con brillo, hover que la plantilla de Button pisa

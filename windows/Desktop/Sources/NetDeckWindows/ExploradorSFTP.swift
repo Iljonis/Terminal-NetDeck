@@ -23,8 +23,6 @@ final class ExploradorSFTP: @unchecked Sendable {
     // Lo que usa `ExploradorDoble` (el explorador de dos paneles):
     /// Copiar al otro panel (doble clic en un archivo y su menú).
     var alTransferir: (([RemoteEntry]) -> Void)?
-    /// Han soltado aquí filas arrastradas desde otro explorador.
-    var alSoltar: (([RemoteEntry], ExploradorSFTP) -> Void)?
     /// Se ha abierto otra carpeta (el panel local la recuerda).
     var alNavegar: ((String) -> Void)?
     /// Ha cambiado lo elegido (las flechas del medio se encienden o se apagan).
@@ -32,21 +30,42 @@ final class ExploradorSFTP: @unchecked Sendable {
     /// El botón «Panel local» de la barra del servidor (nil: no sale).
     var alternarLocal: (() -> Void)?
     var localVisible = false { didSet { pintarBarra() } }
-    /// Con el otro panel al lado: nombre, tamaño y fecha (sin permisos ni propietario), y sin subir ni descargar.
+    /// Con el otro panel al lado: sin permisos ni propietario, y sin subir ni descargar en la barra.
     var estrecho = false { didSet { if estrecho != oldValue { pintar() } } }
     let local: Bool
 
-    /// Lo que se está arrastrando de una fila a otro explorador (de quién y qué).
-    nonisolated(unsafe) private static var arrastre: (origen: ObjectIdentifier, entries: [RemoteEntry])?
-    /// Para encontrar el explorador del que sale un arrastre (sin retenerlo).
-    private final class Debil { weak var valor: ExploradorSFTP?; init(_ v: ExploradorSFTP) { valor = v } }
-    nonisolated(unsafe) private static var vivos: [ObjectIdentifier: Debil] = [:]
+    /// Lo que se está arrastrando desde una fila (de qué explorador y qué).
+    nonisolated(unsafe) static var arrastre: (origen: ObjectIdentifier, entries: [RemoteEntry])?
+    /// Los exploradores que hay (sin retenerlos): a cuáles enviar y de cuál sale un arrastre.
+    private struct Debil { weak var valor: ExploradorSFTP? }
+    nonisolated(unsafe) private static var registro: [Debil] = []
+    static var abiertos: [ExploradorSFTP] { registro.compactMap(\.valor) }
 
     /// `pideClave`: FTP sin una contraseña guardada que valga (con el motivo, si la guardada no ha valido).
     private enum Estado { case conectando, conectado, pideClave(String?), fallo(String) }
     private let compacto: Bool
-    private var estado = Estado.conectando
-    private var etiqueta = ""
+    private var estado = Estado.conectando { didSet { alCambiarEstado?() } }
+    /// Ha cambiado la conexión (el punto de la pestaña SFTP/FTP, como el del Mac, es el de su explorador).
+    var alCambiarEstado: (() -> Void)?
+    /// El punto de la pestaña: conectada, conectando, pide la contraseña o sin conexión.
+    enum Punto { case conectada, conectando, pideClave, sinConexion }
+    var punto: Punto {
+        switch estado {
+        case .conectado: fs == nil ? .sinConexion : .conectada
+        case .conectando: .conectando
+        case .pideClave: .pideClave
+        case .fallo: .sinConexion
+        }
+    }
+    /// «Vista gráfica / Consola» de la pestaña (lo pone la ventana), tras «Panel local», como en el Mac.
+    let huecoModo = Border()
+    /// Con la barra mínima no cabe `huecoModo`: «Consola sftp» va en «⋯» (nil: FTP o el lateral, sin consola).
+    var abrirConsola: (() -> Void)?
+    /// Los iconos y las rayas de la barra, en su orden, y lo que mide `huecoModo` (la letra cambia con el tema).
+    private var piezasBarra: [FrameworkElement] = []
+    private var rayasBarra: [FrameworkElement] = []
+    private var anchoModo = 0.0
+    private(set) var etiqueta = ""
     private var esFTP = false
     /// Volver a conectar con lo mismo («Reintentar»).
     private var reconectar: (() -> Void)?
@@ -74,7 +93,7 @@ final class ExploradorSFTP: @unchecked Sendable {
     // copias (las de todas las pestañas, como el Mac)
     private let cola = ColaTransferencias.compartida
     private let transferencias = PanelTransferencias()
-    private var verTransferencias = true
+    var verTransferencias = true
     private let etiquetaCopias = Button()
     private var mensaje: (texto: String, error: Bool)?
 
@@ -85,6 +104,7 @@ final class ExploradorSFTP: @unchecked Sendable {
     private let nuevaCarpeta = Button(), subir = Button(), descargar = Button(), renombrar = Button(), editar = Button()
     private let borrar = Button(), ojo = Button(), mas = Button(), ocultar = Button()
     private let panelLocal = Button(), enExplorador = Button()
+    private let enviarA = Button()
     private var glifoPanelLocal: TextBlock?
     private var glifoOjo: TextBlock?
     private let filtro = TextBox()
@@ -119,12 +139,23 @@ final class ExploradorSFTP: @unchecked Sendable {
 
     private enum PendingAction {
         case rename(RemoteEntry)
-        case move(RemoteEntry)
+        case move([RemoteEntry])
         case newFolder
         case delete([RemoteEntry])
         case replaceUpload([URL])
     }
     private var nombresActuales: Set<String> = []
+    /// La pregunta de los nombres repetidos al copiar a otro explorador (con dos paneles, una común para los dos).
+    var conflictos: BarraConflicto
+    private let md5 = PanelMD5()
+    /// Se están moviendo cosas en el servidor (no se empieza otro movimiento hasta acabar).
+    var moviendo = false
+    var editando: Bool { edicion != nil }
+    /// El ancho del explorador, para quitar columnas antes de aplastar el nombre. Hasta medirlo, el de una ventana
+    /// normal, como el Mac.
+    private var ancho = 900.0
+    /// Las columnas con las que están pintadas las filas.
+    private var columnasPintadas: PiezasExplorador.Columnas?
     private var fs: (any RemoteFileSystem)?
     private var current = "/"
     private var generation = 0
@@ -133,6 +164,7 @@ final class ExploradorSFTP: @unchecked Sendable {
     init(compacto: Bool = false, local: Bool = false) {
         self.compacto = compacto
         self.local = local
+        conflictos = BarraConflicto(prefijo: "SFTP_Conflicto", apilada: compacto)
         for alto in [GridUnitType.auto, .auto, .auto, .auto, .star, .auto, .auto] {
             let fila = RowDefinition()
             fila.height = GridLength(value: 1, gridUnitType: alto)
@@ -145,18 +177,9 @@ final class ExploradorSFTP: @unchecked Sendable {
         listaVisor.content = list
         listaVisor.verticalScrollBarVisibility = .auto
         listaVisor.horizontalScrollBarVisibility = .disabled
-        listaVisor.contextFlyout = menuCarpeta()
-        listaVisor.allowDrop = true                          // (filas soltadas desde el otro panel: se copian aquí)
-        listaVisor.dragOver.addHandler { [weak self] _, args in
-            guard let self, let args, let a = Self.arrastre, a.origen != ObjectIdentifier(self), conectado else { return }
-            args.acceptedOperation = .copy
-        }
-        listaVisor.drop.addHandler { [weak self] _, _ in
-            guard let self, let a = Self.arrastre, a.origen != ObjectIdentifier(self), conectado,
-                  let otro = Self.vivos[a.origen]?.valor else { return }
-            Self.arrastre = nil
-            alSoltar?(a.entries, otro)
-        }
+        rehacerMenus()
+        // (soltar en el fondo de la lista: a la carpeta abierta, también desde el Explorador de Windows)
+        aceptarSueltas(en: listaVisor, carpeta: { [weak self] in self?.current ?? "/" }, externos: true)
         estadoPanel.spacing = 14
         estadoPanel.horizontalAlignment = .center
         estadoPanel.verticalAlignment = .center
@@ -173,7 +196,7 @@ final class ExploradorSFTP: @unchecked Sendable {
             t.verticalAlignment = .center
             t.textTrimming = .characterEllipsis
         }
-        statusText.isTextSelectionEnabled = true            // (el MD5 se copia de aquí)
+        statusText.isTextSelectionEnabled = true
         etiquetaPie.margin = Thickness(left: 12, top: 0, right: 0, bottom: 0)
         AutomationProperties.setAutomationId(statusText, "SFTP_Estado")
         // («⇅ TRANSFERENCIAS activas/todas», como la etiqueta del Mac: enseña u oculta el panel de copias)
@@ -193,10 +216,24 @@ final class ExploradorSFTP: @unchecked Sendable {
         tarjetaClave.onConnect = { [weak self] clave, guardar in self?.entrarFTP(tecleada: clave, guardar: guardar) }
         cola.observar(self) { [weak self] estructura in self?.pintarCopias(estructura: estructura) }
 
-        for (fila, elemento) in [(0, barra as FrameworkElement), (1, barraRuta), (2, cabecera), (3, actionBar),
+        // (la barra de acción y la pregunta de los repetidos comparten fila, una debajo de otra)
+        let preguntas = StackPanel()
+        preguntas.children.append(actionBar)
+        preguntas.children.append(conflictos.view)
+        for (fila, elemento) in [(0, barra as FrameworkElement), (1, barraRuta), (2, cabecera), (3, preguntas),
                                  (4, listaVisor), (4, editor.view), (4, estadoPanel), (5, pie), (6, transferencias.view)] {
             Grid.setRow(elemento, Int32(fila))
             raiz.children.append(elemento)
+        }
+        Grid.setRowSpan(md5.view, 7)                        // (la tarjeta del MD5, encima de todo)
+        raiz.children.append(md5.view)
+        raiz.sizeChanged.addHandler { [weak self] _, _ in
+            guard let self, raiz.actualWidth > 0 else { return }
+            ancho = raiz.actualWidth
+            ajustarBarra()
+            guard conectado, columnas != columnasPintadas else { return }
+            pintarCabecera()
+            pintarLista()
         }
         view.content = raiz
         // (la lista lleva su propio desplazamiento: la barra, la ruta, la cabecera y el pie se quedan quietos)
@@ -204,10 +241,8 @@ final class ExploradorSFTP: @unchecked Sendable {
         view.horizontalScrollBarVisibility = .disabled
         view.visibility = .collapsed
         aplicarEstilo()
+        Self.registro = Self.registro.filter { $0.valor != nil } + [Debil(valor: self)]
     }
-
-    /// En la tarjeta del área principal, del alto de la ventana (como los Ajustes): hasta 720.
-    func ajustarAlto(_ disponible: Double) { if !compacto { raiz.height = max(320, min(720, disponible)) } }
 
     /// Los colores del tema elegido (al crearlo y al cambiar de tema).
     func aplicarEstilo() {
@@ -221,6 +256,9 @@ final class ExploradorSFTP: @unchecked Sendable {
         pie.borderBrush = e.panel
         etiquetaPie.foreground = e.apagado
         actionCaption.foreground = e.texto
+        listaVisor.background = e.transparente              // (transparente pero se le puede soltar en el hueco)
+        conflictos.aplicarEstilo()
+        md5.aplicarEstilo()
         transferencias.aplicarEstilo()
         pintarCopias(estructura: false)
         typealias Icono = PiezasExplorador.Icono
@@ -233,6 +271,7 @@ final class ExploradorSFTP: @unchecked Sendable {
             Icono(boton: nuevaCarpeta, glifo: Glifo.nuevaCarpeta, ayuda: L("Nueva carpeta"), id: "SFTP_NuevaCarpeta"),
             Icono(boton: subir, glifo: Glifo.subir, ayuda: L("Subir archivo"), id: "SFTP_Subir"),
             Icono(boton: descargar, glifo: Glifo.descargar, ayuda: L("Descargar"), id: "SFTP_Descargar"),
+            Icono(boton: enviarA, glifo: "\u{E8AB}", ayuda: L("Enviar a…"), id: "SFTP_EnviarA"),
             Icono(boton: renombrar, glifo: Glifo.renombrar, ayuda: L("Renombrar"), id: "SFTP_Renombrar"),
             Icono(boton: editar, glifo: Glifo.editar, ayuda: L("Editar archivo remoto"), id: "SFTP_Editar"),
             Icono(boton: borrar, glifo: Glifo.borrar, ayuda: L("Borrar"), id: "SFTP_Borrar", tinte: e.mal),
@@ -257,13 +296,19 @@ final class ExploradorSFTP: @unchecked Sendable {
         izquierda.orientation = .horizontal
         izquierda.spacing = compacto ? 3 : 6
         // (el orden del Mac; el lateral, como allí, con lo de cada día a la vista y el resto en «⋯»)
-        let orden: [FrameworkElement] = compacto
+        rayasBarra = [PiezasExplorador.separador(), PiezasExplorador.separador()]
+        piezasBarra = compacto
             ? [atras, arriba, inicio, actualizar, subir, descargar, editar, borrar, mas]
             : local
-            ? [atras, adelante, arriba, inicio, actualizar, PiezasExplorador.separador(), nuevaCarpeta, renombrar, borrar, enExplorador]
-            : [panelLocal, atras, adelante, arriba, inicio, actualizar, PiezasExplorador.separador(), nuevaCarpeta, subir, descargar,
-               renombrar, editar, borrar]
-        for b in orden { izquierda.children.append(b) }
+            ? [atras, adelante, arriba, inicio, actualizar, rayasBarra[0], nuevaCarpeta, renombrar, borrar, enExplorador, mas]
+            : [panelLocal, huecoModo, rayasBarra[0], atras, adelante, arriba, inicio, actualizar,
+               rayasBarra[1], nuevaCarpeta, subir, descargar, enviarA, renombrar, editar, borrar, mas]
+        huecoModo.sizeChanged.addHandler { [weak self] _, _ in
+            guard let self, huecoModo.actualWidth > 0, huecoModo.actualWidth != anchoModo else { return }
+            anchoModo = huecoModo.actualWidth
+            ajustarBarra()
+        }
+        for b in piezasBarra { izquierda.children.append(b) }
         let derecha = StackPanel()
         derecha.orientation = .horizontal
         derecha.spacing = 6
@@ -282,8 +327,7 @@ final class ExploradorSFTP: @unchecked Sendable {
             }
             derecha.children.append(filtro)
             derecha.children.append(ojo)
-            // (la ✕ de la tarjeta queda encima de la esquina derecha, que es la del servidor)
-            derecha.margin = Thickness(left: 8, top: 0, right: local ? 0 : 34, bottom: 0)
+            derecha.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
         }
         barra.child = PiezasExplorador.enFila([(.auto, [izquierda]), (.star, []), (.auto, [derecha])])
         barra.padding = compacto ? Thickness(left: 6, top: 6, right: 6, bottom: 6) : Thickness(left: 10, top: 6, right: 10, bottom: 6)
@@ -304,6 +348,14 @@ final class ExploradorSFTP: @unchecked Sendable {
         panelLocal.click.addHandler { [weak self] _, _ in self?.alternarLocal?() }
         enExplorador.click.addHandler { [weak self] _, _ in self?.mostrarEnExplorador(self?.elegida) }
         ocultar.click.addHandler { [weak self] _, _ in self?.cerrarLateral() }
+    }
+
+    /// Los menús que no se rehacen al pintar (los de las filas y «⋯» sí): al crearlo y al cambiar de ventana.
+    func rehacerMenus() {
+        listaVisor.contextFlyout = menuCarpeta()
+        enviarA.flyout = Self.menuAlAbrir { [weak self] menu in
+            for i in self?.opcionesEnviar({ [weak self] in self?.elegidas ?? [] }) ?? [] { menu.items.append(i) }
+        }
     }
 
     /// «Ocultar» del lateral: cierra la conexión y el panel.
@@ -503,6 +555,9 @@ final class ExploradorSFTP: @unchecked Sendable {
         edicion = nil
         guardandoEdicion = false
         cancelAction()
+        conflictos.ocultar()
+        md5.ocultar()
+        moviendo = false
         generation += 1
         task?.cancel()
         task = nil
@@ -534,17 +589,10 @@ final class ExploradorSFTP: @unchecked Sendable {
         return false
     }
 
-    /// Ya conectado (o conectando) a ese servidor: al volver a abrir el explorador se reutiliza, sin reconectar ni pedir
-    /// otra vez la contraseña (como el panel del Mac al ocultarlo y mostrarlo).
-    func sigueCon(_ label: String, ftp: Bool) -> Bool {
-        guard etiqueta == label, esFTP == ftp else { return false }
-        if case .conectando = estado { return true }
-        return conectado
-    }
-
     /// `registrar`: cuenta para «Atrás» (no al ir atrás o adelante, ni al actualizar).
     /// En la misma carpeta (actualizar), vuelve a leer también lo desplegado que siga ahí, como el Mac.
-    private func navigate(_ path: String, registrar: Bool = true) {
+    /// `despues`: con la carpeta ya pintada (o sin poder leerla: `false`), para dejar el aviso de lo que se acaba de hacer.
+    private func navigate(_ path: String, registrar: Bool = true, despues: ((ExploradorSFTP, Bool) -> Void)? = nil) {
         guard edicion == nil, let fs else { return }
         let gen = generation
         let abiertas = path == current ? desplegadas.sorted() : []
@@ -563,9 +611,13 @@ final class ExploradorSFTP: @unchecked Sendable {
                 self?.deliver(gen) { me in
                     if registrar { me.historia.visit(from: me.current, to: path) }
                     me.show(path: path, entries: entries, hijos: hijas)
+                    despues?(me, true)
                 }
             } catch {
-                self?.deliver(gen) { $0.setError(L("No se puede leer la carpeta: \(error.localizedDescription)")) }
+                self?.deliver(gen) { me in
+                    me.setError(L("No se puede leer la carpeta: \(error.localizedDescription)"))
+                    despues?(me, false)
+                }
             }
         }
     }
@@ -618,7 +670,7 @@ final class ExploradorSFTP: @unchecked Sendable {
     }
 
     /// Sobre qué actúa el menú de una fila: lo elegido si la fila está entre ello; si no, sólo esa.
-    private func objetivos(_ entry: RemoteEntry) -> [RemoteEntry] {
+    func objetivos(_ entry: RemoteEntry) -> [RemoteEntry] {
         seleccion.contains(entry.path) ? elegidas : [entry]
     }
 
@@ -638,7 +690,23 @@ final class ExploradorSFTP: @unchecked Sendable {
     /// La conexión, si está lista.
     var sistema: (any RemoteFileSystem)? { conectado ? fs : nil }
     var carpeta: String { current }
-    var nombres: [String] { entradas.map(\.name) }
+    /// Los nombres que hay en `dir`, si ya está leída (la abierta o una desplegada).
+    func nombres(en dir: String) -> [String]? { dir == current ? entradas.map(\.name) : hijos[dir]?.map(\.name) }
+
+    /// ¿Se ve aquí alguna de esas carpetas de ese mismo servidor (la abierta o una desplegada)?
+    func ensena(_ carpetas: Set<String>, de otro: any RemoteFileSystem) -> Bool {
+        guard let fs = sistema, fs.isSameServer(as: otro) else { return false }
+        return carpetas.contains(current) || !carpetas.isDisjoint(with: desplegadas)
+    }
+
+    /// Tras mover: se vuelve a leer, con lo movido elegido (si se ve) y el aviso de lo que haya fallado.
+    func releer(elegir rutas: [String], aviso: String?) {
+        guard conectado, edicion == nil else { return }
+        if !rutas.isEmpty { seleccion = RemoteSelection(Set(rutas)) }
+        navigate(current, registrar: false) { me, leida in
+            if let aviso { me.setError(aviso) } else if !leida { me.setError(L("no se ha podido volver a leer la carpeta")) }
+        }
+    }
 
     /// Vuelve a leer la carpeta abierta (tras una copia) sin tocar «Atrás».
     func refrescar() { if conectado, edicion == nil { navigate(current, registrar: false) } }
@@ -725,36 +793,81 @@ final class ExploradorSFTP: @unchecked Sendable {
         ToolTipService.setToolTip(actualizar, conectado ? L("Actualizar") : L("Reconectar"))
         nuevaCarpeta.isEnabled = libre
         enExplorador.isEnabled = libre
-        panelLocal.visibility = alternarLocal == nil ? .collapsed : .visible
         if let glifoPanelLocal { EstiloMac.actual.marcarIcono(panelLocal, glifo: glifoPanelLocal, activo: localVisible) }
         ToolTipService.setToolTip(panelLocal, localVisible ? L("Ocultar el panel local") : L("Panel local: las carpetas de este equipo al lado"))
-        for b in [subir, descargar] { b.visibility = estrecho ? .collapsed : .visible }   // (las flechas del medio)
+        ajustarBarra()
         subir.isEnabled = libre
         descargar.isEnabled = libre && hay
+        enviarA.isEnabled = libre && hay
         renombrar.isEnabled = libre && e != nil && renombra
         editar.isEnabled = libre && e.map { $0.kind == .file && ArchivosExplorador.localName($0.name) != nil } == true && renombra
             && !local
         borrar.isEnabled = libre && hay
-        mas.isEnabled = libre
+        mas.isEnabled = libre || abrirConsola != nil           // (la consola, también sin conexión, como en el Mac)
         filtro.isEnabled = conectado
         if let glifoOjo { EstiloMac.actual.marcarIcono(ojo, glifo: glifoOjo, activo: listado.showHidden) }
-        if compacto { mas.flyout = menuMas(renombrar: renombrar.isEnabled) }
+        mas.flyout = Self.menuAlAbrir { [weak self] menu in self?.rellenarMas(menu) }
     }
 
-    /// «⋯» del lateral: lo que no cabe en la barra (como el Mac).
-    private func menuMas(renombrar puede: Bool) -> MenuFlyout {
+    /// Cuánta barra cabe, como el `ViewThatFits` del Mac: entera o sin atrás/adelante ni renombrar. Si tampoco cabe (la
+    /// vista partida), la del lateral, con lo demás en «⋯»: en el Mac se corta por los lados.
+    private enum Barra: CaseIterable { case entera, estrecha, minima }
+
+    private func escondidas(en barra: Barra) -> [FrameworkElement] {
+        var fuera: [FrameworkElement] = estrecho ? [subir, descargar, enviarA] : []        // (las flechas del medio)
+        if alternarLocal == nil { fuera.append(panelLocal) }
+        switch barra {
+        case .entera: fuera.append(mas)
+        case .estrecha: fuera += [mas, atras, adelante, renombrar]
+        case .minima: fuera += [huecoModo, adelante, nuevaCarpeta, enviarA, renombrar] + rayasBarra
+        }
+        return fuera
+    }
+
+    /// Lo que ocupa: márgenes, iconos de 30, rayas de 5 y 6 entre piezas; y el filtro (110 como poco) y el ojo.
+    private func necesita(_ barra: Barra) -> Double {
+        let fuera = escondidas(en: barra)
+        var total = barra == .minima ? 20.0 : 20.0 + 8 + 110 + 6 + 30
+        for pieza in piezasBarra where !fuera.contains(where: { $0 === pieza }) {
+            let raya = rayasBarra.contains { $0 === pieza }
+            total += 6 + (pieza === huecoModo ? anchoModo : raya ? 5 : 30)
+        }
+        return total
+    }
+
+    private func ajustarBarra() {
+        guard !compacto else { return }
+        let barra = (local ? [Barra.entera, .minima] : Barra.allCases).first { necesita($0) <= ancho } ?? .minima
+        let fuera = escondidas(en: barra)
+        for pieza in piezasBarra { pieza.visibility = fuera.contains { $0 === pieza } ? .collapsed : .visible }
+        filtro.visibility = barra == .minima ? .collapsed : .visible
+        ojo.visibility = filtro.visibility
+        filtro.width = min(local || estrecho ? 150 : 200, max(110, 110 + ancho - necesita(barra)))
+        // (sin el campo a la vista, un filtro puesto escondería archivos sin decirlo)
+        if barra == .minima, !filtro.text.isEmpty { filtro.text = "" }
+    }
+
+    /// «⋯» del lateral y de la barra mínima: lo que no cabe en la barra (como el Mac).
+    private func rellenarMas(_ menu: MenuFlyout) {
         let item = PiezasExplorador.item
-        let menu = MenuFlyout()
-        menu.items.append(item(L("Nueva carpeta…")) { [weak self] in self?.beginNewFolder() })
+        let nueva = item(L("Nueva carpeta…")) { [weak self] in self?.beginNewFolder() }
+        nueva.isEnabled = nuevaCarpeta.isEnabled
+        menu.items.append(nueva)
         let renombrarItem = item(L("Renombrar…")) { [weak self] in
             if let e = self?.elegida { self?.beginRename(e) }
         }
-        renombrarItem.isEnabled = puede
+        renombrarItem.isEnabled = renombrar.isEnabled
         menu.items.append(renombrarItem)
         menu.items.append(item(listado.showHidden ? L("Esconder los ocultos") : L("Mostrar los ocultos")) { [weak self] in
             self?.alternarOcultos()
         })
-        return menu
+        if let abrirConsola { menu.items.append(item(L("Consola sftp"), abrirConsola)) }
+        guard !local, !estrecho else { return }                 // (con dos paneles se envía desde el menú de la fila)
+        menu.items.append(MenuFlyoutSeparator())
+        for i in opcionesEnviar({ [weak self] in self?.elegidas ?? [] }) {
+            if seleccion.isEmpty { i.isEnabled = false }
+            menu.items.append(i)
+        }
     }
 
     private func pintarRuta() {
@@ -763,10 +876,16 @@ final class ExploradorSFTP: @unchecked Sendable {
         iconoRuta.foreground = local ? e.acento2 : esFTP ? e.aviso : e.bien
         ToolTipService.setToolTip(iconoRuta, local ? etiqueta : esFTP ? L("FTP: sin cifrar") : L("SFTP: cifrado (ssh)"))
         migas.children.clear()
-        for miga in PiezasExplorador.migas(current, alElegir: { [weak self] in self?.navigate($0) }) { migas.children.append(miga) }
+        let piezas = PiezasExplorador.migas(current, alElegir: { [weak self] in self?.navigate($0) },
+                                            preparar: { [weak self] boton, carpeta in
+                                                self?.aceptarSueltas(en: boton, carpeta: { carpeta })
+                                            })
+        for miga in piezas { migas.children.append(miga) }
     }
 
-    private var columnas: PiezasExplorador.Columnas { compacto ? .compactas : estrecho ? .estrechas : .todas }
+    private var columnas: PiezasExplorador.Columnas {
+        PiezasExplorador.Columnas(visibles: .fit(width: ancho, compact: compacto, twoPane: estrecho), compacto: compacto)
+    }
 
     private func pintarCabecera() {
         cabecera.child = PiezasExplorador.cabecera(listado, columnas) { [weak self] clave in
@@ -781,6 +900,7 @@ final class ExploradorSFTP: @unchecked Sendable {
     }
 
     private func pintarLista() {
+        columnasPintadas = columnas
         list.children.clear()
         filas = [:]
         let visibles = filasArbol
@@ -812,18 +932,15 @@ final class ExploradorSFTP: @unchecked Sendable {
             } else if let alTransferir {
                 alTransferir([entry])                       // (con los dos paneles: al otro, como FileZilla)
             } else if !local {
-                download([entry])
+                download([entry], preguntar: false)      // (doble clic: a Descargas, como el Mac)
             }
         }
-        if alSoltar != nil {                                // (a otro panel: se copia lo elegido, o esa fila)
-            border.canDrag = true
-            border.dragStarting.addHandler { [weak self] _, args in
-                guard let self else { return }
-                Self.vivos[ObjectIdentifier(self)] = Debil(self)
-                Self.arrastre = (ObjectIdentifier(self), objetivos(entry))
-                try? args?.data.setText(entry.name)
-            }
-        }
+        // (se coge la fila o lo elegido; sobre una carpeta se suelta dentro, y sobre un archivo, en su carpeta)
+        arrastrable(border, entry)
+        let destino = entry.isDirectory ? entry.path : RemotePath.parent(entry.path)
+        var resaltar: ((Bool) -> Void)?
+        if entry.isDirectory { resaltar = { [weak self] si in self?.pintarFila(entry.path, encima: si) } }
+        aceptarSueltas(en: border, carpeta: { destino }, resaltar: resaltar)
         border.pointerEntered.addHandler { [weak self] _, _ in self?.pintarFila(entry.path, encima: true) }
         border.pointerExited.addHandler { [weak self] _, _ in self?.pintarFila(entry.path) }
         filas[entry.path] = PiezasExplorador.Fila(borde: border, nombre: nombre, entry: entry, impar: impar)
@@ -838,8 +955,11 @@ final class ExploradorSFTP: @unchecked Sendable {
 
     /// El menú de una fila, en el orden del Mac (lo que FTP no puede hacer sin pisar, fuera).
     private func menuFila(_ entry: RemoteEntry) -> MenuFlyout {
+        Self.menuAlAbrir { [weak self] menu in self?.rellenarMenuFila(menu, entry) }
+    }
+
+    private func rellenarMenuFila(_ menu: MenuFlyout, _ entry: RemoteEntry) {
         let item = PiezasExplorador.item
-        let menu = MenuFlyout()
         let renombra = fs?.renameDoesNotOverwrite == true
         if entry.isDirectory {
             menu.items.append(item(L("Abrir")) { [weak self] in self?.navigate(entry.path) })
@@ -856,16 +976,18 @@ final class ExploradorSFTP: @unchecked Sendable {
         if local {
             menu.items.append(item(L("Mostrar en el Explorador")) { [weak self] in self?.mostrarEnExplorador(entry) })
         } else {
-            menu.items.append(item(L("Descargar")) { [weak self] in if let self { download(objetivos(entry)) } })
+            menu.items.append(item(L("Descargar…")) { [weak self] in if let self { download(objetivos(entry)) } })
+            for i in opcionesEnviar({ [weak self] in self?.objetivos(entry) ?? [] }) { menu.items.append(i) }
         }
         menu.items.append(MenuFlyoutSeparator())
         if renombra {
             menu.items.append(item(L("Renombrar…")) { [weak self] in self?.beginRename(entry) })
-            menu.items.append(item(L("Mover a…")) { [weak self] in self?.beginMove(entry) })
         }
+        // (mover comprueba antes que no pise nada: vale también por FTP, como en el Mac)
+        menu.items.append(item(L("Mover a…")) { [weak self] in if let self { beginMove(objetivos(entry)) } })
         menu.items.append(item(L("Copiar la ruta")) { _ = VistaTerminal.escribirPortapapeles(entry.path) })
         if entry.kind == .file {
-            menu.items.append(item(L("Calcular / ver MD5…")) { [weak self] in self?.digest(entry) })
+            menu.items.append(item(L("Calcular / ver MD5…")) { [weak self] in self?.calcularMD5(entry) })
             if renombra, !local, ArchivosExplorador.localName(entry.name) != nil {
                 menu.items.append(item(L("Editar…")) { [weak self] in self?.beginEdit(entry) })
             }
@@ -874,7 +996,6 @@ final class ExploradorSFTP: @unchecked Sendable {
         menu.items.append(item(local ? L("Llevar a la papelera") : L("Borrar…")) { [weak self] in
             if let self { beginDelete(objetivos(entry)) }
         })
-        return menu
     }
 
     /// Clic derecho en el hueco de la lista: lo de la carpeta abierta.
@@ -1064,27 +1185,20 @@ final class ExploradorSFTP: @unchecked Sendable {
         text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     }
 
-    private func beginMove(_ entry: RemoteEntry) {
-        pendingAction = .move(entry)
-        actionCaption.text = L("Carpeta de destino para «\(entry.name)»")
+    private func beginMove(_ list: [RemoteEntry]) {
+        guard let entry = list.first, edicion == nil, !moviendo else { return }
+        pendingAction = .move(list)
+        actionCaption.text = list.count == 1 ? L("Carpeta de destino para «\(entry.name)»") : L("Mover \(list.count) elementos a…")
         actionBox.text = current
         actionBox.visibility = .visible
         actionConfirm.content = L("Mover")
         showActionBar()
     }
 
-    private func digest(_ entry: RemoteEntry) {
+    private func calcularMD5(_ entry: RemoteEntry) {
         guard let fs else { return }
-        let gen = generation
-        setStatus(L("Calculando MD5…"))
-        task = Task { [weak self] in
-            do {
-                let sum = try await TransferDigest.of(try await fs.openRead(entry.path))
-                self?.deliver(gen) { $0.setStatus(L("MD5 de «\(entry.name)»") + ": " + sum) }
-            } catch {
-                self?.deliver(gen) { $0.setError(error.localizedDescription) }
-            }
-        }
+        md5.enqueue = enqueue
+        md5.calcular(entry, en: fs)
     }
 
     private func beginNewFolder() {
@@ -1134,17 +1248,23 @@ final class ExploradorSFTP: @unchecked Sendable {
             return
         }
         let typed = actionBox.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if case .move(let lista) = action {
+            guard let dir = RemoteOps.cleanDirectory(typed) else {
+                setError(L("✗ Carpeta de destino no válida"))
+                return
+            }
+            guard lista.contains(where: { RemoteOps.moveProblem($0, to: dir) != .sameFolder }) else {
+                setError(L("Escribe una carpeta absoluta distinta de la de origen"))
+                return
+            }
+            cancelAction()
+            mover(lista, a: dir)
+            return
+        }
         switch action {
         case .rename(let entry):
             guard RemotePath.isValidName(typed), typed != entry.name else {
                 setError(typed == entry.name ? L("Es el mismo nombre") : L("Nombre no v\u{00E1}lido: \u{00AB}\(typed)\u{00BB}"))
-                return
-            }
-        case .move(let entry):
-            guard fs.renameDoesNotOverwrite, typed.hasPrefix("/"),
-                  typed.split(separator: "/").allSatisfy({ RemotePath.isValidName(String($0)) }),
-                  RemotePath.join(typed, entry.name) != entry.path else {
-                setError(L("Escribe una carpeta absoluta distinta de la de origen"))
                 return
             }
         case .newFolder:
@@ -1152,7 +1272,7 @@ final class ExploradorSFTP: @unchecked Sendable {
                 setError(L("Nombre no v\u{00E1}lido: \u{00AB}\(typed)\u{00BB}"))
                 return
             }
-        case .delete, .replaceUpload:
+        case .move, .delete, .replaceUpload:
             break
         }
         cancelAction()
@@ -1171,17 +1291,6 @@ final class ExploradorSFTP: @unchecked Sendable {
                     if try await fs.lookup(target) != nil { throw RemoteError(L("Ya existe \u{00AB}\(typed)\u{00BB} en esta carpeta")) }
                     try await fs.rename(entry.path, to: target)
                     done = L("\u{00AB}\(entry.name)\u{00BB} renombrado a \u{00AB}\(typed)\u{00BB}")
-                case .move(let entry):
-                    failed = L("No se puede mover «\(entry.name)»")
-                    guard try await fs.lookup(typed) == .directory else {
-                        throw RemoteError(L("La carpeta de destino no existe"))
-                    }
-                    let destino = RemotePath.join(typed, entry.name)
-                    guard try await fs.lookup(destino) == nil else {
-                        throw RemoteError(L("Ya existe «\(entry.name)» en esta carpeta"))
-                    }
-                    try await fs.rename(entry.path, to: destino)
-                    done = L("«\(entry.name)» movido a «\(typed)»")
                 case .newFolder:
                     failed = L("No se puede crear la carpeta \u{00AB}\(typed)\u{00BB}")
                     if try await fs.lookup(target) != nil { throw RemoteError(L("Ya existe \u{00AB}\(typed)\u{00BB} en esta carpeta")) }
@@ -1197,17 +1306,22 @@ final class ExploradorSFTP: @unchecked Sendable {
                     done = fs.movesToTrash ? (list.count == 1 ? L("«\(list[0].name)» llevado a la papelera")
                                                               : L("\(list.count) elementos llevados a la papelera"))
                         : list.count == 1 ? L("\u{00AB}\(list[0].name)\u{00BB} borrado") : L("\(list.count) elementos borrados")
-                case .replaceUpload:
+                case .move, .replaceUpload:
                     return
                 }
-                let entries = try await fs.list(folder)
+                // (hecho está, aunque después no se pueda volver a leer: se dice las dos cosas, sin darlo por fallido)
                 self.deliver(gen) { me in
-                    me.show(path: folder, entries: entries)
-                    me.setStatus(done)
+                    me.navigate(me.current, registrar: false) { me, leida in
+                        me.setStatus(leida ? done : done + " · " + L("no se ha podido volver a leer la carpeta"))
+                    }
                 }
             } catch {
                 let reason = error.localizedDescription
-                self.deliver(gen) { $0.setError(failed + ": " + reason) }
+                ErrorLog.error("explorador", failed + ": " + reason)
+                // (puede haber quedado a medias, p. ej. un borrado: se vuelve a leer lo que hay)
+                self.deliver(gen) { me in
+                    me.navigate(me.current, registrar: false) { me, _ in me.setError(failed + ": " + reason) }
+                }
             }
         }
     }
@@ -1215,23 +1329,36 @@ final class ExploradorSFTP: @unchecked Sendable {
     /// «Subir»: como en el Mac, lo elegido (uno o varios archivos, con el selector) se sube ya, preguntando si existe.
     private func pickUploadFile() {
         guard edicion == nil, conectado, let hwnd = GetActiveWindow() else { return }
-        guard let urls = try? SelectorArchivos.abrirVarios(titulo: L("Elegir archivo para subir"),
-                                                           tipo: L("Todos los archivos"),
-                                                           patron: "*.*", owner: hwnd), !urls.isEmpty else { return }
-        upload(urls)
+        do {
+            let urls = try SelectorArchivos.abrirVarios(titulo: L("Elegir archivo para subir"), tipo: L("Todos los archivos"),
+                                                        patron: "*.*", owner: hwnd)
+            if !urls.isEmpty { upload(urls) }
+        } catch {
+            ErrorLog.error("explorador", "selector de archivos: \(error.localizedDescription)")
+            setError("✗ \(error.localizedDescription)")
+        }
     }
 
     // MARK: - descargar y subir (en la cola de copias, como el Mac)
 
-    /// A Descargas, sin pisar nada; archivos y carpetas enteras. Se ve en «TRANSFERENCIAS».
-    private func download(_ list: [RemoteEntry]) {
+    /// Sin pisar nada; archivos y carpetas enteras. Se ve en «TRANSFERENCIAS». `preguntar`: se elige la carpeta
+    /// (empezando en Descargas); si no, va a Descargas.
+    private func download(_ list: [RemoteEntry], preguntar: Bool = true) {
         guard let fs, !list.isEmpty else { return }
+        var carpeta = ArchivosExplorador.downloads
+        if preguntar {
+            guard let owner = GetActiveWindow() else { return }
+            let que = list.count == 1 ? "«\(list[0].name)»" : L("\(list.count) elementos")
+            guard let elegida = SelectorArchivos.carpeta(titulo: L("¿Dónde guardo \(que)?"), owner: owner, inicial: carpeta),
+                  self.fs === fs else { return }        // (con el selector abierto, la conexión ha podido cambiar)
+            carpeta = elegida
+        }
         verTransferencias = true
-        cola.bajar(list, de: fs, a: ArchivosExplorador.downloads)
+        cola.bajar(list, de: fs, a: carpeta)
     }
 
     /// Como en el Mac: con cualquier protocolo y, si ya existe algo con ese nombre, preguntando antes de sustituirlo.
-    private func upload(_ urls: [URL]) {
+    func upload(_ urls: [URL]) {
         guard edicion == nil, let fs else { return }
         if let mal = urls.map(\.lastPathComponent).first(where: { !RemotePath.isValidName($0) }) {
             setError(L("Nombre no v\u{00E1}lido: \u{00AB}\(mal)\u{00BB}"))

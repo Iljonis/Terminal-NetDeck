@@ -26,6 +26,23 @@
   pestaña elegida y los botones encendidos se apagan poco a poco, con la misma luz encima de la pestaña que en la captura
   del Mac, y el punto de estado sin aros. Sin ver al 125 o 150 %.
 
+## 2026-12-18 · El explorador SFTP/FTP, dentro de la ventana (rama `windows/paridad-sftp`)
+- Como el Mac: una sesión SFTP/FTP es una pestaña con el `ExploradorDoble` (`PestanaExplorador.swift`), con «Vista
+  gráfica / Consola» en su barra y «Consola sftp» en el menú de la pestaña; la consola sftp arranca al pedirla
+  (`PestanaTerminal.arrancarConsola`) y FTP no tiene. Se quita la tarjeta del explorador de `showPanel`. Reglas en el
+  núcleo (`SFTPPanel.isBrowserTab` y `offersConsole`, con tests; el Mac las usa).
+- Demo: «explorador» abre dos SFTP en pestañas como el Mac y existe ya «explorador-vista» (vista partida).
+- Cerrado lo de antes: el run 50281343768 instala y desinstala bien con el .msi sin el paquete Sparse y pasa
+  «explorador-enviar»; sólo falló «explorador-completo» porque el Esc que cierra el menú cerraba también la tarjeta
+  (ya no hay tarjeta). La demo de macOS del 17-12 falló por la CI (no se le asignó máquina) y vuelta a lanzar pasó
+  (run 50283535981).
+- La demo con dos pestañas SFTP destapó un fallo de antes: el menú «Enviar a…» de la barra no se rehacía al abrirse
+  (`menuAlAbrir` usaba `[weak menu]` y el objeto Swift del menú no lo guarda nadie). Arreglado con el `sender`.
+- Comprobado en GitHub (2026-12-20, `9d17ea8`): Windows compila, instala y desinstala; demo de Windows 51 bien, 0 con
+  fallos, 6 que no existen; demo de macOS en verde (run 50303122315, sobre `7f909b4`: lo de después sólo toca Windows).
+- **Falta:** «Mover a una ventana nueva» de una pestaña SFTP/FTP (queda apagado); C14 en `NetDeckWindows.swift`; C10
+  «subir sin comprobar el remoto».
+
 ## 2026-12-18 · Usuario habitual de cada contraseña (rama `windows/paridad-paneles`, sin PR)
 - Núcleo copiado tal cual de la rama `tests/margen-tunel` (sin commit allí): `CredentialUsers`, `formState(user:originalUser:)`
   y sus textos. En `Ingles.swift` se han dejado las dos claves que esa rama quita («Ponle un nombre…» y «Ninguna: la escribo
@@ -41,6 +58,14 @@
   No mira si el equipo tiene credencial propia en el Llavero para la primera opción de «Entra con».
   `test.ps1` no incluye `CredentialUsersTests`.
 - La portable enseña `datos/AppData/Roaming/Terminal NetDeck/botones.txt` (visto en la CI, capturas 48).
+
+## 2026-12-17 · Paridad del explorador SFTP (rama `windows/paridad-sftp`, a medias)
+- Hecho y subido: columnas según el ancho, elegir carpeta al descargar, tarjeta del MD5, «Enviar a…», arrastrar y soltar,
+  «Mover a…», parte de C14 (en `ExploradorSFTP`), `lastMod` nil de C10 y casos nuevos en la demo.
+- **Sin verificar:** la interfaz no ha compilado aún en la CI (primer fallo, `SelectorArchivos`, corregido) y no se ha
+  visto nada en pantalla. Falta mirar `demo-windows`, la demo de macOS (falló en el run 50113080240, sin mirar) y
+  actualizar `docs/agentes/paridad.md` y `windows/PENDIENTE.md`.
+- Queda: C14 en `NetDeckWindows.swift`; C10 «subir sin comprobar el remoto» (`PanelEdicionRemota` no tiene quien lo abra).
 
 ## 2026-12-17 · Paneles y diálogos como los del Mac (rama `windows/paridad-paneles`, sin PR)
 - Piezas comunes en `EstiloMac+Controles`; Llavero, Túneles (con duplicar y saltos; lógica en `TunnelEditing`), Espacios,
