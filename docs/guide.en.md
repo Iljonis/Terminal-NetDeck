@@ -47,9 +47,10 @@ group** assigns it to every session in the group. **Uses:** shows the one that w
 the assignment. Each jump host uses its own session's credential. If you type the session's password yourself and get
 in, the app offers to save it (you can turn this off in Settings → Passwords).
 
-Select the **Default credential** in Passwords together with its **Exact user**: it is a fallback for devices opened
-from a session. Choosing **None (ask)** or clearing the user disables it. A saved session's initial login uses its
-own assignment without falling back to the default.
+Every password keeps its **usual username**: picking it on a device without a username fills it in. Under **Default** you
+choose the one that is typed on devices opened from a session that have none of their own, and only when they ask for
+that same username; **None (ask me)** turns it off. A saved session's initial login uses its own assignment without
+falling back to the default.
 
 Renaming updates sessions, groups, buttons, lists and the default. If an external configuration still uses the old
 name, the app keeps that entry and tells you. External files are not rewritten; secrets stay only in macOS Keychain.

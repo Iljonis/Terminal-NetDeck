@@ -1,3 +1,19 @@
+## 2026-12-22 · 1.2.5 preparada (desde el Mac, rama `mac/1.2.5`, PR #29)
+- **Juntado:** `windows/fin-de-proceso`, `windows/paridad-paneles`, `windows/paridad-sftp` y `windows/paridad-ventana`, con los
+  PR #32, #34 y #35 y la web (#33).
+- **Arreglado al juntarlo:** el segundo clic de un doble clic no abre otra sesión (se mira el sitio y el momento, porque la
+  lista se mueve al conectar); los espacios recuperan sus pestañas SFTP/FTP; en «Este equipo» no se copia nada;
+  «Recientes» y las favoritas crean su carpeta (`SessionLists`); y la ventana aparte se viste entera en `styleDetached`,
+  también al cambiar de tema.
+- **Seguridad:** los nombres que manda el servidor se validan antes de escribir en tu disco (`LocalFileSystem`,
+  `RemoteEdit`), «Pegar» no llega a la consola sftp oculta y el CSV exportado no lleva fórmulas.
+- **Demo:** en el run 51008753604, 58 bien y 4 con fallos, los cuatro del guion: pulsaba una sesión que no está entre las de
+  ejemplo y buscaba un desplegable en Espacios, que ahora es una lista. Corregido, con comprobaciones nuevas de «Recientes»
+  y de «Abrir» un espacio. El resultado final está en el PR #29.
+- **Sin ver en un Windows de verdad:** sólo se ha visto en las capturas de GitHub.
+- **Falta:** `PanelLocalTests` y `TransferRunTests` no están en `$suitesWindows` de `test.ps1`, que lleva Codex.
+- OpenSSH (10.4) y Windows App SDK (1.5.250108004) siguen siendo los últimos.
+
 ## 2026-12-21 · Lo que faltaba de la ventana principal (rama `windows/paridad-ventana`, `10993b9`)
 - **Hecho:** portada sin pestañas (con rejilla CRT y su ajuste), llave de «pide contraseña», título cortado por el centro,
   formas con contraste alto o filtros de color, ratón sin botón y rueda como flechas en vim/less. «Terminal local al

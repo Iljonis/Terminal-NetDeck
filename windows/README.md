@@ -7,7 +7,7 @@ Huawei y Nokia. Gratis y de código abierto (MIT): una alternativa a SecureCRT y
 
 [![Descargar para Windows](https://img.shields.io/badge/Descargar-Setup.exe_para_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-> **Versión 1.2.4** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador.
+> **Versión 1.2.5** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador.
 > Consulta el [estado del port](ESTADO.md) y el [informe de verificación](resultados/escritorio-2026-11-19.md) para ver
 > qué se ha probado en la ventana y qué queda pendiente.
 
@@ -53,7 +53,7 @@ y puerto, opcionales) y un «todo listo». Puedes saltártelo con «Omitir» y a
 
 ## Sesiones e importación
 
-- **Barra lateral:** selecciona una sesión con un clic y conéctala con doble clic o Intro. Busca por nombre, equipo,
+- **Barra lateral:** un clic en una sesión la conecta. Busca por nombre, equipo,
   IP, usuario, tipo, descripción o grupo. El menú contextual permite editar, duplicar, marcar como favorita,
   elegir la sesión de arranque y abrir sesiones o grupos en vista dividida.
 - **Menú «+»:** abre «Conectar / Salto…», una terminal local, el editor de sesiones o las listas de equipos. Desde
@@ -94,20 +94,25 @@ MobaXterm y de los demás formatos se omiten. Las sesiones se guardan en `%USERP
   y las proporciones, y restauran las conexiones en pestañas nuevas.
 - **MultiExec:** mientras está activo, envía la entrada a las sesiones SSH y Telnet incluidas. En vista dividida
   actúa sobre los paneles visibles. Excluye pestañas por separado desde su menú contextual o su cabecera.
-- **SFTP:** abre el explorador desde la barra lateral o muestra el panel junto a una terminal SSH con `Ctrl+Mayús+B`.
-  El explorador permite listar, transferir, gestionar y editar archivos UTF-8. Si cambia el archivo remoto durante
-  la edición se conserva la copia local.
+- **SFTP:** una sesión SFTP abre una pestaña con el explorador, y «Vista gráfica / Consola» cambia a la consola de sftp. En
+  una terminal SSH, `Ctrl+Mayús+B` lo muestra al lado. Permite listar, transferir, gestionar y editar archivos UTF-8, enviar
+  a otro servidor («Enviar a…») y arrastrar y soltar. Si cambia el archivo remoto durante la edición se conserva la copia
+  local.
 - **FTP:** acceso directo con usuario y contraseña, navegación, descarga y operaciones de carpeta. FTP transmite la
   contraseña sin cifrar. Para transferir por SSH usa SFTP.
 - **Túneles SSH:** reenvíos locales, remotos o SOCKS. Se guardan en `%APPDATA%\Terminal NetDeck\tuneles.json`.
-- **Pegado seguro, macros y botones de órdenes:** revisa el pegado, graba o reproduce secuencias y crea accesos
+- **Pegar:** «Pegar» (`Ctrl+Mayús+V` o clic derecho) envía el texto entero después de revisarlo; «Pegado seguro…», línea a
+  línea esperando al prompt. Con Ctrl, el clic derecho abre el menú del terminal: copiar, pegar, seleccionar todo y buscar.
+- **Cerrar y reabrir:** la app pregunta antes de cerrarse con conexiones abiertas, y la portada y el menú «+» ofrecen
+  reabrir las pestañas de la última vez.
+- **Macros y botones de órdenes:** graba o reproduce secuencias y crea accesos
   para escribir órdenes, ejecutarlas con revisión o abrir sesiones. Los botones se guardan en `botones.txt`.
 
 ## Ajustes
 
 | Sección | Qué puedes configurar |
 |---|---|
-| Contraseñas | Credenciales del Administrador de credenciales de Windows, opciones «Al conectar» y credencial «Por defecto» vinculada al usuario exacto |
+| Contraseñas | Credenciales del Administrador de credenciales de Windows, con su usuario habitual, opciones «Al conectar» y la credencial «Por defecto» |
 | Temas | Galería, «Personalizar colores…», «Importar tema…» y «Seguir a Windows (claro / oscuro)» con un tema para cada modo |
 | Fuentes | Fuente de interfaz y del terminal, tamaño e interlineado |
 | Resaltado | Origen de las reglas, vista previa y colores |

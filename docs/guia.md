@@ -46,9 +46,10 @@ el grupo** la asigna a todas las del grupo. La indicación **Usa:** muestra la q
 conservar la asignación. Cada salto usa la de su propia sesión. Si escribes tú la contraseña de la sesión y entras,
 la app te ofrece guardarla (se puede desactivar en Ajustes → Contraseñas).
 
-La **Credencial predeterminada** se elige en Contraseñas junto con su **Usuario exacto**: actúa como alternativa para
-los equipos abiertos desde una sesión. Dejarla en **Ninguna (preguntar)** o vaciar el usuario la desactiva. El login
-inicial de una sesión guardada usa su asignación, sin recurrir a la predeterminada.
+Cada contraseña guarda su **usuario habitual**: al elegirla en un equipo sin usuario, lo rellena. En **Por defecto** eliges
+la que se pone sola en los equipos abiertos desde una sesión que no tengan una propia, y sólo cuando piden ese mismo
+usuario; **Ninguna (preguntarme)** la desactiva. El login inicial de una sesión guardada usa su asignación, sin recurrir a la
+predeterminada.
 
 Al renombrar se actualizan sesiones, grupos, botones, listas y predeterminada. Si una configuración externa aún usa
 el nombre anterior, la app conserva esa entrada y lo indica. Los archivos externos no se reescriben; los secretos

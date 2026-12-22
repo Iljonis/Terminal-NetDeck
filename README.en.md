@@ -66,21 +66,33 @@ pasting configs while dreading a `reload`. Terminal NetDeck brings all of that i
 
 Every feature, in detail and with more screenshots, is in the **[guide](docs/guide.en.md)**.
 
-## New in 1.2.4
+## New in 1.2.5
 
-- **NyaTerm themes:** “Import Theme…” takes their `.json` as well as `.tema` files (Mac and Windows).
-- **Physical and logical interfaces in different colours:** aggregates, loopbacks, tunnels, IRB/SVI and bridges show in
-  magenta, like VLANs; ports keep their usual colour. With your own rules, add it with “Add the new built-in ones”.
-- **Know which colour you are editing:** “Customize colors” says what each one paints and names every ANSI colour, and
-  the highlighting colours show which rules use them.
-- **Coloured buttons:** each command button can have its own colour (Settings → Buttons → Color).
-- **New theme: 4Cayetanus**, warm black with GitHub’s blues.
+- **One click connects:** the sessions in the list open with a single click instead of two. On the Mac it works the
+  first time even with the app behind another window, and so do folders, themes and switches.
+- **Every saved password keeps its usual username:** picking it on a device without a username fills it in. The separate
+  “exact username” box is gone, and what you had set up is kept.
+- **The Windows app is much closer to the Mac one:**
+  - The SFTP and FTP browser lives inside the window, in its own tab or next to the terminal, with “Send to…”, drag and
+    drop and a card to compare MD5 sums.
+  - It opens on a start page: quick connect, your sessions and “Reopen the ones from last time”. If you prefer the
+    local terminal it used to open, it is in Settings.
+  - It asks before closing with open connections, and every tab shows whether it is connecting, open, closed or waiting
+    for a password.
+  - “Paste” sends the whole text after you review it. To go line by line, use “Safe Paste…”.
+  - A right-click menu in the terminal (with Ctrl, if you use it to paste), and the mouse works in vim, tmux and mc.
+  - Session groups can be renamed and exported, and can have their own password.
+- **Fixes:** Settings → Highlighting no longer freezes after “Add the new built-in ones”, the Spanish word “los” is no
+  longer painted red, tunnels always notice that their ssh has ended and, in the SFTP console, `get` saves to your home folder.
+- **Security on Windows:** when you copy a folder to the local panel or edit a file, a malicious server can no longer
+  write outside the folder you chose.
+- **Website** in Spanish and English: [iljonis.github.io/Terminal-NetDeck/en](https://iljonis.github.io/Terminal-NetDeck/en/).
 
 Earlier releases are in the [CHANGELOG](CHANGELOG.md).
 
 ## Installation
 
-Current version: **[v1.2.4](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.4)**
+Current version: **[v1.2.5](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.5)**
 
 ### macOS
 

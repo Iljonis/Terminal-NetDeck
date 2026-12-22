@@ -10,14 +10,32 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-22
+
+### Added
+
+- Website in Spanish and English: <https://iljonis.github.io/Terminal-NetDeck/>.
+- Windows: a start page with quick connect, your sessions and “Reopen”; a warning before closing with open connections;
+  a right-click menu in the terminal; the mouse in vim, tmux and mc; the state of each tab at a glance; and a password
+  panel over the terminal.
+- Windows: session groups can be renamed, removed and exported, and can have their own password.
+- Windows: “Send to…”, drag and drop and an MD5 card in the SFTP/FTP explorer. The full list is in the
+  [Windows changelog](windows/CHANGELOG.md).
+
 ### Changed
 
-- Dependencies: swift-crypto 5.4.0 (Windows; BoringSSL updated) and SwiftTerm 1.99.6 (macOS; fixes a crash when
-  looking up a link).
 - A single click on a saved session now connects (it used to take a double click).
 - macOS: saved passwords now keep their usual username. The default one is configured on the password itself (the
   separate “exact username” box is gone, your setting is kept), and picking a password on a device without a username
   fills it in. A password picked on a device with another username still works for that user.
+- Highlighting keeps up with heavy output: a repeated line is only worked out once, and in a very long, fast dump the
+  colors pause until the output slows down.
+- Windows: the SFTP/FTP explorer now lives inside the window, in its own tab or next to the terminal, and the panels
+  look like the Mac ones.
+- Windows: “Paste” sends the whole text after the review, as on the Mac and as Settings said; “Safe Paste…” goes line by
+  line.
+- Dependencies: swift-crypto 5.4.0 (Windows; BoringSSL updated) and SwiftTerm 1.99.6 (macOS; fixes a crash when
+  looking up a link).
 
 ### Fixed
 
@@ -34,6 +52,15 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   selectable text, which is where it got stuck redrawing.
 - Windows: a tab did not notice that its process had ended (typing `exit`, or ssh dropping). A tunnel whose ssh had
   died could stay as running while its ProxyCommand was still alive; stopping a tunnel now also ends the ProxyCommand.
+- Windows: recent sessions and favorites were not saved if your sessions were only in `~/.ssh/config` and you had never
+  saved one in the app.
+
+### Security
+
+- Windows: a malicious server could write outside the folder you chose, by using names such as `..\..\x`, when you copied
+  a folder to the local panel or edited a file. The copy now stops and says which name is not valid.
+- Windows: with the graphic view of an SFTP tab in front, “Paste” no longer reaches the sftp console behind it.
+- Exported CSV files no longer have cells that Excel would run as formulas.
 
 ## [1.2.4] - 2026-12-21
 
@@ -385,7 +412,8 @@ Paths shown with `~`, private permissions (0700/0600) for the app's data, and do
 First public release: background update checks (never installs without a click), standard `.dmg` install and
 rejection of names, hosts and users starting with `-`.
 
-[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.5...HEAD
+[1.2.5]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.1...v1.2.2

@@ -3,7 +3,7 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
-## Sin publicar
+## 1.2.5 - 2026-12-22
 
 ### Añadido
 
@@ -67,6 +67,17 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   estrecho, deja lo de cada día y pone el resto en «⋯».
 - **La versión portable guardaba sus ajustes fuera de `datos`** (tema, fuentes, idioma, «asistente visto»): los ajustes no
   viajaban con ella y una instalación posterior los heredaba. Ahora van a `datos\...\ajustes.plist`.
+- **«Recientes» y las favoritas no se guardaban** si tus sesiones estaban sólo en `~/.ssh/config` y aún no habías guardado
+  ninguna en la app: faltaba la carpeta.
+- **Una pestaña en su propia ventana cambia de colores con el tema**; su barra se quedaba con los del anterior.
+- **Con el panel local en «Este equipo»** (la lista de unidades) no se copia ni se crea nada: pide elegir una carpeta.
+
+### Seguridad
+
+- **Un servidor malicioso podía escribir fuera de la carpeta elegida** al copiar una carpeta al panel local o al editar un
+  archivo, con nombres como `..\..\x`. Ahora la copia se para y dice qué nombre no vale.
+- **«Pegar» ya no llega a la consola sftp que queda detrás** cuando la pestaña enseña la vista gráfica.
+- **El CSV exportado no lleva celdas que Excel ejecutaría** como fórmulas.
 
 ## 1.2.4 - 2026-12-21
 

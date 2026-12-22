@@ -66,21 +66,33 @@ juegue una mala pasada.**
 
 Cada función, con detalle y más capturas, en la **[guía](docs/guia.md)**.
 
-## Novedades de 1.2.4
+## Novedades de 1.2.5
 
-- **Temas de NyaTerm:** «Importar tema…» acepta su `.json` además de los `.tema` (Mac y Windows).
-- **Interfaces físicas y lógicas, en colores distintos:** agregados, loopbacks, túneles, IRB/SVI y puentes salen en
-  magenta, como las VLAN; los puertos, en el color de siempre. Con reglas propias, añádela con «Añadir las nuevas de serie».
-- **Sabes qué color editas:** «Personalizar colores» dice qué pinta cada uno y el nombre de cada color ANSI, y los
-  colores del resaltado enseñan qué reglas los usan.
-- **Botones de colores:** cada botón puede llevar su color (Ajustes → Botones → Color).
-- **Tema nuevo: 4Cayetanus**, negro cálido con los azules de GitHub.
+- **Un clic conecta:** las sesiones de la lista se abren con un solo clic, no con dos. En el Mac funciona a la primera
+  aunque la app esté detrás de otra ventana, y lo mismo las carpetas, los temas y los interruptores.
+- **Cada contraseña guardada lleva su usuario habitual:** al elegirla en un equipo sin usuario, lo rellena. Ya no hay
+  una casilla aparte de «usuario exacto», y lo que tenías configurado se conserva.
+- **La app de Windows, mucho más cerca de la del Mac:**
+  - El explorador SFTP y FTP va dentro de la ventana, en su pestaña o junto al terminal, con «Enviar a…», arrastrar y
+    soltar y una tarjeta para comparar el MD5.
+  - Se abre con una portada: conexión rápida, tus sesiones y «Reabrir las de la última vez». Si prefieres la terminal
+    local de antes, está en Ajustes.
+  - Pregunta antes de cerrar con conexiones abiertas, y cada pestaña enseña si está conectando, abierta, cortada o
+    esperando una contraseña.
+  - «Pegar» envía el texto entero después de revisarlo. Para ir línea a línea, «Pegado seguro…».
+  - Menú del clic derecho en el terminal (con Ctrl, si lo usas para pegar), y el ratón funciona en vim, tmux y mc.
+  - Los grupos de sesiones se renombran, se exportan y pueden llevar su contraseña.
+- **Arreglos:** Ajustes → Resaltado ya no se cuelga con «Añadir las nuevas de serie», la palabra «los» no sale en rojo,
+  los túneles se enteran siempre de que su ssh ha terminado y, en la consola SFTP, `get` guarda en tu carpeta.
+- **Seguridad en Windows:** al copiar una carpeta al panel local o editar un archivo, un servidor malicioso ya no puede
+  escribir fuera de la carpeta que has elegido.
+- **Página web** en castellano e inglés: [iljonis.github.io/Terminal-NetDeck](https://iljonis.github.io/Terminal-NetDeck/).
 
 Las versiones anteriores están en el [CHANGELOG](CHANGELOG.md).
 
 ## Instalación
 
-Versión actual: **[v1.2.4](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.4)**
+Versión actual: **[v1.2.5](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.5)**
 
 ### macOS
 
