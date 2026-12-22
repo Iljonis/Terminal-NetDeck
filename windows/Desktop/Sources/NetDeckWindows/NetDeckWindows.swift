@@ -288,8 +288,8 @@ final class NetDeckWindows: SwiftApplication {
     private var quedaron = OpenWindows()
     private var ultimoGuardado: [OpenWindows.Window] = []
     private var guardando = false
-    /// El último clic que conectó una sesión de la barra lateral (para no repetirlo con el segundo de un doble clic).
-    private var ultimoClicSesion: (nombre: String, cuando: UInt64)?
+    /// El último clic en una sesión de la barra lateral (`esSegundoClic`).
+    private var ultimoClicSesion: (punto: POINT, cuando: UInt64)?
     /// Lo que decide si cierra cada pestaña suelta, hasta que su ventana existe y se puede vigilar por Win32.
     private var guardiaSuelta: [ObjectIdentifier: () -> Bool] = [:]
     /// Ventanas emergentes (Ajustes, Botones, Macros…): una tarjeta encima de la ventana, como las hojas del Mac.
@@ -1916,15 +1916,11 @@ final class NetDeckWindows: SwiftApplication {
         AutomationProperties.setName(btn, perfil.displayName)
         botonesSesion.append((perfil.name, btn, barra))
         // Un clic conecta (el asistente dice «haz clic en el equipo»); el clic derecho abre el menú y no llega aquí.
-        // El segundo clic de un doble clic no abre otra pestaña ni vuelve a mandar la contraseña.
         btn.click.addHandler { [weak self] _, _ in
-            guard let self else { return }
-            let ahora = GetTickCount64()
-            if let ultimo = ultimoClicSesion, ultimo.nombre == perfil.name,
-               ahora &- ultimo.cuando < UInt64(GetDoubleClickTime()) { return }
-            ultimoClicSesion = (perfil.name, ahora)
+            guard let self, !esSegundoClic() else { return }
             seleccionarFilaSesion(perfil.name)
             openProfile(perfil)
+            ultimoClicSesion?.cuando = GetTickCount64()          // (el segundo clic espera a que acabe de abrirse)
         }
         btn.keyDown.addHandler { [weak self] _, args in
             guard let args, args.key.rawValue == 13 else { return }
@@ -1966,6 +1962,19 @@ final class NetDeckWindows: SwiftApplication {
         }
         btn.contextFlyout = menu
         return vista
+    }
+
+    /// El segundo clic de un doble clic no abre otra pestaña ni vuelve a mandar la contraseña, caiga en la fila que caiga:
+    /// al conectar, «Recientes» crece y mueve las filas bajo el ratón (el `clickCount` del Mac).
+    private func esSegundoClic() -> Bool {
+        var punto = POINT()
+        guard GetCursorPos(&punto) else { return false }
+        let ahora = GetTickCount64(), ultimo = ultimoClicSesion
+        ultimoClicSesion = (punto, ahora)
+        guard let ultimo else { return false }
+        return ahora &- ultimo.cuando < UInt64(GetDoubleClickTime())
+            && abs(punto.x - ultimo.punto.x) <= GetSystemMetrics(SM_CXDOUBLECLK)
+            && abs(punto.y - ultimo.punto.y) <= GetSystemMetrics(SM_CYDOUBLECLK)
     }
 
     private func seleccionarFilaSesion(_ nombre: String) {
@@ -3115,9 +3124,7 @@ final class NetDeckWindows: SwiftApplication {
         do {
             let resolved = try MainActor.assumeIsolated { try workspace.resolve(using: sessions) }
             var restored: [WorkspaceTab.ID: PestanaTerminal] = [:]
-            for entry in resolved.tabs where entry.route.transport != .sftp && entry.route.transport != .ftp {
-                restored[entry.id] = open(entry.route)
-            }
+            for entry in resolved.tabs { restored[entry.id] = open(entry.route) }
             guard let selected = workspace.selected.flatMap({ restored[$0] })
                 ?? resolved.tabs.lazy.compactMap({ restored[$0.id] }).first else {
                 estado = L("No se ha podido abrir ninguna pestaña del espacio")

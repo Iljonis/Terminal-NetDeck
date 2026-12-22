@@ -41,14 +41,14 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 - **«Pegar» (Ctrl+Mayús+V o clic derecho) pega el texto entero** después de revisarlo, como en el Mac y como decía
   Ajustes; antes lo enviaba línea a línea. Para eso está «Pegado seguro…», en la propia revisión y en la barra.
 - **El explorador SFTP/FTP va dentro de la ventana, como en el Mac:** cada sesión SFTP o FTP abre una pestaña con el
-  explorador (también en la vista dividida) y, en las SFTP, «Vista gráfica / Consola» cambia a la consola sftp. Ya no sale
+  explorador (también en la vista dividida y al abrir un espacio) y, en las SFTP, «Vista gráfica / Consola» cambia a la consola sftp. Ya no sale
   en una tarjeta encima del terminal. En una pestaña ssh sigue al lado (Ctrl+Mayús+B).
 - **Al arrancar sale la portada** en vez de una terminal local; se vuelve a lo de antes en Ajustes → «Abrir una terminal local al
   arrancar».
 - **Los mensajes ya no salen en la barra de estado**, como en el Mac: sólo los importantes (errores, contraseñas, cortes y versiones
   nuevas) salen un momento abajo a la derecha.
 - **Un clic en una sesión de la lista conecta** (antes hacía falta doble clic, aunque el asistente decía lo contrario). El
-  segundo clic de un doble clic no abre otra pestaña.
+  segundo clic de un doble clic no abre otra pestaña, aunque la lista se mueva al conectar.
 
 ### Corregido
 

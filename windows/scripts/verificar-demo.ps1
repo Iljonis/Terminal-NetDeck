@@ -239,6 +239,14 @@ $bateria = {
     $cuantas = (Pestanas).Count
     Pulsar 'NuevaLocal'
     Comprobar ((Pestanas).Count -gt $cuantas) "$($script:caso): el boton de terminal local abre otra pestana"
+    # (al conectar, «Recientes» crece y empuja la lista una fila: el segundo clic del doble clic cae en sw-acceso-01)
+    $cuantas = (Pestanas).Count
+    $p = Centro (Buscar 'Sesion_bastion'); Clic $p[0] $p[1]
+    Start-Sleep -Seconds 1
+    Comprobar ((Pestanas).Count -eq $cuantas + 1) "$($script:caso): un clic en una sesion de la lista la abre"
+    Doble-Clic (Buscar 'Sesion_sw-acceso-02')
+    Start-Sleep -Seconds 1
+    Comprobar ((Pestanas).Count -eq $cuantas + 2) "$($script:caso): un doble clic en una sesion abre solo esa"
 }
 Caso 'pestanas-interaccion' 'es' 'neo-tokyo' 'pestañas:6' -pasos $bateria
 Caso 'pestanas-cristal' 'es' 'liquid-glass' 'pestañas:6' -pasos $bateria
