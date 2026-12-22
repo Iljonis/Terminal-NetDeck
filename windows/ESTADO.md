@@ -10,6 +10,13 @@
   «Usuario» y el resto en «Nombre»): el 20-12 se achacó al bucle en otro hilo. **Medido** con el mismo guion: la app de
   antes se para 657 ms al acabar la primera palabra (run 51037859056) y la de ahora, nada (run 51034220605).
   `probar-interfaz.ps1` espera a que cada caja tenga su texto y apunta la pausa más larga.
+- **Los túneles ya no abren la consola de ssh.** Salió de `tuneles-fallo` (run 51051026793): el clic sobre otro túnel no
+  llegaba. **Probado** con un guion aparte (run 51066300818, siete casos): `ssh.exe` se lanzaba con su consola, que
+  tapaba la app mientras viviera el túnel y se quedaba el clic; ahí se pedía también la contraseña. Ahora todos los ssh sin
+  pestaña van sin consola y con el askpass (`entornoSinPestana`), que pregunta en una ventana: `VentanaAskpass`, el
+  `DialogAskpass` del Mac. Quien salda las contraseñas y dice si se han guardado es `TunnelManager`, para las dos apps.
+- **El explorador SFTP preguntaba donde nadie lo veía:** `TTY()` abre `CONIN$` aunque la consola sea invisible
+  (`CREATE_NO_WINDOW`), así que sin contraseña guardada se quedaba conectando. Es la misma ventana (`NETDECK_ASKPASS_WINDOW`).
 - **Un clic se perdía si justo terminaba una conexión:** WinUI da el clic al soltar el ratón y sólo si el botón sigue siendo
   el mismo; al terminar una se rehacían la barra de pestañas, la lista de sesiones y las cabeceras de la vista dividida, y
   con cada cambio de un túnel, su lista. Ahora sólo se repinta lo que cambia (`pintoresPestana`, `pintoresPanel`,

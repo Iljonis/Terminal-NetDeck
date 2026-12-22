@@ -100,7 +100,8 @@ MobaXterm y de los demás formatos se omiten. Las sesiones se guardan en `%USERP
   local.
 - **FTP:** acceso directo con usuario y contraseña, navegación, descarga y operaciones de carpeta. FTP transmite la
   contraseña sin cifrar. Para transferir por SSH usa SFTP.
-- **Túneles SSH:** reenvíos locales, remotos o SOCKS. Se guardan en `%APPDATA%\Terminal NetDeck\tuneles.json`.
+- **Túneles SSH:** reenvíos locales, remotos o SOCKS. Se guardan en `%APPDATA%\Terminal NetDeck\tuneles.json`. Como el
+  explorador SFTP, usan la contraseña guardada y, si falta, la piden en una ventana.
 - **Pegar:** «Pegar» (`Ctrl+Mayús+V` o clic derecho) envía el texto entero después de revisarlo; «Pegado seguro…», línea a
   línea esperando al prompt. Con Ctrl, el clic derecho abre el menú del terminal: copiar, pegar, seleccionar todo y buscar.
 - **Cerrar y reabrir:** la app pregunta antes de cerrarse con conexiones abiertas, y la portada y el menú «+» ofrecen
@@ -157,7 +158,6 @@ La comprobación de actualizaciones verifica el SHA-256 y la firma antes de ejec
 
 ## Limitaciones de esta versión
 
-- Las contraseñas asistidas están disponibles en las pestañas SSH y en el explorador SFTP. Siguen pendientes en túneles.
 - El panel de macros permite grabar y editar listas de órdenes. Los pasos avanzados se pueden reproducir y se conservan al editar el nombre. Los modos de contraseña y login de los botones siguen pendientes.
 - En FTP, la subida y el renombrado están pendientes de un mecanismo que evite sobrescribir otro archivo.
 - La interfaz de Windows usa los colores del tema sobre superficies opacas de WinUI. El desenfoque Liquid Glass es propio de macOS.

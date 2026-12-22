@@ -45,19 +45,14 @@ extension AppModel {
             let args = try t.arguments(route: route, sharing: AppSettings.jumpSharing, configFile: AppSettings.sshConfigFile)
             var env = TerminalEnvironment.prepare(ProcessInfo.processInfo.environment, forSSH: true, sendLocale: settings.sendLocale)
             env[Askpass.flag] = nil
-            if route.usesPasswords {
-                let sid = UUID()
-                tunnelAskpass[t.id] = sid
+            let sid = route.usesPasswords ? UUID() : nil
+            if let sid {
                 env.merge(Askpass.environment(executable: Bundle.main.executablePath ?? CommandLine.arguments[0],
                                               configPath: settings.sshConfigURL.path,
                                               session: sid, manual: !settings.sessionAutoPassword,
                                               profile: route.sessionName, route: route)) { $1 }
             }
-            tunnelRunner.start(t, executable: "/usr/bin/ssh", arguments: args, environment: env)
-            // (un rechazo síncrono repetido puede no emitir otro onChange)
-            if !tunnelRunner.state(t.id).isRunning, let sid = tunnelAskpass.removeValue(forKey: t.id) {
-                _ = Askpass.takeGiven(session: sid)
-            }
+            tunnelRunner.start(t, executable: "/usr/bin/ssh", arguments: args, environment: env, askpass: sid.map { ($0, ledger) })
         } catch {
             tunnelRunner.markFailed(t.id, error.localizedDescription)          // (y `tunnelChanged` lo avisa)
         }
@@ -67,23 +62,16 @@ extension AppModel {
         Task { await tunnelRunner.stop(id) }
     }
 
-    /// Cambio de estado: confirma la contraseña que ha dado el askpass (activo) o la descarta, y avisa de los errores.
+    /// Cambio de estado: se dice (y los errores, al registro).
     func tunnelChanged(_ id: Tunnel.ID, _ state: TunnelState) {
         let name = tunnels.tunnel(id)?.name ?? "?"
         switch state {
         case .active:
-            if let sid = tunnelAskpass.removeValue(forKey: id) { Askpass.takeGiven(session: sid).forEach(ledger.confirmDirect) }
             status = L("Túnel «\(name)» activo")
         case .failed(let why):
-            // (se confirman las que entraron, p. ej. la del salto; la que no valía no se bloquea: es de la sesión)
-            if let sid = tunnelAskpass.removeValue(forKey: id) {
-                Askpass.settleAfterExit(session: sid, ledger: ledger) { tunnelRunner.authenticationRejection(for: id) }
-            }
             ErrorLog.warning("tuneles", "«\(name)»: \(why)")
             status = L("✗ Túnel «\(name)»: \(why)")
-        case .stopped:
-            if let sid = tunnelAskpass.removeValue(forKey: id) { _ = Askpass.takeGiven(session: sid) }
-        case .starting:
+        case .starting, .stopped:
             break
         }
     }

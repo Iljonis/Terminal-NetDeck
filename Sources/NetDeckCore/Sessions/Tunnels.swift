@@ -465,8 +465,7 @@ public final class TunnelProcess: @unchecked Sendable {
         // (lanzador de `ChildProcess`: el Job Object se lleva a ssh y su ProxyCommand, y ningún nieto retiene la tubería)
         let spawn = Result {
             try WindowsChild(executable: executable, arguments: arguments, environment: environment, stdin: nil,
-                             stdout: captureOutput ? errPipe.fileHandleForWriting : nil, stderr: errPipe.fileHandleForWriting,
-                             console: !captureOutput)
+                             stdout: captureOutput ? errPipe.fileHandleForWriting : nil, stderr: errPipe.fileHandleForWriting)
         }
         try? errPipe.fileHandleForWriting.close()
         let spawned: WindowsChild
@@ -693,37 +692,54 @@ public final class TunnelManager {
         init(_ process: TunnelProcess) { self.process = process }
     }
     @ObservationIgnored private var running: [Tunnel.ID: Running] = [:]
-    @ObservationIgnored private var authenticationRejections: [Tunnel.ID: Askpass.Rejection] = [:]
+    /// El askpass de cada túnel que está entrando (`settle`).
+    @ObservationIgnored private var askpass: [Tunnel.ID: (session: UUID, ledger: CredentialLedger)] = [:]
     /// Tras SIGTERM, cuánto esperar antes de SIGKILL.
     @ObservationIgnored public var killAfter: Double = 3
     @ObservationIgnored public var pollInterval: Double = 0.2
     @ObservationIgnored public var configurationTimeout: Double = 10
     /// -R: activo cuando ha entrado y sigue vivo este tiempo (si el servidor no deja, ssh sale enseguida).
     @ObservationIgnored public var remoteGrace: Double = 1.5
-    /// Cada cambio de estado (askpass, avisos).
+    /// Cada cambio de estado (avisos).
     @ObservationIgnored public var onChange: ((Tunnel.ID, TunnelState) -> Void)?
+    /// Después del cambio: lo que ha guardado (o no) su askpass, que no tiene pestaña donde decirlo.
+    @ObservationIgnored public var onSaved: ((String) -> Void)?
 
     public init() {}
 
     public func state(_ id: Tunnel.ID) -> TunnelState { states[id] ?? .stopped }
     public var activeCount: Int { states.values.filter(\.isRunning).count }
 
-    /// El rechazo del ssh de esta ejecución (con su equipo), antes de resumir el error para la interfaz. Un fallo de
+    /// `rejection`: el rechazo que ha dicho ssh (con su equipo), antes de resumir el error para la interfaz. Un fallo de
     /// configuración, puerto o red no se atribuye a ninguna contraseña.
-    public func authenticationRejection(for id: Tunnel.ID) -> Askpass.Rejection? { authenticationRejections[id] }
-
-    private func set(_ id: Tunnel.ID, _ s: TunnelState) {
+    private func set(_ id: Tunnel.ID, _ s: TunnelState, rejection: Askpass.Rejection? = nil) {
+        let saved = settle(id, s, rejection)                     // (antes del guard: un rechazo síncrono repetido no avisa)
         guard states[id] != s else { return }
         states[id] = s
         onChange?(id, s)
+        if let saved { onSaved?(saved) }
+    }
+
+    /// Las contraseñas que ha dado el askpass de ese arranque: activo, han valido; si ha fallado, se confirman las que
+    /// entraron (p. ej. la del salto; la que no valía no se bloquea: es de la sesión); parado, se olvidan.
+    private func settle(_ id: Tunnel.ID, _ s: TunnelState, _ rejection: Askpass.Rejection?) -> String? {
+        guard s != .starting, let (session, ledger) = askpass.removeValue(forKey: id) else { return nil }
+        switch s {
+        case .active: Askpass.takeGiven(session: session).forEach(ledger.confirmDirect)
+        case .failed: Askpass.settleAfterExit(session: session, ledger: ledger) { rejection }
+        case .starting, .stopped: _ = Askpass.takeGiven(session: session)
+        }
+        return Askpass.savedMessage(session: session)
     }
 
     /// Primero «ssh -G», con la misma ruta y sin el forward pedido: cualquier reenvío heredado impide arrancar.
     /// El preflight forma parte de «iniciando»: Parar, borrar y salir lo cancelan igual que la conexión.
-    public func start(_ tunnel: Tunnel, executable: String, arguments: [String], environment: [String: String]) {
+    /// `askpass`: la sesión del que va en `environment` y dónde se apuntan las contraseñas que han valido.
+    public func start(_ tunnel: Tunnel, executable: String, arguments: [String], environment: [String: String],
+                      askpass: (session: UUID, ledger: CredentialLedger)? = nil) {
         let id = tunnel.id
         guard !state(id).isRunning, running[id] == nil else { return }
-        authenticationRejections[id] = nil
+        self.askpass[id] = askpass
         if let p = tunnel.problem { set(id, .failed(p)); return }
         if tunnel.kind != .remote, let p = PortCheck.problem(address: tunnel.listen, port: tunnel.listenPort) {
             set(id, .failed(p)); return
@@ -771,8 +787,7 @@ public final class TunnelManager {
     private func finish(_ id: Tunnel.ID, _ run: Running, _ state: TunnelState, rejection: Askpass.Rejection? = nil) {
         guard running[id] === run, run.process.exited else { return }
         running[id] = nil
-        authenticationRejections[id] = rejection              // (ya disponible cuando onChange recibe el error)
-        set(id, state)
+        set(id, state, rejection: rejection)
     }
 
     private func launch(_ tunnel: Tunnel, _ run: Running, executable: String, arguments: [String], environment: [String: String]) {
@@ -818,14 +833,12 @@ public final class TunnelManager {
     /// No se ha podido ni lanzar (la sesión ya no está, no es ssh…): queda en error con el motivo.
     public func markFailed(_ id: Tunnel.ID, _ why: String) {
         guard !state(id).isRunning else { return }
-        authenticationRejections[id] = nil
         set(id, .failed(why))
     }
 
     /// Para: SIGTERM y, si no sale en `killAfter` s, SIGKILL. Queda «detenido» cuando se ha recogido el proceso.
     public func stop(_ id: Tunnel.ID) async {
         guard let run = running[id] else {
-            authenticationRejections[id] = nil
             if case .failed = state(id) { set(id, .stopped) }
             return
         }
@@ -836,7 +849,6 @@ public final class TunnelManager {
 
     /// Al salir: incluye los preflight, mata los grupos completos y recoge los procesos antes de olvidarlos.
     public func stopAll(wait: Double = 1.5) {
-        authenticationRejections.removeAll()
         let all = running
         guard !all.isEmpty else { return }
         for run in all.values { run.stopping = true; run.process.signal(SIGTERM) }
@@ -864,6 +876,6 @@ public final class TunnelManager {
     /// El túnel ya no existe (borrado): se para si estaba en marcha y se olvida su estado.
     public func forget(_ id: Tunnel.ID) async {
         await stop(id)
-        if running[id] == nil { states[id] = nil; authenticationRejections[id] = nil }
+        if running[id] == nil { states[id] = nil }
     }
 }

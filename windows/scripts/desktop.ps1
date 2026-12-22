@@ -26,14 +26,16 @@ $env:SWIFTTERM_BUILD_TAG = $pin.state.version
 $env:SWIFTTERM_BUILD_COMMIT = $pin.state.revision
 $env:SWIFTTERM_BUILD_DIRTY = 'false'
 
-# El icono del .exe (logo de NetDeck): NetDeck.rc -> NetDeck.res, que Package.swift enlaza si existe. Si falta llvm-rc el
-# build sigue, sin icono.
+# Los recursos de cada .exe (icono y, en el askpass, el manifiesto): <exe>.rc -> <exe>.res, que Package.swift enlaza si
+# existe. Si falta llvm-rc el build sigue, sin ellos.
 $rc = Join-Path (Split-Path $swift) 'llvm-rc.exe'
 if (Test-Path $rc) {
     Push-Location $package
     try {
-        & $rc /FO (Join-Path $package 'NetDeck.res') (Join-Path $package 'NetDeck.rc')
-        if ($LASTEXITCODE -ne 0) { Write-Warning "llvm-rc falló (código $LASTEXITCODE): el .exe saldrá sin icono."; Remove-Item (Join-Path $package 'NetDeck.res') -ErrorAction SilentlyContinue }
+        foreach ($exe in 'NetDeckWindows', 'NetDeckAskpass') {
+            & $rc /FO "$exe.res" "$exe.rc"
+            if ($LASTEXITCODE -ne 0) { Write-Warning "llvm-rc falló con $exe.rc (código $LASTEXITCODE): el .exe saldrá sin icono."; Remove-Item "$exe.res" -ErrorAction SilentlyContinue }
+        }
     } finally { Pop-Location }
 } else {
     Write-Warning 'No está llvm-rc: el .exe saldrá sin icono.'

@@ -159,10 +159,10 @@ final class RemoteBrowser {
                     return
                 }
                 Askpass.takeGiven(session: sid).forEach(ledger.confirmDirect) // (sin quitar la reserva de otro contexto)
-                if let saved = Self.savedMessage(sid) { self.model?.status = saved }
+                if let saved = Askpass.savedMessage(session: sid) { self.model?.status = saved }
                 try await self.connected(fs, generation: generation)
             } catch {
-                let saved = Self.savedMessage(sid)
+                let saved = Askpass.savedMessage(session: sid)
                 // (sin entrar: se confirman las que entraron; la que no valía no se bloquea, es de la sesión)
                 Askpass.settleAfterExit(session: sid, ledger: ledger) {
                     Askpass.rejection(in: [String(describing: error), error.localizedDescription])
@@ -171,15 +171,6 @@ final class RemoteBrowser {
                 if let saved { self.model?.status = saved }          // (después del fallo: que no lo pise)
             }
         }
-    }
-
-    /// Lo que guardó (o no) el askpass de la ventana, en un solo aviso para la barra de estado (el askpass no puede
-    /// esperar a un clic); nil si no guardó nada.
-    private static func savedMessage(_ sid: UUID) -> String? {
-        let lines = Askpass.takeSaved(session: sid).map {
-            $0.ok ? L("🔑 Guardada en el Llavero: «\($0.ref.account)»") : L("🔑 No se ha podido guardar en el Llavero «\($0.ref.account)»")
-        }
-        return lines.isEmpty ? nil : lines.joined(separator: " · ")
     }
 
     /// FTP: su contraseña guardada, sin reservarla ni esperar a otras pestañas; un rechazo te la pide a ti (no se bloquea).

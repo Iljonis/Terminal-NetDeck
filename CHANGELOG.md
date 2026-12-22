@@ -56,6 +56,14 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   saved one in the app.
 - Windows: opening the same session twice within the same second (from a workspace, for example) left the second one
   without a log.
+- macOS: when the password window had something to tell you, such as a rejected password, it showed raw color codes
+  (`[38;5;204m`) around the text.
+- A tunnel now tells you whether the password you typed for it was saved, like the SFTP explorer does.
+- Windows: a running tunnel kept the black console window of ssh open on top of the app, and asked for the password
+  there. As on the Mac, nothing opens now: saved passwords go in on their own, and if one is missing the app asks for it
+  in its own window.
+- Windows: the SFTP explorer stayed connecting forever if it needed a password that was not saved, because ssh asked for
+  it in a console nobody could see. It now asks in a window.
 - Windows: the spell checker no longer underlines in red the usernames, hosts and commands you type.
 - Windows: a click on a tab, a session, a pane header or a tunnel was lost if another connection ended while the mouse
   button was down.

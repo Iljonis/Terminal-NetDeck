@@ -22,8 +22,8 @@ tools/privacidad.local
 windows/resultados/*.txt
 windows/resultados/*.log
 
-# Recurso con el icono del .exe: lo genera windows/scripts/desktop.ps1 desde NetDeck.rc
-windows/Desktop/NetDeck.res
+# Recursos de los .exe: los genera windows/scripts/desktop.ps1 desde los .rc
+windows/Desktop/*.res
 
 # graphify: se suben el mapa del proyecto y los nombres de sus grupos; la caché y los informes se crean en cada equipo
 graphify-out/*

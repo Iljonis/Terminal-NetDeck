@@ -432,13 +432,25 @@ final class ExploradorSFTP: @unchecked Sendable {
 
     // MARK: - conexion
 
-    func connect(label: String, executable: String, arguments: [String], environment: [String: String]) {
+    /// `sesion`: la del askpass que va en `env` (una por conexión: por eso `reintento` la rehace); al entrar o fallar se
+    /// saldan las contraseñas que haya dado y se dice si ha guardado alguna, como en el Mac.
+    func connect(label: String, executable: String, arguments: [String],
+                 entorno: (env: [String: String], sesion: Foundation.UUID?), reintento: @escaping () -> Void) {
         accesoFTP = nil
-        connect(label: label, ftp: false) {
+        let ledger = ledger, (env, sesion) = entorno
+        connect(label: label, ftp: false, reintento: reintento, alFallar: { error in
+            guard let sesion, let ledger else { return nil }
+            Askpass.settleAfterExit(session: sesion, ledger: ledger) {
+                Askpass.rejection(in: [String(describing: error), error.localizedDescription])
+            }
+            return Askpass.savedMessage(session: sesion)
+        }, open: {
             let fs = try await SFTPFileSystem.connect(label: label, executable: executable, arguments: arguments,
-                                                      environment: environment)
-            return (fs, nil)
-        }
+                                                      environment: env)
+            guard let sesion, let ledger else { return (fs, nil) }
+            Askpass.takeGiven(session: sesion).forEach(ledger.confirmDirect)
+            return (fs, Askpass.savedMessage(session: sesion))
+        })
     }
 
     /// FTP como el Mac: primero la contraseña guardada que valga (`FTPLogin`, si la automática está encendida); si no
@@ -502,7 +514,9 @@ final class ExploradorSFTP: @unchecked Sendable {
         connect(label: LocalFileSystem.thisComputer, ftp: false) { (LocalFileSystem(start: inicio), nil) }
     }
 
+    /// `alFallar`: el aviso para el pie si no se entra.
     private func connect(label: String, ftp: Bool, reintento: (() -> Void)? = nil,
+                         alFallar: (@Sendable (Error) -> String?)? = nil,
                          open: @escaping @Sendable () async throws -> (any RemoteFileSystem, String?)) {
         disconnect()
         let gen = generation
@@ -541,9 +555,11 @@ final class ExploradorSFTP: @unchecked Sendable {
                 }
             } catch {
                 await connection?.close()
+                let nota = alFallar?(error)
                 self?.deliver(gen) { me in
                     me.estado = .fallo(error.localizedDescription)
                     me.pintar()
+                    if let nota { me.setStatus(nota) }
                 }
             }
         }

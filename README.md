@@ -82,6 +82,8 @@ Cada función, con detalle y más capturas, en la **[guía](docs/guia.md)**.
   - «Pegar» envía el texto entero después de revisarlo. Para ir línea a línea, «Pegado seguro…».
   - Menú del clic derecho en el terminal (con Ctrl, si lo usas para pegar), y el ratón funciona en vim, tmux y mc.
   - Los grupos de sesiones se renombran, se exportan y pueden llevar su contraseña.
+  - Los túneles usan la contraseña guardada y, si falta, la pide la app en una ventana, igual que en el explorador SFTP.
+    Un túnel en marcha ya no deja abierta la consola negra de ssh.
 - **Arreglos:** Ajustes → Resaltado ya no se cuelga con «Añadir las nuevas de serie», la palabra «los» no sale en rojo,
   los túneles se enteran siempre de que su ssh ha terminado y, en la consola SFTP, `get` guarda en tu carpeta.
 - **Seguridad en Windows:** al copiar una carpeta al panel local o editar un archivo, un servidor malicioso ya no puede

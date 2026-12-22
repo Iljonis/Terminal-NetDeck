@@ -224,10 +224,9 @@ final class WindowsChild: @unchecked Sendable {
     private let process: HANDLE
     private let job: HANDLE
 
-    /// `stdin` o `stdout` nil: «NUL» (sin entrada, o la salida se tira). `console`: conserva la consola (si la app no
-    /// tiene, Windows le abre una ventana), donde ssh pregunta cuando no hay askpass: el caso de los túneles.
+    /// `stdin` o `stdout` nil: «NUL» (sin entrada, o la salida se tira).
     init(executable: String, arguments: [String], environment: [String: String],
-         stdin: FileHandle?, stdout: FileHandle?, stderr: FileHandle, console: Bool = false) throws {
+         stdin: FileHandle?, stdout: FileHandle?, stderr: FileHandle) throws {
         // (un .bat o .cmd lo ejecutaría cmd.exe con sus propias reglas de comillas, y un argumento podría colar una
         // orden; un NUL cortaría la línea de órdenes)
         let name = executable.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " ."))
@@ -293,8 +292,7 @@ final class WindowsChild: @unchecked Sendable {
         var command = Array(Self.commandLine(executable, arguments).utf16) + [0]
         var block = windowsEnvironmentBlock(environment)
         // (parado hasta estar en el Job: ningún nieto se queda fuera)
-        // (con consola, tampoco grupo propio: así Ctrl+C sigue cancelando la pregunta)
-        let flags = kCreateSuspended | (console ? 0 : kCreateNoWindow | kCreateNewProcessGroup)
+        let flags = kCreateSuspended | kCreateNoWindow | kCreateNewProcessGroup
             | kCreateUnicodeEnvironment | kExtendedStartupInfoPresent
         var info = PROCESS_INFORMATION()
         let created = withUnsafeMutablePointer(to: &startup) {

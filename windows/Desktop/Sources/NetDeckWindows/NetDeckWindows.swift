@@ -317,6 +317,7 @@ final class NetDeckWindows: SwiftApplication {
             sessions = SessionManager()
             tunnelManager = TunnelManager()
             tunnelManager.onChange = { [weak self] id, state in self?.tunnelChanged(id, state) }
+            tunnelManager.onSaved = { [weak self] aviso in self?.onUI { $0.estado = aviso } }
             if isDemo {
                 sessions.loadSamples()
                 library.sessions = sessions.profiles.map(NetDeckWindows.editable(from:))
@@ -3516,14 +3517,16 @@ final class NetDeckWindows: SwiftApplication {
         showPanel(tuneles.view)
     }
 
-    /// Inicia un tunel guardado (solo desde un clic): ruta de su sesion o del equipo escrito, y ssh sin shell.
+    /// Inicia un tunel guardado (solo desde un clic): ruta de su sesion o del equipo escrito, y ssh sin shell; la
+    /// contraseña, si hace falta, por el askpass (en una ventana), como en el Mac.
     private func startTunnel(_ tunnel: Tunnel) {
         do {
             let route = try MainActor.assumeIsolated { try tunnel.route(using: sessions) }
             let arguments = try tunnel.arguments(route: route, sharing: nil, configFile: isDemo ? try configDemoSSH().path : nil)
-            let environment = TerminalEnvironment.prepare(ProcessInfo.processInfo.environment, forSSH: true, sendLocale: settings.enviarIdioma)
             MainActor.assumeIsolated {
-                tunnelManager.start(tunnel, executable: SystemTools.ssh, arguments: arguments, environment: environment)
+                let (environment, sesion) = entornoSinPestana(route, config: sessions.source?.path)
+                tunnelManager.start(tunnel, executable: SystemTools.ssh, arguments: arguments, environment: environment,
+                                    askpass: sesion.map { ($0, ledgerClaves) })
             }
         } catch {
             MainActor.assumeIsolated { tunnelManager.markFailed(tunnel.id, error.localizedDescription) }
@@ -4384,7 +4387,7 @@ final class NetDeckWindows: SwiftApplication {
         return url
     }
 
-    private func procesoSFTP(_ ruta: ConnectionRoute) throws -> ((String, [String]), [String: String]) {
+    private func procesoSFTP(_ ruta: ConnectionRoute) throws -> ((String, [String]), (env: [String: String], sesion: Foundation.UUID?)) {
         let dev = isDemo ? ProcessInfo.processInfo.environment["NETDECK_SFTP_SERVER"] : nil
         let config = isDemo ? try configDemoSSH().path : MainActor.assumeIsolated { sessions.source?.path }
         // (demo: la carpeta de ejemplo, como `NETDECK_SFTP_DIR` en las capturas del Mac)
@@ -4392,21 +4395,31 @@ final class NetDeckWindows: SwiftApplication {
         guard let command = dev.map({ ($0, carpeta) }) ?? ruta.sftpSubsystemCommand(sharing: nil, configFile: config) else {
             throw RouteError.badDevice(ruta.target.host)
         }
+        return (command, entornoSinPestana(ruta, config: config))
+    }
+
+    /// El entorno de un ssh sin pestaña (túneles, explorador SFTP): si hace falta una contraseña, el askpass la pide en
+    /// una ventana. `sesion`: la suya, para saldar luego las que haya dado (nil, sin askpass).
+    private func entornoSinPestana(_ ruta: ConnectionRoute, config: String?) -> (env: [String: String], sesion: Foundation.UUID?) {
         var env = TerminalEnvironment.prepare(ProcessInfo.processInfo.environment, forSSH: true, sendLocale: settings.enviarIdioma)
         let helper = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("NetDeckAskpass.exe")
-        if !isDemo, FileManager.default.fileExists(atPath: helper.path) {
-            var askpass = Askpass.environment(executable: helper.path, configPath: config, session: Foundation.UUID(),
-                                              manual: !settings.contrasenaAutomatica, profile: ruta.sessionName, route: ruta)
-            if !settings.ofrecerGuardar { askpass[Askpass.noOfferSaveFlag] = "1" }
-            env.merge(askpass) { _, valor in valor }
-        }
-        return (command, env)
+        guard !isDemo, ruta.usesPasswords, FileManager.default.fileExists(atPath: helper.path) else { return (env, nil) }
+        let sesion = Foundation.UUID()
+        env.merge(Askpass.environment(executable: helper.path, configPath: config, session: sesion,
+                                      manual: !settings.contrasenaAutomatica, profile: ruta.sessionName, route: ruta)) { $1 }
+        env[Askpass.windowFlag] = "1"
+        if !settings.ofrecerGuardar { env[Askpass.noOfferSaveFlag] = "1" }
+        // (ASFW_ANY: la ventana es de un nieto, ssh → askpass; sin permiso, Windows la dejaría detrás, sin el teclado)
+        _ = AllowSetForegroundWindow(DWORD.max)
+        return (env, sesion)
     }
 
     private func conectarExplorador(_ explorador: ExploradorSFTP, ruta: ConnectionRoute) -> Bool {
         do {
-            let (command, env) = try procesoSFTP(ruta)
-            explorador.connect(label: ruta.title, executable: command.0, arguments: command.1, environment: env)
+            let (command, entorno) = try procesoSFTP(ruta)
+            explorador.connect(label: ruta.title, executable: command.0, arguments: command.1, entorno: entorno) { [weak self, weak explorador] in
+                if let self, let explorador { _ = conectarExplorador(explorador, ruta: ruta) }
+            }
             return true
         } catch {
             estado = error.localizedDescription

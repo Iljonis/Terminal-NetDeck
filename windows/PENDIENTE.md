@@ -119,6 +119,8 @@ Archivos tocados que sólo compilan en Windows:
 - C14 (hecho el 2026-12-18 lo de `ExploradorSFTP.swift` y el selector de «Subir»; quedan los de `NetDeckWindows.swift`: botones.txt `:268`, `try?` `:432`, `print(error…)` `:768`) Mensajes engañosos en `ExploradorSFTP.swift` (498-527, 549): si `list` falla tras una operación buena se dice «No se puede…»; `try?` de `SelectorArchivos.abrir` (562, `NetDeckWindows.swift:432`); botones.txt ilegible deja la barra vacía sin aviso (`:268`);
   `print(error…)` (`:768`) → `ErrorLog`. En todo el cliente Windows no hay ninguna llamada a `ErrorLog`.
 - C15 Líneas partidas entre dos lecturas del `Highlighter` y OSC de título de más de 64 B (ambos también en macOS; ver D2).
+- C18 Al elegir un túnel con el teclado, el foco salta a la ✕ de la tarjeta, porque la lista se rehace entera (visto en el run
+  51066300818). Falta mirar si pasa en las demás listas que se rehacen al elegir.
 
 **Textos**
 - **Hecho (comprobado el 17-12: `IdiomaTests` ya recorre `windows/Desktop/Sources` y pasa).** C16 15 claves del asistente sin inglés (`AsistenteInicio.swift` 293, 298, 376, 397, 425, 428, 429, 439, 445, 557-560) y `PestanaTerminal.swift:62` (motivo de SerialPort). `IdiomaTests` sólo recorre `Sources/TerminalNetDeck` y `Sources/NetDeckCore`: añadir `windows/Desktop/Sources`.

@@ -82,6 +82,8 @@ Every feature, in detail and with more screenshots, is in the **[guide](docs/gui
   - “Paste” sends the whole text after you review it. To go line by line, use “Safe Paste…”.
   - A right-click menu in the terminal (with Ctrl, if you use it to paste), and the mouse works in vim, tmux and mc.
   - Session groups can be renamed and exported, and can have their own password.
+  - Tunnels use the saved password and, if it is missing, the app asks for it in a window, as in the SFTP browser. A
+    running tunnel no longer leaves the black ssh console open.
 - **Fixes:** Settings → Highlighting no longer freezes after “Add the new built-in ones”, the Spanish word “los” is no
   longer painted red, tunnels always notice that their ssh has ended and, in the SFTP console, `get` saves to your home folder.
 - **Security on Windows:** when you copy a folder to the local panel or edit a file, a malicious server can no longer

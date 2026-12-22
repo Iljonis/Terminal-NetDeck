@@ -64,8 +64,6 @@ final class AppCore {
     var tunnelsError: String?
     var tunnelWarnings: [String] = []
     let tunnelRunner = TunnelManager()
-    /// La «sesión» del askpass de cada túnel en marcha (para confirmar la contraseña que ha valido).
-    @ObservationIgnored var tunnelAskpass: [Tunnel.ID: UUID] = [:]
     var workspaces = WorkspaceLibrary()
     var workspacesError: String?
     /// Las macros guardadas (macros.json). Cargarlas no ejecuta nada: sólo `runMacro`, desde un clic del usuario.
@@ -132,6 +130,7 @@ final class AppCore {
         transfers.verify = { settings.verifyTransfers }
         transfers.showCopied = { [weak self] fs, dir in self?.refreshBrowsers(showing: [dir], of: fs) }
         tunnelRunner.onChange = { [weak self] id, state in self?.front?.tunnelChanged(id, state) }
+        tunnelRunner.onSaved = { [weak self] in self?.front?.status = $0 }
         watchMenus()
         refreshKeychain()
         // («Reducir transparencia» o «Aumentar contraste» al momento: ventanas, desenfoque y terminales opacos)

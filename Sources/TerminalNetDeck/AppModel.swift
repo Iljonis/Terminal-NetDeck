@@ -1554,11 +1554,6 @@ final class AppModel {
         set { core.tunnelWarnings = newValue }
     }
     var tunnelRunner: TunnelManager { core.tunnelRunner }
-    /// La «sesión» del askpass de cada túnel en marcha (para confirmar la contraseña que ha valido).
-    var tunnelAskpass: [Tunnel.ID: UUID] {
-        get { core.tunnelAskpass }
-        set { core.tunnelAskpass = newValue }
-    }
 
     var workspaces: WorkspaceLibrary {
         get { core.workspaces }

@@ -74,6 +74,11 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 - **Una pestaña en su propia ventana cambia de colores con el tema**; su barra se quedaba con los del anterior.
 - **Lo que escribes en una casilla ya no sale subrayado en rojo** (usuarios, equipos, órdenes…): era el corrector
   ortográfico de Windows.
+- **Un túnel en marcha dejaba abierta la ventana negra de ssh** encima de la app, y ahí pedía la contraseña. Ahora, como
+  en el Mac, no se abre nada: usa la contraseña guardada y, si no hay, la pide la app en una ventana. Al entrar dice si la
+  ha guardado.
+- **El explorador SFTP se quedaba conectando para siempre** si hacía falta una contraseña sin guardar (o aceptar un equipo
+  nuevo): ssh lo preguntaba en una consola que no se ve. Ahora sale la misma ventana.
 - **Un clic ya no se pierde si justo entonces termina otra conexión:** la barra de pestañas, la lista de sesiones, las
   cabeceras de la vista dividida y la lista de túneles se rehacían enteras, con el botón que estabas pulsando.
 - **«Buscar en todos los registros…» tiene ya «Copiar línea» y «Copiar ruta»**, como en el Mac: los botones estaban

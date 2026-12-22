@@ -10,7 +10,7 @@ enum NetDeckAskpass {
         guard environment[Askpass.flag] == "1",
               environment["NETDECK_SESSION"].flatMap(UUID.init(uuidString:)) != nil,
               CommandLine.arguments.count == 2 else { ExitProcess(1) }
-        let code = Askpass.run(arguments: CommandLine.arguments, environment: environment)
+        let code = Askpass.run(arguments: CommandLine.arguments, environment: environment, dialog: { VentanaAskpass() })
         ExitProcess(UInt32(bitPattern: code))
     }
 }

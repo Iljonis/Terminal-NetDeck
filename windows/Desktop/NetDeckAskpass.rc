@@ -1,0 +1,3 @@
+// Recursos de NetDeckAskpass.exe: el icono de su ventana y el manifiesto. Como NetDeckWindows.rc, lo compila desktop.ps1.
+1 ICON "Assets/NetDeck.ico"
+1 24 "NetDeckAskpass.manifest"
