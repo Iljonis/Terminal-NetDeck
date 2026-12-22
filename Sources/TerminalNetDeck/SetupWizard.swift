@@ -217,6 +217,8 @@ struct SetupContent: View {
         .tint(SwiftUI.Color(t.accent))
         .preferredColorScheme(t.isLight ? .light : .dark)
         .animation(.easeOut(duration: 0.2), value: wizard.active)
+        // (tarjetas, casillas y la barra de arrastrar atienden también el clic que trae la ventana delante, ver `pressable`)
+        .allowsWindowActivationEvents()
     }
 
     // MARK: barra de pasos

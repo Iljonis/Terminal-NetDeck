@@ -440,7 +440,6 @@ struct SessionEditor: View {
     }
 
     private func passwordSection(_ i: Int) -> some View {
-        let s = $file.sessions[i]
         let user = file.sessions[i].user.isEmpty ? AppPaths.userName : file.sessions[i].user
         let host = file.sessions[i].host.isEmpty ? file.sessions[i].name : file.sessions[i].host
         return Section {

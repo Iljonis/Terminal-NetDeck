@@ -19,7 +19,8 @@ def comprobar(texto):
                                        "ventana nueva", "mover a otra ventana", "arrastre a otra ventana",
                                        "arrastre fuera", "cerrar ventana", "menús de ventana",
                                        "reabrir en sus ventanas", "foco: clic en la pestaña ya elegida",
-                                       "foco: clic derecho", "foco: doble clic",
+                                       "foco: clic derecho", "foco: un clic en una sesión",
+                                       "foco: doble clic en una sesión",
                                        "la app siguió delante")))
 
 

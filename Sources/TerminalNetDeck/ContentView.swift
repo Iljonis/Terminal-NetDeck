@@ -503,7 +503,8 @@ struct TopBar: View {
         .frame(height: 38)
         .background(SwiftUI.Color(t.bar)
             .gesture(WindowDragGesture())
-            .simultaneousGesture(TapGesture(count: 2).onEnded { model.toggleFill() }))
+            .simultaneousGesture(TapGesture(count: 2).onEnded { model.toggleFill() })
+            .allowsWindowActivationEvents())
         .overlay(alignment: .bottom) { Rectangle().fill(SwiftUI.Color(t.tab)).frame(height: 2) }
     }
 

@@ -21,6 +21,9 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ### Fixed
 
+- macOS: with the app behind another one, a click on a saved session, a folder, a theme or a switch only brought the
+  window forward and had to be repeated. It now works the first time, like the app's buttons and tabs, and the window
+  can be dragged by its top bar without clicking on it first.
 - macOS: under load, the app could miss that an ssh tunnel process had ended, leaving the tunnel starting or active,
   or failing with “ssh -G did not respond within 10 s”.
 - Highlighting no longer paints the Spanish word “los” red: `LOS` and `LOF` (loss of signal and of frame) only count in

@@ -133,6 +133,7 @@ struct ThemedSwitchStyle: ToggleStyle {
             .opacity(enabled ? 1 : 0.45)
             .contentShape(Rectangle())
             .onTapGesture { if enabled { configuration.isOn.toggle() } }
+            .allowsWindowActivationEvents()
         }
     }
 }
@@ -164,6 +165,7 @@ struct ThemedCheckboxStyle: ToggleStyle {
             .opacity(enabled ? 1 : 0.45)
             .contentShape(Rectangle())
             .onTapGesture { if enabled { configuration.isOn.toggle() } }
+            .allowsWindowActivationEvents()
         }
     }
 }
