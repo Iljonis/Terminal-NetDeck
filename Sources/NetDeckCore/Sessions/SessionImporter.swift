@@ -339,7 +339,7 @@ public enum SessionImporter {
             for ch in l {
                 if ch == "\"" { quoted.toggle() } else if ch == sep, !quoted { out.append(cur.trimmed); cur = "" } else { cur.append(ch) }
             }
-            return out + [cur.trimmed]
+            return (out + [cur.trimmed]).map { $0.first == "'" && SessionExport.isFormula($0.dropFirst()) ? String($0.dropFirst()) : $0 }
         }
         var rows = lines.map(cells)
         var head = rows[0].map { columns[$0.folding(options: .diacriticInsensitive, locale: nil).lowercased().trimmed] }

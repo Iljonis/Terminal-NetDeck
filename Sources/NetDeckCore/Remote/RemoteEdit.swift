@@ -58,7 +58,8 @@ public enum RemoteEdit {
                                 maxSize: Int64 = RemoteEdit.maxSize) async throws -> RemoteEditFile {
         try Task.checkCancellation()
         let name = RemotePath.name(path)
-        guard RemotePath.isValidName(name) else { throw RemoteError(L("✗ Nombre no válido")) }
+        // (la copia de este equipo lleva el nombre del servidor)
+        guard LocalFileSystem.isValidName(name) else { throw RemoteError(L("✗ Nombre no válido")) }
         guard try await fs.lookup(path) == .file else {
             throw RemoteError(L("«\(name)» no es un archivo normal: no se edita"))
         }

@@ -65,6 +65,10 @@ extension ExploradorSFTP {
     func copiar(_ entries: [RemoteEntry], de origen: ExploradorSFTP, a destino: ExploradorSFTP, carpeta: String? = nil) {
         guard origen !== destino, !entries.isEmpty, let src = origen.sistema, let dst = destino.sistema else { return }
         let dir = carpeta ?? destino.carpeta
+        if destino.local, dir == "/" {                             // («Este equipo»: las unidades, no una carpeta)
+            avisar("✗ " + L("Elige una carpeta"), error: true)
+            return
+        }
         if RemoteSend.ontoItself(entries, into: dir, sameServer: src.isSameServer(as: dst)) {
             avisar(L("✗ Es la misma carpeta del mismo servidor: elige otra de destino"), error: true)
             return

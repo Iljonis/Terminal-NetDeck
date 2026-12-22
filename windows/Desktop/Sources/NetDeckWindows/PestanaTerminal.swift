@@ -16,6 +16,9 @@ final class PestanaTerminal: TerminalDelegate {
     /// (`consola`) arranca la primera vez que se pide (`arrancarConsola`). FTP no tiene consola.
     var explorador: PestanaExplorador?
     var consola = false
+    /// Se puede pegar en ella. Con la «Vista gráfica» delante no, como en el Mac: la consola sftp que se abrió antes sigue
+    /// detrás y ejecutaría lo pegado sin que se viera.
+    var admitePegar: Bool { !closed && (explorador == nil || consola) }
     /// La orden de la consola sftp, hasta que se pide.
     private var consolaPendiente: (executable: String, arguments: [String], environment: [String: String])?
     let perfil: TerminalProfile

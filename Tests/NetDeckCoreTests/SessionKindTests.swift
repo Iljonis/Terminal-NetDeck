@@ -278,6 +278,22 @@ private let kinds = """
         #expect(con.sessions[0].serial.device == "/dev/cu.usbserial-0001" && con.sessions[0].serial.speed == 115200)
     }
 
+    /// Una celda que empieza por «=», «+», «-» o «@» sería una fórmula al abrir el CSV en Excel: sale con «'» delante, y al
+    /// importarlo se quita.
+    @Test func csvSinFormulas() throws {
+        var f = SessionFile(text: kinds)
+        let textos = ["=1+1", "+34 600", "-5", "@SUM(A1)", "core; planta 2", "'comillas'"]
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".csv")
+        defer { try? FileManager.default.removeItem(at: url) }
+        for texto in textos {
+            f.sessions[1].summary = texto
+            let csv = SessionExport.csv([f.sessions[1]])
+            #expect(csv.contains(";'" + texto + ";") == "=+-@".contains(texto.first ?? " "), "\(texto)")
+            try csv.write(to: url, atomically: true, encoding: .utf8)
+            #expect(SessionImporter.read(url, existing: []).sessions.map(\.summary) == [texto])
+        }
+    }
+
     @Test func csvConLasColumnasDelImportador() throws {
         var f = SessionFile(text: kinds)
         f.sessions[1].summary = "core; planta 2"

@@ -20,14 +20,15 @@ public final class LocalFileSystem: RemoteFileSystem, @unchecked Sendable {
     public let start: String
     /// false en los tests: borrar no pasa por la papelera del usuario.
     public let usesTrash: Bool
-    private let windows: Bool
+    private let windows = LocalFileSystem.isWindows
+
+    #if os(Windows)
+    public static let isWindows = true
+    #else
+    public static let isWindows = false
+    #endif
 
     public init(start: String? = nil, usesTrash: Bool = true) {
-        #if os(Windows)
-        windows = true
-        #else
-        windows = false
-        #endif
         label = Self.thisComputer
         self.usesTrash = usesTrash
         let fallback = Self.virtual(Self.downloadsFolder().path, windows: windows)
@@ -72,7 +73,7 @@ public final class LocalFileSystem: RemoteFileSystem, @unchecked Sendable {
 
     /// Un nombre que se puede crear aquí: el de `RemotePath` y, en Windows, sin `< > : " \ | ? *`, sin acabar en
     /// punto o espacio y sin los reservados (CON, NUL, COM1…; un «a:b» crearía un flujo alternativo de «a»).
-    public static func isValidName(_ name: String, windows: Bool) -> Bool {
+    public static func isValidName(_ name: String, windows: Bool = isWindows) -> Bool {
         guard RemotePath.isValidName(name) else { return false }
         guard windows else { return true }
         if name.contains(where: { "<>:\"\\|?*".contains($0) || $0.asciiValue.map { $0 < 32 } == true }) { return false }
@@ -82,13 +83,18 @@ public final class LocalFileSystem: RemoteFileSystem, @unchecked Sendable {
         return !reserved.contains(base)
     }
 
+    public func isValidName(_ name: String) -> Bool { Self.isValidName(name, windows: windows) }
+
     private func checkName(_ path: String) throws {
         let name = RemotePath.name(path)
         guard Self.isValidName(name, windows: windows) else { throw RemoteError(L("Nombre no válido: «\(name)»")) }
     }
 
     private func nativePath(_ path: String) throws -> String {
-        guard let p = Self.native(path, windows: windows) else { throw RemoteError(L("Elige una carpeta")) }
+        // (en Windows, sin unidad delante sería una ruta relativa a la carpeta de la app: «Este equipo» no es una carpeta)
+        guard let p = Self.native(path, windows: windows), !windows || p.dropFirst().first == ":" else {
+            throw RemoteError(L("Elige una carpeta"))
+        }
         return p
     }
 

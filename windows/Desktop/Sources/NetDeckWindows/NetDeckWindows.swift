@@ -2298,7 +2298,7 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Pegar el portapapeles. `seguro`: «Pegado seguro» (el botón de la barra), que envía línea a línea.
     private func safePaste(seguro: Bool = false) {
-        guard let selected, !selected.closed else {
+        guard let selected, selected.admitePegar else {
             estado = L("No hay ningún terminal abierto")
             return
         }
@@ -2365,7 +2365,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func confirmPaste(porLineas: Bool) {
-        guard let pending = pendingPaste, selected === pending.tab, !pending.tab.closed,
+        guard let pending = pendingPaste, selected === pending.tab, pending.tab.admitePegar,
               !reservada(pending.tab) else {
             showPanel(nil)
             return

@@ -123,6 +123,10 @@ public enum TransferRun {
             try Task.checkCancellation()
             let relative = TransferNames.renamed(it.relative, roots)
             guard RemoteOps.isSafeRelative(relative) else { continue }         // (nombres del origen que saldrían de `dir`)
+            // (y los que sólo aquí serían otra carpeta: en el panel local de Windows, «..\x», «C:» o «dir.»)
+            if let name = relative.split(separator: "/").map(String.init).first(where: { !dst.isValidName($0) }) {
+                throw RemoteError(L("Nombre no válido: «\(name)»"))
+            }
             let target = RemotePath.join(dir, relative)
             if it.isDirectory {
                 try? await dst.makeDirectory(target)                           // (si ya existe, se sigue)

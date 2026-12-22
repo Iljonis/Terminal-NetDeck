@@ -264,6 +264,61 @@ final class MemoryWriter: RemoteWriter, @unchecked Sendable {
         #expect(bueno.files.isEmpty)
     }
 
+    /// Una carpeta del servidor con ese nombre y un archivo dentro.
+    private func servidor(conCarpeta nombre: String) -> (fs: MemoryFileSystem, carpeta: RemoteEntry) {
+        let ruta = "/srv/" + nombre
+        let fs = MemoryFileSystem(listing: [ruta: [RemoteEntry(name: "a.txt", path: ruta + "/a.txt", kind: .file, size: 1)]])
+        fs.files = [ruta + "/a.txt": Data("x".utf8)]
+        return (fs, RemoteEntry(name: nombre, path: ruta, kind: .directory))
+    }
+
+    /// Los nombres de lo que se copia los pone el servidor: en Windows, «..\x», «C:» o «dir.» serían otra carpeta. La copia
+    /// se para sin escribir nada; donde el nombre vale (el Mac, otro servidor), se copia como siempre.
+    @Test func losNombresDelServidorNoCambianDeCarpeta() async throws {
+        for nombre in ["..\\..\\fuera", "C:", "dir.", "a:b"] {
+            let (src, carpeta) = servidor(conCarpeta: nombre)
+            let windows = MemoryFileSystem(windowsNames: true), otro = MemoryFileSystem()
+            await #expect(throws: RemoteError.self, "\(nombre)") {
+                try await TransferRun.bridge([carpeta], from: src, to: windows, dir: "/C:/Datos", verify: false, report: TransferReport())
+            }
+            #expect(windows.files.isEmpty, "\(nombre)")
+            try await TransferRun.bridge([carpeta], from: src, to: otro, dir: "/copia", verify: false, report: TransferReport())
+            #expect(otro.files == ["/copia/\(nombre)/a.txt": Data("x".utf8)])
+        }
+    }
+
+    /// Lo mismo con el disco de verdad: la carpeta de fuera ya existe (es lo que haría falta para escribir en ella).
+    @Test func elPanelLocalNoEscribeFueraDeLaCarpetaElegida() async throws {
+        let raiz = FileManager.default.temporaryDirectory.appendingPathComponent("netdeck-fuera-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: raiz) }
+        let destino = raiz.appendingPathComponent("a/b"), fuera = raiz.appendingPathComponent("fuera")
+        for d in [destino, fuera] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
+        let (src, carpeta) = servidor(conCarpeta: "..\\..\\fuera")
+        let dir = LocalFileSystem.virtual(destino.path, windows: LocalFileSystem.isWindows)
+        try? await TransferRun.bridge([carpeta], from: src, to: LocalFileSystem(usesTrash: false), dir: dir, verify: false,
+                                      report: TransferReport())
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fuera.path).isEmpty)
+        // («/» es «Este equipo» en Windows, no una carpeta: nada de rutas relativas a la de la app; en el Mac no se puede)
+        await #expect(throws: RemoteError.self) {
+            try await LocalFileSystem(usesTrash: false).makeDirectory("/netdeck-\(UUID().uuidString)")
+        }
+    }
+
+    /// Editar: la copia de este equipo lleva el nombre del servidor, que en Windows no puede llevar a otra carpeta.
+    @Test func editarNoSaleDeSuCarpeta() async throws {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("netdeck-edit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        let fs = MemoryFileSystem(), ruta = "/srv/..\\..\\x.cfg"
+        fs.files = [ruta: Data("hostname core-01\n".utf8)]
+        if LocalFileSystem.isWindows {
+            await #expect(throws: RemoteError.self) { _ = try await RemoteEdit.download(fs, ruta, into: work) }
+            #expect(!FileManager.default.fileExists(atPath: work.path))
+        } else {
+            let f = try await RemoteEdit.download(fs, ruta, into: work)
+            #expect(f.local.lastPathComponent == "..\\..\\x.cfg" && f.local.path.hasPrefix(work.path + "/"))
+        }
+    }
+
     @Test func colaConTope() async throws {
         let pipe = ChunkPipe(capacity: 2)
         try await pipe.put(Data([1]))
@@ -303,7 +358,17 @@ final class MemoryFileSystem: RemoteFileSystem, @unchecked Sendable {
     let corruptReads: Bool
     /// Un servidor que no contesta: borrar se queda esperando (hasta que se cancela).
     let hangs: Bool
-    init(corruptReads: Bool = false, hangs: Bool = false) { self.corruptReads = corruptReads; self.hangs = hangs }
+    /// Sólo admite los nombres que valen en Windows (como el panel local de allí).
+    let windowsNames: Bool
+    /// Lo que enseña `list` de cada carpeta (sin entrada, nada).
+    let listing: [String: [RemoteEntry]]
+    init(corruptReads: Bool = false, hangs: Bool = false, windowsNames: Bool = false, listing: [String: [RemoteEntry]] = [:]) {
+        self.corruptReads = corruptReads
+        self.hangs = hangs
+        self.windowsNames = windowsNames
+        self.listing = listing
+    }
+    func isValidName(_ name: String) -> Bool { LocalFileSystem.isValidName(name, windows: windowsNames) }
     var files: [String: Data] {
         get { lock.withLock { store } }
         set { lock.withLock { store = newValue } }
@@ -319,7 +384,7 @@ final class MemoryFileSystem: RemoteFileSystem, @unchecked Sendable {
     }
 
     func home() async throws -> String { "/" }
-    func list(_ path: String) async throws -> [RemoteEntry] { [] }
+    func list(_ path: String) async throws -> [RemoteEntry] { listing[path] ?? [] }
     func makeDirectory(_ path: String) async throws {}
     func remove(_ path: String, directory: Bool) async throws {
         if hangs { try await Task.sleep(for: .seconds(3600)) }
