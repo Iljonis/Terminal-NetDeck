@@ -641,7 +641,6 @@ final class AppModel {
             return
         }
         if favorites.contains(name) { favorites.removeAll { $0 == name } } else { favorites.append(name) }
-        AppPaths.ensure(AppPaths.netdeck)
         do {
             try SessionLists.saveFavorites(favorites, to: Self.favoritesFile)
         } catch {
@@ -656,7 +655,6 @@ final class AppModel {
         if recents.count > SessionLists.recentShown { recents.removeLast() }
         // (las capturas de desarrollo no tocan tus recientes, como tampoco tus pestañas)
         guard ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil else { return }
-        AppPaths.ensure(AppPaths.netdeck)
         do { try SessionLists.noteRecent(name, in: Self.recentsFile) } catch {
             ErrorLog.error("recientes", "no se han podido guardar: \(error.localizedDescription)")
         }

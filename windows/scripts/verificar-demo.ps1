@@ -239,12 +239,13 @@ $bateria = {
     $cuantas = (Pestanas).Count
     Pulsar 'NuevaLocal'
     Comprobar ((Pestanas).Count -gt $cuantas) "$($script:caso): el boton de terminal local abre otra pestana"
-    # (al conectar, «Recientes» crece y empuja la lista una fila: el segundo clic del doble clic cae en sw-acceso-01)
+    # (al conectar, «Recientes» crece y empuja la lista una fila: el segundo clic del doble clic cae en core-01)
     $cuantas = (Pestanas).Count
     $p = Centro (Buscar 'Sesion_bastion'); Clic $p[0] $p[1]
     Start-Sleep -Seconds 1
     Comprobar ((Pestanas).Count -eq $cuantas + 1) "$($script:caso): un clic en una sesion de la lista la abre"
-    Doble-Clic (Buscar 'Sesion_sw-acceso-02')
+    Comprobar ((Contar 'Sesion_bastion') -eq 2) "$($script:caso): y la apunta en «Recientes»"
+    Doble-Clic (Buscar 'Sesion_core-02')
     Start-Sleep -Seconds 1
     Comprobar ((Pestanas).Count -eq $cuantas + 2) "$($script:caso): un doble clic en una sesion abre solo esa"
 }
@@ -440,21 +441,21 @@ $espacios = {
     $caja = Buscar 'Espacios_Nombre'
     $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('demo')
     Pulsar 'Espacios_Guardar'
-    # (como el Mac, el mensaje «guardado» no se ve: sólo lo importante sale como aviso. Se mira la lista de espacios;
-    # buscar «demo» en toda la ventana daria con el «PS-DEMO>» del terminal)
-    Start-Sleep -Seconds 1
-    # (la lista es un desplegable y, al guardar, queda elegido el espacio nuevo: su valor es el nombre)
-    $lista = Buscar 'Espacios_Lista' 3
-    $nombres = ''
-    if ($lista) {
-        try { $nombres = $lista.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch {
-            try { $nombres = (@($lista.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | ForEach-Object { $_.Current.Name }) -join '|') } catch { $nombres = $lista.Current.Name }
-        }
-    }
-    Comprobar ($nombres -match 'demo') "$($script:caso): el espacio queda guardado y elegido en la lista («$nombres»)"
+    # (como el Mac, el mensaje «guardado» no se ve: sólo lo importante sale como aviso. En la lista hay un botón por
+    # espacio, con su nombre exacto: el terminal lleva «PS-DEMO>»)
+    $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    $filas = @(Todos $c | Where-Object { $_.Current.Name -ceq 'demo' -and -not $_.Current.IsOffscreen })
+    Comprobar ($filas.Count -eq 1) "$($script:caso): el espacio queda guardado en la lista"
 }
 Caso 'espacios' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
 Caso 'espacios-en' 'en' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
+Caso 'espacios-abrir' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos {
+    & $espacios
+    $cuantas = (Pestanas).Count
+    Pulsar 'Espacios_Abrir'
+    Start-Sleep -Seconds 1
+    Comprobar ((Pestanas).Count -eq $cuantas + 2) "$($script:caso): al abrirlo vuelven sus dos pestañas"
+}
 Caso 'sesion-nueva' 'es' 'neo-tokyo' 'sesion-nueva' -esperar 'Editor_Guardar', 'Editor_MasOpciones'
 Caso 'ajustes-general' 'en' 'neo-tokyo' 'settings:general' -esperar 'Barra_NuevaLocal'
 Caso 'barra-reducida' 'es' 'neo-tokyo' 'pestañas:12' -ocultos 'Macros,Tuneles,DividirTerminal,Llavero,MultiExec,Espacios' -pasos {

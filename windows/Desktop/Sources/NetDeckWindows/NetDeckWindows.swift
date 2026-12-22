@@ -55,6 +55,8 @@ final class NetDeckWindows: SwiftApplication {
         let window: Window
         let vista: VistaTerminal
         let session: PestanaTerminal
+        let titulo: TextBlock
+        let contenido = Grid(), barra = Grid(), volver = Button()
         let huecos = HuecosExplorador()
     }
     private(set) var ventanasPestana: [ObjectIdentifier: VentanaPestana] = [:]
@@ -4159,6 +4161,7 @@ final class NetDeckWindows: SwiftApplication {
             temaMarco = temaInterfaz
             fuenteMarco = fuente
             aplicarMarco(temaInterfaz, fuente: fuente)
+            for separada in ventanasPestana.values { styleDetached(separada) }
             for vista in vistas { vista.estiloRegistro = estilo }
             marcaEstado.estilo = estilo
             actualizarCabecerasDivision()
@@ -4256,7 +4259,9 @@ final class NetDeckWindows: SwiftApplication {
     private func openProfile(_ perfil: SessionProfile) -> PestanaTerminal? {
         do {
             let ruta = try MainActor.assumeIsolated { try sessions.route(to: perfil) }
-            try? SessionLists.noteRecent(perfil.name, in: recientesURL)
+            do { try SessionLists.noteRecent(perfil.name, in: recientesURL) } catch {
+                ErrorLog.error("recientes", "no se han podido guardar: \(error.localizedDescription)")
+            }
             sesionLateral = perfil.name
             let tab = open(ruta)
             buildSidebar()
@@ -5154,15 +5159,13 @@ final class NetDeckWindows: SwiftApplication {
         let window = Window()
         let vista = VistaTerminal(id: "PantallaTerminalSeparada")
         vista.registroEnLaVista = true            // (esta ventana no tiene barra de estado)
-        let detached = VentanaPestana(window: window, vista: vista, session: tab)
-        let e = estilo
+        let titulo = EstiloMac.letra(tab.title, tamano: 12, peso: 600)
+        let detached = VentanaPestana(window: window, vista: vista, session: tab, titulo: titulo)
         // (como la principal: la barra de título es la de la app, con «Devolver pestaña», el nombre, la zona para
         //  arrastrar la ventana y el sitio de los botones de Windows; no la blanca de Windows)
         window.extendsContentIntoTitleBar = true
-        let root = Grid()
+        let root = detached.barra
         root.height = 40
-        root.background = e.barra
-        root.borderBrush = e.pestana
         root.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 2)
         for ancho in [GridLength(value: 1, gridUnitType: .auto), GridLength(value: 1, gridUnitType: .auto),
                       GridLength(value: 1, gridUnitType: .star), GridLength(value: 140, gridUnitType: .pixel)] {
@@ -5170,20 +5173,13 @@ final class NetDeckWindows: SwiftApplication {
             columna.width = ancho
             root.columnDefinitions.append(columna)
         }
-        let titulo = EstiloMac.letra(tab.title, tamano: 12, peso: 600, color: e.texto)
-        titulo.verticalAlignment = .center
-        titulo.textTrimming = .characterEllipsis
         Grid.setColumn(titulo, 1)
         let arrastre = Grid()
-        arrastre.background = e.transparente
+        arrastre.background = estilo.transparente
         Grid.setColumn(arrastre, 2)
-        let volver = Button()
-        volver.content = EstiloMac.letra(L("Devolver pestaña"), tamano: 12, peso: 500, color: e.texto)
-        volver.background = e.panel(alfa: 0.6)
-        volver.borderBrush = e.acento(alfa: 0.6)
+        let volver = detached.volver
         volver.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
         volver.cornerRadius = EstiloMac.radio(5)
-        EstiloMac.conservarColores(volver, encima: e.acento(alfa: 0.18), pulsado: e.acento(alfa: 0.3), borde: e.acento(alfa: 0.6))
         volver.margin = Thickness(left: 8, top: 4, right: 10, bottom: 4)
         volver.verticalAlignment = .center
         AutomationProperties.setAutomationId(volver, "DevolverPestana")
@@ -5192,8 +5188,7 @@ final class NetDeckWindows: SwiftApplication {
         root.children.append(titulo)
         root.children.append(arrastre)
         try? window.setTitleBar(arrastre)
-        let grid = Grid()
-        grid.background = e.fondo
+        let grid = detached.contenido
         // (como en un panel: la barra de la consola sftp y, encima del terminal, el explorador de una pestaña SFTP/FTP)
         for alto in [GridUnitType.auto, .auto, .star] {
             let fila = RowDefinition()
@@ -5299,8 +5294,19 @@ final class NetDeckWindows: SwiftApplication {
             barra.buttonInactiveForegroundColor = EstiloMac.color(e.tema.dim)
             barra.buttonHoverBackgroundColor = EstiloMac.color(e.tema.panel)
         }
-        // (los controles con los colores del tema, como en la principal: si no, el explorador sale con los grises de Windows)
-        if let recursos = (detached.window.content as? FrameworkElement)?.resources { e.vestirControles(recursos) }
+        detached.barra.background = e.barra
+        detached.barra.borderBrush = e.pestana
+        detached.titulo.foreground = e.texto
+        let volver = detached.volver
+        volver.content = EstiloMac.letra(L("Devolver pestaña"), tamano: 12, peso: 500, color: e.texto)
+        volver.background = e.panel(alfa: 0.6)
+        volver.borderBrush = e.acento(alfa: 0.6)
+        EstiloMac.conservarColores(volver, encima: e.acento(alfa: 0.18), pulsado: e.acento(alfa: 0.3), borde: e.acento(alfa: 0.6))
+        // (claro u oscuro y los controles con los colores del tema, como en la principal: si no, el explorador sale con
+        //  los de Windows y «Filtrar» no se lee)
+        detached.contenido.background = e.fondo
+        detached.contenido.requestedTheme = ElementTheme(rawValue: e.tema.isLight ? 1 : 2)
+        if let recursos = detached.contenido.resources { e.vestirControles(recursos) }
         detached.vista.invalidate()
         detached.vista.estiloRegistro = estilo
         vestirTerminal(detached.vista, detached.session)

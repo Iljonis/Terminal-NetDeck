@@ -27,6 +27,7 @@ public enum SessionLists {
 
     /// Con copia `.anterior` (y la `.original` la primera vez); si el de ahora no se puede leer, error y no se toca.
     public static func saveFavorites(_ names: [String], to url: URL) throws {
+        AppPaths.ensure(url.deletingLastPathComponent())
         try SafeFile.backup(url)
         try SafeFile.write(names.joined(separator: "\n") + (names.isEmpty ? "" : "\n"), to: url)
     }
@@ -47,6 +48,7 @@ public enum SessionLists {
         // (una línea por sesión, «segundos⇥nombre»: un nombre con tabulador o salto de línea la rompería)
         guard !name.contains(where: { $0 == "\t" || $0.isNewline }) else { return }
         let old = try SafeFile.read(url) ?? ""
+        AppPaths.ensure(url.deletingLastPathComponent())
         try SafeFile.write(appending("\(Int(date.timeIntervalSince1970))\t\(name)", to: old), to: url)
     }
 }
