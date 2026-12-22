@@ -308,6 +308,9 @@ final class NetDeckWindows: SwiftApplication {
         let window = Window()
         self.window = window
         window.title = "Terminal NetDeck"
+        // (sin el corrector de Windows, como en el Mac: subrayaba en rojo usuarios, equipos y órdenes. Aquí, por donde pasa
+        // el foco, vale para todas las casillas)
+        FocusManager.gettingFocus.addHandler { _, e in (e?.newFocusedElement as? TextBox)?.isSpellCheckEnabled = false }
 
         MainActor.assumeIsolated {
             sessions = SessionManager()

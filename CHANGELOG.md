@@ -54,6 +54,7 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   died could stay as running while its ProxyCommand was still alive; stopping a tunnel now also ends the ProxyCommand.
 - Windows: recent sessions and favorites were not saved if your sessions were only in `~/.ssh/config` and you had never
   saved one in the app.
+- Windows: the spell checker no longer underlines in red the usernames, hosts and commands you type.
 
 ### Security
 

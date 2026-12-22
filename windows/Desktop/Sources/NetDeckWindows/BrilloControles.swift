@@ -38,8 +38,7 @@ final class BrilloControles {
         self.visible = visible
         self.estilo = estilo
         capa.isHitTestVisible = false
-        // (el reloj de la propia interfaz: con un bucle en otro hilo que la despertaba 10 veces por segundo, lo que se
-        // tecleaba llegaba tarde y caía en el campo siguiente, run 50654572654)
+        // (el reloj de la propia interfaz, no un bucle en otro hilo que la despierte)
         reloj = try? capa.dispatcherQueue?.createTimer()
         reloj?.interval = TimeSpan(duration: 1_000_000)          // (100 ms, en pasos de 100 ns)
         _ = reloj?.tick.addHandler { [weak self] _, _ in self?.pintar() }

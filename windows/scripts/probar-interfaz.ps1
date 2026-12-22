@@ -26,12 +26,29 @@ function Abrir-Ajustes {
     Start-Sleep -Seconds 1
 }
 
-# Escribe como una persona: foco y teclado (asi salta textChanged / passwordChanged, que es lo que activa «Guardar»)
+# Escribe como una persona: foco y teclado (asi salta textChanged / passwordChanged, que es lo que activa «Guardar»).
+# Espera a que la caja tenga el texto entero (con un tiempo fijo, si la app se paraba, el resto caia en la caja siguiente) y
+# apunta la pausa mas larga y en que letras: tres veces se corto al acabar la primera palabra («tu.»).
 function Escribir($elemento, [string]$texto) {
     [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
     $elemento.SetFocus()
     Start-Sleep -Milliseconds 400
+    $reloj = [System.Diagnostics.Stopwatch]::StartNew()
     [System.Windows.Forms.SendKeys]::SendWait($texto)
+    if (!$elemento.Current.IsPassword) {          # (el texto de una contrasena no se puede leer)
+        $caja = $elemento.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+        $visto = ''; $ultimo = 0; $pausa = 0; $tramo = ''
+        while ($visto -cne $texto -and $reloj.ElapsedMilliseconds -lt 5000) {
+            $ahora = $caja.Current.Value
+            if ($ahora -cne $visto) {
+                $t = $reloj.ElapsedMilliseconds
+                if ($t - $ultimo -gt $pausa) { $pausa = $t - $ultimo; $tramo = "de «$visto» a «$ahora»" }
+                $visto = $ahora; $ultimo = $t
+            }
+            Start-Sleep -Milliseconds 10
+        }
+        Comprobar ($visto -ceq $texto) "«$texto» entra entero en su caja (hay «$visto»; pausa mas larga: $pausa ms, $tramo)"
+    }
     Start-Sleep -Milliseconds 600
 }
 
@@ -101,9 +118,8 @@ function Recorrer-App {
     Remove-Item Env:NETDECK_DESKTOP_DEMO
 }
 
-# Teclear y guardar con un tema que brilla: la capa del brillo de los paneles no debe retrasar lo que se escribe
-# (con un bucle en otro hilo, el usuario se partia entre dos cajas). Deja capturas del campo con foco y de una lista
-# desplazada, para mirar que el brillo sigue a su control.
+# Teclear y guardar con un tema que brilla: la capa del brillo de los paneles no debe retrasar lo que se escribe. Deja
+# capturas del campo con foco y de una lista desplazada, para mirar que el brillo sigue a su control.
 function Teclear-Con-Brillo {
     Abrir-App
     if (Buscar 'Asistente_OmitirTodo' 3) { Pulsar 'Asistente_OmitirTodo' }
@@ -127,9 +143,6 @@ function Teclear-Con-Brillo {
     $cajas = Cajas-Clave
     Escribir $cajas[0] $valorPrueba
     Escribir $cajas[1] $valorPrueba
-    $valor = { param($id) (Buscar $id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
-    Comprobar ((& $valor 'Llavero_Usuario') -eq 'tu.usuario') 'con un tema que brilla, el usuario se escribe entero'
-    Comprobar ((& $valor 'Llavero_Nombre') -eq $nombreBrillo) 'con un tema que brilla, el nombre se escribe entero'
     Guardar-Paso 'brillo-relleno'
     $activo = (Buscar 'Llavero_Guardar').Current.IsEnabled
     Comprobar $activo 'con un tema que brilla, «Guardar» se activa'
