@@ -52,9 +52,10 @@ enum SnapshotDrags {
         // (qué vista encuentra la ventana bajo el ratón —una pestaña, en la barra de título; un botón; el hueco de la barra;
         // una sesión— y si atiende el clic que trae la ventana delante: el único que hay con la app detrás de otra)
         if let root = w.contentView?.superview {
-            for key in ["tab:\(model.tabs[0].id)", "boton:0", "hueco", frames.keys.first { $0.hasPrefix("sesion:") } ?? ""] {
+            for key in ["tab:\(model.tabs[0].id)", "boton:0", "hueco", visibleSession()?.key ?? ""] {
                 guard let f = frames[key] else { continue }
-                let p = root.convert(NSPoint(x: f.midX, y: (w.contentView?.bounds.height ?? 0) - f.midY), from: w.contentView)
+                // (desde la ventana, no desde la vista de SwiftUI, que cuenta desde arriba: salía el punto reflejado)
+                let p = root.convert(NSPoint(x: f.midX, y: (w.contentView?.bounds.height ?? 0) - f.midY), from: nil)
                 let v = root.hitTest(p)
                 say("· vista bajo el ratón en \(key.prefix(5)): \(v.map { String(describing: type(of: $0)) } ?? "ninguna")"
                     + " · mueve la ventana=\(v?.mouseDownCanMoveWindow ?? false)"
@@ -285,13 +286,9 @@ enum SnapshotDrags {
             try? await Task.sleep(for: .milliseconds(300))
             return popover
         }
-        // (la primera sesión que se ve; la conexión, a una IP de ejemplo, no importa. Se busca cada vez: al abrir una, sube
-        // a «Recientes» y las filas se mueven, también bajo el segundo clic de un doble clic)
-        func session() -> CGPoint? {
-            let list = frames["sesiones"] ?? .zero
-            return frames.filter { $0.key.hasPrefix("sesion:") && list.contains(CGPoint(x: $0.value.midX, y: $0.value.midY)) }
-                .values.min { $0.minY < $1.minY }.map { CGPoint(x: $0.minX + 40, y: $0.midY) }
-        }
+        // (la conexión, a una IP de ejemplo, no importa. Se busca cada vez: al abrir una, sube a «Recientes» y las filas se
+        // mueven, también bajo el segundo clic de un doble clic)
+        func session() -> CGPoint? { visibleSession().map { CGPoint(x: $0.value.minX + 40, y: $0.value.midY) } }
         // (en el runner la app nunca está activa: es también la prueba del clic que trae la ventana delante)
         await landed("un clic en una sesión de la lista") {
             guard let p = session() else { return }
@@ -682,6 +679,13 @@ enum SnapshotDrags {
         try? await Task.sleep(for: .milliseconds(60))
         post(.leftMouseUp, p, w)
         try? await Task.sleep(for: .milliseconds(350))
+    }
+
+    /// La primera sesión que se ve en la lista, con su marco.
+    private static func visibleSession() -> (key: String, value: CGRect)? {
+        let list = frames["sesiones"] ?? .zero
+        return frames.filter { $0.key.hasPrefix("sesion:") && list.contains(CGPoint(x: $0.value.midX, y: $0.value.midY)) }
+            .min { $0.value.minY < $1.value.minY }
     }
 
     private static func post(_ type: NSEvent.EventType, _ p: CGPoint, _ w: NSWindow, clicks: Int = 1) {
