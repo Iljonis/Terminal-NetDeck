@@ -42,6 +42,8 @@ Las del proyecto están en `.agents/skills/` (Codex, en el repo) y, con el mismo
 - `netdeck-publicar`: versión, tag y Release.
 - `netdeck-texto-visible`: `L("…")` e `Ingles.swift`.
 - `netdeck-run`: arrancar la app y hacer capturas con datos de demo.
+- `graphify`: el mapa del código, para encontrar algo sin leerlo todo (`comandos.md`). Es de terceros (Apache-2.0): no se
+  edita a mano, la pone su instalador.
 
 De ECC, cuando el trabajo lo pida:
 - `swiftui-patterns`: vistas y `@Observable`.

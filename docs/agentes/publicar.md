@@ -15,7 +15,8 @@ seguimiento de la Release y qué hacer si falla.
    Windows lleva dentro el cliente OpenSSH y el runtime (`windows/installer/dependencias.json`), que Windows Update no
    actualiza: mira si hay una versión nueva de Win32-OpenSSH (<https://github.com/PowerShell/Win32-OpenSSH/releases>,
    sobre todo si es de seguridad) y de Windows App SDK 1.5, y si la hay, cambia URL, sha256 y versión a la vez.
-2. Commit, push, `git tag -a vX.Y.Z -m "Terminal NetDeck X.Y.Z"` y `git push origin vX.Y.Z`.
+2. `rm -rf graphify-out && graphify update .` y `graphify-out/graph.json` al commit de la versión: es su mapa del código
+   (`comandos.md`). Commit, push, `git tag -a vX.Y.Z -m "Terminal NetDeck X.Y.Z"` y `git push origin vX.Y.Z`.
 3. Nada más. `.github/workflows/release.yml` comprueba que el tag y `VERSION` coinciden, pasa los tests, hace el
    .dmg, ejecuta `tools/privacidad.sh --binario` y crea la Release con el .dmg y su
    sha256. Las notas salen solas de «Novedades de X.Y.Z» y «New in X.Y.Z» (`tools/notas_release.sh`): escríbelas para

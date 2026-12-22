@@ -20,6 +20,7 @@ grep -rnE "v?[0-9]+\.[0-9]+\.[0-9]+" README*.md install.sh docs tools | grep -F 
 - `CHANGELOG.md` (en inglés, Keep a Changelog): `[Unreleased]` pasa a `[X.Y.Z] - AAAA-MM-DD` y, al final, el enlace
   `[X.Y.Z]: …/compare/vANTERIOR...vX.Y.Z` (y `[Unreleased]` desde `vX.Y.Z`).
 - Cuando el último `grep` ya no saca nada de la versión anterior (salvo el CHANGELOG), está.
+- Lo último: `rm -rf graphify-out && graphify update .` y `graphify-out/graph.json` al mismo commit (el mapa del código).
 
 ## 2. Comprobaciones antes del tag
 
