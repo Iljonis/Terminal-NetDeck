@@ -66,6 +66,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   it in a console nobody could see. It now asks in a window.
 - Windows: the password questions were always in the language of Windows, even if you had chosen the other one in
   Settings.
+- Windows: in many themes the selected row of a panel (Settings, tunnels, lists, macros…) could not be read while the
+  mouse was over it: dark text on a dark background.
 - Windows: the spell checker no longer underlines in red the usernames, hosts and commands you type.
 - Windows: a click on a tab, a session, a pane header or a tunnel was lost if another connection ended while the mouse
   button was down.

@@ -1394,9 +1394,7 @@ final class NetDeckWindows: SwiftApplication {
             contenido.children.append(EstiloMac.letra(actual, tamano: 11, peso: 700, color: e.sobrePestana))
             contenido.children.append(EstiloMac.icono(Glifo.flechaAbajo, tamano: 8, color: e.sobrePestana))
             selector.content = contenido
-            selector.background = e.pestana
-            selector.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-            selector.cornerRadius = EstiloMac.radio(6)
+            e.plano(selector, fijo: e.pestana)
             selector.height = 24
             selector.padding = Thickness(left: 8, top: 0, right: 8, bottom: 0)
             AutomationProperties.setAutomationId(selector, "Botones_Grupo")
@@ -5655,8 +5653,9 @@ final class NetDeckWindows: SwiftApplication {
             let activo = index == panelActivo
             cabecera.background = activo ? e.pestana : e.panel(alfa: 0.8)
             let color = activo ? e.sobrePestana : e.texto
+            let fijo = activo ? e.transparente : nil                   // (el color lo pone la cabecera)
             let selector = Button()
-            e.plano(selector)
+            e.plano(selector, fijo: fijo)
             selector.height = 24
             selector.padding = Thickness(left: 9, top: 0, right: 4, bottom: 0)
             let etiqueta = filaLateral(columnas: [.auto, .star])
@@ -5707,7 +5706,7 @@ final class NetDeckWindows: SwiftApplication {
             ]
             for (glifo, ayuda, accion) in acciones {
                 let b = Button()
-                e.plano(b)
+                e.plano(b, fijo: fijo)
                 b.height = 24
                 b.width = 23
                 b.padding = Thickness()

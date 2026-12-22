@@ -141,15 +141,14 @@ final class PanelListas {
         listas.children.append(EstiloMac.letra(L("LISTAS"), tamano: 13, peso: 800, color: estilo.acento))
         for lista in biblioteca.lists {
             let item = Button()
-            estilo.plano(item)
-            let texto = StackPanel()
             let activa = lista.id == id
+            estilo.plano(item, fijo: activa ? estilo.pestana : nil)
+            let texto = StackPanel()
             let color = activa ? estilo.sobrePestana : estilo.texto
             texto.children.append(EstiloMac.letra(lista.name, tamano: 12, peso: 600, color: color))
             let pista = L("\(lista.devices.count) equipos") + (lista.jump.isEmpty ? "" : "  ⟵ \(lista.jump)")
             texto.children.append(EstiloMac.letra(pista, tamano: 9.5, color: activa ? color : estilo.apagado))
             item.content = texto
-            item.background = activa ? estilo.pestana : estilo.transparente
             item.click.addHandler { [weak self] _, _ in self?.pedirCambio { [weak self] in self?.elegir(lista) } }
             let menu = MenuFlyout()
             let duplicar = MenuFlyoutItem()

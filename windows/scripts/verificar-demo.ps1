@@ -125,6 +125,29 @@ function Clic-Mientras($e, [scriptblock]$condicion, [string]$que, [int]$segundos
     Comprobar $listo "$($script:caso): $que con el raton pulsado"
 }
 
+# El fondo de una fila: el punto de su borde izquierdo, donde no hay letra
+function Color-Fila($e) {
+    $r = $e.Current.BoundingRectangle
+    $punto = New-Object System.Drawing.Bitmap 1, 1
+    $g = [System.Drawing.Graphics]::FromImage($punto)
+    $g.CopyFromScreen([int]($r.X + 3), [int]($r.Y + $r.Height / 2), 0, 0, $punto.Size)
+    $g.Dispose()
+    return $punto.GetPixel(0, 0).Name
+}
+
+# Lo elegido conserva su color con el raton encima, como en el Mac (deja el raton ahi, para la captura)
+function Comprobar-Elegida([string]$id) {
+    $e = Buscar $id
+    Mover 5 5
+    Start-Sleep -Milliseconds 400
+    $sin = Color-Fila $e
+    $p = Centro $e
+    Mover $p[0] $p[1]
+    Start-Sleep -Milliseconds 400
+    $con = Color-Fila $e
+    Comprobar ($sin -eq $con) "$($script:caso): la fila elegida no cambia de color con el raton encima ($sin, $con)"
+}
+
 function Esperar-Archivo([string]$ruta, [int]$segundos = 12) {
     $limite = (Get-Date).AddSeconds($segundos)
     while (!(Test-Path -LiteralPath $ruta) -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 300 }
@@ -476,6 +499,7 @@ Caso 'tuneles-fallo' 'es' 'neo-tokyo' 'tuneles' -esperar 'Tuneles_Nuevo' -pasos 
     Clic-Mientras (Buscar 'Tunel_túnel') { (Buscar 'Tunel_Iniciar_túnel').Current.Name -eq 'Iniciar' } 'el tunel falla' 30
     $nombre = (Buscar 'Tuneles_Nombre').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
     Comprobar ($nombre -eq 'túnel') "$($script:caso): y el clic lo elige («$nombre»)"
+    Comprobar-Elegida 'Tunel_túnel'
 }
 $espacios = {
     $caja = Buscar 'Espacios_Nombre'
@@ -521,7 +545,7 @@ Caso 'pegar-revision' 'es' 'neo-tokyo' 'pegar' -esperar 'PegarSeguro_Texto' -pas
 Caso 'pegar-revision-en' 'en' 'papel' 'pegar' -esperar 'PegarSeguro_Texto' -pasos $pegado
 Caso 'ajustes-temas' 'es' 'neo-tokyo' 'settings:temas' -esperar 'Tema_neo-tokyo'
 Caso 'ajustes-resaltado' 'es' 'neo-tokyo' 'settings:resaltado' -esperar 'Ajustes_Resaltado'
-Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Ajustes_EditarBotones'
+Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Ajustes_EditarBotones' -pasos { Comprobar-Elegida 'Ajustes_Seccion_botones' }
 Caso 'asistente' 'es' 'neo-tokyo' 'setup:0' -esperar 'Asistente_Paso', 'Asistente_OmitirTodo'
 Caso 'buscar-registros' 'es' 'neo-tokyo' 'buscar-registros' -esperar 'BuscarRegistros_Consulta', '*core-01*' -pasos {
     Set-Clipboard ' '

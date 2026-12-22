@@ -302,10 +302,9 @@ final class PanelMacros {
         fila.children.append(icono)
         fila.children.append(textos)
         let b = Button()
-        e.plano(b)
+        e.plano(b, fijo: elegida ? e.pestana : nil)
         b.content = fila
         b.padding = Thickness(left: 7, top: 5, right: 7, bottom: 5)
-        if elegida { b.background = e.pestana }
         AutomationProperties.setName(b, titulo)
         AutomationProperties.setAutomationId(b, "Macro_\(titulo)")
         b.click.addHandler { _, _ in accion() }

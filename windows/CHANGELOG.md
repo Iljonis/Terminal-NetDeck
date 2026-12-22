@@ -74,6 +74,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 - **Una pestaña en su propia ventana cambia de colores con el tema**; su barra se quedaba con los del anterior.
 - **Lo que escribes en una casilla ya no sale subrayado en rojo** (usuarios, equipos, órdenes…): era el corrector
   ortográfico de Windows.
+- **La fila elegida no se leía con el ratón encima** en muchos temas (letra oscura sobre fondo oscuro): en Ajustes, Túneles,
+  Listas, Macros, Espacios, la barra de botones y las cabeceras de la vista dividida.
 - **Un túnel en marcha dejaba abierta la ventana negra de ssh** encima de la app, y ahí pedía la contraseña. Ahora, como
   en el Mac, no se abre nada: usa la contraseña guardada y, si no hay, la pide la app en una ventana. Al entrar dice si la
   ha guardado.

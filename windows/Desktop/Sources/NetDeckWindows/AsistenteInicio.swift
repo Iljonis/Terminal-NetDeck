@@ -354,34 +354,6 @@ final class AsistenteInicio {
         return combo
     }
 
-    /// Botones de una sola eleccion, juntos; al elegir se reconstruye el paso para marcar el nuevo.
-    private func segmentos(_ opciones: [(valor: String, texto: String)], _ actual: String, id: String,
-                           _ elegir: @escaping (String) -> Void) -> StackPanel {
-        let e = estilo()
-        let fila = StackPanel()
-        fila.orientation = .horizontal
-        fila.spacing = 2
-        for opcion in opciones {
-            let boton = Button()
-            let elegido = opcion.valor == actual
-            boton.content = EstiloMac.letra(opcion.texto, tamano: 12, peso: elegido ? 600 : 400,
-                                            color: elegido ? e.sobrePestana : e.texto)
-            boton.background = elegido ? e.pestana : e.panel(alfa: 0.6)
-            boton.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-            boton.cornerRadius = EstiloMac.radio(5)
-            boton.padding = Thickness(left: 12, top: 4, right: 12, bottom: 4)
-            AutomationProperties.setAutomationId(boton, "\(id)_\(opcion.valor)")
-            AutomationProperties.setName(boton, opcion.texto)
-            boton.click.addHandler { [weak self] _, _ in
-                guard let self else { return }
-                elegir(opcion.valor)
-                self.go(self.paso)
-            }
-            fila.children.append(boton)
-        }
-        return fila
-    }
-
     // MARK: - Pasos
 
     /// El logo de NetDeck (Assets junto al .exe); nil si no esta (p. ej. una compilacion suelta).
@@ -560,9 +532,10 @@ final class AsistenteInicio {
             (PasswordAutomation.Mode.suggest.rawValue, L("Preguntarme antes (sale un botón)")),
             (PasswordAutomation.Mode.off.rawValue, L("No hacer nada")),
         ]
-        contenido.children.append(segmentos(opciones, ajustes.modoClaveEquipo.rawValue, id: "Asistente_ModoClave") { [weak self] valor in
-            guard let modo = PasswordAutomation.Mode(rawValue: valor) else { return }
-            self?.aplicar { $0.modoClaveEquipo = modo }
+        contenido.children.append(estilo().segmentos(opciones, ajustes.modoClaveEquipo.rawValue, id: "Asistente_ModoClave") { [weak self] valor in
+            guard let self, let modo = PasswordAutomation.Mode(rawValue: valor) else { return }
+            aplicar { $0.modoClaveEquipo = modo }
+            go(paso)                                       // (se rehace el paso para marcar el nuevo)
         })
         contenido.children.append(small(L("La app nunca pone la contraseña de un usuario distinto del que te piden.")))
     }

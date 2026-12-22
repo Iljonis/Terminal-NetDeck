@@ -400,13 +400,9 @@ final class PanelReglaResaltado {
         raiz.children.append(textoMuestra)
         raiz.children.append(fondoMuestra)
         raiz.children.append(cuenta)
-        cancelar.content = L("Cancelar")
-        guardar.content = EstiloMac.letra(L("Guardar"), tamano: 12.5, peso: 600, color: EstiloMac.pincel(e.tema.accent.readable))
-        guardar.background = e.acento
-        for b in [guardar, cancelar] {
-            b.minWidth = 92
-            b.cornerRadius = EstiloMac.radio(6)
-        }
+        e.rotular(cancelar, L("Cancelar"))
+        e.rotular(guardar, L("Guardar"), papel: .principal)
+        for b in [guardar, cancelar] { b.minWidth = 92 }
         let botones = StackPanel()
         botones.orientation = .horizontal
         botones.spacing = 8

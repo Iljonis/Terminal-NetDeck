@@ -375,11 +375,10 @@ final class PanelAjustes {
             fila.children.append(EstiloMac.letra(texto, tamano: 12.5, peso: elegida ? 700 : 400,
                                                  color: elegida ? e.sobrePestana : e.texto))
             let b = Button()
-            e.plano(b)
+            e.plano(b, fijo: elegida ? e.pestana : nil)
             b.content = fila
             b.padding = Thickness(left: 10, top: 7, right: 10, bottom: 7)
             b.cornerRadius = EstiloMac.radio(8)
-            if elegida { b.background = e.pestana }
             AutomationProperties.setAutomationId(b, "Ajustes_Seccion_\(id)")
             AutomationProperties.setName(b, texto)
             b.click.addHandler { [weak self] _, _ in

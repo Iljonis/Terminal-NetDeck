@@ -230,7 +230,7 @@ final class PanelTuneles {
         content.children.append(texts)
 
         let choose = Button()
-        e.plano(choose)
+        e.plano(choose, fijo: selected ? e.transparente : nil)     // (el color lo pone la línea, con su botón)
         choose.content = content
         choose.padding = Thickness(left: 7, top: 5, right: 7, bottom: 5)
         AutomationProperties.setName(choose, tunnel.name)

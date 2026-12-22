@@ -92,11 +92,10 @@ final class PestanaExplorador {
         let e = EstiloMac.actual
         let color = elegido ? EstiloMac.pincel(e.tema.accent.readable) : e.texto
         let boton = Button()
-        e.plano(boton)
+        e.plano(boton, fijo: elegido ? e.acento : nil)
         boton.horizontalAlignment = .left
         boton.height = 22
         boton.padding = Thickness(left: 10, top: 0, right: 10, bottom: 0)
-        boton.background = elegido ? e.acento : e.transparente
         boton.isEnabled = activo
         let contenido = StackPanel()
         contenido.orientation = .horizontal

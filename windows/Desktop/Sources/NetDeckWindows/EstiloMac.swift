@@ -308,13 +308,15 @@ struct EstiloMac {
         return b
     }
 
-    /// Botón plano (sin borde ni relleno): filas de la barra lateral y pie.
-    func plano(_ boton: Button) {
-        boton.background = transparente
+    /// Botón plano (sin borde ni relleno): filas de la barra lateral y pie. `fijo`: el fondo de lo elegido, también con el
+    /// ratón encima: su letra es la de ese color y sobre el gris de los demás no se lee en muchos temas.
+    func plano(_ boton: Button, fijo: SolidColorBrush? = nil) {
+        boton.background = fijo ?? transparente
         boton.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
         boton.cornerRadius = Self.radio(6)
         boton.horizontalAlignment = .stretch
         boton.horizontalContentAlignment = .stretch
+        if let fijo { Self.conservarColores(boton, encima: fijo, pulsado: fijo) }
     }
 
     /// Los controles de WinUI con los colores del tema y no con los de Windows (G1 de PENDIENTE): botones, campos,

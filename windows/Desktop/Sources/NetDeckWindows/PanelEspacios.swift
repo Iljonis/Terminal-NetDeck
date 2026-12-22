@@ -96,10 +96,9 @@ final class PanelEspacios {
         g.children.append(EstiloMac.letra(w.name, tamano: 12, peso: 600, color: tinta))
         g.children.append(cuantas)
         let b = Button()
-        e.plano(b)
+        e.plano(b, fijo: on ? e.pestana : nil)
         b.content = g
         b.padding = Thickness(left: 9, top: 6, right: 9, bottom: 6)
-        if on { b.background = e.pestana }
         AutomationProperties.setName(b, w.name)
         let id = w.id
         b.click.addHandler { [weak self] _, _ in

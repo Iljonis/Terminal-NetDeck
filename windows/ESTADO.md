@@ -28,6 +28,10 @@
   `botonesSesion`, `PanelTuneles.stateChanged`) y sobran los dos parches de antes («no rehacer con el menú abierto» y «a
   mitad de un arrastre»): el menú de una pestaña se rellena al abrirlo. Salió como un fallo suelto de `pestanas-interaccion`
   (run 51037859056). La demo pulsa ahora una pestaña, una sesión y un túnel, y no suelta hasta que termina otra conexión.
+- **La fila elegida, ilegible con el ratón encima** (salió en la captura `tuneles-fallo`): WinUI pinta su gris bajo el ratón
+  y la letra de lo elegido es la del color del tema (en 71 de los 86 temas no llegaban a 3:1). `EstiloMac.plano(_:fijo:)` deja el fondo quieto,
+  como en el Mac; pasan por ahí los ocho sitios que lo tenían suelto, y el asistente y el editor de reglas usan ahora los
+  botones comunes. La demo compara el color de la fila con el ratón encima y sin él (`Comprobar-Elegida`).
 - **Registro de sesiones:** dos pestañas iguales abiertas en el mismo segundo (un espacio de trabajo) dejaban la segunda
   sin grabar desde la 1.1.0: `CREATE_NEW` da `ERROR_FILE_EXISTS` (80) y se comparaba con el 183. La prueba que lo cubre
   estaba en una suite que no corre en Windows y ha pasado a `SessionLogTests`. Salió en la captura `espacios-abrir`, con la
