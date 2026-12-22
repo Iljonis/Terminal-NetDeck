@@ -33,6 +33,7 @@ public final class MultiExecGroup {
         return members.values.compactMap(\.io)
     }
 
+    public func contains(_ io: TerminalIO) -> Bool { members[ObjectIdentifier(io)] != nil }
     public func join(_ io: TerminalIO) { members[ObjectIdentifier(io)] = Member(io: io) }
     public func leave(_ io: TerminalIO) {
         members[ObjectIdentifier(io)] = nil
