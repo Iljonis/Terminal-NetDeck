@@ -74,6 +74,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 - **Una pestaña en su propia ventana cambia de colores con el tema**; su barra se quedaba con los del anterior.
 - **Lo que escribes en una casilla ya no sale subrayado en rojo** (usuarios, equipos, órdenes…): era el corrector
   ortográfico de Windows.
+- **Un clic ya no se pierde si justo entonces termina otra conexión:** la barra de pestañas, la lista de sesiones, las
+  cabeceras de la vista dividida y la lista de túneles se rehacían enteras, con el botón que estabas pulsando.
 - **Con el panel local en «Este equipo»** (la lista de unidades) no se copia ni se crea nada: pide elegir una carpeta.
 
 ### Seguridad

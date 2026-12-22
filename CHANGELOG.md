@@ -57,6 +57,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 - Windows: opening the same session twice within the same second (from a workspace, for example) left the second one
   without a log.
 - Windows: the spell checker no longer underlines in red the usernames, hosts and commands you type.
+- Windows: a click on a tab, a session, a pane header or a tunnel was lost if another connection ended while the mouse
+  button was down.
 
 ### Security
 

@@ -179,8 +179,8 @@ final class NetDeckWindows: SwiftApplication {
     private let pieLateral = Grid()
     private let origenSesiones = TextBlock()
     private var sesionLateral: String?
-    /// Las filas de sesión de la barra lateral: su botón y la barra de 2 px que marca la elegida.
-    private var botonesSesion: [(String, Button, Grid)] = []
+    /// Las filas de sesión de la barra lateral: su botón, la barra de 2 px que marca la elegida y el punto de «abierta».
+    private var botonesSesion: [(String, Button, Grid, TextBlock)] = []
     private static let clavesSeccionesLaterales = ["\t★", "\t↻"]
     private let barraEstadoBorde = Border()
     private let temaEtiqueta = TextBlock()
@@ -207,6 +207,8 @@ final class NetDeckWindows: SwiftApplication {
     private var pestanaALaVista: ObjectIdentifier?
     /// Cómo repintar el punto, el «•» y la ayuda de cada pestaña de la tira sin rehacerla.
     private var pintoresPestana: [ObjectIdentifier: () -> Void] = [:]
+    /// Lo mismo en la cabecera de cada panel de la vista dividida: el punto, el título, el filo y la marca de MultiExec.
+    private var pintoresPanel: [() -> Void] = []
     private var halosPaneles: [Halo] = []
     private var halosBotones: [Halo] = []
     /// Arrastrar los botones de la barra para cambiarlos de sitio (y de categoría), como en el Mac.
@@ -1885,7 +1887,6 @@ final class NetDeckWindows: SwiftApplication {
 
     private func makeSidebarRow(_ perfil: SessionProfile, profundidad: Int = 0) -> Grid {
         let e = estilo
-        let abierto = terminals.contains { !$0.closed && $0.route.sessionName == perfil.name }
         let elegido = (sesionLateral ?? selected?.route.sessionName) == perfil.name
         let (glifo, tono) = iconoTransporte(perfil)
         let fila = filaLateral(columnas: [.pixel, .auto, .star, .auto])
@@ -1897,11 +1898,10 @@ final class NetDeckWindows: SwiftApplication {
         marcas.orientation = .horizontal
         marcas.spacing = 4
         marcas.verticalAlignment = .center
-        if abierto {
-            let punto = EstiloMac.letra("\u{25CF}", tamano: 8, color: e.bien)
-            AutomationProperties.setName(punto, L("Sesi\u{00F3}n abierta"))
-            marcas.children.append(punto)
-        }
+        let punto = EstiloMac.letra("\u{25CF}", tamano: 8, color: e.bien)
+        AutomationProperties.setName(punto, L("Sesi\u{00F3}n abierta"))
+        punto.visibility = abierta(perfil.name) ? .visible : .collapsed
+        marcas.children.append(punto)
         if favoritas.contains(perfil.name) {
             marcas.children.append(EstiloMac.icono(Glifo.estrella, tamano: 9, color: e.aviso))
         }
@@ -1919,7 +1919,7 @@ final class NetDeckWindows: SwiftApplication {
         ToolTipService.setToolTip(btn, "\(perfil.displayName) \u{00B7} \(subtitulo(perfil))")
         AutomationProperties.setAutomationId(btn, "Sesion_\(perfil.name)")
         AutomationProperties.setName(btn, perfil.displayName)
-        botonesSesion.append((perfil.name, btn, barra))
+        botonesSesion.append((perfil.name, btn, barra, punto))
         // Un clic conecta (el asistente dice «haz clic en el equipo»); el clic derecho abre el menú y no llega aquí.
         btn.click.addHandler { [weak self] _, _ in
             guard let self, !esSegundoClic() else { return }
@@ -1982,9 +1982,14 @@ final class NetDeckWindows: SwiftApplication {
             && abs(punto.y - ultimo.punto.y) <= GetSystemMetrics(SM_CYDOUBLECLK)
     }
 
+    /// Alguna de sus pestañas sigue conectada (el punto verde de la fila).
+    private func abierta(_ sesion: String) -> Bool {
+        terminals.contains { !$0.closed && $0.route.sessionName == sesion }
+    }
+
     private func seleccionarFilaSesion(_ nombre: String) {
         sesionLateral = nombre
-        for (sesion, boton, barra) in botonesSesion {
+        for (sesion, boton, barra, _) in botonesSesion {
             let activa = sesion == nombre
             boton.background = activa ? estilo.acento(alfa: 0.2) : estilo.transparente
             barra.visibility = activa ? .visible : .collapsed
@@ -2409,7 +2414,7 @@ final class NetDeckWindows: SwiftApplication {
     }
 
     private func actualizarMultiExec() {
-        actualizarCabecerasDivision()
+        for pintar in pintoresPanel { pintar() }
         let visibles = panelDividido ? terminalesVisibles.compactMap { $0 } : terminals
         let ids = Set(visibles.filter { !$0.closed && $0.route.acceptsMultiExec }.map(ObjectIdentifier.init))
             .subtracting(excluidasMulti)
@@ -3536,13 +3541,13 @@ final class NetDeckWindows: SwiftApplication {
         } catch {
             MainActor.assumeIsolated { tunnelManager.markFailed(tunnel.id, error.localizedDescription) }
         }
-        tuneles.refresh()
+        tuneles.stateChanged()
     }
 
     private func stopTunnel(_ id: Tunnel.ID) {
         Task { [weak self] in
             await self?.tunnelManager.stop(id)
-            _ = try? self?.window?.dispatcherQueue?.tryEnqueue { self?.tuneles.refresh() }
+            _ = try? self?.window?.dispatcherQueue?.tryEnqueue { self?.tuneles.stateChanged() }
         }
     }
 
@@ -3556,7 +3561,7 @@ final class NetDeckWindows: SwiftApplication {
             case .failed(let why): self.tuneles.setStatus(L("No se puede iniciar el t\u{00FA}nel \u{00AB}\(name)\u{00BB}: \(why)"))
             default: break
             }
-            self.tuneles.refresh()
+            self.tuneles.stateChanged()
         }
     }
 
@@ -4601,8 +4606,7 @@ final class NetDeckWindows: SwiftApplication {
             session.alCambiarEstado = { [weak self, weak session] in
                 guard let self, let session else { return }
                 pintoresPestana[ObjectIdentifier(session)]?()
-                // (y, en la vista dividida, el punto de su panel)
-                if panelDividido, terminalesVisibles.contains(where: { $0 === session }) { actualizarCabecerasDivision() }
+                for pintar in pintoresPanel { pintar() }        // (y, en la vista dividida, el punto de su panel)
                 pintarAvisosClave()
             }
             aplicarPerfil(session)
@@ -4626,12 +4630,13 @@ final class NetDeckWindows: SwiftApplication {
                 }
                 if session.closed, self.reservada(session) { self.automatizacionActiva?.abort.trip() }
                 if session.closed, self.grabando?.tab === session { self.finishRecording() }
-                if session.closed {                 // (también la de fondo: su punto, el de la sesión y MultiExec)
-                    // (a mitad de un arrastre o con el menú de una pestaña abierto no se rehace la barra: al soltar o cerrarlo)
-                    if self.animacionArrastre == nil && !self.menuPestanaAbierto { self.construirPestanas() }
-                    else { self.barraPendiente = true }
-                    self.buildSidebar()
-                    self.actualizarMultiExec()
+                if session.closed {                 // (también la de fondo: su punto y el de la sesión)
+                    // (sin rehacer la barra ni la lista: WinUI da el clic al soltar el ratón, y si el botón que se está
+                    //  pulsando ya es otro, se pierde)
+                    self.pintoresPestana[ObjectIdentifier(session)]?()
+                    for (sesion, _, _, punto) in self.botonesSesion {
+                        punto.visibility = self.abierta(sesion) ? .visible : .collapsed
+                    }
                 }
                 if let detached = self.ventanasPestana[ObjectIdentifier(session)] {
                     self.renderDetached(detached)
@@ -4664,7 +4669,7 @@ final class NetDeckWindows: SwiftApplication {
         selected = session
         estado = session?.closed == true ? L("Conexión cerrada") : ""
         construirPestanas()
-        pintarAvisosClave()
+        actualizarCabecerasDivision()
         actualizarMultiExec()
         mostrarLateralSFTP()
         buildSidebar()
@@ -4805,82 +4810,9 @@ final class NetDeckWindows: SwiftApplication {
                 guard let candidate else { return }
                 self?.select(candidate)
             }
-            let menu = MenuFlyout()
-            menu.opened.addHandler { [weak self] _, _ in self?.menuPestanaAbierto = true }
-            menu.closed.addHandler { [weak self] _, _ in
-                guard let self else { return }
-                menuPestanaAbierto = false
-                if barraPendiente { barraPendiente = false; construirPestanas() }
+            tab.contextFlyout = ExploradorSFTP.menuAlAbrir { [weak self, weak candidate] menu in
+                if let self, let candidate { rellenarMenuPestana(menu, candidate) }
             }
-            var acciones: [(String, Bool, (PestanaTerminal) -> Void)] = [
-                (L("Reconectar"), candidate.route.transport != .local, { [weak self] in self?.reconectar($0) }),
-                (L("Clonar (otra pestaña igual)"), true, { [weak self] in _ = self?.open($0.route, perfil: $0.perfil) }),
-                (L("Renombrar la pestaña…"), true, { [weak self] in self?.renombrarPestana($0) }),
-                (L("Mover a una ventana nueva"), !candidate.closed && terminals.count > 1,
-                 { [weak self] in self?.detach($0) }),
-            ]
-            if nombresPestana[ObjectIdentifier(candidate)] != nil {
-                acciones.insert((L("Volver al nombre del equipo"), true, { [weak self] tab in
-                    self?.nombresPestana[ObjectIdentifier(tab)] = nil
-                    self?.construirPestanas()
-                }), at: 3)
-            }
-            let enVista = panelDividido && terminalesVisibles.contains { $0 === candidate }
-            acciones.append((enVista ? L("Quitar de la vista dividida") : L("Añadir a la vista dividida"),
-                             terminals.count > 1, { [weak self] in self?.cambiarVistaDividida($0) }))
-            if (multiActivo || panelDividido) && candidate.route.acceptsMultiExec {
-                let incluida = !excluidasMulti.contains(ObjectIdentifier(candidate))
-                acciones.append((incluida ? L("Excluir de MultiExec") : L("Incluir en MultiExec"),
-                                 !candidate.closed, { [weak self] tab in
-                    guard let self else { return }
-                    let id = ObjectIdentifier(tab)
-                    if !excluidasMulti.insert(id).inserted { excluidasMulti.remove(id) }
-                    actualizarMultiExec()
-                    construirPestanas()
-                }))
-            }
-            if candidate.explorador != nil, SFTPPanel.offersConsole(candidate.route) {
-                acciones.append((candidate.consola ? L("Vista gráfica") : L("Consola sftp"), !candidate.closed, { [weak self] tab in
-                    self?.select(tab)
-                    self?.ponerConsola(!tab.consola, en: tab)
-                }))
-            }
-            if SFTPPanel.offers(candidate.route) {
-                let visible = panelesSFTP[ObjectIdentifier(candidate)]?.visible == true
-                acciones.append((visible ? L("Ocultar el explorador SFTP") : L("Explorador SFTP al lado (Ctrl+Mayús+B)"),
-                                 !candidate.closed, { [weak self] in self?.alternarLateralSFTP($0) }))
-            }
-            acciones.append((L("Buscar en el terminal"), true, { [weak self] tab in
-                self?.select(tab)
-                self?.showTerminalSearch()
-            }))
-            if candidate.route.transport == .serial {
-                acciones.append((L("Enviar BREAK (consola serie)"), !candidate.closed, { $0.enviarBreak() }))
-            }
-            acciones.append((candidate.archivoRegistro == nil ? L("● Grabar registro") : L("■ Parar el registro"),
-                             !candidate.closed || candidate.archivoRegistro != nil, { [weak self] in self?.alternarRegistro($0) }))
-            if let archivo = candidate.archivoRegistro {
-                acciones.append((L("Abrir el registro"), true, { [weak self] _ in self?.abrirRuta(archivo) }))
-            }
-            for (texto, activa, accion) in acciones {
-                let item = MenuFlyoutItem()
-                item.text = texto
-                item.isEnabled = activa
-                item.click.addHandler { [weak candidate] _, _ in
-                    guard let candidate else { return }
-                    accion(candidate)
-                }
-                menu.items.append(item)
-            }
-            menu.items.append(MenuFlyoutSeparator())
-            let cerrarItem = MenuFlyoutItem()
-            cerrarItem.text = L("Cerrar pestaña (Ctrl+Mayús+W)")
-            cerrarItem.click.addHandler { [weak self, weak candidate] _, _ in
-                guard let candidate else { return }
-                self?.cerrarPestana(candidate)
-            }
-            menu.items.append(cerrarItem)
-            tab.contextFlyout = menu
             tabs.children.append(halo.vista)
             if elegida { vistaElegida = halo.vista }
         }
@@ -4893,6 +4825,78 @@ final class NetDeckWindows: SwiftApplication {
             try? tabs.updateLayout()
             _ = try? tabsScroll.changeView(desplazamiento, nil, nil, true)
         }
+    }
+
+    /// El menú de una pestaña, rellenado cada vez que se abre: lo que se puede hacer cambia al terminar su conexión.
+    private func rellenarMenuPestana(_ menu: MenuFlyout, _ candidate: PestanaTerminal) {
+        var acciones: [(String, Bool, (PestanaTerminal) -> Void)] = [
+            (L("Reconectar"), candidate.route.transport != .local, { [weak self] in self?.reconectar($0) }),
+            (L("Clonar (otra pestaña igual)"), true, { [weak self] in _ = self?.open($0.route, perfil: $0.perfil) }),
+            (L("Renombrar la pestaña…"), true, { [weak self] in self?.renombrarPestana($0) }),
+            (L("Mover a una ventana nueva"), !candidate.closed && terminals.count > 1,
+             { [weak self] in self?.detach($0) }),
+        ]
+        if nombresPestana[ObjectIdentifier(candidate)] != nil {
+            acciones.insert((L("Volver al nombre del equipo"), true, { [weak self] tab in
+                self?.nombresPestana[ObjectIdentifier(tab)] = nil
+                self?.construirPestanas()
+            }), at: 3)
+        }
+        let enVista = panelDividido && terminalesVisibles.contains { $0 === candidate }
+        acciones.append((enVista ? L("Quitar de la vista dividida") : L("Añadir a la vista dividida"),
+                         terminals.count > 1, { [weak self] in self?.cambiarVistaDividida($0) }))
+        if (multiActivo || panelDividido) && candidate.route.acceptsMultiExec {
+            let incluida = !excluidasMulti.contains(ObjectIdentifier(candidate))
+            acciones.append((incluida ? L("Excluir de MultiExec") : L("Incluir en MultiExec"),
+                             !candidate.closed, { [weak self] tab in
+                guard let self else { return }
+                let id = ObjectIdentifier(tab)
+                if !excluidasMulti.insert(id).inserted { excluidasMulti.remove(id) }
+                actualizarMultiExec()
+                construirPestanas()
+            }))
+        }
+        if candidate.explorador != nil, SFTPPanel.offersConsole(candidate.route) {
+            acciones.append((candidate.consola ? L("Vista gráfica") : L("Consola sftp"), !candidate.closed, { [weak self] tab in
+                self?.select(tab)
+                self?.ponerConsola(!tab.consola, en: tab)
+            }))
+        }
+        if SFTPPanel.offers(candidate.route) {
+            let visible = panelesSFTP[ObjectIdentifier(candidate)]?.visible == true
+            acciones.append((visible ? L("Ocultar el explorador SFTP") : L("Explorador SFTP al lado (Ctrl+Mayús+B)"),
+                             !candidate.closed, { [weak self] in self?.alternarLateralSFTP($0) }))
+        }
+        acciones.append((L("Buscar en el terminal"), true, { [weak self] tab in
+            self?.select(tab)
+            self?.showTerminalSearch()
+        }))
+        if candidate.route.transport == .serial {
+            acciones.append((L("Enviar BREAK (consola serie)"), !candidate.closed, { $0.enviarBreak() }))
+        }
+        acciones.append((candidate.archivoRegistro == nil ? L("● Grabar registro") : L("■ Parar el registro"),
+                         !candidate.closed || candidate.archivoRegistro != nil, { [weak self] in self?.alternarRegistro($0) }))
+        if let archivo = candidate.archivoRegistro {
+            acciones.append((L("Abrir el registro"), true, { [weak self] _ in self?.abrirRuta(archivo) }))
+        }
+        for (texto, activa, accion) in acciones {
+            let item = MenuFlyoutItem()
+            item.text = texto
+            item.isEnabled = activa
+            item.click.addHandler { [weak candidate] _, _ in
+                guard let candidate else { return }
+                accion(candidate)
+            }
+            menu.items.append(item)
+        }
+        menu.items.append(MenuFlyoutSeparator())
+        let cerrarItem = MenuFlyoutItem()
+        cerrarItem.text = L("Cerrar pestaña (Ctrl+Mayús+W)")
+        cerrarItem.click.addHandler { [weak self, weak candidate] _, _ in
+            guard let candidate else { return }
+            self?.cerrarPestana(candidate)
+        }
+        menu.items.append(cerrarItem)
     }
 
     private func reordenar(_ tab: PestanaTerminal, en destino: Int) {
@@ -4981,8 +4985,6 @@ final class NetDeckWindows: SwiftApplication {
         var cuadros = 0
     }
     private var animacionArrastre: AnimacionArrastre?
-    private var menuPestanaAbierto = false
-    private var barraPendiente = false
 
     private func iniciarArrastre(_ sesion: PestanaTerminal) {
         if selected !== sesion { select(sesion, focus: false) }
@@ -5082,8 +5084,7 @@ final class NetDeckWindows: SwiftApplication {
         if a.destino != a.origen {
             reordenar(a.sesion, en: a.destino)
         } else {
-            barraPendiente = false
-            construirPestanas()                  // (por si una pestaña terminó durante el arrastre)
+            Canvas.setZIndex(a.elementos[a.origen], 0)
         }
     }
 
@@ -5662,6 +5663,7 @@ final class NetDeckWindows: SwiftApplication {
     func actualizarCabecerasDivision() {
         let e = estilo
         defer { pintarAvisosClave() }
+        pintoresPanel = []
         for separador in separadoresTerminal { separador.background = e.panel }
         for index in terminalesVisibles.indices where cabecerasTerminal.indices.contains(index) {
             let cabecera = cabecerasTerminal[index]
@@ -5698,12 +5700,6 @@ final class NetDeckWindows: SwiftApplication {
             }
             superficie.visibility = .visible
             let activo = index == panelActivo
-            let multi = multiActivo && tab.route.acceptsMultiExec && !tab.closed
-            let excluida = excluidasMulti.contains(ObjectIdentifier(tab))
-            let filo = multi && !excluida ? e.aviso : (activo ? e.acento : e.panel)
-            borde.borderBrush = filo
-            // (el halo del Mac en el activo: el color del borde al 35 %, radio 6)
-            e.halo(para: halosPaneles[index], color: filo.color, opacidad: 0.35, radio: 6, esquinas: 0, encendido: activo)
             cabecera.background = activo ? e.pestana : e.panel(alfa: 0.8)
             let color = activo ? e.sobrePestana : e.texto
             let selector = Button()
@@ -5711,28 +5707,40 @@ final class NetDeckWindows: SwiftApplication {
             selector.height = 24
             selector.padding = Thickness(left: 9, top: 0, right: 4, bottom: 0)
             let etiqueta = filaLateral(columnas: [.auto, .star])
-            let punto = EstiloMac.letra("●", tamano: 9, color: EstiloMac.pincel(tab.estadoPestana().color(e.tema)))
+            let punto = EstiloMac.letra("●", tamano: 9)
             punto.margin = Thickness(left: 0, top: 0, right: 7, bottom: 0)
-            colocar([punto, EstiloMac.letra(titulo(tab), tamano: 11.5, peso: 700, color: color)], en: etiqueta)
+            let nombre = EstiloMac.letra(titulo(tab), tamano: 11.5, peso: 700, color: color)
+            colocar([punto, nombre], en: etiqueta)
             selector.content = etiqueta
             selector.click.addHandler { [weak self, weak tab] _, _ in
                 if let tab { self?.select(tab) }
             }
-            var elementos: [FrameworkElement] = [selector]
-            if multi {
-                let boton = Button()
-                e.plano(boton)
-                boton.content = EstiloMac.letra(excluida ? L("EXCLUIDA") : L("⧉ MULTIEXEC"), tamano: 9, peso: 700,
-                                               color: excluida ? e.apagado : e.aviso)
-                boton.click.addHandler { [weak self, weak tab] _, _ in
-                    guard let self, let tab else { return }
-                    let id = ObjectIdentifier(tab)
-                    if excluidasMulti.contains(id) { excluidasMulti.remove(id) } else { excluidasMulti.insert(id) }
-                    actualizarMultiExec()
-                    focusTerminal()
-                }
-                elementos.append(boton)
+            let marca = Button()
+            e.plano(marca)
+            marca.click.addHandler { [weak self, weak tab] _, _ in
+                guard let self, let tab else { return }
+                let id = ObjectIdentifier(tab)
+                if excluidasMulti.contains(id) { excluidasMulti.remove(id) } else { excluidasMulti.insert(id) }
+                actualizarMultiExec()
+                focusTerminal()
             }
+            var elementos: [FrameworkElement] = [selector, marca]
+            let pintar = { [weak self, weak tab] in
+                guard let self, let tab else { return }
+                let multi = multiActivo && tab.route.acceptsMultiExec && !tab.closed
+                let excluida = excluidasMulti.contains(ObjectIdentifier(tab))
+                let filo = multi && !excluida ? e.aviso : (activo ? e.acento : e.panel)
+                borde.borderBrush = filo
+                // (el halo del Mac en el activo: el color del borde al 35 %, radio 6)
+                e.halo(para: halosPaneles[index], color: filo.color, opacidad: 0.35, radio: 6, esquinas: 0, encendido: activo)
+                punto.foreground = EstiloMac.pincel(tab.estadoPestana().color(e.tema))
+                nombre.text = titulo(tab)
+                marca.visibility = multi ? .visible : .collapsed
+                marca.content = EstiloMac.letra(excluida ? L("EXCLUIDA") : L("⧉ MULTIEXEC"), tamano: 9, peso: 700,
+                                                color: excluida ? e.apagado : e.aviso)
+            }
+            pintar()
+            pintoresPanel.append(pintar)
             let acciones: [(String, String, (NetDeckWindows, PestanaTerminal) -> Void)] = [
                 ("\u{E740}", L("Ver sola (la vista sigue en «⊞ VISTA»)"), { app, tab in
                     if let modo = app.modoDivision { app.vistaGuardada = (modo, app.terminalesVisibles.compactMap { $0 }) }

@@ -112,6 +112,19 @@ function Doble-Clic($e) {
     Start-Sleep -Milliseconds 900
 }
 
+# Pulsa en un control y no suelta hasta que se cumple la condicion (una conexion que termina, un tunel que falla)
+function Clic-Mientras($e, [scriptblock]$condicion, [string]$que, [int]$segundos = 15) {
+    $p = Centro $e
+    Mover $p[0] $p[1]
+    $limite = (Get-Date).AddSeconds($segundos)
+    Boton-Raton 0x0002
+    try {
+        do { Start-Sleep -Milliseconds 200; $listo = [bool](& $condicion) } while (!$listo -and (Get-Date) -lt $limite)
+    } finally { Boton-Raton 0x0004 }
+    Start-Sleep -Milliseconds 900
+    Comprobar $listo "$($script:caso): $que con el raton pulsado"
+}
+
 function Esperar-Archivo([string]$ruta, [int]$segundos = 12) {
     $limite = (Get-Date).AddSeconds($segundos)
     while (!(Test-Path -LiteralPath $ruta) -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 300 }
@@ -121,7 +134,7 @@ function Esperar-Archivo([string]$ruta, [int]$segundos = 12) {
 # Las pestanas, de izquierda a derecha (los botones de la barra de arriba que se llaman como una pestana)
 function Pestanas([double]$arriba = 0) {
     $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-    # (la barra se rehace cuando una pestaña de demo agota su conexion: los botones nuevos tardan un instante en tener sitio)
+    # (la barra se rehace al abrir, elegir o cerrar una pestaña: los botones nuevos tardan un instante en tener sitio)
     for ($i = 0; $i -lt 10; $i++) {
         $p = @(Todos $c | Where-Object { $_.Current.BoundingRectangle.Y -lt ($arriba + 40) -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
                Sort-Object { $_.Current.BoundingRectangle.X })
@@ -253,7 +266,22 @@ $bateria = {
     Start-Sleep -Seconds 1
     Comprobar ((Pestanas).Count -eq $cuantas + 2) "$($script:caso): un doble clic en una sesion abre solo esa"
 }
-Caso 'pestanas-interaccion' 'es' 'neo-tokyo' 'pestañas:6' -pasos $bateria
+# (al terminar una conexion, Windows rehacia la barra y la lista: el boton pulsado era otro al soltar y el clic se perdia)
+$mientrasTermina = {
+    # (las conexiones de la demo caducan a los 8 s)
+    $terminada = { (Pestanas)[-1].Current.HelpText -like 'cerrada*' }
+    $segunda = (Pestanas)[1]
+    $nombre = $segunda.Current.Name
+    Clic-Mientras $segunda $terminada 'termina una conexion'
+    $x = Buscar 'CerrarPestana' 3
+    Comprobar ($x -and $x.Current.Name -eq "Cerrar «$nombre»") "$($script:caso): y el clic elige la pestana «$nombre»"
+    $p = Centro (Buscar 'Sesion_olt-01'); Clic $p[0] $p[1]
+    Start-Sleep -Seconds 1
+    $cuantas = (Pestanas).Count
+    Clic-Mientras (Buscar 'Sesion_core-02') $terminada 'termina otra'
+    Comprobar ((Pestanas).Count -eq $cuantas + 1) "$($script:caso): y el clic abre la sesion"
+}
+Caso 'pestanas-interaccion' 'es' 'neo-tokyo' 'pestañas:6' -pasos { & $bateria; & $mientrasTermina }
 Caso 'pestanas-cristal' 'es' 'liquid-glass' 'pestañas:6' -pasos $bateria
 
 # ---------- los mismos casos que verificar_demo.sh, en su orden ----------
@@ -441,6 +469,14 @@ Caso 'panel-sftp' 'es' 'neo-tokyo' 'panel-sftp' -esperar 'SFTP_ConectarYa' -paso
 Caso 'macros' 'es' 'neo-tokyo' 'macros' -esperar 'Macros_Guardar', 'Macros_Reproducir'
 Caso 'macros-en' 'en' 'neo-tokyo' 'macros' -esperar 'Macros_Guardar', 'Macros_Reproducir'
 Caso 'tuneles' 'es' 'neo-tokyo' 'tuneles' -esperar 'Tuneles_Nuevo'
+Caso 'tuneles-fallo' 'es' 'neo-tokyo' 'tuneles' -esperar 'Tuneles_Nuevo' -pasos {
+    Pulsar 'Tuneles_Guardar'; Pulsar 'Tuneles_Duplicar'; Pulsar 'Tuneles_Guardar'; Pulsar 'Tunel_Iniciar_túnel'
+    Comprobar ((Buscar 'Tunel_Iniciar_túnel').Current.Name -eq 'Parar') "$($script:caso): al iniciarlo, su boton pasa a «Parar»"
+    # (sin nadie al otro lado, ssh se rinde a los 20 s)
+    Clic-Mientras (Buscar 'Tunel_túnel') { (Buscar 'Tunel_Iniciar_túnel').Current.Name -eq 'Iniciar' } 'el tunel falla' 30
+    $nombre = (Buscar 'Tuneles_Nombre').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+    Comprobar ($nombre -eq 'túnel') "$($script:caso): y el clic lo elige («$nombre»)"
+}
 $espacios = {
     $caja = Buscar 'Espacios_Nombre'
     $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('demo')

@@ -6,10 +6,16 @@
   «Recientes» y las favoritas crean su carpeta (`SessionLists`); y la ventana aparte se viste entera en `styleDetached`,
   también al cambiar de tema.
 - **El corrector ortográfico de Windows, fuera** (`FocusManager.gettingFocus`, para todas las casillas): subrayaba en rojo
-  usuarios y equipos; el Mac no lo lleva. Es también lo que parece partir el texto en la prueba de la interfaz («tu.» en
-  «Usuario» y el resto en «Nombre», cortado las tres veces al acabar la primera palabra): el 20-12 se achacó al bucle en
-  otro hilo y ha vuelto a salir sin él (run 51019095089). `probar-interfaz.ps1` espera ahora a que cada caja tenga su
-  texto y apunta la pausa más larga.
+  usuarios y equipos; el Mac no lo lleva. Es también lo que partía el texto en la prueba de la interfaz («tu.» en
+  «Usuario» y el resto en «Nombre»): el 20-12 se achacó al bucle en otro hilo. **Medido** con el mismo guion: la app de
+  antes se para 657 ms al acabar la primera palabra (run 51037859056) y la de ahora, nada (run 51034220605).
+  `probar-interfaz.ps1` espera a que cada caja tenga su texto y apunta la pausa más larga.
+- **Un clic se perdía si justo terminaba una conexión:** WinUI da el clic al soltar el ratón y sólo si el botón sigue siendo
+  el mismo; al terminar una se rehacían la barra de pestañas, la lista de sesiones y las cabeceras de la vista dividida, y
+  con cada cambio de un túnel, su lista. Ahora sólo se repinta lo que cambia (`pintoresPestana`, `pintoresPanel`,
+  `botonesSesion`, `PanelTuneles.stateChanged`) y sobran los dos parches de antes («no rehacer con el menú abierto» y «a
+  mitad de un arrastre»): el menú de una pestaña se rellena al abrirlo. Salió como un fallo suelto de `pestanas-interaccion`
+  (run 51037859056). La demo pulsa ahora una pestaña, una sesión y un túnel, y no suelta hasta que termina otra conexión.
 - **Registro de sesiones:** dos pestañas iguales abiertas en el mismo segundo (un espacio de trabajo) dejaban la segunda
   sin grabar desde la 1.1.0: `CREATE_NEW` da `ERROR_FILE_EXISTS` (80) y se comparaba con el 183. La prueba que lo cubre
   estaba en una suite que no corre en Windows y ha pasado a `SessionLogTests`. Salió en la captura `espacios-abrir`, con la

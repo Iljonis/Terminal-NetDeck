@@ -38,6 +38,8 @@ final class PanelTuneles {
     private var saveButton = Button()
     private var runButton = Button()
     private var deleteButton = Button()
+    /// Cómo repintar el estado de cada fila de la lista sin rehacerla.
+    private var rowPainters: [() -> Void] = []
 
     private var dirty: Bool { baseline != draft }
 
@@ -67,9 +69,10 @@ final class PanelTuneles {
         build()
     }
 
-    /// Cambios de estado de los túneles: sin rehacer el formulario (no se pierde lo que se está escribiendo).
-    func refresh() {
-        drawList()
+    /// Cambios de estado de los túneles: sin rehacer el formulario (no se pierde lo que se está escribiendo) ni la lista
+    /// (el botón que se está pulsando sería otro al soltar, y el clic se perdería).
+    func stateChanged() {
+        for paint in rowPainters { paint() }
         drawNotes()
         drawButtons()
     }
@@ -77,6 +80,12 @@ final class PanelTuneles {
     func setStatus(_ text: String) {
         message = text
         drawStatus()
+    }
+
+    private func refresh() {
+        drawList()
+        drawNotes()
+        drawButtons()
     }
 
     // MARK: - armazón
@@ -180,6 +189,7 @@ final class PanelTuneles {
         header.children.append(EstiloMac.letra("\(library.tunnels.count)", tamano: 10, color: e.apagado))
         if dirty { header.children.append(EstiloMac.letra(L("● sin guardar"), tamano: 10, peso: 700, color: e.aviso)) }
         list.children.clear()
+        rowPainters = []
         for tunnel in library.tunnels {
             list.children.append(row(tunnel, selected: baseline?.id == tunnel.id, unsaved: false, e))
         }
@@ -196,7 +206,7 @@ final class PanelTuneles {
     }
 
     private func row(_ tunnel: Tunnel, selected: Bool, unsaved: Bool, _ e: EstiloMac) -> Grid {
-        let state = unsaved ? TunnelState.stopped : stateOf(tunnel.id)
+        let id = tunnel.id
         let ink = selected ? e.sobrePestana : e.texto
 
         let texts = StackPanel()
@@ -204,11 +214,9 @@ final class PanelTuneles {
         texts.children.append(EstiloMac.letra(tunnel.name, tamano: 12, peso: 600, color: ink))
         texts.children.append(EstiloMac.letra(unsaved ? L("(nuevo, sin guardar)") : tunnel.summary,
                                               tamano: 9.5, color: ink))
-        if case .failed(let why) = state {
-            let t = e.parrafo(why, tamano: 9.5)
-            t.foreground = e.mal
-            texts.children.append(t)
-        }
+        let reason = e.parrafo("", tamano: 9.5)
+        reason.foreground = e.mal
+        texts.children.append(reason)
         let content = Grid()
         content.columnSpacing = 8
         for unit in [GridUnitType.auto, .star] {
@@ -216,7 +224,7 @@ final class PanelTuneles {
             c.width = GridLength(value: 1, gridUnitType: unit)
             content.columnDefinitions.append(c)
         }
-        let dot = e.punto(color(state, e).color, diametro: 9, opacidad: state == .active ? 0.8 : 0, radio: 4)
+        let dot = Grid()
         Grid.setColumn(texts, Int32(1))
         content.children.append(dot)
         content.children.append(texts)
@@ -227,7 +235,6 @@ final class PanelTuneles {
         choose.padding = Thickness(left: 7, top: 5, right: 7, bottom: 5)
         AutomationProperties.setName(choose, tunnel.name)
         AutomationProperties.setAutomationId(choose, "Tunel_\(tunnel.name)")
-        let id = tunnel.id
         choose.click.addHandler { [weak self] _, _ in
             guard let self, !unsaved, self.baseline?.id != id else { return }
             self.leave { [weak self] in self?.pick(id); self?.build() }
@@ -242,17 +249,28 @@ final class PanelTuneles {
         line.background = selected ? e.pestana : e.transparente
         line.cornerRadius = EstiloMac.radio(6)
         line.children.append(choose)
-        if !unsaved {
-            let running = state.isRunning
-            let toggle = e.botonIcono(running ? Glifo.parar : Glifo.reproducir, ayuda: running ? L("Parar") : L("Iniciar"),
-                                      id: "Tunel_Iniciar_\(tunnel.name)", tinte: running ? e.mal : e.bien) { [weak self] in
-                guard let self else { return }
-                if running { self.onStop?(id) } else { self.onStart?(tunnel) }
-            }
-            toggle.margin = Thickness(left: 0, top: 0, right: 4, bottom: 0)
-            Grid.setColumn(toggle, Int32(1))
-            line.children.append(toggle)
+        let toggle = Button()
+        toggle.click.addHandler { [weak self] _, _ in
+            guard let self else { return }
+            if self.stateOf(id).isRunning { self.onStop?(id) } else { self.onStart?(tunnel) }
         }
+        toggle.margin = Thickness(left: 0, top: 0, right: 4, bottom: 0)
+        Grid.setColumn(toggle, Int32(1))
+        if !unsaved { line.children.append(toggle) }
+
+        let paint = { [weak self] in
+            guard let self else { return }
+            let state = unsaved ? TunnelState.stopped : self.stateOf(id)
+            dot.children.clear()
+            dot.children.append(e.punto(self.color(state, e).color, diametro: 9, opacidad: state == .active ? 0.8 : 0, radio: 4))
+            if case .failed(let why) = state { reason.text = why } else { reason.text = "" }
+            reason.visibility = reason.text.isEmpty ? .collapsed : .visible
+            let running = state.isRunning
+            _ = e.vestirIcono(toggle, running ? Glifo.parar : Glifo.reproducir, ayuda: running ? L("Parar") : L("Iniciar"),
+                              id: "Tunel_Iniciar_\(tunnel.name)", tinte: running ? e.mal : e.bien)
+        }
+        paint()
+        rowPainters.append(paint)
         return line
     }
 
