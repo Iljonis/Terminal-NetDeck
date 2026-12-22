@@ -48,13 +48,12 @@ final class ExploradorSFTP: @unchecked Sendable {
     /// Ha cambiado la conexión (el punto de la pestaña SFTP/FTP, como el del Mac, es el de su explorador).
     var alCambiarEstado: (() -> Void)?
     /// El punto de la pestaña: conectada, conectando, pide la contraseña o sin conexión.
-    enum Punto { case conectada, conectando, pideClave, sinConexion }
-    var punto: Punto {
+    var punto: TabStatus {
         switch estado {
-        case .conectado: fs == nil ? .sinConexion : .conectada
-        case .conectando: .conectando
-        case .pideClave: .pideClave
-        case .fallo: .sinConexion
+        case .conectado: fs == nil ? .failed : .connected
+        case .conectando: .connecting
+        case .pideClave: .needsPassword
+        case .fallo: .failed
         }
     }
     /// «Vista gráfica / Consola» de la pestaña (lo pone la ventana), tras «Panel local», como en el Mac.

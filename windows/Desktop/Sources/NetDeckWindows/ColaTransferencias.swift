@@ -42,8 +42,8 @@ final class ColaTransferencias: @unchecked Sendable {
 
     /// «Comprobar MD5» (la misma clave que el ajuste del Mac, `verifyTransfers`).
     var verificar: Bool {
-        get { UserDefaults.standard.object(forKey: "verifyTransfers") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "verifyTransfers") }
+        get { AppDefaults.shared.object(forKey: "verifyTransfers") as? Bool ?? true }
+        set { AppDefaults.shared.set(newValue, forKey: "verifyTransfers") }
     }
 
     var activas: Int { trabajos.filter { !$0.status.finished }.count }

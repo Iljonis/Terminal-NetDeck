@@ -37,6 +37,7 @@ extension NetDeckWindows {
             open(.local())
             dividirEn(.side2)
             showWorkspaces()
+        case "password-selector": selectorDeDemo()
         case "nuevo": break                                   // (el menú «+» lo pulsa el banco)
         case "sesion-nueva": newSession(kind: .telnet)
         case "pegar":
@@ -52,6 +53,25 @@ extension NetDeckWindows {
             ledgerClaves.markFailed(.named("AD"))
             showLlavero(cuenta: "AD")
         default: estado = "demo: acción desconocida \(accion)"
+        }
+    }
+
+    /// El panel de contraseña sin red ni almacén real: el mismo caso que `password-selector` del Mac.
+    @MainActor private func selectorDeDemo() {
+        guard let tab = open(rutaDeDemo("bastion", "192.0.2.10", .ssh)) else { return }
+        Task { @MainActor [weak self, weak tab] in
+            try? await Task.sleep(for: .milliseconds(1500))       // (ConPTY limpia la pantalla al arrancar)
+            guard let self, let tab else { return }
+            let ref = CredentialRef.named("AD")
+            let control = ContrasenasTerminal(io: EntradaMacro(tab: tab, promptRule: nil), ledger: CredentialLedger(),
+                                              modo: .suggest, store: MemoryCredentialStore([ref: "ejemplo"]))
+            control.automatizacion.candidates = { _ in [.init(ref: ref, owners: ["tu.usuario"], origin: .defaultCredential)] }
+            clavesTerminal[ObjectIdentifier(tab)] = control
+            _ = tab.mostrarMuestra(Data("bastion# ssh tu.usuario@192.0.2.11\r\n".utf8))
+            control.automatizacion.beginCommand("ssh tu.usuario@192.0.2.11", after: control.io.cursorRow)
+            tab.terminal.feed(byteArray: Array("tu.usuario@192.0.2.11's password: ".utf8))
+            tab.avisoClave = await control.automatizacion.observe(control.io, gate: control.gate)?.notice
+            render()
         }
     }
 

@@ -28,8 +28,20 @@ final class PestanaTerminal: TerminalDelegate {
     var archivoRegistro: URL? { registro?.url }
     private var resaltador: Highlighter?
     private var reader: Task<Void, Never>?
-    private(set) var revision = 0
+    private(set) var revision = 0 { didSet { mirarEstado() } }
     private(set) var closed = false
+    /// Ya ha salido el prompt (el punto de la pestaña pasa de «conectando» a «conectada», como en el Mac).
+    private(set) var conectada = false
+    /// Ha salido algo mientras no se veía (el «•» de la pestaña).
+    private(set) var actividad = false
+    /// Se ve ahora (la elegida, o está en la vista dividida): lo fija la ventana al rehacer las pestañas.
+    var visible = true { didSet { if visible { actividad = false } } }
+    /// Una vez que cambia lo que enseña la pestaña (conectada, actividad): la ventana rehace la tira.
+    var alCambiarEstado: (() -> Void)?
+    /// El aviso de contraseña pendiente (la llave de la pestaña y «pide contraseña»).
+    var avisoClave: PasswordAutomation.Event? {
+        didSet { if avisoClave != oldValue { alCambiarEstado?() } }
+    }
     private(set) var cursorVisible = true
     /// Una vez, si ssh no se entiende con un equipo viejo (`LegacySSH`): la ventana ofrece «Equipo antiguo».
     var alRechazoAntiguo: ((LegacySSH.Refusal) -> Void)?
@@ -167,6 +179,28 @@ final class PestanaTerminal: TerminalDelegate {
         }
     }
 
+    /// El estado del punto de la pestaña, como `tabStatus(notice:)` del Mac: con explorador (y sin la consola delante),
+    /// el de su conexión; si no, el del terminal (`TabStatus`, la regla del núcleo).
+    func estadoPestana(aviso: Bool = false) -> TabStatus {
+        if let explorador, !consola { return explorador.explorador.punto }
+        return .terminal(exited: closed, connected: conectada, passwordNotice: aviso)
+    }
+
+    private func mirarEstado() {
+        var cambio = false
+        // (ConPTY manda secuencias al arrancar que no pintan nada: eso no es «salida nueva»)
+        if !visible, !actividad, !screen.allSatisfy(\.isWhitespace) { actividad = true; cambio = true }
+        if !conectada, !closed {
+            let fila = terminal.buffer.totalLinesTrimmed + terminal.getTopVisibleRow() + terminal.getCursorLocation().y
+            let linea = terminal.getScrollInvariantLine(row: fila)?.textoWindows.trimmingCharacters(in: .whitespaces) ?? ""
+            if PromptRule.isPrompt(linea, custom: PromptRule(perfil.prompt)) {
+                conectada = true
+                cambio = true
+            }
+        }
+        if cambio { alCambiarEstado?() }
+    }
+
     /// Demo: pinta `datos` como si llegaran del equipo (con su resaltado) y devuelve lo que ha salido hacia el terminal.
     func mostrarMuestra(_ datos: Data) -> [UInt8] {
         let salida = resaltador?.process(datos) ?? Array(datos)
@@ -254,6 +288,12 @@ final class PestanaTerminal: TerminalDelegate {
     func filaAbsolutaConAnchos(_ fila: Int) -> (text: String, cellWidths: [Int]) {
         guard let linea = terminal.getScrollInvariantLine(row: fila) else { return ("", []) }
         return (linea.textoWindows, (0..<terminal.cols).map { Int(linea[$0].width) })
+    }
+
+    /// De la primera celda del historial a la última de la pantalla, en filas absolutas («Seleccionar todo»).
+    var todoElTexto: (desde: (row: Int, col: Int), hasta: (row: Int, col: Int)) {
+        let primera = terminal.buffer.totalLinesTrimmed
+        return ((primera, 0), (primera + terminal.getTopVisibleRow() + terminal.rows - 1, terminal.cols))
     }
 
     /// El texto entre dos celdas en filas absolutas. Lo que ya ha salido del historial (más viejo que su límite) no está.

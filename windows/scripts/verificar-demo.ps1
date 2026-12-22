@@ -119,11 +119,11 @@ function Esperar-Archivo([string]$ruta, [int]$segundos = 12) {
 }
 
 # Las pestanas, de izquierda a derecha (los botones de la barra de arriba que se llaman como una pestana)
-function Pestanas {
+function Pestanas([double]$arriba = 0) {
     $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
     # (la barra se rehace cuando una pestaña de demo agota su conexion: los botones nuevos tardan un instante en tener sitio)
     for ($i = 0; $i -lt 10; $i++) {
-        $p = @(Todos $c | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
+        $p = @(Todos $c | Where-Object { $_.Current.BoundingRectangle.Y -lt ($arriba + 40) -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
                Sort-Object { $_.Current.BoundingRectangle.X })
         if ($p.Count) { return $p }
         Start-Sleep -Milliseconds 200
@@ -167,7 +167,7 @@ function Preparar-Casa {
 
 function Caso {
     param([string]$nombre, [string]$idioma, [string]$tema, [string]$accion, [string[]]$esperar = @(), [scriptblock]$pasos = $null,
-          [string]$filtro = '', [string]$ocultos = '', [string]$sub = '')
+          [string]$filtro = '', [string]$ocultos = '', [string]$sub = '', [switch]$seCierra)
     if ($Solo -and $nombre -notlike "*$Solo*") { return }
     $script:caso = $nombre
     Write-Host "---- $nombre"
@@ -195,7 +195,7 @@ function Caso {
         if ($pasos) { & $pasos $base }
         Guardar-Paso $nombre
         $script:app.Refresh()
-        Comprobar (-not $script:app.HasExited) "$($nombre): la app sigue abierta"
+        if (!$seCierra) { Comprobar (-not $script:app.HasExited) "$($nombre): la app sigue abierta" }
     } catch {
         Guardar-Paso "$nombre-error"
         Comprobar $false "$($nombre): $($_.Exception.Message)"
@@ -244,18 +244,26 @@ Caso 'pestanas-interaccion' 'es' 'neo-tokyo' 'pestañas:6' -pasos $bateria
 Caso 'pestanas-cristal' 'es' 'liquid-glass' 'pestañas:6' -pasos $bateria
 
 # ---------- los mismos casos que verificar_demo.sh, en su orden ----------
-$sinPortada = 'Windows no tiene la portada con conexion rapida (Welcome del Mac)'
 $muestra = { param($base) Comprobar-Muestra $base }
-No-Existe 'cristal-portada' $sinPortada
-No-Existe 'cristal-claro-portada' $sinPortada
+Caso 'cristal-portada' 'es' 'liquid-glass' '' -esperar 'Portada_Destino'
+Caso 'cristal-claro-portada' 'en' 'liquid-glass-claro' '' -esperar 'Portada_Destino'
 Caso 'cristal-terminal' 'es' 'liquid-glass' 'terminal' -pasos $muestra
 Caso 'cristal-claro-terminal' 'es' 'liquid-glass-claro' 'terminal' -pasos $muestra
 Caso 'cristal-pestanas' 'es' 'liquid-glass' 'pestañas:12' -esperar 'CerrarPestana'
 $menuNuevo = { Pulsar 'Nuevo'; Comprobar ((Contar '*SFTP*') -ge 1) "$($script:caso): el menu «+» se abre" }
 Caso 'cristal-nuevo' 'es' 'liquid-glass' 'nuevo' -pasos $menuNuevo
 Caso 'cristal-claro-nuevo' 'en' 'liquid-glass-claro' 'nuevo' -pasos $menuNuevo
-No-Existe 'portada' $sinPortada
-No-Existe 'portada-en' $sinPortada
+Caso 'portada' 'es' 'neo-tokyo' '' -esperar 'Portada_Destino', 'Portada_Conectar' -pasos {
+    Guardar-Paso "$($script:caso)-inicio"
+    (Buscar 'Portada_Destino').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('core-01')
+    Start-Sleep -Milliseconds 800
+    Guardar-Paso "$($script:caso)-coinciden"
+    Pulsar 'Portada_Conectar'
+    [void]@(Esperar 'CerrarPestana')
+    Comprobar ([bool](Buscar 'CerrarPestana' 3)) "$($script:caso): la conexion rapida abre la pestana"
+    Comprobar (-not (Buscar 'Portada_Destino' 1)) "$($script:caso): con pestanas no hay portada"
+}
+Caso 'portada-en' 'en' 'neo-tokyo' '' -esperar 'Portada_Destino'
 Caso 'terminal-mobaxterm' 'es' 'mobaxterm-net' 'terminal' -pasos $muestra
 Caso 'terminal-neo-tokyo' 'es' 'neo-tokyo' 'terminal' -pasos $muestra
 Caso 'terminal-papel' 'es' 'papel' 'terminal' -pasos $muestra
@@ -312,6 +320,7 @@ Caso 'explorador-ventana' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
     Pulsar 'DevolverPestana'
     Comprobar ([bool](& $boton 'copias-02')) "$($script:caso): «Devolver pestana» la trae a la principal"
     Comprobar (!@(Esperar $filas).Count) "$($script:caso): el explorador vuelve con ella"
+    Comprobar (-not (Ventanas-App | Where-Object { $_.Current.Name -like '*copias-02' })) "$($script:caso): y la ventana aparte se cierra sin preguntar"
 }
 Caso 'explorador-md5' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
     Probar-Menu (Buscar $filas) '*MD5*'
@@ -423,10 +432,18 @@ $espacios = {
     $caja = Buscar 'Espacios_Nombre'
     $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('demo')
     Pulsar 'Espacios_Guardar'
-    # (lo dice la barra de estado; buscar «demo» en toda la ventana daria con el «PS-DEMO>» del terminal)
+    # (como el Mac, el mensaje «guardado» no se ve: sólo lo importante sale como aviso. Se mira la lista de espacios;
+    # buscar «demo» en toda la ventana daria con el «PS-DEMO>» del terminal)
     Start-Sleep -Seconds 1
-    $estado = Buscar 'EstadoTerminal' 3
-    Comprobar ($estado -and $estado.Current.Name -match 'demo') "$($script:caso): el espacio queda guardado («$($estado.Current.Name)»)"
+    # (la lista es un desplegable y, al guardar, queda elegido el espacio nuevo: su valor es el nombre)
+    $lista = Buscar 'Espacios_Lista' 3
+    $nombres = ''
+    if ($lista) {
+        try { $nombres = $lista.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch {
+            try { $nombres = (@($lista.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | ForEach-Object { $_.Current.Name }) -join '|') } catch { $nombres = $lista.Current.Name }
+        }
+    }
+    Comprobar ($nombres -match 'demo') "$($script:caso): el espacio queda guardado y elegido en la lista («$nombres»)"
 }
 Caso 'espacios' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
 Caso 'espacios-en' 'en' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
@@ -440,8 +457,8 @@ Caso 'barra-minima-en' 'en' 'neo-tokyo' 'nuevo' -ocultos 'NuevaLocal,PegarSeguro
 }
 Caso 'ajustes-contrasenas' 'es' 'neo-tokyo' 'settings:contraseñas' -esperar 'Contrasenas_Nueva'
 Caso 'ajustes-credencial' 'es' 'neo-tokyo' 'settings:credencial' -esperar 'Llavero_Nombre', 'Llavero_Guardar'
-No-Existe 'password-selector' 'Windows solo tiene el boton «Escribir «…»» de la barra de estado: no hay selector'
-No-Existe 'password-selector-en' 'Windows no tiene el selector de contrasenas'
+Caso 'password-selector' 'es' 'neo-tokyo' 'password-selector' -esperar 'AvisoClave_Escribir'
+Caso 'password-selector-en' 'en' 'papel' 'password-selector' -esperar 'AvisoClave_Escribir'
 Caso 'credencial-bloqueada' 'es' 'neo-tokyo' 'credencial-bloqueada' -esperar 'Llavero_Desbloquear'
 Caso 'credencial-bloqueada-en' 'en' 'papel' 'credencial-bloqueada' -esperar 'Llavero_Desbloquear'
 Caso 'ajustes-terminal' 'es' 'neo-tokyo' 'settings:terminal' -esperar 'Ajustes_Historial'
@@ -473,6 +490,78 @@ Caso 'menu-fondo-lista' 'es' 'neo-tokyo' 'explorador' -sub 'firmware' -esperar '
 }
 Caso 'menu-pestana' 'es' 'neo-tokyo' 'pestañas:3' -pasos { Probar-Menu (Pestanas | Select-Object -Index 1) }
 Caso 'menu-sesion' 'es' 'neo-tokyo' 'nuevo' -esperar 'Sesion_bastion' -pasos { Probar-Menu (Buscar 'Sesion_bastion') }
+Caso 'menu-grupo' 'es' 'neo-tokyo' 'nuevo' -esperar 'Grupo_Core' -pasos {
+    Probar-Menu (Buscar 'Grupo_Core') '*Renombrar grupo*'
+    $nombres = @(Elementos-Menu | ForEach-Object { $_.Current.Name }) -join '|'
+    Comprobar ($nombres -like '*Exportar el grupo (JSON)*Exportar el grupo (CSV)*Contraseña del grupo*Quitar el grupo*') "$($script:caso): el menú del grupo («$nombres»)"
+}
+Caso 'menu-terminal' 'es' 'neo-tokyo' 'terminal' -pasos {
+    $c = Centro (Buscar 'PantallaTerminal')
+    # (con «Pegar con clic derecho», que viene puesto, el menú sale con Ctrl, como en el Mac)
+    [NetDeck.Raton]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+    Clic $c[0] $c[1] -Derecho
+    [NetDeck.Raton]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+    $nombres = @(Elementos-Menu | ForEach-Object { $_.Current.Name }) -join '|'
+    Comprobar ($nombres -like 'Copiar*Pegar*Seleccionar todo*Buscar en la salida*') "$($script:caso): el menú del terminal («$nombres»)"
+    Set-Clipboard ' '
+    $todo = Elementos-Menu | Where-Object { $_.Current.AutomationId -eq 'Terminal_SeleccionarTodo' } | Select-Object -First 1
+    if ($todo) { $todo.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    Start-Sleep -Seconds 1
+    Comprobar ((Get-Clipboard -Raw) -match 'GigabitEthernet0/0/0') "$($script:caso): «Seleccionar todo» coge la salida"
+}
+
+# (el botón de cerrar de Windows: con pestañas en marcha pregunta, y «Cancelar» las deja como estaban)
+Caso 'cerrar-con-conexiones' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
+    $cuantas = (Pestanas).Count
+    $ventana = Ventanas-App | Where-Object { $_.Current.Name -eq 'Terminal NetDeck' } | Select-Object -First 1
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    Comprobar (!@(Esperar 'CerrarVentana_Cancelar').Count) "$($script:caso): pregunta antes de cerrar"
+    Guardar-Paso "$($script:caso)-pregunta"
+    Pulsar 'CerrarVentana_Cancelar'
+    $script:app.Refresh()
+    Comprobar (-not $script:app.HasExited -and (Pestanas).Count -eq $cuantas) "$($script:caso): «Cancelar» deja las $cuantas pestañas"
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    [void]@(Esperar 'CerrarVentana_Enviar')
+    Pulsar 'CerrarVentana_Enviar'
+    Comprobar ($script:app.WaitForExit(15000)) "$($script:caso): al confirmar se cierra la app"
+}
+
+# (cerrar y volver a abrir: la ventana sale donde estaba y el menú «+» reabre las pestañas)
+Caso 'reabrir' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
+    $deLaApp = { Ventanas-App | Where-Object { $_.Current.Name -eq 'Terminal NetDeck' } | Select-Object -First 1 }
+    $cuantas = (Pestanas).Count
+    $ventana = & $deLaApp
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+    Start-Sleep -Seconds 1
+    $mover = $ventana.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
+    $mover.Resize(900, 620)
+    $mover.Move(60, 40)
+    Start-Sleep -Seconds 1
+    $antes = $ventana.Current.BoundingRectangle
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    [void]@(Esperar 'CerrarVentana_Enviar')
+    Pulsar 'CerrarVentana_Enviar'
+    Comprobar ($script:app.WaitForExit(15000)) "$($script:caso): la app se cierra"
+    $env:NETDECK_SNAPSHOT_ACTION = 'nuevo'
+    $script:app = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -PassThru -ArgumentList '-idioma', $idioma
+    Start-Sleep -Seconds 10
+    $ventana = & $deLaApp
+    $ahora = $ventana.Current.BoundingRectangle
+    Comprobar ([Math]::Abs($ahora.X - $antes.X) -le 16 -and [Math]::Abs($ahora.Y - $antes.Y) -le 16 -and [Math]::Abs($ahora.Width - $antes.Width) -le 16) "$($script:caso): la ventana sale donde estaba ($antes → $ahora)"
+    $sin = (Pestanas $ahora.Y).Count
+    Pulsar 'Nuevo'
+    $entrada = Todo-Visible | Where-Object { $_.Current.Name -like 'Reabrir las * de la última vez' } | Select-Object -First 1
+    Comprobar ([bool]$entrada) "$($script:caso): el menú «+» ofrece reabrirlas"
+    Guardar-Paso "$($script:caso)-menu"
+    if ($entrada) { $entrada.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    Start-Sleep -Seconds 3
+    # (con la ventana estrecha, la tira esconde las que no caben: se cuentan maximizada)
+    $ventana = & $deLaApp
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized)
+    Start-Sleep -Seconds 2
+    $despues = (Pestanas 0).Count
+    Comprobar ($despues -ge $sin + $cuantas) "$($script:caso): vuelven las $cuantas pestañas (había $sin, ahora $despues)"
+}
 
 # ---------- resumen ----------
 $tabla = @('| Caso | Resultado | Nota |', '|---|---|---|') + @($script:resultados | ForEach-Object { "| $($_.Caso) | $($_.Resultado) | $($_.Nota) |" })

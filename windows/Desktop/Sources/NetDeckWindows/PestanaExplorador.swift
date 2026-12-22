@@ -201,7 +201,7 @@ extension NetDeckWindows {
                 estado = "\u{2717} " + error.localizedDescription
                 return
             }
-        } else if pestana.explorador.punto == .sinConexion {
+        } else if pestana.explorador.punto == .failed {
             conectarPestanaExplorador(tab)
         }
         tab.consola = on
@@ -213,17 +213,6 @@ extension NetDeckWindows {
         } else if on, let separada = ventanasPestana[ObjectIdentifier(tab)] {
             resizeDetached(separada)
             _ = try? separada.vista.surface.focus(.programmatic)
-        }
-    }
-
-    /// El punto de una pestaña, como en el Mac: con explorador (y sin la consola delante), el de su conexión.
-    func colorPunto(_ tab: PestanaTerminal) -> SolidColorBrush {
-        let e = estilo
-        guard let pestana = tab.explorador, !tab.consola else { return tab.closed ? e.mal : e.bien }
-        switch pestana.explorador.punto {
-        case .conectada: return e.bien
-        case .conectando, .pideClave: return e.aviso
-        case .sinConexion: return e.mal
         }
     }
 }

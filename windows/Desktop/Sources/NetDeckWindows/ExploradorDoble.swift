@@ -114,7 +114,7 @@ final class ExploradorDoble: @unchecked Sendable {
     }
 
     /// El punto de la pestaña y cuándo cambia: los del servidor.
-    var punto: ExploradorSFTP.Punto { remoto.punto }
+    var punto: TabStatus { remoto.punto }
     var alCambiarEstado: (() -> Void)? {
         get { remoto.alCambiarEstado }
         set { remoto.alCambiarEstado = newValue }

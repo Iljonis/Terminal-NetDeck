@@ -59,6 +59,9 @@ function Recorrer-App {
     $env:NETDECK_DESKTOP_DEMO = '1'
     Abrir-App
     Guardar-Paso 'ver-principal'
+    # (sin pestanas sale la portada, como en el Mac: el resto del recorrido necesita una terminal)
+    Pulsar 'NuevaLocal'
+    Start-Sleep -Seconds 2
     # El aviso de pegado ensena TODAS las lineas, tambien la primera vez que sale
     try {
         Set-Clipboard "show version`r`nreload"

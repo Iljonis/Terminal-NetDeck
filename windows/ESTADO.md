@@ -1,7 +1,26 @@
+## 2026-12-21 · Lo que faltaba de la ventana principal (rama `windows/paridad-ventana`, `10993b9`)
+- **Hecho:** portada sin pestañas (con rejilla CRT y su ajuste), llave de «pide contraseña», título cortado por el centro,
+  formas con contraste alto o filtros de color, ratón sin botón y rueda como flechas en vim/less. «Terminal local al
+  arrancar» viene apagada, como en el Mac. Demo de Windows: 54 bien, 0 con fallos (run 50823781600); demo de macOS en verde
+  en `e0c82fe` (run 50788039978); `./test.sh` en verde (872).
+- **Sin ver en pantalla:** la llave, las formas, el ratón en vim/mc, la rueda en less y «Reabrir» en la portada.
+- **Sin hacer:** el panel flotante del aviso de contraseña (Windows lo ofrece en la barra de estado) y el halo y el chaflán
+  de la portada en neón.
+
 ## 2026-12-21 · 1.2.4 preparada (desde el Mac, rama `claude/nyaterm-theme-import-highlights-e30fd3`)
 - Temas de NyaTerm, interfaces lógicas en magenta, colores explicados, botones con color y el tema 4Cayetanus, en las
   dos apps. OpenSSH (10.4) y Windows App SDK (1.5.250108004) siguen siendo los últimos.
 - El código de Windows lo compila el run de «Windows Release» lanzado a mano sobre la rama.
+
+## 2026-12-20 · Paridad de la ventana principal, verificada en CI (rama `windows/paridad-ventana`, `9cb72c9`)
+- **Hecho:** menú contextual del terminal, aviso al cerrar, reabrir pestañas y posición, grupos y exportar, un clic conecta,
+  ajustes de la portable en `datos`, mensajes como aviso pasajero, estado de las pestañas y ratón a vim/tmux/mc. Demo de
+  Windows: 50 bien, 0 con fallos (run 50660633641). Demo de macOS en verde en `f244298` (desde entonces no cambia `Sources/`).
+- **Sin ver en pantalla (la demo no lo cubre):** el aviso pasajero, el ratón en vim/mc y los ajustes de la portable en `datos`.
+- **Sin hacer:** llave y «pide contraseña» en la pestaña, «Distinguir sin color», título cortado por el centro, ratón sin
+  botón, rueda como flechas en el búfer alterno y pantalla de bienvenida.
+- **Al fusionar:** puede chocar en `NetDeckWindows.swift` (ramas `paridad-paneles` y `fin-de-proceso`), `PestanaTerminal.swift`
+  (`fin-de-proceso`) e `Ingles.swift` (paneles).
 
 ## 2026-12-20 · Brillo de los controles de los paneles (rama `windows/paridad-paneles`, sin PR)
 - `BrilloControles.swift`: una capa que no recibe el ratón encima de la tarjeta y del asistente; 10 veces por segundo
@@ -58,6 +77,18 @@
   No mira si el equipo tiene credencial propia en el Llavero para la primera opción de «Entra con».
   `test.ps1` no incluye `CredentialUsersTests`.
 - La portable enseña `datos/AppData/Roaming/Terminal NetDeck/botones.txt` (visto en la CI, capturas 48).
+
+## 2026-12-17 · Paridad de la ventana principal (rama `windows/paridad-ventana`)
+- **Hecho y subido, sin verificar en Windows:** menú contextual del terminal; aviso al cerrar con conexiones
+  (`CloseGuard`); reabrir pestañas y ventanas y recordar la posición (`OpenTabsStore`). `./test.sh` en verde en el
+  Mac (851 tests). La app de Windows aún no se sabe si compila: los runs de `windows-release.yml` no habían
+  terminado, y la demo nueva (casos `menu-terminal`, `cerrar-con-conexiones`, `reabrir`) no se ha visto pasar.
+- **Demo de macOS:** falta en verde (cambian `App.swift`, `AppModel.swift` y `AppCore.swift`). El run 50113078966
+  falló porque GitHub no asignó un runner; el de `10e5d97` seguía en marcha.
+- **Sin hacer:** gestión de grupos, exportar sesiones JSON/CSV, barra de estado y pestañas como en el Mac (G3, G6).
+  Al hacer G3, los casos `espacios` de la demo leen `EstadoTerminal` y habrá que cambiarlos.
+- **Falta:** mirar las capturas de `demo-windows` y `demo-mac`; actualizar `docs/agentes/paridad.md`,
+  `windows/PENDIENTE.md` y los dos CHANGELOG.
 
 ## 2026-12-17 · Paridad del explorador SFTP (rama `windows/paridad-sftp`, a medias)
 - Hecho y subido: columnas según el ancho, elegir carpeta al descargar, tarjeta del MD5, «Enviar a…», arrastrar y soltar,

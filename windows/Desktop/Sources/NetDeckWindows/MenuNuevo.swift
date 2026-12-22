@@ -37,7 +37,8 @@ final class MenuNuevo {
                  nueva: @escaping (SessionProfile.Transport) -> Void,
                  listas: @escaping () -> Void,
                  abrir: @escaping (SessionProfile) -> Void,
-                 abrirGrupo: @escaping (String, [SessionProfile]) -> Void) {
+                 abrirGrupo: @escaping (String, [SessionProfile]) -> Void,
+                 reabrir: (texto: String, ayuda: String, accion: () -> Void)? = nil) {
         self.estilo = estilo
         menu.background = estilo.barra
         submenu.background = estilo.barra
@@ -47,6 +48,12 @@ final class MenuNuevo {
         estilo.rayaMenu(menu)
         carpeta = nil
 
+        if let reabrir {
+            let opcion = fila(reabrir.texto, Glifo.recientes, accion: reabrir.accion)
+            ToolTipService.setToolTip(opcion, reabrir.ayuda)
+            menu.children.append(opcion)
+            menu.children.append(separador())
+        }
         menu.children.append(fila(L("Conectar / Salto…"), Glifo.conectar, tecla: L("Ctrl+Mayús+K"), accion: conectar))
         menu.children.append(fila(L("Terminal local"), Glifo.terminal, tecla: L("Ctrl+Mayús+T"), accion: local))
         menu.children.append(separador())

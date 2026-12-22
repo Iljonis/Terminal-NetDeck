@@ -308,7 +308,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return .terminateCancel
             }
             let live = core.allTabs.filter { !$0.exited && $0.route.asksBeforeQuit }.count
-            guard live > 0, !Self.quitWithoutAsking, ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil else {
+            guard let question = CloseGuard.quitting(connections: live), !Self.quitWithoutAsking,
+                  ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil else {
                 core.willTerminate()
                 return .terminateNow
             }
@@ -319,11 +320,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated {
                     let core = AppCore.shared
                     NSApp.activate()                         // (desde el Dock con la app detrás: el aviso, con el teclado)
-                    let ok = ThemedAlert.confirmNow(
-                        L("¿Salir de Terminal NetDeck?"),
-                        message: live == 1 ? L("Se corta la conexión abierta; al volver a abrir la app podrás reabrir las pestañas.")
-                                           : L("Se cortan las \(live) conexiones abiertas; al volver a abrir la app podrás reabrir las pestañas."),
-                        ok: L("Salir"), destructive: true, over: core.front?.window)
+                    let ok = ThemedAlert.confirmNow(question.title, message: question.message,
+                                                    ok: question.confirm, destructive: true, over: core.front?.window)
                     AppDelegate.askingQuit = false
                     if ok { core.willTerminate() }
                     NSApp.reply(toApplicationShouldTerminate: ok)

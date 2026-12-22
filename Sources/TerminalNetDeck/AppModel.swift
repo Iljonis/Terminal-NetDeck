@@ -1163,20 +1163,9 @@ final class AppModel {
     // MARK: - contraseñas
 
     private func handle(_ e: PasswordAutomation.Event, in s: TerminalSession) {
-        switch e {
-        case .typed(let r): status = L("🔑 «\(r)» escrita en \(s.title)"); notices[s.id] = nil
-        case .confirmed: notices[s.id] = nil
-        case .cancelled: status = L("⎋ Contraseña cancelada"); notices[s.id] = nil
-        case .failed(let r):
-            status = L("🔑 «\(r)» no ha valido: bloqueada 15 min en todas las pestañas")
-            notices[s.id] = e
-            core.refreshBlocked()
-        case .rejected(let r): status = L("🔑 «\(r)» no ha valido: escríbela tú"); notices[s.id] = e
-        case .manual(.keychainUnavailable):
-            status = L("🔑 No se ha podido leer el Llavero (¿bloqueado?): escribe tú la contraseña en \(s.title) o elígela en 🔑")
-            notices[s.id] = e
-        case .suggested, .manual: notices[s.id] = e
-        }
+        if let text = e.status(in: s.title) { status = text }
+        notices[s.id] = e.notice
+        if case .failed = e { core.refreshBlocked() }
     }
 
     func typePassword(_ ref: CredentialRef, in s: TerminalSession) {
@@ -1197,13 +1186,9 @@ final class AppModel {
             // (ocupada mientras se lee el Llavero: no se pasa a otra ventana a medias y el aviso sale en la suya)
             let sw = s.gate.begin()
             defer { s.gate.end(sw) }
-            switch await s.passwords.choose(ref, offer: offer.id, into: s) {
-            case .typed: notices[s.id] = nil
-            case .pending:
-                status = L("🔑 Otra autenticación con «\(ref.account)» sigue pendiente; escríbela a mano o, si ya terminó, restablécela en Ajustes → Contraseñas → «Restablecer pendiente»")
-            case .missing: status = L("🔑 «\(ref)» no está en el Llavero")
-            case .notAsked, .busy: break
-            }
+            let result = await s.passwords.choose(ref, offer: offer.id, into: s)
+            if result == .typed { notices[s.id] = nil }
+            if let text = result.chosenStatus(ref) { status = text }
         }
     }
 
@@ -2061,13 +2046,9 @@ final class AppModel {
             defer { askingClose = false }
             if showSettings, let leave = settingsLeave, !(await leave.check()) { return }
             let live = tabs.filter { !$0.exited }.count
-            if live > 0 {
-                let last = core.attachedWindows.count <= 1
-                guard await ThemedAlert.confirm(
-                    last ? L("¿Cerrar la ventana y salir de Terminal NetDeck?") : L("¿Cerrar esta ventana y sus \(live) pestañas?"),
-                    message: last ? L("Se cortan sus \(live) conexiones; al volver a abrir la app podrás reabrir sus pestañas.")
-                                  : L("Se cortan sus conexiones; las de las otras ventanas siguen abiertas."),
-                    ok: L("Cerrar la ventana"), destructive: true, over: w) else { return }
+            if let question = CloseGuard.closingWindow(live: live, isLast: core.attachedWindows.count <= 1) {
+                guard await ThemedAlert.confirm(question.title, message: question.message,
+                                                ok: question.confirm, destructive: true, over: w) else { return }
             }
             // (la última cierra la app con sus pestañas aún abiertas: ya se ha preguntado aquí, la salida no repite)
             if core.attachedWindows.count <= 1 { AppDelegate.quitWithoutAsking = true }

@@ -32,12 +32,12 @@ public enum ButtonHoles {
     }
 
     /// Lo usado otras veces en un hueco con ese nombre (lo último primero).
-    public static func remembered(_ name: String, defaults: UserDefaults = .standard) -> [String] {
+    public static func remembered(_ name: String, defaults: UserDefaults = AppDefaults.shared) -> [String] {
         defaults.stringArray(forKey: "hueco.\(name.lowercased())") ?? []
     }
 
     /// Guarda `value` como lo último usado en ese hueco (hasta 10).
-    public static func remember(_ name: String, _ value: String, defaults: UserDefaults = .standard) {
+    public static func remember(_ name: String, _ value: String, defaults: UserDefaults = AppDefaults.shared) {
         guard !value.isEmpty else { return }
         let k = "hueco.\(name.lowercased())"
         var l = defaults.stringArray(forKey: k) ?? []

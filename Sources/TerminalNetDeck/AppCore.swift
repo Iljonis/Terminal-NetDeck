@@ -373,25 +373,14 @@ final class AppCore {
 
     // MARK: - reabrir las de la última vez (y tras actualizar)
 
-    static var openTabsFile: URL { AppPaths.support.appendingPathComponent("abiertas.json") }
+    static var openTabsFile: URL { OpenTabsStore.defaultURL }
 
     /// Se guarda al abrir, cerrar y mover pestañas (así una actualización o un cierre brusco no las pierde), con la
     /// ventana de cada una y dónde estaba.
     func saveOpenTabs() {
         // (las capturas de desarrollo no tocan tus pestañas; y nunca las de este mismo Mac)
         guard ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil else { return }
-        let now = currentOpenWindows()
-        guard !now.isEmpty else {
-            if lastOpen.isEmpty { try? FileManager.default.removeItem(at: Self.openTabsFile) }
-            return
-        }
-        AppPaths.ensure(AppPaths.support)
-        do {
-            try now.encoded().write(to: Self.openTabsFile, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.openTabsFile.path)
-        } catch {
-            ErrorLog.error("pestañas", "no se han podido guardar las pestañas abiertas: \(error.localizedDescription)")
-        }
+        OpenTabsStore(url: Self.openTabsFile).save(currentOpenWindows(), keepingIfEmpty: !lastOpen.isEmpty)
     }
 
     /// Lo que se guardaría ahora: las pestañas de cada ventana (sin las de este Mac) y dónde está cada una (en pantalla
@@ -410,16 +399,7 @@ final class AppCore {
         allTabs.contains { $0.route.sessionName == name } || arrivals.values.contains { $0.routes.contains { $0.sessionName == name } }
     }
 
-    static func readOpenTabs() -> OpenWindows {
-        guard let data = try? Data(contentsOf: openTabsFile) else { return OpenWindows() }
-        guard let all = OpenWindows.decode(data) else {
-            ErrorLog.warning("pestañas", "abiertas.json no se puede leer: no se reabre nada")
-            return OpenWindows()
-        }
-        let kept = all.withoutLoopback()
-        if kept.tabs.count != all.tabs.count { DebugLog.log("app", "no reabro \(all.tabs.count - kept.tabs.count) a este mismo Mac (127.x/localhost)") }
-        return kept
-    }
+    static func readOpenTabs() -> OpenWindows { OpenTabsStore(url: openTabsFile).read() }
 
     /// Reabre las de la última vez: las de la primera ventana en `m`; las de las demás, cada una en una ventana nueva.
     /// Todas recuperan su sitio si su pantalla sigue conectada y no están ya en pantalla completa.

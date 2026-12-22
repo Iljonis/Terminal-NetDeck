@@ -1093,6 +1093,9 @@ enum Ingles {
             "NATIVE TERMINAL FOR NETWORK ENGINEERS",
         "Reabrir las %@ de la última vez: ":
             "Reopen the %@ from last time: ",
+        "Reabrir las %@ de la última vez": "Reopen the %@ from last time",
+        "Exportar todas las sesiones (JSON)…": "Export all sessions (JSON)…",
+        "Exportar todas las sesiones (CSV)…": "Export all sessions (CSV)…",
         "sesión · usuario@equipo[:puerto]":
             "session · user@device[:port]",
         "CONECTAR":
@@ -2867,6 +2870,7 @@ enum Ingles {
         "Archivos de sesión": "Session files",
         "No se puede abrir el selector de archivos (Windows: %@)": "Could not open the file picker (Windows: %@)",
         "Ctrl+Mayús+L": "Ctrl+Shift+L",
+        "Ctrl+Mayús+M": "Ctrl+Shift+M",
         "Ctrl+Mayús+T": "Ctrl+Shift+T",
         "Mostrar en el Explorador": "Show in File Explorer",
         "Seguir a Windows (claro / oscuro)": "Follow Windows (light / dark)",
@@ -2885,6 +2889,8 @@ enum Ingles {
         "Ctrl+Mayús+K": "Ctrl+Shift+K",
         "Ctrl+Mayús+F": "Ctrl+Shift+F",
         "Ctrl+Mayús+N": "Ctrl+Shift+N",
+        "Ctrl+Mayús+C": "Ctrl+Shift+C",
+        "Ctrl+Mayús+V": "Ctrl+Shift+V",
         "Ctrl+Alt+Mayús+F": "Ctrl+Alt+Shift+F",
         "Equipos": "Devices",
         "Escribe la contraseña": "Enter the password",

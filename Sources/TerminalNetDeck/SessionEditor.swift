@@ -156,8 +156,8 @@ struct SessionEditor: View {
                 Button(L("Exportar el grupo (JSON)…")) { export(groups: [g], csv: false) }
                 Button(L("Exportar el grupo (CSV)…")) { export(groups: [g], csv: true) }
                 ThemedSubmenu(title: L("Contraseña del grupo")) {
-                    Button(L("(ninguna)")) { file.groupCredentials[g] = nil }
-                    ForEach(namedCredentials, id: \.self) { n in Button(n) { file.groupCredentials[g] = n } }
+                    Button(L("(ninguna)")) { file.setGroupCredential(nil, for: g) }
+                    ForEach(namedCredentials, id: \.self) { n in Button(n) { file.setGroupCredential(n, for: g) } }
                 }
                 MenuDivider()
                 Button(L("Quitar el grupo (sus sesiones pasan a General)")) { removeGroup(g) }
@@ -591,12 +591,10 @@ struct SessionEditor: View {
         let list = SessionExport.select(file.sessions, groups: groups)
         guard !list.isEmpty else { message = L("✗ No hay sesiones que exportar"); return }
         let p = NSSavePanel()
-        let base = groups.flatMap { $0.count == 1 ? $0.first : nil }.map(SessionImporter.validName) ?? "sesiones"
-        p.nameFieldStringValue = base + (csv ? ".csv" : ".json")
+        p.nameFieldStringValue = SessionExport.suggestedName(groups: groups, csv: csv)
         guard p.runModal() == .OK, let u = p.url else { return }
         do {
-            if csv { try SessionExport.csv(list).write(to: u, atomically: true, encoding: .utf8) }
-            else { try SessionExport.json(list).write(to: u, options: .atomic) }
+            try SessionExport.write(list, csv: csv, to: u)
             message = L("✓ \(list.count) exportadas a \(u.lastPathComponent) (sin contraseñas)")
         } catch {
             ErrorLog.error("exportar", "\(u.lastPathComponent): \(error.localizedDescription)")
@@ -619,15 +617,11 @@ struct SessionEditor: View {
     private func renameGroup(_ g: String) {
         Task {
             guard let n = await Self.ask(L("Renombrar el grupo «\(g)»"), value: g), !n.isEmpty, n != g else { return }
-            for i in file.sessions.indices where file.sessions[i].group == g { file.sessions[i].group = n }
-            if let c = file.groupCredentials.removeValue(forKey: g) { file.groupCredentials[n] = c }
+            file.renameGroup(g, to: n)
         }
     }
 
-    private func removeGroup(_ g: String) {
-        for i in file.sessions.indices where file.sessions[i].group == g { file.sessions[i].group = "General" }
-        file.groupCredentials[g] = nil
-    }
+    private func removeGroup(_ g: String) { file.removeGroup(g) }
 
     private func chooseKey(_ i: Int) {
         let p = NSOpenPanel()
