@@ -79,6 +79,7 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   ha guardado.
 - **El explorador SFTP se quedaba conectando para siempre** si hacía falta una contraseña sin guardar (o aceptar un equipo
   nuevo): ssh lo preguntaba en una consola que no se ve. Ahora sale la misma ventana.
+- **Las preguntas de la contraseña salían siempre en el idioma de Windows**, aunque en Ajustes hubieras elegido el otro.
 - **Un clic ya no se pierde si justo entonces termina otra conexión:** la barra de pestañas, la lista de sesiones, las
   cabeceras de la vista dividida y la lista de túneles se rehacían enteras, con el botón que estabas pulsando.
 - **«Buscar en todos los registros…» tiene ya «Copiar línea» y «Copiar ruta»**, como en el Mac: los botones estaban

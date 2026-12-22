@@ -5,6 +5,7 @@ Add-Type -Namespace NetDeck -Name Escritorio -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr ventana);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr ventana, int modo);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")] public static extern System.IntPtr SendMessage(System.IntPtr ventana, uint mensaje, System.IntPtr w, System.IntPtr l);
 '@
 [void][NetDeck.Escritorio]::SetProcessDPIAware()
 

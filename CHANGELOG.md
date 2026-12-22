@@ -64,6 +64,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   in its own window.
 - Windows: the SFTP explorer stayed connecting forever if it needed a password that was not saved, because ssh asked for
   it in a console nobody could see. It now asks in a window.
+- Windows: the password questions were always in the language of Windows, even if you had chosen the other one in
+  Settings.
 - Windows: the spell checker no longer underlines in red the usernames, hosts and commands you type.
 - Windows: a click on a tab, a session, a pane header or a tunnel was lost if another connection ended while the mouse
   button was down.

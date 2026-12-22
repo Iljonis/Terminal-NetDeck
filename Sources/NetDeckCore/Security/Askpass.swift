@@ -35,6 +35,8 @@ public enum Askpass {
     /// Sin pestaña (túneles, explorador SFTP): preguntar en una ventana. Su ssh tiene una consola que no se ve, pero
     /// `CONIN$` se abre igual: la pregunta se quedaría ahí esperando para siempre.
     public static let windowFlag = "NETDECK_ASKPASS_WINDOW"
+    /// El idioma de la app: allí el askpass es otro ejecutable, no lee sus ajustes y hablaría el del sistema.
+    static let languageFlag = "NETDECK_ASKPASS_LANGUAGE"
     #endif
 
     /// Variables para el proceso ssh de una pestaña. `manual`: no se prueba ninguna guardada, se pregunta siempre.
@@ -51,6 +53,9 @@ public enum Askpass {
             env[routeVariable] = text                         // (alias, usuarios y extremos; nunca secretos)
         }
         if let configPath { env["NETDECK_SSH_CONFIG"] = configPath }
+        #if os(Windows)
+        env[languageFlag] = Idioma.actual.rawValue
+        #endif
         return env
     }
 
@@ -192,6 +197,7 @@ public enum Askpass {
         let question = arguments.dropFirst().first ?? ""
         if git.matches(question) { return 1 }                 // (las de git no son nuestras)
         #if os(Windows)
+        if let language = env[languageFlag].flatMap(Idioma.init) { Idioma.actual = language }
         let ui: AskpassUI? = env[windowFlag] == "1" ? dialog?() : TTY()
         #else
         let ui: AskpassUI? = TTY() ?? dialog?()

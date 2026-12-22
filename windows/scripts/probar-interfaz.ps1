@@ -177,7 +177,8 @@ function Ver-Portable {
 }
 
 # Los tuneles y el explorador SFTP no tienen pestana donde preguntar: la contrasena la pide una ventana de NetDeckAskpass.exe,
-# como el cuadro del Mac. Se lanza como lo hace ssh: la pregunta, en el argumento; la respuesta, por su salida.
+# como el cuadro del Mac. Se lanza como lo hace ssh: la pregunta, en el argumento; la respuesta, por su salida. Se contesta con
+# el teclado: de los controles clasicos de Windows, UI Automation solo dice aqui que estan.
 function Preguntar-En-Ventana {
     $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path (Split-Path -Parent $Exe) 'NetDeckAskpass.exe'), '"tu.usuario@192.0.2.1''s password: "'
     $info.UseShellExecute = $false
@@ -185,30 +186,34 @@ function Preguntar-En-Ventana {
     $info.RedirectStandardOutput = $true
     $info.EnvironmentVariables['NETDECK_ASKPASS'] = '1'
     $info.EnvironmentVariables['NETDECK_ASKPASS_WINDOW'] = '1'
+    $info.EnvironmentVariables['NETDECK_ASKPASS_LANGUAGE'] = 'es'                  # (el Windows de GitHub esta en ingles)
     $info.EnvironmentVariables['NETDECK_SESSION'] = [guid]::NewGuid().ToString()
     $script:app = [System.Diagnostics.Process]::Start($info)
     $casilla = Buscar '100' 20
     $script:app.Refresh()
     if (!$casilla) { Guardar-Paso 'no-esta-la-ventana-del-askpass'; throw 'NetDeckAskpass.exe no abre su ventana' }
+    [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
     return $casilla
 }
 
 function Ver-Askpass {
     $casilla = Preguntar-En-Ventana
     Guardar-Paso 'ver-askpass'
-    Comprobar $casilla.Current.IsPassword 'la ventana del askpass no ensena lo que se escribe'
-    Escribir $casilla $valorPrueba
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    $aceptar = (Buscar '1').Current.Name
+    Comprobar ($aceptar -eq 'Aceptar') "la ventana del askpass habla el idioma de la app («$aceptar»)"
+    # (EM_GETPASSWORDCHAR: lo que pinta en vez de cada letra; 0, si se lee lo escrito)
+    $tapa = [NetDeck.Escritorio]::SendMessage([IntPtr]$casilla.Current.NativeWindowHandle, 0xD2, [IntPtr]::Zero, [IntPtr]::Zero)
+    Comprobar ($tapa -ne [IntPtr]::Zero) 'la ventana del askpass no ensena lo que se escribe'
+    [System.Windows.Forms.SendKeys]::SendWait("$valorPrueba{ENTER}")
     for ($i = 0; $i -lt 30 -and (Buscar '100' 0); $i++) { Start-Sleep -Milliseconds 200 }
     Guardar-Paso 'ver-askpass-guardar'
-    Pulsar '2'                                    # (No)
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')                             # (no guardarla)
     $termina = $script:app.WaitForExit(15000)
     $salida = if ($termina) { $script:app.StandardOutput.ReadToEnd() } else { '' }
     Comprobar ($termina -and $script:app.ExitCode -eq 0 -and $salida -ceq "$valorPrueba`n") 'y lo escrito llega a ssh'
     Cerrar-App
 
     [void](Preguntar-En-Ventana)
-    [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
     $termina = $script:app.WaitForExit(15000)
     Comprobar ($termina -and $script:app.ExitCode -eq 1 -and !$script:app.StandardOutput.ReadToEnd()) 'Esc en la ventana del askpass cancela sin dar nada a ssh'

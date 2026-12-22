@@ -14,10 +14,10 @@ public enum Idioma: String, CaseIterable, Identifiable, Sendable {
     /// Su nombre en su propio idioma (en el selector no se traduce).
     public var nombre: String { self == .es ? "Español" : "English" }
 
-    /// Clave en UserDefaults (la app y su askpass, que es el mismo ejecutable, leen la misma).
+    /// Clave en los ajustes (`AppDefaults`). En el Mac la lee también el askpass, que es el mismo ejecutable; en Windows
+    /// es otro, con otros ajustes, y el idioma se lo dice la app (`Askpass.environment`).
     public static let clave = "idioma"
 
-    // Windows: UserDefaults guarda en HKCU\Software\Apple\... vía CFPreferences (implementado en Swift Foundation).
     private static let guardado = Mutex<Idioma>(AppDefaults.shared.string(forKey: clave).flatMap(Idioma.init) ?? .sistema)
 
     public static var actual: Idioma {

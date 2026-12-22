@@ -17,6 +17,11 @@
   `DialogAskpass` del Mac. Quien salda las contraseñas y dice si se han guardado es `TunnelManager`, para las dos apps.
 - **El explorador SFTP preguntaba donde nadie lo veía:** `TTY()` abre `CONIN$` aunque la consola sea invisible
   (`CREATE_NO_WINDOW`), así que sin contraseña guardada se quedaba conectando. Es la misma ventana (`NETDECK_ASKPASS_WINDOW`).
+  **Probado** contra un sshd en el propio Windows de GitHub, antes (run 51072859994) y después (run 51083705066): huella,
+  contraseña, guardarla, entrar con ella sin preguntar y volver a pedirla cuando deja de valer.
+- **El askpass hablaba el idioma de Windows, no el de la app** (salió en esas capturas): es otro ejecutable y
+  `UserDefaults.standard` le da otro archivo de ajustes. Se lo dice la app con el resto de sus variables
+  (`Askpass.environment`), también en las pestañas.
 - **Un clic se perdía si justo terminaba una conexión:** WinUI da el clic al soltar el ratón y sólo si el botón sigue siendo
   el mismo; al terminar una se rehacían la barra de pestañas, la lista de sesiones y las cabeceras de la vista dividida, y
   con cada cambio de un túnel, su lista. Ahora sólo se repinta lo que cambia (`pintoresPestana`, `pintoresPanel`,
