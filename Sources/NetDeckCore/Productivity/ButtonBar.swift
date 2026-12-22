@@ -358,14 +358,6 @@ public struct ButtonFile: Sendable {
         return spare.count
     }
 
-    /// Si `b` repetiría a otro botón de su categoría (sin contar el que se está editando, `editing`).
-    public func repeatKind(of b: CommandButton, editing: CommandButton.ID? = nil) -> Repeat.Kind? {
-        let others = buttons.filter { $0.id != editing && $0.id != b.id }
-        if others.contains(where: { Self.identityKey($0) == Self.identityKey(b) }) { return .identical }
-        if others.contains(where: { Self.nameKey($0) == Self.nameKey(b) }) { return .sameName }
-        return nil
-    }
-
     /// El aviso para la interfaz (nil si no hay): cuántos y cuáles, los tres primeros.
     public var repeatsSummary: String? {
         let r = repeats

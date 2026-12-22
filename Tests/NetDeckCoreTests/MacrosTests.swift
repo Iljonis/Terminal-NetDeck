@@ -176,7 +176,7 @@ import Testing
         r.feed(Array("\u{1b}[200~show clock\r\nshow users\r\u{1b}[201~".utf8), from: io)
         #expect(r.lines == ["show version", "show clock"])
         #expect(r.skipped == 1)
-        #expect(r.steps.count == 4)
+        #expect(Macro.recorded(r.lines).count == 4)
     }
 
     @Test func conFlechasSeLeeDeLaPantalla() {

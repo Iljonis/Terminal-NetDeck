@@ -148,7 +148,6 @@ private final class CountingReader: LogFileReader, @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: dir) }
         let seen = Mutex(0)
         let r = try search(LogQuery(text: "hola"), dir) { seen.withLock { $0 += 1; return $0 > 6 } }
-        #expect(r.cancelled)
         #expect(r.hits.count < 20)
         #expect(try search(LogQuery(text: "hola"), dir, cancel: { true }).hits.isEmpty)
         #expect(try search(LogQuery(text: "hola"), dir).hits.count == 20)

@@ -20,12 +20,12 @@ import Testing
     }
 
     @Test func rechazoAlTerminar() {
-        #expect(Askpass.rejectedAtExit(["tu.usuario@192.0.2.11: Permission denied (publickey,password)."]))
-        #expect(Askpass.rejectedAtExit(["Received disconnect from 192.0.2.11 port 22:2: Too many authentication failures"]))
-        #expect(Askpass.rejectedAtExit(["Connection closed by 192.0.2.11 port 22"]))
-        #expect(!Askpass.rejectedAtExit(["Connection closed by UNKNOWN port 65535"]))     // (el salto: su contraseña valía)
-        #expect(!Askpass.rejectedAtExit(["ssh: connect to host 192.0.2.11 port 22: Operation timed out"]))
-        #expect(!Askpass.rejectedAtExit(["Host key verification failed."]))
+        #expect(Askpass.rejection(in: ["tu.usuario@192.0.2.11: Permission denied (publickey,password)."]) != nil)
+        #expect(Askpass.rejection(in: ["Received disconnect from 192.0.2.11 port 22:2: Too many authentication failures"]) != nil)
+        #expect(Askpass.rejection(in: ["Connection closed by 192.0.2.11 port 22"]) != nil)
+        #expect(Askpass.rejection(in: ["Connection closed by UNKNOWN port 65535"]) == nil)     // (el salto: su contraseña valía)
+        #expect(Askpass.rejection(in: ["ssh: connect to host 192.0.2.11 port 22: Operation timed out"]) == nil)
+        #expect(Askpass.rejection(in: ["Host key verification failed."]) == nil)
         #expect(Askpass.rejection(in: ["tu.usuario@192.0.2.11: Permission denied (publickey,password)."])?.host == "192.0.2.11")
         #expect(Askpass.rejection(in: ["Received disconnect from 192.0.2.11 port 22:2: Too many authentication failures"])?.host == "192.0.2.11")
         #expect(Askpass.rejection(in: ["Connection reset by 2001:db8::11 port 22"])?.host == "2001:db8::11")

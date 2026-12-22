@@ -518,7 +518,6 @@ struct TopBar: View {
 
 /// El «+» de la barra: abre `NewMenu` en un panel con la temática de la app (el `Menu` nativo no se deja pintar).
 struct NewButton: View {
-    @Environment(\.theme) private var t
     @Stored private var open = false
 
     var body: some View {

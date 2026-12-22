@@ -26,7 +26,6 @@ public struct LogSearchResult: Sendable {
     public var filesSkipped = 0
     /// Había más aciertos que `maxHits`.
     public var truncated = false
-    public var cancelled = false
     /// Aciertos por equipo, de más a menos.
     public var hostCounts: [LogHostCount] = []
 }
@@ -149,7 +148,7 @@ public enum LogSearch {
     }
 
     /// Busca en todos los registros de `dir`. Un regex que no compila lanza `LogSearchError`; con `isCancelled` en true
-    /// devuelve lo que lleva (`cancelled`). Nunca tiene un archivo entero en memoria.
+    /// devuelve lo que lleva. Nunca tiene un archivo entero en memoria.
     public static func search(_ query: LogQuery, in dir: URL, reader: any LogFileReader = defaultReader,
                               now: Date = Date(), calendar: Calendar = .current,
                               isCancelled: () -> Bool = { false }) throws -> LogSearchResult {
@@ -158,7 +157,7 @@ public enum LogSearch {
         let matcher = try query.matcher()
         let firstDay = query.period.firstDay(now: now, calendar: calendar)
         searching: for file in logFiles(in: dir) {
-            if isCancelled() { result.cancelled = true; break }
+            if isCancelled() { break }
             let (host, day) = info(of: file)
             if let wanted = query.host, host.caseInsensitiveCompare(wanted) != .orderedSame { continue }
             if let firstDay, (day ?? 0) < firstDay { continue }          // (sin carpeta de día no se sabe de cuándo es)
@@ -169,7 +168,7 @@ public enum LogSearch {
                 result.hits.append(LogHit(file: file, line: n, text: text, ranges: matcher.ranges(in: text), host: host))
                 return result.hits.count <= query.maxHits                // (uno de más: así se sabe que hay más)
             }
-            if isCancelled() { result.cancelled = true; break }
+            if isCancelled() { break }
             if result.hits.count > query.maxHits {
                 result.hits.removeLast()
                 result.truncated = true

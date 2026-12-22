@@ -29,13 +29,6 @@ public struct DefaultCredential: Codable, Hashable, Sendable {
         self.name = name
         self.user = user
     }
-
-    /// Con qué nace «Usuario exacto»: el tuyo, para que la predeterminada se escriba nada más elegirla. Vacío sólo se
-    /// respeta con una ya elegida (lo has borrado tú y se avisa).
-    public static func initialUser(saved: String?, name: String) -> String {
-        guard let saved else { return AppPaths.userName }
-        return saved.isEmpty && name.isEmpty ? AppPaths.userName : saved
-    }
 }
 
 public protocol CredentialStore: Sendable {

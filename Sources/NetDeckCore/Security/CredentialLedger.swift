@@ -76,10 +76,8 @@ public final class CredentialLedger: @unchecked Sendable {
         }
     }
 
-    /// ¿Se puede escribir ya? `.go` la deja «probando» (los demás esperan); `.wait`: otro la está probando.
-    public func beginProbe(_ ref: CredentialRef) -> Probe { reserveProbe(ref).result }
-
-    /// El token permite cancelar un intento sin quitar la reserva de otra pestaña tras un cambio manual.
+    /// ¿Se puede escribir ya? `.go` la deja «probando» (los demás esperan); `.wait`: otro la está probando. El token
+    /// permite cancelar un intento sin quitar la reserva de otra pestaña tras un cambio manual.
     public func reserveProbe(_ ref: CredentialRef) -> (result: Probe, token: UUID?) {
         storage.locked {
             switch current(ref) {
@@ -109,21 +107,9 @@ public final class CredentialLedger: @unchecked Sendable {
         }
     }
 
-    /// El rechazo de un intento hecho en `attempt` (el askpass al repreguntar, ssh al terminar…). Si después la has
-    /// restablecido (guardada otra vez, desbloqueada), era de la anterior y no bloquea la de ahora. true = bloqueada.
-    /// (con un segundo de margen: la hora suele ser la de un archivo, que no cuadra al milisegundo con el reloj; ante
-    /// la duda, se bloquea)
-    @discardableResult
-    public func markFailed(_ ref: CredentialRef, attemptedAt attempt: Date) -> Bool {
-        storage.locked {
-            if let r = storage.lastReset(ref), attempt < r.addingTimeInterval(-1) { return false }
-            storage.write(ref, .failed(at: now()))
-            return true
-        }
-    }
-
     /// ¿La has restablecido (guardada otra vez, desbloqueada) después de un intento hecho en `attempt`? Entonces su
-    /// rechazo era de la anterior. (con el mismo segundo de margen que `markFailed(_:attemptedAt:)`)
+    /// rechazo era de la anterior. (con un segundo de margen: la hora suele ser la de un archivo, que no cuadra al
+    /// milisegundo con el reloj; ante la duda, cuenta como de la de ahora)
     public func wasReset(_ ref: CredentialRef, after attempt: Date) -> Bool {
         storage.locked { storage.lastReset(ref).map { attempt < $0.addingTimeInterval(-1) } ?? false }
     }
@@ -138,13 +124,6 @@ public final class CredentialLedger: @unchecked Sendable {
     /// Ha valido. Pero si está marcada como fallida (otra pestaña, o ésta antes de que la escribieras a mano), el fallo
     /// manda: sólo `reset` (la has cambiado o la eliges tú) lo quita. Así ninguna confirmación levanta el bloqueo de
     /// 15 min que protege las cuentas de AD.
-    public func confirm(_ ref: CredentialRef) {
-        storage.locked {
-            if case .failed = current(ref) { return }
-            writeConfirmed(ref)
-        }
-    }
-
     public func confirm(_ ref: CredentialRef, reservation token: UUID) {
         storage.locked {
             guard case .probing(_, _, let currentToken) = current(ref), currentToken == token else { return }

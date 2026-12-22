@@ -9,15 +9,13 @@ import Testing
         #expect(AbortKey.isAbort([0x03]))
     }
 
-    @Test func escSeComeSoloSiHayAlgoEnMarcha() {
+    @Test func cortarParaTodoLoQueHayEnMarcha() {
         let gate = AutomationGate()
-        #expect(!gate.intercept([0x1B]))                         // nada en marcha: Esc llega al equipo (vi…)
-        let sw = gate.begin()
-        #expect(gate.intercept([0x1B]))
-        #expect(sw.isTripped)
-        let sw2 = gate.begin()
-        #expect(!gate.intercept([0x03]))                         // Ctrl+C corta y además llega al equipo
-        #expect(sw2.isTripped)
+        #expect(!gate.isBusy)                                    // nada en marcha: Esc llega al equipo (vi…)
+        let uno = gate.begin(), otro = gate.begin()
+        #expect(gate.isBusy)
+        gate.abortAll()
+        #expect(uno.isTripped && otro.isTripped && !gate.isBusy)
     }
 
     @Test func escAntesDeLaContraseñaNoEnviaNada() async {
@@ -210,7 +208,7 @@ import Testing
     @Test func siAcabaDeEntrarElRechazoNoLaBloquea() async {
         let io = FakeTerminal(["tu.usuario@192.0.2.1's password:"]) { _ in ["Permission denied, please try again.", "tu.usuario@192.0.2.1's password:"] }
         let ledger = CredentialLedger(), gate = AutomationGate()
-        ledger.confirm(.named("AD"))
+        ledger.confirmDirect(.named("AD"))
         let a = make(io, MemoryCredentialStore([.named("AD"): "pw"]), ledger, default: .init(name: "AD", user: "tu.usuario"))
         a.beginCommand("ssh 192.0.2.1")
         #expect(await a.observe(io, gate: gate) == .typed(.named("AD")))
@@ -226,7 +224,7 @@ import Testing
     @Test func pasadoElPlazoElRechazoSíLaBloquea() async {
         let io = FakeTerminal(["tu.usuario@192.0.2.1's password:"]) { _ in ["Permission denied, please try again.", "tu.usuario@192.0.2.1's password:"] }
         let ledger = CredentialLedger(), gate = AutomationGate()
-        ledger.confirm(.named("AD"))
+        ledger.confirmDirect(.named("AD"))
         ledger.confirmGrace = 0
         let a = make(io, MemoryCredentialStore([.named("AD"): "pw"]), ledger, default: .init(name: "AD", user: "tu.usuario"))
         a.beginCommand("ssh 192.0.2.1")
@@ -326,7 +324,7 @@ import Testing
         let t = Task { await a.observe(io, gate: gate) }
         for _ in 0..<10_000 where !gate.isBusy { await Task.yield() }       // (con tope: si no escribe, falla y no cuelga)
         #expect(gate.isBusy)
-        #expect(gate.intercept([0x1B]))
+        gate.abortAll()
         #expect(await t.value == .cancelled)
         #expect(io.sent.isEmpty)
     }
@@ -449,7 +447,7 @@ import Testing
         let ledger = CredentialLedger()
         var tabs: [FakeTerminal] = []
         let list = JumpList(name: "prueba", jump: "bastion", user: "tu.usuario",
-                            devices: JumpList.devices(in: "192.0.2.5, 192.0.2.6 # comentario"),
+                            devices: DeviceListText.parse("192.0.2.5, 192.0.2.6 # comentario").devices,
                             credential: .init(ref: .named("AD"), owners: ["tu.usuario"], origin: .sessionNamed))
         var s = JumpBatchRunner.Settings()
         s.spacing = .milliseconds(10)
@@ -587,16 +585,6 @@ import Testing
         t.feed([3], cursorLine: "Password: ", row: 2, above: [])         // Ctrl-C
         t.feed(Self.keys("\r"), cursorLine: "Password: ", row: 2, above: [])
         #expect(t.candidate == nil)
-    }
-}
-
-@Suite struct DefaultCredentialTests {
-    // (en Windows nacía vacío y la predeterminada no se escribía nunca; los ajustes ya guardaron ese vacío)
-    @Test func elUsuarioNaceRellenoYSoloSeRespetaVacioConPredeterminadaElegida() {
-        #expect(DefaultCredential.initialUser(saved: nil, name: "") == AppPaths.userName)
-        #expect(DefaultCredential.initialUser(saved: "", name: "") == AppPaths.userName)
-        #expect(DefaultCredential.initialUser(saved: "", name: "AD") == "")
-        #expect(DefaultCredential.initialUser(saved: "tu.usuario", name: "") == "tu.usuario")
     }
 }
 

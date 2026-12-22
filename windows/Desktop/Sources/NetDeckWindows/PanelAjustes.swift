@@ -10,8 +10,6 @@ struct AjustesTerminal: Equatable {
         return (["Cascadia Code", "Cascadia Mono", "Consolas"] + TemasTerminal.disponibles().flatMap(\.fonts))
             .filter { vistas.insert($0).inserted }.sorted()
     }
-    /// Valores antiguos (en castellano); ya no se eligen: la apariencia la decide el tema, como en el Mac.
-    static let temas = ["Sistema (Mica)", "Claro", "Oscuro"]
     static let tamanos = 8...36
     static let posiciones = ["arriba", "abajo", "oculta"]
     /// Resaltado encendido: la misma clave que el Mac.
@@ -21,7 +19,6 @@ struct AjustesTerminal: Equatable {
     /// El tamaño con el que se dibuja; con `tamanoAuto`, el del tema (lo pone `conTamanoDelTema`).
     var tamano = 13
     var tamanoAuto = true
-    var tema = "Sistema (Mica)"
     /// Id del tema (los de NetDeckCore); vacio = sin tema. Clave ndTemaNombre. Sin nada guardado, Liquid Glass.
     var temaTerminal = EstiloMac.idPorDefecto
     var temaAuto = false
@@ -116,7 +113,6 @@ struct AjustesTerminal: Equatable {
         let t = defaults.integer(forKey: "ndTamano")
         if tamanos.contains(t) { a.tamano = t }
         a.tamanoAuto = bool("ndTamanoAuto", !tamanos.contains(t))
-        if let m = defaults.string(forKey: "ndTema"), temas.contains(m) { a.tema = m }
         a.temaTerminal = defaults.string(forKey: TemasTerminal.clave) ?? EstiloMac.idPorDefecto
         a.temaAuto = bool("themeAuto", false)
         a.temaClaro = defaults.string(forKey: "themeLight") ?? a.temaClaro
@@ -171,7 +167,6 @@ struct AjustesTerminal: Equatable {
         defaults.set(fuente, forKey: "ndFuente")
         defaults.set(tamano, forKey: "ndTamano")
         defaults.set(tamanoAuto, forKey: "ndTamanoAuto")
-        defaults.set(tema, forKey: "ndTema")
         defaults.set(temaTerminal, forKey: TemasTerminal.clave)
         defaults.set(temaAuto, forKey: "themeAuto")
         defaults.set(temaClaro, forKey: "themeLight")

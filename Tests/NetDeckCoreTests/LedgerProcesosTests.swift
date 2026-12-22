@@ -2,17 +2,22 @@ import Foundation
 import Testing
 @testable import NetDeckCore
 
+extension CredentialLedger {
+    /// `reserveProbe` sin el token, para lo que no confirma ni cancela esa reserva.
+    func beginProbe(_ ref: CredentialRef) -> Probe { reserveProbe(ref).result }
+}
+
 @Suite struct LedgerProcesosTests {
-    @Test func unaAutenticacionVivaNoCaducaConElPlazoDeLaInterfaz() {
+    @Test func unaAutenticacionVivaNoCaducaConElPlazoDeLaInterfaz() throws {
         let clock = Clock(), storage = MemoryLedgerStorage(), ref = CredentialRef.named("AD")
         let first = CredentialLedger(storage: storage, now: { clock.now }, processID: 111, processAlive: { _ in true })
         let second = CredentialLedger(storage: storage, now: { clock.now }, processID: 222, processAlive: { _ in true })
-        #expect(first.beginProbe(ref) == .go)
+        let token = try #require(first.reserveProbe(ref).token)
         for delay in [8.1, 90.0, 119.0] {                    // (hasta el tope de `reservationLimit`)
             clock.now = Date(timeIntervalSince1970: delay)
             #expect(second.beginProbe(ref) == .wait)
         }
-        first.confirm(ref)
+        first.confirm(ref, reservation: token)
         #expect(second.beginProbe(ref) == .go)
     }
 
@@ -116,9 +121,10 @@ import Testing
         app.markFailed(ref)
         app.reset(ref)                                        // (guardada otra vez en Ajustes o en otra pestaña)
         #expect(app.beginProbe(ref) == .go)
-        #expect(!askpass.markFailed(ref, attemptedAt: Date(timeIntervalSince1970: 995)))
+        #expect(askpass.wasReset(ref, after: Date(timeIntervalSince1970: 995)))
         #expect(askpass.beginProbe(ref) == .wait && !askpass.isBlocked(ref))
-        #expect(askpass.markFailed(ref, attemptedAt: Date(timeIntervalSince1970: 1005)))
+        #expect(!askpass.wasReset(ref, after: Date(timeIntervalSince1970: 1005)))
+        askpass.markFailed(ref)
         #expect(app.isBlocked(ref))
         // (al lado de la marca, sólo la hora: ningún secreto ni nombre)
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".restablecida") }
@@ -149,7 +155,7 @@ import Testing
         let ad = CredentialRef.named("AD"), otra = CredentialRef.named("Red principal")
         let ledger = CredentialLedger()
         ledger.markFailed(ad)
-        ledger.confirm(otra)
+        ledger.confirmDirect(otra)
         #expect(ledger.blocked(among: [ad, otra]) == [ad])
         ledger.reset(ad)
         #expect(ledger.blocked(among: [ad, otra]).isEmpty)
@@ -198,7 +204,7 @@ import Testing
     @Test func valeCincoMinutosYElRechazoNoAlargaElPlazo() {
         let reloj = Reloj(), ledger = CredentialLedger(now: { reloj.now })
         #expect(!ledger.confirmedRecently(ad))
-        ledger.confirm(ad)
+        ledger.confirmDirect(ad)
         #expect(ledger.reserveProbe(ad).result == .go)              // («probando» no borra cuándo entró)
         reloj.now = Date(timeIntervalSince1970: 1000 + 299)
         #expect(ledger.confirmedRecently(ad))
@@ -209,7 +215,7 @@ import Testing
 
     @Test func restablecerlaLoAnula() {
         let reloj = Reloj(), ledger = CredentialLedger(now: { reloj.now })
-        ledger.confirm(ad)
+        ledger.confirmDirect(ad)
         ledger.reset(ad)
         #expect(!ledger.confirmedRecently(ad))
     }
@@ -219,7 +225,7 @@ import Testing
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        CredentialLedger(storage: DirectoryLedgerStorage(dir)).confirm(ad)
+        CredentialLedger(storage: DirectoryLedgerStorage(dir)).confirmDirect(ad)
         #expect(CredentialLedger(storage: DirectoryLedgerStorage(dir)).confirmedRecently(ad))
     }
 }

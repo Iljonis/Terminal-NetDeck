@@ -5,7 +5,7 @@ Lista de trabajo para la sesión de Windows, por prioridad. Salió de la revisi�
 macOS, en `docs/agentes/paridad.md`. Marca aquí (o borra la línea) lo que cierres y apúntalo en `ESTADO.md`. Sin datos reales.
 
 **Estado a 25-11:** la compilación de la revisión del Mac y los 557 tests están verificados en Windows, y la CI del PR en verde.
-De la sección C ya están hechos: C10 (primera parte: tareas fuera del hilo de WinUI en `EdicionRemota`) y la prueba a mano de
+De la sección C ya están hechos: C10 (el panel `EdicionRemota` se quitó en la 1.2.5) y la prueba a mano de
 MultiExec con órdenes peligrosas. El resto sigue abierto.
 
 ### Prueba de la 1.2.1 portable en Windows (autor, 09-12) · rama `windows/arreglos-1-2-1`
@@ -73,7 +73,7 @@ Archivos tocados que sólo compilan en Windows:
 - `Support/SafeFile.swift` (`replace` con MoveFileExW + reintentos, `write` con reintentos), `Support/WindowsTypes.swift` (`kill`), `Support/SystemTools.swift`
   (`locateWindows`, `telnet`), `Update/UpdateChecker.swift` (`InstallerLock`, `allowUnsigned` sólo DEBUG), `Terminal/SessionLog.swift` (ACL),
   `Sessions/SessionManager.swift` (`requireSafeJump`), `Sessions/ConnectionRoute.swift` (telnet.exe), `Remote/ConPTYProcess.swift` (`write`).
-- App: `EdicionRemota.swift` (copia local por id, se borra al parar), `NetDeckWindows.swift` (`deleteProfile` con `archivoEditable()`, `confirmMultiExec` con
+- App: `NetDeckWindows.swift` (`deleteProfile` con `archivoEditable()`, `confirmMultiExec` con
   confirmación de órdenes peligrosas, ruta del ssh_config con `~`), `PanelAjustes.swift`.
 - CI: `.github/workflows/windows.yml` sin `continue-on-error`, runner `windows-2022` (con `windows-latest` fallaba `STL1000: expected Clang 22 or newer`; los jobs ya
   estaban en rojo y no se veía). Si el primer run sigue rojo, es un fallo real: léelo.
@@ -111,7 +111,8 @@ Archivos tocados que sólo compilan en Windows:
 - C9 `NETDECK_SFTP_SERVER`, `NETDECK_UPDATE_FAKE`, `NETDECK_ASISTENTE`, `NETDECK_TEMAS` y `NETDECK_DESKTOP_DEMO` (apaga el askpass): acotarlos con `#if DEBUG`.
 
 **Fiabilidad**
-- C10 (queda sólo «la subida sobrescribe sin comprobar si el remoto cambió»; `lastMod` nil ya toma la primera fecha, 2026-12-18; `PanelEdicionRemota` no tiene quien lo abra: mejor quitar el panel y su cableado que arreglarlo) `EdicionRemota`: tareas fuera del hilo de WinUI (`setEstado`/`reloadLista` desde `Task` sin `enqueue`: riesgo RPC_E_WRONG_THREAD); `lastMod` nil deja de vigilar para siempre; la subida sobrescribe sin comprobar si el remoto cambió.
+- C10 (cerrado en la 1.2.5) `PanelEdicionRemota` no tenía quien lo abriera: se ha quitado con su cableado. Editar un archivo
+  remoto se hace desde el explorador, con `RemoteEdit`, que sí comprueba si el remoto ha cambiado.
 - C11 FTP: `recv`/`WSAPoll` con error devuelven nil como «fin normal» (un LIST puede salir truncado) y el canal de datos no tiene timeout (`FTPClient.swift:~274,282`).
 - C12 `persistirSesiones` y `deleteProfile` guardan en síncrono (`ssh -G`, hasta `checkTimeout`) en el hilo de UI; usar `saveInBackground` como el Mac. `ImportadorSesiones` lee la carpeta entera en el hilo de UI.
 - C13 Resaltado en el hilo de WinUI (`PestanaTerminal.swift:~107`): pasarlo a una cola serial como `netdeck.salida` del Mac (3-8 ms por línea larga medido en macOS).

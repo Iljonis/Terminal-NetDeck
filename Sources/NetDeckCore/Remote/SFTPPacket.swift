@@ -109,12 +109,6 @@ public enum SFTP {
 
         public var remaining: Int { data.endIndex - at }
 
-        public mutating func byte() throws -> UInt8 {
-            guard remaining >= 1 else { throw RemoteError(L("SFTP: paquete cortado")) }
-            defer { at += 1 }
-            return data[at]
-        }
-
         public mutating func u32() throws -> UInt32 {
             guard remaining >= 4 else { throw RemoteError(L("SFTP: paquete cortado")) }
             defer { at += 4 }

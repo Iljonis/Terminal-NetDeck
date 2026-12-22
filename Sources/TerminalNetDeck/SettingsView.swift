@@ -671,6 +671,5 @@ struct TerminalSettings: View {
 // MARK: - botones (la barra)
 
 struct ButtonSettings: View {
-    @Environment(\.theme) private var t
     var body: some View { ButtonEditor() }
 }

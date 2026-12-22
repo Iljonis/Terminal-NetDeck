@@ -97,7 +97,6 @@ public enum Askpass {
         guard let address = rejectedConnection.group(1, in: line), address.lowercased() != "unknown" else { return Rejection() }
         return Rejection(host: address, fromAddress: true)
     }
-    public static func rejectedAtExit(_ lines: [String]) -> Bool { rejection(in: lines) != nil }
     /// (un corte «by UNKNOWN port 65535» es el salto, que no llega al destino: su contraseña sí valía)
     static let exitRejection = Pattern(#"authentication failures?|connection (?:closed|reset) by (?!unknown\b)"#)
     static let rejectedAccount = Pattern(#"(?:^|\s)([^@\s]+)@(.+?): permission denied"#)

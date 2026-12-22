@@ -95,17 +95,4 @@ public enum Banner {
         }
         return rows.map { Array($0.dropLast()) }
     }
-
-    /// 5 filas; cada bloque «██» (doble ancho, más proporcionado).
-    public static func rows(_ text: String, pixel: String = "██") -> [String] {
-        let blank = String(repeating: " ", count: pixel.count)
-        var rows = Array(repeating: "", count: 5)
-        for ch in text.uppercased() {
-            let g = ch == " " ? "...|...|...|...|..." : (letters[ch] ?? ".....|.....|.....|.....|.....")
-            for (i, f) in g.split(separator: "|").enumerated() {
-                rows[i] += f.map { $0 == "#" ? pixel : blank }.joined() + blank
-            }
-        }
-        return rows.map { String($0.reversed().drop { $0 == " " }.reversed()) }
-    }
 }

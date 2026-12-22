@@ -222,6 +222,6 @@ import Testing
         let g = Banner.grid("NE")
         #expect(g.count == 5)
         #expect(g[0].count == 11)
-        #expect(Banner.rows("I")[0] == "██████████")
+        #expect(Banner.grid("I")[0] == [true, true, true, true, true])
     }
 }

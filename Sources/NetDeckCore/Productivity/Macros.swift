@@ -490,9 +490,6 @@ public final class MacroRecorder {
         return lines
     }
 
-    /// Los pasos grabados: cada línea seguida de «esperar prompt».
-    public var steps: [MacroStep] { Macro.recorded(lines) }
-
     private func finish(_ io: TerminalIO) {
         defer { reset() }
         let typed = !buffer.isEmpty || !clean
@@ -688,7 +685,7 @@ public struct MacroPlayer: Sendable {
 }
 
 public extension MultiExecGroup {
-    /// La macro en todos los paneles que aceptan lo repartido (ni los que se autentican ni los pausados), a la vez.
+    /// La macro en todos los paneles que aceptan lo repartido (los que se autentican, no), a la vez.
     func run(_ macro: Macro, player: MacroPlayer, abort: AbortSwitch) async -> [MacroReport] {
         let tasks = terminals.filter(accepts).map { io in Task { @MainActor in await player.run(macro, on: io, abort: abort) } }
         var out: [MacroReport] = []

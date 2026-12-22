@@ -22,6 +22,10 @@
   demo en verde: ahora un caso falla si la pantalla enseña un aviso con ✗.
 - **Seguridad:** los nombres que manda el servidor se validan antes de escribir en tu disco (`LocalFileSystem`,
   `RemoteEdit`), «Pegar» no llega a la consola sftp oculta y el CSV exportado no lleva fórmulas.
+- **Fuera lo que ya no usaba nadie:** el panel `EdicionRemota` (desde la 1.1.0 no tenía quien lo abriera; se edita desde el
+  explorador), el selector de color nativo, la preferencia `ndTema`, restos del núcleo que sólo tocaban los tests y 147
+  textos de `Ingles.swift`; `IdiomaTests` falla ahora si vuelve a quedar uno. De paso salió que «Copiar línea» y «Copiar
+  ruta» de la búsqueda en los registros no se veían nunca (`onCopiar` sin conectar): conectados y con su prueba en la demo.
 - **Demo:** en el run 51008753604, 58 bien y 4 con fallos, los cuatro del guion: pulsaba una sesión que no está entre las de
   ejemplo y buscaba un desplegable en Espacios, que ahora es una lista. Corregido, con comprobaciones nuevas de «Recientes»
   y de «Abrir» un espacio. El resultado final está en el PR #29.
@@ -127,7 +131,7 @@
 - **Sin verificar:** la interfaz no ha compilado aún en la CI (primer fallo, `SelectorArchivos`, corregido) y no se ha
   visto nada en pantalla. Falta mirar `demo-windows`, la demo de macOS (falló en el run 50113080240, sin mirar) y
   actualizar `docs/agentes/paridad.md` y `windows/PENDIENTE.md`.
-- Queda: C14 en `NetDeckWindows.swift`; C10 «subir sin comprobar el remoto» (`PanelEdicionRemota` no tiene quien lo abra).
+- Queda: C14 en `NetDeckWindows.swift` (C10 se cerró en la 1.2.5 al quitar `PanelEdicionRemota`).
 
 ## 2026-12-17 · Paneles y diálogos como los del Mac (rama `windows/paridad-paneles`, sin PR)
 - Piezas comunes en `EstiloMac+Controles`; Llavero, Túneles (con duplicar y saltos; lógica en `TunnelEditing`), Espacios,

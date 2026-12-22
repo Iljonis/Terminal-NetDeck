@@ -213,9 +213,6 @@ public final class SessionLogger: @unchecked Sendable {
         try h.write(contentsOf: Data("=== NetDeck · \(host) · \(Self.stamp()) ===\n".utf8))
     }
 
-    /// El motivo si ha dejado de grabar porque no se podía escribir.
-    public var failure: String? { lock.withLock { failed } }
-
     /// Lo que sale de la sesión, tal cual (desde la cola de salida).
     public func feed(_ bytes: ArraySlice<UInt8>) {
         lock.withLock {

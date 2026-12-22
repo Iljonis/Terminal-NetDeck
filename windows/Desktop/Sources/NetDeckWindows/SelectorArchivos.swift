@@ -133,22 +133,4 @@ enum SelectorArchivos {
         guard SHGetPathFromIDListEx(pidl, &ruta, DWORD(ruta.count), .init(0)) else { return nil }
         return URL(fileURLWithPath: String(decoding: ruta.prefix { $0 != 0 }, as: UTF16.self), isDirectory: true)
     }
-
-    static func color(_ actual: RGB, owner: HWND) -> RGB? {
-        var dialogo = CHOOSECOLORW()
-        dialogo.lStructSize = DWORD(MemoryLayout<CHOOSECOLORW>.size)
-        dialogo.hwndOwner = owner
-        dialogo.Flags = DWORD(CC_RGBINIT | CC_FULLOPEN)
-        let c = EstiloMac.color(actual)
-        dialogo.rgbResult = DWORD(c.r) | (DWORD(c.g) << 8) | (DWORD(c.b) << 16)
-        var personalizados = [COLORREF](repeating: 0, count: 16)
-        let elegido = personalizados.withUnsafeMutableBufferPointer { buffer in
-            dialogo.lpCustColors = buffer.baseAddress
-            return ChooseColorW(&dialogo)
-        }
-        guard elegido else { return nil }
-        return RGB(Double(dialogo.rgbResult & 0xff), Double((dialogo.rgbResult >> 8) & 0xff),
-                   Double((dialogo.rgbResult >> 16) & 0xff))
-    }
-
 }

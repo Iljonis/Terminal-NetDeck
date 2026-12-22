@@ -14,7 +14,6 @@ public final class MultiExecGroup {
     public var canReceiveKeystrokes: (any TerminalIO) -> Bool = { _ in true }
     public var isActive = false
     private var members: [ObjectIdentifier: Member] = [:]
-    /// Sacados un momento (p. ej. uno pidiendo contraseña: lo tecleado no debe ir a los demás).
     /// ¿Se está autenticando? Por defecto, si la línea del cursor pide un secreto (`SecretPrompt`); la app añade «aún
     /// no ha llegado a su primer prompt» (lo tecleado lo leería el askpass como contraseña).
     public var awaitingAuth: (any TerminalIO) -> Bool = { SecretPrompt.asks($0.cursorLine) }
@@ -34,7 +33,6 @@ public final class MultiExecGroup {
         return members.values.compactMap(\.io)
     }
 
-    public func contains(_ io: TerminalIO) -> Bool { members[ObjectIdentifier(io)] != nil }
     public func join(_ io: TerminalIO) { members[ObjectIdentifier(io)] = Member(io: io) }
     public func leave(_ io: TerminalIO) {
         members[ObjectIdentifier(io)] = nil
@@ -43,7 +41,7 @@ public final class MultiExecGroup {
         lineStarts[ObjectIdentifier(io)] = nil
     }
 
-    /// Le llega lo repartido: está en el grupo, sin pausar y no se está autenticando.
+    /// Le llega lo repartido: está en el grupo y no se está autenticando.
     public func accepts(_ io: TerminalIO) -> Bool {
         let id = ObjectIdentifier(io)
         return members[id] != nil && !typingSecret.contains(id) && !awaitingAuth(io)

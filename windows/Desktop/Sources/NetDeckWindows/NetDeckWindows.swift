@@ -120,7 +120,6 @@ final class NetDeckWindows: SwiftApplication {
     let buscarRegistros = PanelBuscarRegistros()
     private let menuBuscar = MenuLista()
     private let menuAjustes = MenuLista()
-    private let edicionRemota = PanelEdicionRemota()
     private let panelImportador = PanelImportador()
     private var favoritas: Set<String> = []
     private var recientes: [String] = []
@@ -845,18 +844,6 @@ final class NetDeckWindows: SwiftApplication {
         buscarRegistros.onMostrar = { [weak self] in self?.mostrarEnExplorador($0) }
         buscarRegistros.onCopiar = { VistaTerminal.escribirPortapapeles($0) }
         buscarRegistros.enqueue = { [weak self] accion in _ = try? self?.window?.dispatcherQueue?.tryEnqueue { accion() } }
-        Grid.setRow(edicionRemota.view, Int32(2))
-        contenidoTarjeta.children.append(edicionRemota.view)
-        edicionRemota.onClose = { [weak self] in self?.showPanel(nil) }
-        edicionRemota.enqueue = { [weak self] accion in _ = try? self?.window?.dispatcherQueue?.tryEnqueue { accion() } }
-        edicionRemota.onDescargar = { [weak self] sesion, remotePath, localURL, progress in
-            guard let self else { return }
-            try await self.sftpDescargar(sesion: sesion, remotePath: remotePath, to: localURL, progress: progress)
-        }
-        edicionRemota.onSubir = { [weak self] localURL, sesion, remotePath, progress in
-            guard let self else { return }
-            try await self.sftpSubir(from: localURL, sesion: sesion, remotePath: remotePath, progress: progress)
-        }
         for panel in [listas, listasAjustes] {
             panel.onGuardar = { [weak self] archivo in
                 guard let self else { return }
@@ -2284,7 +2271,6 @@ final class NetDeckWindows: SwiftApplication {
         buscarRegistros.view.visibility = panel === buscarRegistros.view ? .visible : .collapsed
         renombrar.view.visibility = panel === renombrar.view ? .visible : .collapsed
         if panel !== renombrar.view { renombrar.onConfirm = nil }
-        edicionRemota.view.visibility = panel === edicionRemota.view ? .visible : .collapsed
         panelImportador.view.visibility = panel === panelImportador.view ? .visible : .collapsed
         confirmarGrupo.view.visibility = panel === confirmarGrupo.view ? .visible : .collapsed
         if panel !== confirmarGrupo.view { confirmarGrupo.onConfirm = nil }
@@ -4064,11 +4050,6 @@ final class NetDeckWindows: SwiftApplication {
         showPanel(hojaConexion.view)
     }
 
-    private func showEdicionRemota() {
-        edicionRemota.show()
-        showPanel(edicionRemota.view)
-    }
-
     private func showImportador() {
         let existentes = MainActor.assumeIsolated {
             isDemo ? library.sessions : ((try? SessionFile(contentsOf: SessionFile.defaultURL))?.sessions ?? [])
@@ -4076,48 +4057,6 @@ final class NetDeckWindows: SwiftApplication {
         panelImportador.owner = GetActiveWindow() ?? panelImportador.owner
         panelImportador.show(existentes: existentes, estilo: estilo)
         showPanel(panelImportador.view)
-    }
-
-    /// El mismo transporte, ruta y credenciales que en el explorador de la sesión.
-    @MainActor
-    private func abrirSFTPParaEditar(_ sesion: String) async throws -> SFTPFileSystem {
-        guard let perfil = sessions.profile(named: sesion) else { throw CocoaError(.fileNoSuchFile) }
-        let ruta = try sessions.route(to: perfil)
-        let sftp = ruta.transport == .ssh ? try SFTPPanel.route(for: ruta) : ruta
-        let (comando, entorno) = try procesoSFTP(sftp)
-        return try await SFTPFileSystem.connect(label: sesion, executable: comando.0,
-                                                arguments: comando.1, environment: entorno)
-    }
-
-    private func sftpDescargar(sesion: String, remotePath: String, to localURL: URL,
-                               progress: @escaping (String) -> Void) async throws {
-        progress(L("Conectando\u{2026}"))
-        let fs = try await abrirSFTPParaEditar(sesion)
-        defer { Task { await fs.close() } }
-        let size = await fs.size(of: remotePath) ?? 0
-        progress(L("Descargando\u{2026}"))
-        try FileManager.default.createDirectory(at: localURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let reader = try await fs.openRead(remotePath)
-        let writer = try LocalFileWriter(url: localURL)
-        try await Transfer.copy(from: reader, to: writer) { sent in
-            if size > 0 { progress("\(min(100, sent * 100 / size)) %") }
-        }
-        await reader.close()
-    }
-
-    private func sftpSubir(from localURL: URL, sesion: String, remotePath: String,
-                           progress: @escaping (String) -> Void) async throws {
-        progress(L("Conectando\u{2026}"))
-        let fs = try await abrirSFTPParaEditar(sesion)
-        defer { Task { await fs.close() } }
-        let size = ((try? FileManager.default.attributesOfItem(atPath: localURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
-        progress(L("Subiendo\u{2026}"))
-        let source = try LocalFileReader(url: localURL)
-        let writer = try await AtomicRemoteWriter.open(fs, remotePath, verify: false, createOnly: false)
-        try await Transfer.copy(from: source, to: writer) { sent in
-            if size > 0 { progress("\(min(100, sent * 100 / size)) %") }
-        }
-        await source.close()
     }
 
     /// Cada cambio de Ajustes se aplica y se guarda al momento, como en el Mac.

@@ -540,7 +540,6 @@ enum Glifo {
     static let salto = "\u{E72A}"
     static let conectar = "\u{E703}"
     static let aviso = "\u{E7BA}"
-    static let info = "\u{E946}"
     static let descargar = "\u{E896}"
     static let quitar = "\u{E738}"
     static let duplicar = "\u{E8C8}"

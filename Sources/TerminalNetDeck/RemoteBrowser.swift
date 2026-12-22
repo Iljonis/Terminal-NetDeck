@@ -544,7 +544,6 @@ final class TransferJob: Identifiable {
     }
     var done: Int64 { status.done }
     var files: Int { status.files }
-    var fraction: Double? { status.fraction }
     var finished: Bool { status.finished }
 
     func cancel() { task?.cancel() }

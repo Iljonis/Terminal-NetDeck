@@ -60,18 +60,6 @@ public enum NeonGlow {
         return aros.reversed()
     }
 
-    /// Degradado radial del halo de un punto de `diameter` px, en un círculo de `diameter + 2·extent` (el centro del
-    /// degradado es el del punto; el último paso, transparente).
-    public static func dotStops(diameter: Double, radius: Double, opacity: Double, steps: Int = 4) -> [Stop] {
-        let total = extent(radius)
-        guard total > 0, opacity > 0, diameter > 0, steps > 0 else { return [] }
-        let outer = diameter / 2 + total
-        return [Stop(offset: 0, alpha: opacity)] + (0...steps).map { k in
-            let d = total * Double(k) / Double(steps)
-            return Stop(offset: (diameter / 2 + d) / outer, alpha: k == steps ? 0 : opacity * edge(d, radius: radius))
-        }
-    }
-
     /// Degradado perpendicular a una línea de `width` px, en una banda de `width + 2·extent` con la línea en medio
     /// (simétrico; los extremos, transparentes).
     public static func lineStops(width: Double = 1, radius: Double, opacity: Double, steps: Int = 4) -> [Stop] {

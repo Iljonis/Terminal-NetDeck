@@ -39,17 +39,7 @@ import Testing
         #expect(abs(NeonGlow.edge(0, radius: 4) - 0.5) < 1e-9)
     }
 
-    /// El degradado del punto va del centro al borde del halo, sin retroceder, y acaba transparente.
-    @Test func degradadoDelPunto() {
-        let paradas = NeonGlow.dotStops(diameter: 7, radius: 3, opacity: 0.8)
-        #expect(paradas.first == NeonGlow.Stop(offset: 0, alpha: 0.8))
-        #expect(paradas.last?.offset == 1 && paradas.last?.alpha == 0)
-        #expect(zip(paradas, paradas.dropFirst()).allSatisfy { $0.offset <= $1.offset && $0.alpha >= $1.alpha })
-        #expect(abs(paradas[1].offset - 3.5 / 12.5) < 1e-9 && abs(paradas[1].alpha - 0.4) < 1e-9)
-        #expect(NeonGlow.dotStops(diameter: 7, radius: 0, opacity: 0.8).isEmpty)
-    }
-
-    /// El de la línea es simétrico, con la línea en medio, y tenue como en el Mac (una línea de 1 px da poca luz).
+    /// El degradado de la línea es simétrico, con la línea en medio, y tenue como en el Mac (una línea de 1 px da poca luz).
     @Test func degradadoDeLaLinea() {
         let paradas = NeonGlow.lineStops(radius: 3, opacity: 0.6)
         #expect(paradas.count == 10)

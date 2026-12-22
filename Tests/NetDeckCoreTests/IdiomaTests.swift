@@ -48,11 +48,13 @@ import Testing
     }
 
     /// Toda `L("…")` del código (Mac, núcleo y app de Windows) tiene su texto en inglés (se compara en forma de código
-    /// fuente, escapes incluidos; los `\u{…}` con que el código de Windows escribe los acentos, ya como carácter).
+    /// fuente, escapes incluidos; los `\u{…}` con que el código de Windows escribe los acentos, ya como carácter). Y al
+    /// revés: en la tabla no queda ningún texto que ya no use nadie.
     @Test func todoElCodigoEstaTraducido() throws {
         let ingles = ClavesL.sinEscapesUnicode(try String(contentsOf: Self.raiz
             .appendingPathComponent("Sources/NetDeckCore/Support/Ingles.swift"), encoding: .utf8))
         var faltan: [String] = []
+        var usadas = Set(Idioma.nombresConocidos)
         var total = 0, deWindows = 0
         for carpeta in ["Sources/TerminalNetDeck", "Sources/NetDeckCore", "windows/Desktop/Sources"] {
             let dir = Self.raiz.appendingPathComponent(carpeta)
@@ -61,6 +63,7 @@ import Testing
             for a in archivos {
                 for clave in ClavesL.en(try String(contentsOf: a, encoding: .utf8)).map(ClavesL.sinEscapesUnicode) {
                     total += 1
+                    usadas.insert(clave)
                     if carpeta.hasPrefix("windows/") { deWindows += 1 }
                     if !ingles.contains("\"\(clave)\":") { faltan.append("\(a.lastPathComponent): \(clave)") }
                 }
@@ -71,6 +74,8 @@ import Testing
         #else
         #expect(total > 400)
         #expect(deWindows > 300)   // (que la carpeta de la app de Windows se lea de verdad)
+        let sobran = ingles.matches(of: /(?m)^ {8}"((?:[^"\\]|\\.)*)"\s*:/).map { String($0.1) }.filter { !usadas.contains($0) }
+        #expect(sobran.isEmpty, "En la tabla y sin usar:\n\(sobran.joined(separator: "\n"))")
         #endif
         #expect(faltan.isEmpty, "Sin inglés:\n\(faltan.joined(separator: "\n"))")
     }

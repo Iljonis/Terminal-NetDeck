@@ -502,7 +502,6 @@ public enum FTPParse {
 /// Una conexión de control FTP con su sesión iniciada. Una orden cada vez (las demás esperan su turno).
 actor FTPConnection {
     let host: String
-    let port: UInt16
     private let control: TCPStream
     private var buffer = Data()
     private var busy = false
@@ -521,7 +520,6 @@ actor FTPConnection {
 
     init(host: String, port: UInt16, epsvBroken: Bool = false) {
         self.host = host
-        self.port = port
         self.epsvBroken = epsvBroken
         control = TCPStream(host: host, port: port)
     }

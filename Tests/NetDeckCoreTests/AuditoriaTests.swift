@@ -155,13 +155,12 @@ import Testing
         defer { try? FileManager.default.removeItem(at: dir) }
         let log = try SessionLogger(directory: dir, name: "core-01", host: "192.0.2.1")
         let told = Counter()
-        log.onFailure = { _ in told.add() }
+        log.onFailure = { if !$0.isEmpty { told.add() } }                // (con su motivo)
         log.writeData = { _, _ in throw POSIXError(.ENOSPC) }
         log.feed(Array("uno\n".utf8)[...])
         log.feed(Array("dos\n".utf8)[...])
         log.close()
         #expect(told.count == 1)
-        #expect(log.failure?.isEmpty == false)
         // (y sin poder crear el archivo: error, no un registro que no graba)
         let file = dir.appendingPathComponent("archivo")
         try Data().write(to: file)

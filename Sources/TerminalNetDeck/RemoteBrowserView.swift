@@ -817,7 +817,6 @@ private struct ListDrop: DropDelegate {
 /// «Enviar a…»: los otros exploradores abiertos (SFTP o FTP), a la carpeta en la que estén. Se copia de servidor a
 /// servidor en memoria, sin pasar por el disco del Mac.
 private struct SendToMenu: View {
-    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
     let browser: RemoteBrowser
     let entries: [RemoteEntry]
