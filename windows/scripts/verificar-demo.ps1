@@ -195,7 +195,11 @@ function Caso {
         if ($pasos) { & $pasos $base }
         Guardar-Paso $nombre
         $script:app.Refresh()
-        if (!$seCierra) { Comprobar (-not $script:app.HasExited) "$($nombre): la app sigue abierta" }
+        if (!$seCierra) {
+            Comprobar (-not $script:app.HasExited) "$($nombre): la app sigue abierta"
+            $aviso = Buscar 'EstadoTerminal' 0
+            if ($aviso -and $aviso.Current.Name -like '✗*') { Comprobar $false "$($nombre): sale un error: $($aviso.Current.Name)" }
+        }
     } catch {
         Guardar-Paso "$nombre-error"
         Comprobar $false "$($nombre): $($_.Exception.Message)"

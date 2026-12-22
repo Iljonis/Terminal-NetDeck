@@ -10,6 +10,10 @@
   «Usuario» y el resto en «Nombre», cortado las tres veces al acabar la primera palabra): el 20-12 se achacó al bucle en
   otro hilo y ha vuelto a salir sin él (run 51019095089). `probar-interfaz.ps1` espera ahora a que cada caja tenga su
   texto y apunta la pausa más larga.
+- **Registro de sesiones:** dos pestañas iguales abiertas en el mismo segundo (un espacio de trabajo) dejaban la segunda
+  sin grabar desde la 1.1.0: `CREATE_NEW` da `ERROR_FILE_EXISTS` (80) y se comparaba con el 183. La prueba que lo cubre
+  estaba en una suite que no corre en Windows y ha pasado a `SessionLogTests`. Salió en la captura `espacios-abrir`, con la
+  demo en verde: ahora un caso falla si la pantalla enseña un aviso con ✗.
 - **Seguridad:** los nombres que manda el servidor se validan antes de escribir en tu disco (`LocalFileSystem`,
   `RemoteEdit`), «Pegar» no llega a la consola sftp oculta y el CSV exportado no lleva fórmulas.
 - **Demo:** en el run 51008753604, 58 bien y 4 con fallos, los cuatro del guion: pulsaba una sesión que no está entre las de

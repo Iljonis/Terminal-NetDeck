@@ -124,7 +124,8 @@ public func _windowsOpenExclNoFollow(_ path: String, shareRead: Bool = false) ->
     }
     guard let handle, handle != INVALID_HANDLE_VALUE else {
         // Mapeamos el error de Windows a errno para que el caller (open-style loop) funcione igual.
-        _errno().pointee = GetLastError() == 183 ? EEXIST : EIO   // 183 = ERROR_FILE_EXISTS
+        // (CREATE_NEW da ERROR_FILE_EXISTS, 80; no ERROR_ALREADY_EXISTS, 183)
+        _errno().pointee = GetLastError() == DWORD(ERROR_FILE_EXISTS) ? EEXIST : EIO
         return -1
     }
     let fd = _open_osfhandle(Int(bitPattern: handle), 0x0001)  // _O_WRONLY

@@ -122,8 +122,7 @@ import Testing
     }
 }
 
-/// El registro de una pestaña: tope de cursor y de memoria, sin regex con los espacios del final, uno por conexión y
-/// sin fallos callados.
+/// El registro de una pestaña: tope de cursor y de memoria, sin regex con los espacios del final y sin fallos callados.
 @Suite struct RegistroRobustoTests {
     func temp() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("netdeck-log-\(UUID().uuidString)") }
 
@@ -148,24 +147,6 @@ import Testing
         let out = r.feed(Array((spaces + "x" + spaces + "y" + spaces + "\n" + "\u{1b}[60000Cz   \n").utf8))
         #expect(ContinuousClock.now - t0 < .seconds(10))               // (antes: 57 s y 116 s)
         #expect(out == [spaces + "x" + spaces + "y", String(repeating: " ", count: 60_000) + "z"])
-    }
-
-    /// La misma sesión dos veces en el mismo segundo: dos archivos, cada uno con lo suyo.
-    @Test func unArchivoPorConexion() throws {
-        let dir = temp()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let when = Date()
-        let a = try SessionLogger(directory: dir, name: "core-01", host: "192.0.2.1", date: when)
-        let b = try SessionLogger(directory: dir, name: "core-01", host: "192.0.2.2", date: when)
-        #expect(a.url != b.url && b.url.lastPathComponent.hasSuffix("-2.log"))
-        a.feed(Array("de a\n".utf8)[...])
-        b.feed(Array("de b\n".utf8)[...])
-        a.close()
-        b.close()
-        let ta = try String(contentsOf: a.url, encoding: .utf8), tb = try String(contentsOf: b.url, encoding: .utf8)
-        #expect(ta.contains("192.0.2.1") && ta.contains("de a") && !ta.contains("de b"))
-        #expect(tb.contains("192.0.2.2") && tb.contains("de b") && !tb.contains("de a"))
-        #expect(try FileManager.default.attributesOfItem(atPath: b.url.path)[.posixPermissions] as? Int == 0o600)
     }
 
     /// Disco lleno: se deja de grabar y se avisa una vez (antes, `try?` se lo tragaba).

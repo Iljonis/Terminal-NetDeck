@@ -69,6 +69,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   viajaban con ella y una instalación posterior los heredaba. Ahora van a `datos\...\ajustes.plist`.
 - **«Recientes» y las favoritas no se guardaban** si tus sesiones estaban sólo en `~/.ssh/config` y aún no habías guardado
   ninguna en la app: faltaba la carpeta.
+- **Dos sesiones iguales abiertas a la vez se graban las dos** (por ejemplo, al abrir un espacio de trabajo): de la
+  segunda no quedaba registro, sólo un aviso.
 - **Una pestaña en su propia ventana cambia de colores con el tema**; su barra se quedaba con los del anterior.
 - **Lo que escribes en una casilla ya no sale subrayado en rojo** (usuarios, equipos, órdenes…): era el corrector
   ortográfico de Windows.
