@@ -283,6 +283,7 @@ final class AsistenteInicio {
         button.content = EstiloMac.letra(title, tamano: 12, peso: principal ? 700 : 500, color: principal ? e.sobrePestana : e.texto)
         let borde = e.acento(alfa: principal ? 1 : 0.6)
         button.background = principal ? e.pestana : e.panel(alfa: 0.6)
+        button.name = principal ? BrilloControles.principal : ""
         button.borderBrush = borde
         button.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
         // (con el raton encima o pulsado, la plantilla de WinUI pone su gris: se sustituye por los colores del tema)
@@ -575,7 +576,7 @@ final class AsistenteInicio {
                                               id: "Asistente_GrabarSesiones") { $0.grabarSesiones = $1 })
         contenido.children.append(sectionTitle(L("Carpeta de los registros")))
         let ruta = TextBlock()
-        ruta.text = AppPaths.tilde(ajustes.urlRegistro.path)
+        ruta.text = AppPaths.shown(ajustes.urlRegistro.path)
         ruta.textWrapping = .wrap
         ruta.isTextSelectionEnabled = true
         ruta.fontFamily = EstiloMac.fuenteMono

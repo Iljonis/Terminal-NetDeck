@@ -2,9 +2,10 @@ import Foundation
 import NetDeckCore
 import WinUI
 
-/// Panel de tuneles SSH en el area principal: lista con estado, iniciar/detener, editar, borrar y un formulario.
-/// Los datos son los de `TunnelLibrary` (tuneles.json); en la demo, solo en memoria. Arrancar y parar los ssh lo hace
-/// la ventana con `TunnelManager`: el panel avisa por `onStart` y `onStop`.
+/// Túneles SSH como la hoja `TunnelSheet` del Mac: la lista con su estado a la izquierda (+, Duplicar, Borrar…) y el
+/// elegido a la derecha; abajo, «Cerrar», «Guardar» e «Iniciar»/«Parar». Los datos son los de `TunnelLibrary`
+/// (tuneles.json); en la demo, sólo en memoria. Lo que no es pintar está en `TunnelEditing` (núcleo). Arrancar y parar
+/// los ssh lo hace la ventana con `TunnelManager`: el panel avisa por `onStart` y `onStop`. // no verificado en Windows
 final class PanelTuneles {
     let view = ScrollViewer()
     var library = TunnelLibrary()
@@ -17,239 +18,455 @@ final class PanelTuneles {
     var onForget: ((Tunnel.ID) -> Void)?
     var onClose: (() -> Void)?
 
-    private let list = StackPanel()
-    private let form = StackPanel()
-    private let statusText = TextBlock()
-    private let formTitle = TextBlock()
-    private let name = TextBox()
-    private let session = ComboBox()
-    private let server = TextBox()
-    private let kind = ComboBox()
-    private let listenPort = TextBox()
-    private let targetHost = TextBox()
-    private let targetPort = TextBox()
-    private let exposed = ToggleSwitch()
-    private var sessionChoices: [String] = []
-    private var editing: Tunnel?
+    private var draft = Tunnel(name: "tunel")
+    /// Lo guardado del elegido (nil: nuevo, sin guardar).
+    private var baseline: Tunnel?
+    private var bySession = true
+    /// El usuario lo ha cambiado (o viene de duplicar): se pregunta antes de dejarlo y se conserva al volver a abrir.
+    private var touched = false
     private var loaded = false
+    private var loadError: String?
+    private var message = ""
+
+    // (los contenedores se hacen de nuevo en cada `build`, con el tema de entonces)
+    private var header = StackPanel()
+    private var list = StackPanel()
+    private var editor = StackPanel()
+    private var question = StackPanel()
+    private var notes = StackPanel()
+    private var statusText = TextBlock()
+    private var saveButton = Button()
+    private var runButton = Button()
+    private var deleteButton = Button()
+
+    private var dirty: Bool { baseline != draft }
 
     init() {
-        let root = StackPanel()
-        root.orientation = .vertical
-        root.spacing = 8
-        root.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
-
-        let title = TextBlock()
-        title.text = L("T\u{00FA}neles SSH")
-        title.fontSize = 20
-        let add = Button()
-        add.content = "+ " + L("Nuevo t\u{00FA}nel")
-        add.click.addHandler { [weak self] _, _ in self?.edit(nil) }
-        let close = Button()
-        close.content = L("Cerrar")
-        close.click.addHandler { [weak self] _, _ in self?.onClose?() }
-        AutomationProperties.setAutomationId(add, "Tuneles_Nuevo")
-        AutomationProperties.setAutomationId(close, "Tuneles_Cerrar")
-        let header = StackPanel()
-        header.orientation = .horizontal
-        header.spacing = 8
-        header.children.append(add)
-        header.children.append(close)
-
-        buildForm()
-        statusText.textWrapping = .wrap
-        AutomationProperties.setAutomationId(statusText, "Tuneles_Estado")
-        for item in [title as FrameworkElement, header, list, form, statusText] { root.children.append(item) }
-        view.content = root
         view.verticalScrollBarVisibility = .auto
         view.horizontalScrollBarVisibility = .disabled
         view.visibility = .collapsed
     }
 
-    private func buildForm() {
-        form.orientation = .vertical
-        form.spacing = 6
-        form.maxWidth = 460
-        form.horizontalAlignment = .left
-        form.margin = Thickness(left: 0, top: 12, right: 0, bottom: 0)
-        form.visibility = .collapsed
-        formTitle.fontSize = 16
-        form.children.append(formTitle)
+    // MARK: - lo que llama la ventana
 
-        for kindOption in Tunnel.Kind.allCases { kind.items.append(Self.label(kindOption)) }
-        kind.minWidth = 200
-        session.minWidth = 200
-        exposed.onContent = L("S\u{00ED}")
-        exposed.offContent = L("No")
-        let fields: [(String, FrameworkElement, String)] = [
-            (L("Nombre"), name, "Tuneles_Nombre"),
-            (L("Sesi\u{00F3}n"), session, "Tuneles_Sesion"),
-            (L("Equipo (usuario@equipo:puerto, si no hay sesi\u{00F3}n)"), server, "Tuneles_Equipo"),
-            (L("Tipo"), kind, "Tuneles_Tipo"),
-            (L("Puerto de escucha"), listenPort, "Tuneles_PuertoEscucha"),
-            (L("Destino (equipo)"), targetHost, "Tuneles_Destino"),
-            (L("Puerto de destino"), targetPort, "Tuneles_PuertoDestino"),
-            (L("Escuchar fuera de este equipo"), exposed, "Tuneles_Abierto"),
-        ]
-        for (label, control, id) in fields {
-            let caption = TextBlock()
-            caption.text = label
-            caption.fontSize = 12
-            caption.opacity = 0.7
-            AutomationProperties.setAutomationId(control, id)
-            let box = StackPanel()
-            box.orientation = .vertical
-            box.spacing = 2
-            box.children.append(caption)
-            box.children.append(control)
-            form.children.append(box)
-        }
-        let save = Button()
-        save.content = L("Guardar")
-        save.click.addHandler { [weak self] _, _ in self?.commit() }
-        let cancel = Button()
-        cancel.content = L("Cancelar")
-        cancel.click.addHandler { [weak self] _, _ in self?.form.visibility = .collapsed }
-        AutomationProperties.setAutomationId(save, "Tuneles_Guardar")
-        AutomationProperties.setAutomationId(cancel, "Tuneles_Cancelar")
-        let buttons = StackPanel()
-        buttons.orientation = .horizontal
-        buttons.spacing = 8
-        buttons.children.append(save)
-        buttons.children.append(cancel)
-        form.children.append(buttons)
-    }
-
-    // MARK: - lista
-
-    /// Al abrir el panel: lee tuneles.json (una vez) y pinta la lista.
+    /// Al abrir el panel: lee tuneles.json (una vez) y se pinta con el tema de ahora.
     func show() {
         if persist, !loaded {
             let result = TunnelLibrary.load()
             library = result.library
-            if let error = result.error { setStatus(error) }
+            loadError = result.error
+            if let error = result.error {
+                message = "\u{2717} " + error
+            } else if !result.warnings.isEmpty {
+                message = "\u{2717} " + L("\(result.warnings.count) ignorados: ")
+                    + result.warnings.prefix(2).joined(separator: " · ")
+            }
             loaded = true
         }
-        form.visibility = .collapsed
+        if !touched { pick(library.tunnel(draft.id)?.id ?? library.tunnels.first?.id) }
+        build()
+    }
+
+    /// Cambios de estado de los túneles: sin rehacer el formulario (no se pierde lo que se está escribiendo).
+    func refresh() {
+        drawList()
+        drawNotes()
+        drawButtons()
+    }
+
+    func setStatus(_ text: String) {
+        message = text
+        drawStatus()
+    }
+
+    // MARK: - armazón
+
+    private func build() {
+        let e = EstiloMac.actual
+        let root = StackPanel()
+        root.spacing = 8
+        root.margin = Thickness(left: 4, top: 0, right: 4, bottom: 4)
+
+        let columns = Grid()
+        columns.columnSpacing = 10
+        for (width, unit) in [(250.0, GridUnitType.pixel), (1, .star)] {
+            let c = ColumnDefinition()
+            c.width = GridLength(value: width, gridUnitType: unit)
+            columns.columnDefinitions.append(c)
+        }
+        columns.minHeight = 420
+
+        header = StackPanel()
+        list = StackPanel()
+        editor = StackPanel()
+        question = StackPanel()
+        let left = StackPanel()
+        left.spacing = 6
+        header.orientation = .horizontal
+        header.spacing = 8
+        header.margin = Thickness(left: 12, top: 12, right: 12, bottom: 4)
+        list.spacing = 1
+        list.margin = Thickness(left: 8, top: 0, right: 8, bottom: 0)
+        deleteButton = e.botonIcono(Glifo.papelera, ayuda: L("Borrar…"), id: "Tuneles_Borrar") { [weak self] in
+            self?.askRemove()
+        }
+        let tools = e.enLinea([
+            e.botonIcono(Glifo.mas, ayuda: L("Nuevo"), id: "Tuneles_Nuevo") { [weak self] in
+                self?.leave { [weak self] in self?.pick(nil); self?.build() }
+            },
+            e.botonIcono(Glifo.duplicar, ayuda: L("Duplicar"), id: "Tuneles_Duplicar") { [weak self] in
+                self?.duplicate()
+            },
+            deleteButton,
+        ], separacion: 6)
+        tools.margin = Thickness(left: 8, top: 6, right: 8, bottom: 8)
+        for part in [header as FrameworkElement, list, tools] { left.children.append(part) }
+        let side = Border()
+        side.child = left
+        side.background = e.barra
+        side.cornerRadius = EstiloMac.radio(8)
+
+        editor.spacing = 10
+        editor.padding = Thickness(left: 2, top: 32, right: 2, bottom: 4)   // (arriba va la ✕ de la tarjeta)
+        Grid.setColumn(side, Int32(0))
+        Grid.setColumn(editor, Int32(1))
+        columns.children.append(side)
+        columns.children.append(editor)
+
+        question.spacing = 8
+        question.visibility = .collapsed
+        root.children.append(columns)
+        root.children.append(question)
+        root.children.append(footer(e))
+        view.content = root
+
+        buildEditor()
         refresh()
     }
 
-    func refresh() {
-        list.children.clear()
-        if library.tunnels.isEmpty {
-            let empty = TextBlock()
-            empty.text = L("No hay t\u{00FA}neles")
-            empty.opacity = 0.6
-            list.children.append(empty)
+    private func footer(_ e: EstiloMac) -> Grid {
+        statusText = e.parrafo("", tamano: 11, apagado: true)
+        statusText.verticalAlignment = .center
+        AutomationProperties.setAutomationId(statusText, "Tuneles_Estado")
+        let close = e.boton(L("Cerrar"), id: "Tuneles_Cerrar", glifo: Glifo.cerrar) { [weak self] in
+            self?.leave { [weak self] in self?.onClose?() }
         }
-        for tunnel in library.tunnels { list.children.append(row(for: tunnel)) }
+        saveButton = e.boton(L("Guardar"), id: "Tuneles_Guardar", glifo: Glifo.hecho) { [weak self] in
+            _ = self?.save()
+        }
+        runButton = Button()
+        AutomationProperties.setAutomationId(runButton, "Tuneles_Iniciar")
+        runButton.click.addHandler { [weak self] _, _ in self?.runOrStop() }
+        let buttons = e.enLinea([close, saveButton, runButton])
+        let g = Grid()
+        g.columnSpacing = 8
+        for unit in [GridUnitType.star, .auto] {
+            let c = ColumnDefinition()
+            c.width = GridLength(value: 1, gridUnitType: unit)
+            g.columnDefinitions.append(c)
+        }
+        Grid.setColumn(buttons, Int32(1))
+        g.children.append(statusText)
+        g.children.append(buttons)
+        return g
     }
 
-    func setStatus(_ text: String) { statusText.text = text }
+    // MARK: - lista
 
-    private func row(for tunnel: Tunnel) -> FrameworkElement {
-        let state = stateOf(tunnel.id)
-        let grid = Grid()
-        let colInfo = ColumnDefinition()
-        colInfo.width = GridLength(value: 1, gridUnitType: .star)
-        let colButtons = ColumnDefinition()
-        colButtons.width = GridLength(value: 1, gridUnitType: .auto)
-        grid.columnDefinitions.append(colInfo)
-        grid.columnDefinitions.append(colButtons)
-
-        let info = StackPanel()
-        info.orientation = .vertical
-        let title = TextBlock()
-        title.text = "\(tunnel.name) \u{00B7} \(Self.label(tunnel.kind)) \u{00B7} \(Self.stateText(state))"
-        let spec = TextBlock()
-        spec.text = "\(tunnel.kind.flag) \(tunnel.forwardSpec) \u{00B7} " + (tunnel.session.isEmpty ? tunnel.server : tunnel.session)
-        spec.fontSize = 11
-        spec.opacity = 0.7
-        spec.textWrapping = .wrap
-        info.children.append(title)
-        info.children.append(spec)
-        Grid.setColumn(info, Int32(0))
-
-        let buttons = StackPanel()
-        buttons.orientation = .horizontal
-        buttons.spacing = 4
-        let toggle = Button()
-        toggle.content = state.isRunning ? "\u{25A0} " + L("Detener") : "\u{25B6} " + L("Iniciar")
-        toggle.click.addHandler { [weak self] _, _ in
-            if state.isRunning { self?.onStop?(tunnel.id) } else { self?.onStart?(tunnel) }
+    private func drawList() {
+        let e = EstiloMac.actual
+        header.children.clear()
+        header.children.append(EstiloMac.letra(L("TÚNELES"), tamano: 13, peso: 800, color: e.acento))
+        header.children.append(EstiloMac.letra("\(library.tunnels.count)", tamano: 10, color: e.apagado))
+        if dirty { header.children.append(EstiloMac.letra(L("● sin guardar"), tamano: 10, peso: 700, color: e.aviso)) }
+        list.children.clear()
+        for tunnel in library.tunnels {
+            list.children.append(row(tunnel, selected: baseline?.id == tunnel.id, unsaved: false, e))
         }
-        let editButton = Button()
-        editButton.content = "\u{270E}"
-        editButton.click.addHandler { [weak self] _, _ in self?.edit(tunnel) }
-        let delete = Button()
-        delete.content = "\u{2715}"
-        delete.click.addHandler { [weak self] _, _ in self?.remove(tunnel) }
-        AutomationProperties.setAutomationId(toggle, "Tunel_Iniciar_\(tunnel.name)")
-        AutomationProperties.setAutomationId(editButton, "Tunel_Editar_\(tunnel.name)")
-        AutomationProperties.setAutomationId(delete, "Tunel_Borrar_\(tunnel.name)")
-        for button in [toggle, editButton, delete] { buttons.children.append(button) }
-        Grid.setColumn(buttons, Int32(1))
+        if baseline == nil { list.children.append(row(draft, selected: true, unsaved: true, e)) }
+    }
 
-        grid.children.append(info)
-        grid.children.append(buttons)
-        grid.margin = Thickness(left: 0, top: 4, right: 0, bottom: 4)
-        return grid
+    private func color(_ state: TunnelState, _ e: EstiloMac) -> SolidColorBrush {
+        switch state {
+        case .stopped: e.apagado
+        case .starting: e.acento                 // (el «warning» de algunos temas se confunde con el apagado)
+        case .active: e.bien
+        case .failed: e.mal
+        }
+    }
+
+    private func row(_ tunnel: Tunnel, selected: Bool, unsaved: Bool, _ e: EstiloMac) -> Grid {
+        let state = unsaved ? TunnelState.stopped : stateOf(tunnel.id)
+        let ink = selected ? e.sobrePestana : e.texto
+
+        let texts = StackPanel()
+        texts.spacing = 1
+        texts.children.append(EstiloMac.letra(tunnel.name, tamano: 12, peso: 600, color: ink))
+        texts.children.append(EstiloMac.letra(unsaved ? L("(nuevo, sin guardar)") : tunnel.summary,
+                                              tamano: 9.5, color: ink))
+        if case .failed(let why) = state {
+            let t = e.parrafo(why, tamano: 9.5)
+            t.foreground = e.mal
+            texts.children.append(t)
+        }
+        let content = Grid()
+        content.columnSpacing = 8
+        for unit in [GridUnitType.auto, .star] {
+            let c = ColumnDefinition()
+            c.width = GridLength(value: 1, gridUnitType: unit)
+            content.columnDefinitions.append(c)
+        }
+        let dot = e.punto(color(state, e).color, diametro: 9, opacidad: state == .active ? 0.8 : 0, radio: 4)
+        Grid.setColumn(texts, Int32(1))
+        content.children.append(dot)
+        content.children.append(texts)
+
+        let choose = Button()
+        e.plano(choose)
+        choose.content = content
+        choose.padding = Thickness(left: 7, top: 5, right: 7, bottom: 5)
+        AutomationProperties.setName(choose, tunnel.name)
+        AutomationProperties.setAutomationId(choose, "Tunel_\(tunnel.name)")
+        let id = tunnel.id
+        choose.click.addHandler { [weak self] _, _ in
+            guard let self, !unsaved, self.baseline?.id != id else { return }
+            self.leave { [weak self] in self?.pick(id); self?.build() }
+        }
+
+        let line = Grid()
+        for unit in [GridUnitType.star, .auto] {
+            let c = ColumnDefinition()
+            c.width = GridLength(value: 1, gridUnitType: unit)
+            line.columnDefinitions.append(c)
+        }
+        line.background = selected ? e.pestana : e.transparente
+        line.cornerRadius = EstiloMac.radio(6)
+        line.children.append(choose)
+        if !unsaved {
+            let running = state.isRunning
+            let toggle = e.botonIcono(running ? Glifo.parar : Glifo.reproducir, ayuda: running ? L("Parar") : L("Iniciar"),
+                                      id: "Tunel_Iniciar_\(tunnel.name)", tinte: running ? e.mal : e.bien) { [weak self] in
+                guard let self else { return }
+                if running { self.onStop?(id) } else { self.onStart?(tunnel) }
+            }
+            toggle.margin = Thickness(left: 0, top: 0, right: 4, bottom: 0)
+            Grid.setColumn(toggle, Int32(1))
+            line.children.append(toggle)
+        }
+        return line
     }
 
     // MARK: - formulario
 
-    private func edit(_ tunnel: Tunnel?) {
-        editing = tunnel
-        let t = tunnel ?? Tunnel(name: "")
-        formTitle.text = tunnel == nil ? L("Nuevo t\u{00FA}nel") : L("Editar t\u{00FA}nel")
-        sessionChoices = sessionNames()
-        session.items.clear()
-        session.items.append(L("(ninguna)"))
-        for sessionName in sessionChoices { session.items.append(sessionName) }
-        session.selectedIndex = Int32((sessionChoices.firstIndex(of: t.session) ?? -1) + 1)
-        name.text = t.name
-        server.text = t.server
-        kind.selectedIndex = Int32(Tunnel.Kind.allCases.firstIndex(of: t.kind) ?? 0)
-        listenPort.text = String(t.listenPort)
-        targetHost.text = t.targetHost
-        targetPort.text = String(t.targetPort)
-        exposed.isOn = t.exposed
-        setStatus("")
-        form.visibility = .visible
+    private func buildEditor() {
+        let e = EstiloMac.actual
+        editor.children.clear()
+
+        let name = field(draft.name, id: "Tuneles_Nombre", width: 300) { $0.name = $1 }
+        let kind = e.segmentos(Tunnel.Kind.allCases.map { ($0.rawValue, $0.title) }, draft.kind.rawValue,
+                               id: "Tuneles_Tipo") { [weak self] value in
+            guard let self, let k = Tunnel.Kind(rawValue: value), k != self.draft.kind else { return }
+            self.draft.kind = k
+            self.touched = true
+            self.buildEditor()
+            self.refresh()
+        }
+        let way = e.segmentos([("si", L("Sesión guardada")), ("no", L("Equipo"))], bySession ? "si" : "no",
+                              id: "Tuneles_Por") { [weak self] value in
+            guard let self, (value == "si") != self.bySession else { return }
+            self.bySession = value == "si"
+            self.draft.chooseBySession(self.bySession)
+            self.touched = true
+            self.buildEditor()
+            self.refresh()
+        }
+        var rows: [FrameworkElement] = [e.fila(L("Nombre"), name), e.fila(L("Tipo"), kind), e.fila(L("Por"), way)]
+        if bySession {
+            rows.append(e.fila(L("Sesión"), sessionPicker()))
+        } else {
+            let server = field(draft.server, id: "Tuneles_Equipo", width: 300, hint: "tu.usuario@192.0.2.10:22") {
+                $0.server = $1
+            }
+            let jump = field(draft.jump, id: "Tuneles_Saltos", width: 300, hint: L("bastion (opcional; varios, con comas)")) {
+                $0.jump = $1
+            }
+            rows.append(e.fila(L("Equipo"), server))
+            rows.append(e.fila(L("Saltos"), jump))
+        }
+        let listen = field(draft.listenAddress, id: "Tuneles_Escucha", width: 160, hint: draft.defaultListen) {
+            $0.listenAddress = $1
+        }
+        let listenPort = field(String(draft.listenPort), id: "Tuneles_PuertoEscucha", width: 76) {
+            $0.listenPort = Int($1.trimmingCharacters(in: .whitespaces)) ?? 0
+        }
+        rows.append(e.fila(draft.kind.listenLabel,
+                           e.enLinea([listen, e.parrafo(":", apagado: true), listenPort], separacion: 6)))
+        if draft.kind != .dynamic {
+            let host = field(draft.targetHost, id: "Tuneles_Destino", width: 160, hint: "192.0.2.10") {
+                $0.targetHost = $1
+            }
+            let port = field(String(draft.targetPort), id: "Tuneles_PuertoDestino", width: 76) {
+                $0.targetPort = Int($1.trimmingCharacters(in: .whitespaces)) ?? 0
+            }
+            rows.append(e.fila(draft.kind.targetLabel,
+                               e.enLinea([host, e.parrafo(":", apagado: true), port], separacion: 6)))
+        }
+        let exposed = ToggleSwitch()
+        exposed.onContent = ""
+        exposed.offContent = ""
+        exposed.minWidth = 0
+        exposed.isOn = draft.exposed
+        exposed.toggled.addHandler { [weak self] sender, _ in
+            guard let self, let s = sender as? ToggleSwitch, s.isOn != self.draft.exposed else { return }
+            self.draft.exposed = s.isOn
+            self.changed()
+        }
+        rows.append(e.fila(L("Permitir conexiones de otros equipos (escuchar fuera de loopback)"), exposed,
+                           id: "Tuneles_Abierto"))
+        e.apartado(nil, rows, en: editor)
+
+        notes = StackPanel()
+        notes.spacing = 6
+        notes.margin = Thickness(left: 4, top: 0, right: 4, bottom: 0)
+        editor.children.append(notes)
     }
 
-    private func commit() {
-        guard let listen = Int(listenPort.text.trimmingCharacters(in: .whitespaces)),
-              let target = Int(targetPort.text.trimmingCharacters(in: .whitespaces)) else {
-            setStatus(L("Los puertos tienen que ser n\u{00FA}meros"))
-            return
+    private func field(_ value: String, id: String, width: Double, hint: String = "",
+                       _ set: @escaping (inout Tunnel, String) -> Void) -> TextBox {
+        let box = TextBox()
+        box.text = value
+        box.placeholderText = hint
+        box.width = width
+        AutomationProperties.setAutomationId(box, id)
+        box.textChanged.addHandler { [weak self] sender, _ in
+            guard let self, let box = sender as? TextBox else { return }
+            var next = self.draft
+            set(&next, box.text)
+            guard next != self.draft else { return }
+            self.draft = next
+            self.changed()
         }
-        var tunnel = editing ?? Tunnel(name: "")
-        let index = Int(session.selectedIndex)
-        tunnel.session = index > 0 && index <= sessionChoices.count ? sessionChoices[index - 1] : ""
-        tunnel.server = server.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let k = Int(kind.selectedIndex)
-        if Tunnel.Kind.allCases.indices.contains(k) { tunnel.kind = Tunnel.Kind.allCases[k] }
-        tunnel.listenPort = listen
-        tunnel.targetPort = target
-        tunnel.targetHost = targetHost.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        tunnel.exposed = exposed.isOn
-        let typed = name.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        tunnel.name = library.uniqueName(typed.isEmpty ? L("T\u{00FA}nel") : typed, except: tunnel.id)
-        if let problem = tunnel.problem {
-            setStatus(problem)
-            return
+        return box
+    }
+
+    private func sessionPicker() -> ComboBox {
+        var names = [""] + sessionNames()
+        let box = ComboBox()
+        box.minWidth = 300
+        for n in names { box.items.append(n.isEmpty ? L("(elige una)") : n) }
+        if !draft.session.isEmpty, !names.contains(draft.session) {
+            names.append(draft.session)
+            box.items.append(L("\(draft.session) (no está en tus sesiones)"))
         }
-        var updated = library
-        if let i = updated.tunnels.firstIndex(where: { $0.id == tunnel.id }) {
-            updated.tunnels[i] = tunnel
-        } else {
-            updated.tunnels.append(tunnel)
+        box.selectedIndex = Int32(names.firstIndex(of: draft.session) ?? 0)
+        AutomationProperties.setAutomationId(box, "Tuneles_Sesion")
+        box.selectionChanged.addHandler { [weak self] sender, _ in
+            guard let self, let box = sender as? ComboBox, names.indices.contains(Int(box.selectedIndex)) else { return }
+            let chosen = names[Int(box.selectedIndex)]
+            guard chosen != self.draft.session else { return }
+            self.draft.session = chosen
+            self.changed()
         }
-        guard store(updated) else { return }
-        form.visibility = .collapsed
+        return box
+    }
+
+    private func changed() {
+        touched = true
+        message = ""
         refresh()
-        setStatus(L("T\u{00FA}nel \u{00AB}\(tunnel.name)\u{00BB} guardado"))
+    }
+
+    private func drawNotes() {
+        let e = EstiloMac.actual
+        notes.children.clear()
+        func line(_ text: String, _ color: SolidColorBrush, size: Double = 11) {
+            let t = e.parrafo(text, tamano: size)
+            t.foreground = color
+            notes.children.append(t)
+        }
+        if let p = library.problem(saving: draft) { line("\u{2717} " + p, e.mal) }
+        for w in draft.warnings { line(w.hasPrefix("\u{26A0}") ? w : "\u{26A0} " + w, e.aviso) }
+        let state = baseline == nil ? TunnelState.stopped : stateOf(draft.id)
+        line(state.text, color(state, e))
+        line(draft.kind.help, e.apagado, size: 10.5)
+    }
+
+    private func drawButtons() {
+        let e = EstiloMac.actual
+        let running = baseline != nil && stateOf(draft.id).isRunning
+        deleteButton.isEnabled = baseline != nil
+        saveButton.isEnabled = dirty
+        e.rotular(runButton, running ? L("Parar") : L("Iniciar"), glifo: running ? Glifo.parar : Glifo.reproducir,
+                  papel: running ? .destructivo : .normal)
+        runButton.isEnabled = running || library.problem(saving: draft) == nil
+        ToolTipService.setToolTip(runButton, dirty ? L("Guarda los cambios y lo inicia") : L("Inicia el túnel"))
+        drawStatus()
+    }
+
+    private func drawStatus() {
+        let e = EstiloMac.actual
+        statusText.text = message.isEmpty ? AppPaths.shown(TunnelLibrary.defaultURL.path) : message
+        statusText.foreground = message.hasPrefix("\u{2717}") ? e.mal : e.apagado
+    }
+
+    // MARK: - acciones
+
+    private func pick(_ id: Tunnel.ID?) {
+        touched = false
+        if let t = library.tunnel(id) {
+            draft = t
+            baseline = t
+            bySession = !t.session.isEmpty
+        } else {
+            draft = library.blankTunnel(sessionNames: sessionNames())
+            baseline = nil
+            bySession = true
+        }
+    }
+
+    private func duplicate() {
+        leave { [weak self] in
+            guard let self else { return }
+            self.draft = self.library.duplicate(self.draft)
+            self.baseline = nil
+            self.touched = true
+            self.build()
+        }
+    }
+
+    private func runOrStop() {
+        if baseline != nil, stateOf(draft.id).isRunning {
+            onStop?(draft.id)
+        } else if !dirty || save() {
+            onStart?(draft)
+        }
+    }
+
+    /// Guarda la lista con el túnel del editor. Uno en marcha sigue con lo de antes hasta pararlo e iniciarlo.
+    @discardableResult private func save() -> Bool {
+        if let p = library.problem(saving: draft) {
+            setStatus("\u{2717} " + p)
+            return false
+        }
+        let updated = library.saving(draft)
+        guard store(updated) else { return false }
+        let saved = updated.tunnel(draft.id) ?? draft
+        draft = saved
+        baseline = saved
+        touched = false
+        message = stateOf(saved.id).isRunning ? L("✓ Guardado: los cambios valen al pararlo e iniciarlo de nuevo")
+                                              : L("✓ Túnel «\(saved.name)» guardado")
+        refresh()
+        return true
+    }
+
+    private func askRemove() {
+        guard let t = baseline else { return }
+        let detail = stateOf(t.id).isRunning ? L("Está en marcha: se para. Queda una copia en tuneles.json.anterior.")
+                                             : L("Queda una copia en tuneles.json.anterior.")
+        ask(L("¿Borrar el túnel «\(t.name)»?"), detail: detail, choices: [(L("Borrar"), .destructivo, { [weak self] in
+            self?.remove(t)
+        })])
     }
 
     private func remove(_ tunnel: Tunnel) {
@@ -258,38 +475,51 @@ final class PanelTuneles {
         onStop?(tunnel.id)
         guard store(updated) else { return }
         onForget?(tunnel.id)
-        form.visibility = .collapsed
-        refresh()
+        message = L("✓ Borrado")
+        pick(updated.tunnels.first?.id)
+        build()
+    }
+
+    /// Con cambios sin guardar: guardar, descartar o quedarse (como el aviso del Mac, dentro del panel).
+    private func leave(_ go: @escaping () -> Void) {
+        guard touched, dirty else { go(); return }
+        ask(L("El túnel «\(draft.name)» tiene cambios sin guardar"), detail: "", choices: [
+            (L("Guardar"), .principal, { [weak self] in if self?.save() == true { go() } }),
+            (L("Descartar"), .normal, { [weak self] in self?.touched = false; go() }),
+        ])
+    }
+
+    private func ask(_ title: String, detail: String, choices: [(String, EstiloMac.Papel, () -> Void)]) {
+        let e = EstiloMac.actual
+        question.children.clear()
+        question.children.append(EstiloMac.letra(title, tamano: 13, peso: 700, color: e.texto))
+        if !detail.isEmpty { question.children.append(e.parrafo(detail, apagado: true)) }
+        var buttons: [FrameworkElement] = [e.boton(L("Cancelar"), id: "Tuneles_Pregunta_Cancelar") { [weak self] in
+            self?.question.visibility = .collapsed
+        }]
+        for (i, choice) in choices.enumerated() {
+            buttons.append(e.boton(choice.0, id: "Tuneles_Pregunta_\(i)", papel: choice.1) { [weak self] in
+                self?.question.visibility = .collapsed
+                choice.2()
+            })
+        }
+        let line = e.enLinea(buttons)
+        line.horizontalAlignment = .right
+        question.children.append(line)
+        question.visibility = .visible
     }
 
     /// Deja `new` como la biblioteca (y, fuera de la demo, en tuneles.json). false si no se pudo guardar.
     private func store(_ new: TunnelLibrary) -> Bool {
         if persist {
-            do { try new.save() } catch {
-                setStatus(L("No se pueden guardar los t\u{00FA}neles: \(error.localizedDescription)"))
+            do { try new.save(setAsideUnusable: loadError != nil) } catch {
+                ErrorLog.error("tuneles", "no se han podido guardar: \(error.localizedDescription)")
+                setStatus("\u{2717} " + L("No se pueden guardar los t\u{00FA}neles: \(error.localizedDescription)"))
                 return false
             }
+            loadError = nil
         }
         library = new
         return true
-    }
-
-    // MARK: - textos
-
-    static func label(_ kind: Tunnel.Kind) -> String {
-        switch kind {
-        case .local: L("Local")
-        case .remote: L("Remoto")
-        case .dynamic: "SOCKS"
-        }
-    }
-
-    static func stateText(_ state: TunnelState) -> String {
-        switch state {
-        case .stopped: L("Parado")
-        case .starting: L("Iniciando\u{2026}")
-        case .active: L("Activo")
-        case .failed(let why): L("Error: \(why)")
-        }
     }
 }

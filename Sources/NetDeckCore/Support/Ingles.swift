@@ -23,7 +23,6 @@ enum Ingles {
         "Guarda y cierra los otros editores antes de renombrar una credencial": "Save and close the other editors before renaming a credential",
         "Guardada como «%@». Se conserva «%@» porque todavía la usa una sesión o configuración externa.": "Saved as “%@”. “%@” is kept because a session or external configuration still uses it.",
         "Guardada como «%@»; no se pudo borrar la entrada anterior: %@": "Saved as “%@”; could not delete the previous entry: %@",
-        "Indica el usuario para activar la credencial predeterminada.": "Enter the user to enable the default credential.",
         "La credencial que quieres renombrar ya no está en el Llavero": "The credential you want to rename is no longer in Keychain",
         "La cuenta propia corresponde a ese usuario y equipo. Para contraseñas distintas según el servicio, usa credenciales con nombre.": "A device account belongs to that user and device. Use named credentials for different passwords on different services.",
         "Las asignaciones que la usen quedarán sin contraseña guardada.": "Assignments using it will have no stored password.",
@@ -2193,6 +2192,13 @@ enum Ingles {
         "-L: lo que llega a la escucha de este Mac sale desde el servidor hacia el destino.": "-L: what reaches the listen address on this Mac goes out from the server to the destination.",
         "-R: lo que llega a la escucha del servidor viene a este Mac y sale hacia el destino.": "-R: what reaches the listen address on the server comes to this Mac and goes out to the destination.",
         "-D: proxy SOCKS en este Mac; las conexiones salen desde el servidor.": "-D: SOCKS proxy on this Mac; connections go out from the server.",
+        "-L: lo que llega a la escucha de este equipo sale desde el servidor hacia el destino.": "-L: what reaches the listener on this computer leaves from the server to the destination.",
+        "-R: lo que llega a la escucha del servidor viene a este equipo y sale hacia el destino.": "-R: what reaches the listener on the server comes to this computer and leaves to the destination.",
+        "-D: proxy SOCKS en este equipo; las conexiones salen desde el servidor.": "-D: SOCKS proxy on this computer; connections leave from the server.",
+        "Escucha en este equipo": "Listen on this computer",
+        "Destino (desde este equipo)": "Destination (from this computer)",
+        "Guarda las pestañas, su orden, la selección y la distribución. Al abrir un espacio, MultiExec queda apagado.":
+            "Saves the tabs, their order, the selection and the layout. Opening a workspace leaves MultiExec off.",
         "Guarda los cambios y lo inicia": "Saves the changes and starts it",
         "Inicia el túnel": "Starts the tunnel",
         "ya hay un túnel con ese nombre": "there's already a tunnel with that name",
@@ -2359,8 +2365,6 @@ enum Ingles {
             "Browse and copy this device's files (⇧⌘B)",
         "Todavía no has guardado ninguna. Pulsa «Nueva…».":
             "You have not saved any yet. Press “New…”.",
-        "Guarda aquí una contraseña con un nombre (por ejemplo, «Red») y elígela en los equipos que la usen. Si cambia, la cambias sólo aquí.":
-            "Save a password here under a name (for example, “Network”) and pick it on the devices that use it. If it changes, you change it only here.",
         "Poner mi contraseña guardada al conectar":
             "Type my saved password when connecting",
         "Ponerla sola":
@@ -2373,8 +2377,6 @@ enum Ingles {
             "Password for devices without one of their own",
         "Ninguna (preguntarme)":
             "None (ask me)",
-        "Usuario, tal cual lo pide el equipo":
-            "User name, exactly as the device asks for it",
         "Sólo se usa cuando el equipo pide ese mismo usuario. Si has elegido otra en una sesión, manda la de la sesión.":
             "Only used when the device asks for that same user name. A password chosen in a session takes priority.",
         "Para varios equipos":
@@ -2915,9 +2917,6 @@ enum Ingles {
         "equipos": "devices",
         "sí": "yes",
         "no": "no",
-        "En «%@», línea a línea.": "In “%@”, line by line.",
-        "En «%@». Las marcadas con ⚠ son órdenes peligrosas: revísalas antes de continuar.":
-            "In “%@”. Lines marked ⚠ are dangerous commands: review them before continuing.",
         // explorador de dos paneles (panel local)
         "Ocultar el panel local": "Hide the local pane",
         "Panel local: las carpetas del Mac al lado": "Local pane: your Mac’s folders alongside",

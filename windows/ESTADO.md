@@ -3,6 +3,59 @@
   dos apps. OpenSSH (10.4) y Windows App SDK (1.5.250108004) siguen siendo los últimos.
 - El código de Windows lo compila el run de «Windows Release» lanzado a mano sobre la rama.
 
+## 2026-12-20 · Brillo de los controles de los paneles (rama `windows/paridad-paneles`, sin PR)
+- `BrilloControles.swift`: una capa que no recibe el ratón encima de la tarjeta y del asistente; 10 veces por segundo
+  busca en el árbol visual lo que en el Mac brilla (mismas opacidades y radios) y le pinta el `Halo` de siempre,
+  recortado a lo que dejan ver los desplazamientos. Ningún panel cambia; sólo se marcan los segmentos y el botón principal
+  del asistente. Cableado de seis líneas en `NetDeckWindows.swift`.
+- **Fallo y arreglo:** con un bucle en otro hilo que despertaba la interfaz 10 veces por segundo, `probar-interfaz.ps1`
+  fallaba (en «Usuario» entraba «tu.» y el resto caía en «Nombre»; run 50654572654, dos veces, y pasaba con el commit
+  anterior) aunque el tema no brillase y no se dibujase nada. Con un `DispatcherQueueTimer` del propio hilo de la
+  interfaz (run 50668243676) pasa y la demo no tarda más (578 s frente a 613–620). **Comprobado** con un tema que brilla (NetDeck Cyberpunk, `Teclear-Con-Brillo` de
+  `probar-interfaz.ps1`, run 50788150600): escribe y guarda una credencial, y el brillo sigue a su control en el campo con
+  foco y en Ajustes desplazado. **Sin medir:** cuánto cuesta cada recorrido del árbol; si pesa, el brillo debe ir en cada
+  control, como en el Mac.
+
+## 2026-12-20 · Brillo de neón de las pestañas (rama `windows/paridad-paneles`, sin PR)
+- Causa: `NeonGlow.rings` daba 6 aros pegados de 4 px (tres veces el radio, entre 6) y `tabs.padding` sólo dejaba 4 o 5 px
+  antes de que el `ScrollViewer` recortase: se veía un marco, no una sombra. Ahora los aros nacen todos en el borde, de
+  píxel en píxel y unos encima de otros (la luz en cada píxel es la de la sombra del Mac, medida en su captura), y la tira
+  no tiene margen a los lados (pasa a `tabsScroll.margin`: las pestañas quedan donde estaban).
+- El cambio está en el núcleo, pero el Mac no pinta con `NeonGlow`. Cableado de tres líneas en `NetDeckWindows.swift`.
+- CI de 357c037: Windows (compilación, interfaz y demo), núcleo y demo de macOS en verde. Visto en las capturas: la
+  pestaña elegida y los botones encendidos se apagan poco a poco, con la misma luz encima de la pestaña que en la captura
+  del Mac, y el punto de estado sin aros. Sin ver al 125 o 150 %.
+
+## 2026-12-18 · Usuario habitual de cada contraseña (rama `windows/paridad-paneles`, sin PR)
+- Núcleo copiado tal cual de la rama `tests/margen-tunel` (sin commit allí): `CredentialUsers`, `formState(user:originalUser:)`
+  y sus textos. En `Ingles.swift` se han dejado las dos claves que esa rama quita («Ponle un nombre…» y «Ninguna: la escribo
+  yo al entrar»), porque el Mac de esta rama aún las usa; y «Usuario, tal cual lo pide el equipo», «Indica el usuario para
+  activar…» y «Guarda aquí una contraseña con un nombre…» ya no las usa Windows: quitarlas al juntar las dos ramas.
+- Windows: `PanelLlavero` (Usuario, Nombre opcional, usuario bajo el nombre, borrar quita el usuario y la predeterminada),
+  `PanelAjustes` (sin campo de usuario: `usuariosClave` y `credencialPorDefecto`), `EditorSesion` («Entra con»,
+  usuario rellenado) y cableado mínimo en `NetDeckWindows.swift`. `probar-interfaz.ps1` escribe el usuario.
+- CI de 90127f9: compila, `probar-interfaz.ps1` pasa (crea la credencial con usuario) y la demo de Windows también. Vistos
+  en pantalla: el formulario nuevo («Usuario», «Nombre (opcional)», «Para guardar, escribe el usuario.») y Ajustes →
+  Contraseñas sin campo de usuario. **Sin ver:** usuario bajo el nombre de una guardada, la predeterminada con usuario,
+  «Entra con» del editor de sesión y su relleno del usuario; sin comparar con el Mac nuevo (su rama no está en main).
+  No mira si el equipo tiene credencial propia en el Llavero para la primera opción de «Entra con».
+  `test.ps1` no incluye `CredentialUsersTests`.
+- La portable enseña `datos/AppData/Roaming/Terminal NetDeck/botones.txt` (visto en la CI, capturas 48).
+
+## 2026-12-17 · Paneles y diálogos como los del Mac (rama `windows/paridad-paneles`, sin PR)
+- Piezas comunes en `EstiloMac+Controles`; Llavero, Túneles (con duplicar y saltos; lógica en `TunnelEditing`), Espacios,
+  Buscar en el terminal, Conexión rápida y botones del resto; revisión del pegado como la del Mac («Pegar» entero).
+- CI: la interfaz de 18e35d4 compiló y su demo pasó (46 bien, 0 fallos); capturas miradas: Túneles, Llavero, Espacios,
+  Macros, Buscar en registros. El pegado (17ae490) y el margen de Túneles, **sin comprobar** al escribir esto.
+- Falta: mirar `pegar-revision` de la demo; hueco vacío en Llavero (ocultar `aviso` y `usoTexto` sin texto); confirmar la
+  demo del Mac (no arrancó por falta de máquina en GitHub y se relanzó). No vistos en pantalla: editor de botones, Listas,
+  Huecos, Buscar en el terminal y Conexión rápida. `test.ps1` no incluye la suite `TunnelEditingTests`.
+- Después: la CI de 0bbf766 en verde (demo 46 bien, 0 fallos) y `pegar-revision` y Túneles mirados, bien; la demo del
+  Mac de 17ae490, en verde. El hueco de Llavero se deja: su panel lo cambia otra sesión.
+- La portable enseña sus rutas como «datos/…» (`AppPaths.shown`), no como «~/AppData/…»; `probar-interfaz.ps1` la abre
+  ahora sin `NETDECK_HOME` y lo comprueba. La ✕ ya no tapa la ruta del editor de botones.
+- Brillo neón comparado con el Mac: diferencias en W3 de `PENDIENTE.md`, sin arreglar.
+
 ## 2026-12-17 · 1.2.3 preparada (rama `windows/version-1-2-3`)
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
@@ -155,6 +208,7 @@ Windows; sin probar todavía en pantalla: falta una portable nueva):
   `mostrarEnExplorador` pasa a `ArchivosExplorador` (la usan la ventana y el panel local).
 - **Sin verificar en Windows:** la compilación la dice la CI (`windows.yml` y `windows-release.yml`); falta probarlo a mano (arrastrar,
   papelera, unidades). El borde entre los paneles se arrastra (`PaneSplit` del núcleo reparte el ancho respetando los mínimos; doble clic = mitad y mitad).
+
 ## 2026-11-30 · Mac · Explorador de Windows: transferencias, selección múltiple, árbol y contraseña FTP (sin compilar en Windows)
 
 - **Núcleo (con tests en `TransferRunTests.swift`):** lo que hacía la app del Mac sale a `Sources/NetDeckCore/Remote/TransferRun.swift`
@@ -725,6 +779,7 @@ Rama `windows/p14-escritorio`. Commit `c6b4085`.
 - **Filtro de pantalla:** `FiltroTerminal` (nuevo) aplica las capas de `ScreenLook` (escáner, rejilla, fósforo, holograma, viñeta, tinte) sobre el terminal sin bloquear el ratón ni el teclado. `PanelAjustes` tiene selector de filtro, intensidad y la lectura del contraste alto de Windows.
 - **Resaltador:** `Highlighter` del núcleo se activa/desactiva por pestaña; `PanelAjustes` permite editarlo con un editor YAML; el archivo `Resaltado/netdeck.yml` se incluye en el instalador y en el directorio de desarrollo. Los fondos de resaltado también se ven con el nuevo renderizado.
 - Verificado en la sesión anterior en pantalla: todas estas funciones (CRT, neonqa con magenta) pasaron las pruebas visuales. Los tests del núcleo dieron 551 en verde.
+
 ## 2026-11-17 · Windows · Arrastre y ventanas de terminal
 
 Se pueden reordenar las pestañas arrastrándolas. El menú contextual mueve una pestaña activa a una ventana separada, con su ConPTY y su búfer intactos. «Devolver pestaña» la trae de vuelta a la ventana principal. Comprobados el orden tras arrastrar, la escritura en la ventana separada y la conservación de su salida al volver.
@@ -1456,6 +1511,7 @@ Ajustes (fuente, tamaño, tema) y atajos de teclado.
 1. Autor: revisar demo, confirmar que los botones de sesión abren pestaña.
 2. CI P6: activar 	est.ps1 en .github/workflows/windows.yml (Codex).
 3. Continuar P8 con editor de sesión y explorador SFTP.
+
 ## 2026-11-16 Windows P8: ventana WinUI 3 corriendo (por Claude)
 
 Build complete y ventana de NetDeckWindows.exe abierta en modo demo.
@@ -1518,6 +1574,7 @@ NO tocar .github/workflows/ ni windows/scripts/test.ps1 desde el repo principal 
 - **P4c**: Anotada en `decisiones/0001-camino-para-windows.md` la alternativa futura para el bastión (ssh -W por pestaña o SSH propio).
 - **P4d**: Creado `decisiones/0002-credenciales-windows.md` con la diferencia de ACL entre `CredReadW` y el Llavero, para revisión en P9.
 - **Siguiente:** P4e getppid (implementar getppid() para Windows con CreateToolhelp32Snapshot).
+
 ## 2026-11-15 · Windows · P4h (FTP): FTPClient.swift adapta TCPStream a Winsock2
 
 - **Completado:**
@@ -1534,6 +1591,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Tests:** 545/545 en verde. Privacidad ok (355 archivos, 0 datos personales).
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama windows/p7-conpty).
 - **Commit:** d17a3b9 en windows/p7-conpty.
+
 ## 2026-11-15 · Windows · P6 (tests nuevos): ACL, Administrador de credenciales y Job Objects
 
 - **Completado:**
@@ -1572,6 +1630,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Tests:** 535/535 en verde. Privacidad ok.
 - **Commit:** `1d5de60` en `windows/p7-conpty`.
 - **Siguiente paso:** continuar con el plan — revisar P4h FTP si aplica, o siguiente paso de P5+.
+
 ## 2026-11-15 · Windows · P4g: SerialLine.devices() del registro (HARDWARE\DEVICEMAP\SERIALCOMM)
 
 - **Completado:**
@@ -1587,6 +1646,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Privacidad:** `bash tools/privacidad.sh` en verde (353 archivos, 0 datos personales).
 - **Commit:** `ac63293` en rama `windows/p7-conpty`.
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama `windows/p7-conpty`).
+
 ## 2026-11-15 · Windows · P4e (parcial): TTY Windows con CONIN$/CONOUT$ en Askpass.swift
 
 - **P4e parcial completado:**
@@ -1639,6 +1699,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Tests:** 7 tests en verde en `ConPTYProcessTests` (los 3 existentes sin SwiftTerm + los 4 nuevos). `salidaAtravesDelBufer` sigue bajo `#if canImport(SwiftTerm)`.
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama `windows/p7-conpty`).
 - **Siguiente paso:** P7 completado. P8 (interfaz WinUI 3) o P7 telnet según lo visto en P1.
+
 ## 2026-11-13 · Windows · P4g: SerialPort Windows — CreateFileW + SetCommState + hilo lector; SerialLine acepta COMn
 
 - **P4g completado:** `Sources/NetDeckCore/Sessions/SerialPort.swift` (implementacion Windows) y `SerialLine.swift` (soporte COMn).
@@ -1675,6 +1736,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Sin demo:** segun la excepcion aprobada el 2026-11-10 (Windows, rama `windows/p7-conpty`).
 - **Commit:** `918d41f`.
 - **Siguiente paso:** actualizar PLAN.md/ESTADO.md, privacidad, commit de seguimiento, luego P7 T4.
+
 ## 2026-11-13 · Windows · P7 T2 + P4a + P4f + P5: ConPTY en verde, procesos hijos, permisos y CI
 
 - **P7 tarea 2 completada:** tres errores raíz corregidos en ConPTYProcess.swift; salidaDeCmd pasa en 0.034 s.
@@ -1700,6 +1762,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **ash tools/privacidad.sh:** verde (351 archivos, 0 datos personales). Corregido comentario en AppPaths.swift que contenía una ruta de ejemplo con 	u.usuario2.
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama windows/p7-conpty).
 - **Siguiente paso:** P7 tarea 3 — autopass y detección de prompts (PasswordPrompt, CredentialPolicy) con el flujo ConPTY.
+
 ## 2026-11-13 · Windows · P7 (tarea 1): ConPTYProcess.swift — prototipo de pseudo-terminal
 
 - **P7 tarea 1 completada:** `Sources/NetDeckCore/Remote/ConPTYProcess.swift` (implementación completa, 184 líneas).
@@ -1716,6 +1779,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **`bash tools/privacidad.sh`:** verde (347 archivos, 0 datos personales).
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama `windows/p7-conpty`).
 - **Siguiente paso:** P7 tarea 2 — conectar `ConPTYProcess` al motor de terminal y comprobar con el búfer (`BuferIncrementalTests`) que la salida se lee bien.
+
 ## 2026-11-13 · Windows · P6: tests del núcleo en verde (512/512, 0 fallos)
 
 - **P6 — Tests del núcleo en Windows completado:**

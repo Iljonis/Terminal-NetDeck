@@ -17,7 +17,17 @@ final class PanelLlavero {
     var onRenombrada: ((CredentialRef, CredentialRef) -> Void)?
     /// La credencial predeterminada de Ajustes (vacía: ninguna) y hacer que lo sea una; devuelve con qué usuario.
     var predeterminada: (() -> String)?
+    /// Devuelve el usuario con el que se escribirá («» si la contraseña no tiene uno).
     var onUsarPorDefecto: ((String) -> String)?
+    /// Si el formulario pide el usuario habitual de una contraseña con nombre. Los botones y las listas no tienen usuario:
+    /// ahí, no (`askUser: false` del Mac).
+    var pedirUsuario = true
+    /// El usuario habitual de una contraseña con nombre (nil: no tiene).
+    var usuarioHabitual: ((String) -> String?)?
+    /// Tras guardar: el usuario escrito, el que tenía al abrir, el nombre de antes (nil: era nueva) y el de ahora.
+    var onUsuarioGuardado: ((String, String, String?, String) -> Void)?
+    /// Tras borrar una con nombre: quitarle el usuario y, si era la predeterminada, dejar de usarla.
+    var onBorrada: ((CredentialRef) -> Void)?
     /// La sigue usando una sesión (o un ssh_config que no se pudo leer): no se borra la entrada anterior.
     var sigueEnUso: ((CredentialRef) -> Bool)?
     var onEstado: ((String) -> Void)?
@@ -27,84 +37,94 @@ final class PanelLlavero {
     private var turno = 0
     private var ocupado = false
 
-    private let lista = ComboBox()
-    private let nueva = Button()
-    private let tipo = ComboBox()
-    private let nombre = TextBox()
-    private let usuario = TextBox()
-    private let equipo = TextBox()
-    private let clave = PasswordBox()
-    private let repetir = PasswordBox()
-    private let aviso = TextBlock()
-    private let falta = TextBlock()
-    private let porDefecto = Button()
-    private let pie = TextBlock()
-    private let usoTexto = TextBlock()
-    private let guardar = Button()
-    private let desbloquear = Button()
-    private let restablecer = Button()
-    private let borrar = Button()
+    // (se rehacen en cada `reload`, con el tema de entonces)
+    private var lista = ComboBox()
+    private var nueva = Button()
+    private var tipo = ComboBox()
+    private var nombre = TextBox()
+    private var nombreEtiqueta = TextBlock()
+    /// El usuario habitual de una con nombre y el que tenía al abrirla.
+    private var habitual = TextBox()
+    private var habitualOriginal = ""
+    private var usuario = TextBox()
+    private var equipo = TextBox()
+    private var clave = PasswordBox()
+    private var repetir = PasswordBox()
+    private var claveEtiqueta = TextBlock()
+    /// Las filas de tipo, nombre, usuario y equipo: se enseña la que toque.
+    private var filasDatos: [Border] = []
+    private var aviso = TextBlock()
+    private var falta = TextBlock()
+    private var porDefecto = Button()
+    private var pie = TextBlock()
+    private var usoTexto = TextBlock()
+    private var guardar = Button()
+    private var desbloquear = Button()
+    private var restablecer = Button()
+    private var borrar = Button()
     private var cuentas: [CredentialRef] = []
     private var origen: CredentialRef?
     private var pendienteBorrar: CredentialRef?
 
     init() {
-        let form = StackPanel()
-        form.spacing = 8
-        form.maxWidth = 600
-        form.horizontalAlignment = .left
-        form.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
+        view.verticalScrollBarVisibility = .auto
+        view.horizontalScrollBarVisibility = .disabled
+        view.visibility = .collapsed
+    }
 
-        let titulo = TextBlock()
-        titulo.text = L("Contraseñas guardadas")
-        titulo.fontSize = 20
+    /// El formulario, como la hoja de credenciales del Mac: tarjetas con la etiqueta a la izquierda y, abajo, lo
+    /// destructivo a un lado y «Cerrar»/«Guardar» al otro.
+    private func construir() {
+        let e = EstiloMac.actual
+        lista = ComboBox()
+        nueva = Button()
+        tipo = ComboBox()
+        nombre = TextBox()
+        nombreEtiqueta = e.parrafo(L("Nombre"))
+        habitual = TextBox()
+        usuario = TextBox()
+        equipo = TextBox()
+        clave = PasswordBox()
+        repetir = PasswordBox()
+        claveEtiqueta = e.parrafo(L("Contraseña"))
+        aviso = e.parrafo("")
+        falta = e.parrafo("", apagado: true)
+        porDefecto = Button()
+        pie = e.parrafo("", tamano: 10.5, apagado: true)
+        usoTexto = e.parrafo("", tamano: 11, apagado: true)
+        guardar = Button()
+        desbloquear = Button()
+        restablecer = Button()
+        borrar = Button()
 
-        lista.minWidth = 340
-        lista.header = L("Credencial")
-        nueva.content = L("Nueva…")
-        nueva.verticalAlignment = .bottom
-        let filaLista = StackPanel()
-        filaLista.orientation = .horizontal
-        filaLista.spacing = 8
-        filaLista.children.append(lista)
-        filaLista.children.append(nueva)
-
-        tipo.header = L("Tipo")
-        tipo.minWidth = 220
+        lista.minWidth = 250
+        e.rotular(nueva, L("Nueva…"), glifo: Glifo.mas)
+        tipo.minWidth = 300
         tipo.items.append(L("Para varios equipos"))
         tipo.items.append(L("Sólo para un equipo"))
         tipo.selectedIndex = 0
-        nombre.header = L("Nombre")
         nombre.placeholderText = L("Por ejemplo: Red principal")
-        usuario.header = L("Usuario")
-        equipo.header = L("Equipo")
         equipo.placeholderText = "core-01"
-        for campo in [nombre, usuario, equipo] { campo.minWidth = 340 }
-        clave.minWidth = 340
-        repetir.minWidth = 340
-        repetir.header = L("Escríbela otra vez")
-        aviso.textWrapping = .wrap
-        falta.textWrapping = .wrap
-        porDefecto.content = L("Usar como predeterminada")
+        habitual.placeholderText = L("tu.usuario")
+        for campo in [nombre, habitual, usuario, equipo] { campo.width = 300 }
+        clave.width = 300
+        repetir.width = 300
+        e.rotular(porDefecto, L("Usar como predeterminada"))
         porDefecto.visibility = .collapsed
-        pie.opacity = 0.6
-        pie.fontSize = 11.5
-        pie.textWrapping = .wrap
-        usoTexto.opacity = 0.75
-        usoTexto.textWrapping = .wrap
-
-        guardar.content = L("Guardar")
-        desbloquear.content = L("Desbloquear")
-        restablecer.content = L("Restablecer pendiente")
+        e.rotular(guardar, L("Guardar"), glifo: Glifo.hecho, papel: .principal)
+        e.rotular(desbloquear, L("Desbloquear"), glifo: Glifo.candado)
+        e.rotular(restablecer, L("Restablecer pendiente"))
         ToolTipService.setToolTip(restablecer, L("Úsalo sólo si el login pendiente ya terminó. No cambia la contraseña guardada."))
-        borrar.content = L("Borrar")
+        e.rotular(borrar, L("Borrar"), glifo: Glifo.papelera)
         let recargar = Button()
-        recargar.content = L("Recargar lista")
+        e.rotular(recargar, L("Recargar lista"), glifo: Glifo.recargar)
         let cerrar = Button()
-        cerrar.content = L("Cerrar")
+        e.rotular(cerrar, L("Cerrar"), glifo: Glifo.cerrar)
 
         AutomationProperties.setAutomationId(lista, "Llavero_Lista")
+        AutomationProperties.setName(lista, L("Credencial"))
         AutomationProperties.setAutomationId(nombre, "Llavero_Nombre")
+        AutomationProperties.setAutomationId(habitual, "Llavero_Usuario")
         AutomationProperties.setAutomationId(guardar, "Llavero_Guardar")
         AutomationProperties.setAutomationId(borrar, "Llavero_Borrar")
         AutomationProperties.setAutomationId(desbloquear, "Llavero_Desbloquear")
@@ -115,7 +135,7 @@ final class PanelLlavero {
         lista.selectionChanged.addHandler { [weak self] _, _ in self?.cargarElegida() }
         nueva.click.addHandler { [weak self] _, _ in self?.empezarNueva() }
         tipo.selectionChanged.addHandler { [weak self] _, _ in self?.actualizarCampos() }
-        for caja in [nombre, usuario, equipo] { caja.textChanged.addHandler { [weak self] _, _ in self?.validar() } }
+        for caja in [nombre, habitual, usuario, equipo] { caja.textChanged.addHandler { [weak self] _, _ in self?.validar() } }
         for caja in [clave, repetir] { caja.passwordChanged.addHandler { [weak self] _, _ in self?.validar() } }
         guardar.click.addHandler { [weak self] _, _ in self?.guardarCredencial() }
         desbloquear.click.addHandler { [weak self] _, _ in self?.desbloquearElegida() }
@@ -128,20 +148,24 @@ final class PanelLlavero {
         recargar.click.addHandler { [weak self] _, _ in self?.reload(cuenta: self?.origen) }
         cerrar.click.addHandler { [weak self] _, _ in self?.onClose?() }
 
-        let acciones = StackPanel()
-        acciones.orientation = .horizontal
-        acciones.spacing = 8
-        acciones.margin = Thickness(left: 0, top: 8, right: 0, bottom: 0)
-        for b in [guardar, desbloquear, restablecer, borrar, recargar, cerrar] { acciones.children.append(b) }
-
-        for item in [titulo as FrameworkElement, filaLista, tipo, nombre, usuario, equipo, pie, clave, repetir, aviso,
-                     usoTexto, porDefecto, falta, acciones] {
-            form.children.append(item)
-        }
+        let form = StackPanel()
+        form.spacing = 12
+        form.width = 580
+        form.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
+        form.children.append(e.cabecera(L("Contraseñas guardadas")))
+        e.apartado(nil, [e.fila(L("Credencial"), e.enLinea([lista, nueva]))], en: form)
+        filasDatos = e.apartado(nil, [e.fila(L("Tipo"), tipo), e.fila(L("Usuario"), habitual),
+                                      e.fila(nombreEtiqueta, nombre, nombre: L("Nombre")),
+                                      e.fila(L("Usuario"), usuario), e.fila(L("Equipo"), equipo)], en: form)
+        form.children.append(pie)
+        e.apartado(nil, [e.fila(claveEtiqueta, clave, nombre: L("Contraseña")),
+                         e.fila(L("Escríbela otra vez"), repetir)], en: form)
+        for t in [aviso, usoTexto] { form.children.append(t) }
+        porDefecto.horizontalAlignment = .left
+        form.children.append(porDefecto)
+        form.children.append(falta)
+        form.children.append(e.pie([borrar, desbloquear, restablecer, recargar], [cerrar, guardar]))
         view.content = form
-        view.verticalScrollBarVisibility = .auto
-        view.horizontalScrollBarVisibility = .disabled
-        view.visibility = .collapsed
     }
 
     /// Demo: credenciales de ejemplo, sin tocar el Administrador de credenciales.
@@ -155,6 +179,7 @@ final class PanelLlavero {
     }
 
     func reload(cuenta: CredentialRef? = nil, nueva: Bool = false, mensaje: String? = nil) {
+        construir()
         pendienteBorrar = nil
         turno += 1
         let pedido = turno
@@ -200,7 +225,8 @@ final class PanelLlavero {
         origen = nil
         lista.selectedIndex = -1
         tipo.selectedIndex = 0
-        for caja in [nombre, usuario, equipo] { caja.text = "" }
+        for caja in [nombre, habitual, usuario, equipo] { caja.text = "" }
+        habitualOriginal = ""
         limpiarClaves()
         usoTexto.text = ""
         aviso.text = ""
@@ -216,6 +242,8 @@ final class PanelLlavero {
         pendienteBorrar = nil
         tipo.selectedIndex = ref.service == .named ? 0 : 1
         nombre.text = ref.service == .named ? ref.account : ""
+        habitual.text = ref.service == .named && pedirUsuario ? usuarioHabitual?(ref.account) ?? "" : ""
+        habitualOriginal = habitual.text
         if ref.service == .device, let at = ref.account.lastIndex(of: "@") {
             usuario.text = String(ref.account[..<at])
             equipo.text = String(ref.account[ref.account.index(after: at)...])
@@ -226,7 +254,10 @@ final class PanelLlavero {
         limpiarClaves()
         aviso.text = ""
         let uso = usoDe?(ref)
-        usoTexto.text = uso ?? L("Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.")
+        // (bajo el nombre: su usuario habitual y dónde se usa, como en el Mac)
+        usoTexto.text = [habitualOriginal.isEmpty ? nil : habitualOriginal,
+                         uso ?? L("Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.")]
+            .compactMap { $0 }.joined(separator: " · ")
         // (recién creada y sin predeterminada: un clic y ya se escribe en los equipos)
         porDefecto.visibility = uso == nil && ref.service == .named && predeterminada?().isEmpty == true ? .visible : .collapsed
         actualizarCampos()
@@ -238,21 +269,29 @@ final class PanelLlavero {
     }
 
     private var destino: CredentialRef {
-        tipo.selectedIndex == 0
-            ? .named(nombre.text.trimmingCharacters(in: .whitespacesAndNewlines))
+        // (una nueva sin nombre se llama como su usuario)
+        let escrito = nombre.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nuevaConUsuario = origen == nil && pedirUsuario
+        return tipo.selectedIndex == 0
+            ? .named(escrito.isEmpty && nuevaConUsuario ? habitual.text.trimmingCharacters(in: .whitespacesAndNewlines) : escrito)
             : .device(usuario.text.trimmingCharacters(in: .whitespacesAndNewlines),
                       equipo.text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private func actualizarCampos() {
         let conNombre = tipo.selectedIndex == 0
-        tipo.visibility = origen == nil ? .visible : .collapsed         // (el tipo no se cambia al editar)
-        nombre.visibility = conNombre ? .visible : .collapsed
-        usuario.visibility = conNombre ? .collapsed : .visible
-        equipo.visibility = conNombre ? .collapsed : .visible
-        clave.header = origen == nil ? L("Contraseña") : L("Contraseña nueva (opcional)")
+        // (tipo, usuario habitual, nombre, usuario y equipo; el tipo no se cambia al editar)
+        let nuevaConUsuario = origen == nil && pedirUsuario
+        for (fila, visible) in zip(filasDatos, [origen == nil, conNombre && pedirUsuario, conNombre, !conNombre, !conNombre]) {
+            fila.visibility = visible ? .visible : .collapsed
+        }
+        nombreEtiqueta.text = nuevaConUsuario ? L("Nombre (opcional)") : L("Nombre")
+        nombre.placeholderText = nuevaConUsuario ? L("Si lo dejas vacío, se usa el usuario") : L("Por ejemplo: Red principal")
+        claveEtiqueta.text = origen == nil ? L("Contraseña") : L("Contraseña nueva (opcional)")
         var nota = conNombre
-            ? L("Al renombrarla se actualizan sus asignaciones en sesiones, grupos, botones, listas y la predeterminada.")
+            ? (pedirUsuario
+                ? L("El usuario es el habitual: si la eliges en un equipo con otro usuario, vale también para él.")
+                : L("Al renombrarla se actualizan sus asignaciones en sesiones, grupos, botones, listas y la predeterminada."))
             : L("La cuenta propia corresponde a ese usuario y equipo. Para contraseñas distintas según el servicio, usa credenciales con nombre.")
         if origen != nil {
             nota += " " + L("Deja ambos campos vacíos para conservar la contraseña. Renombrar conserva también su bloqueo por fallo.")
@@ -269,7 +308,9 @@ final class PanelLlavero {
 
     private func validar() {
         let estado = CredentialValidation.formState(original: origen, target: destino, password: clave.password,
-                                                    repeated: repetir.password)
+                                                    repeated: repetir.password,
+                                                    user: pedirUsuario && tipo.selectedIndex == 0 ? habitual.text : nil,
+                                                    originalUser: habitualOriginal)
         if case .missing(let motivo) = estado { falta.text = motivo } else { falta.text = "" }
         falta.visibility = falta.text.isEmpty ? .collapsed : .visible
         guardar.isEnabled = estado == .ready && !ocupado
@@ -279,13 +320,16 @@ final class PanelLlavero {
         guard let ref = origen, ref.service == .named, let usuario = onUsarPorDefecto?(ref.account) else { return }
         porDefecto.visibility = .collapsed
         usoTexto.text = usoDe?(ref) ?? ""
-        aviso.text = L("Se usará en los equipos que pidan el usuario «\(usuario)» y no tengan contraseña propia.")
+        if !usuario.isEmpty {
+            aviso.text = L("Se usará en los equipos que pidan el usuario «\(usuario)» y no tengan contraseña propia.")
+        }
     }
 
     // MARK: - acciones (como `guardarCredencial` del Mac)
 
     private func guardarCredencial() {
         let objetivo = destino, fuente = origen
+        let usuarioEscrito = habitual.text, usuarioAntes = habitualOriginal, conUsuario = pedirUsuario && objetivo.service == .named
         if let problema = Self.problemaDeReferencia(objetivo) {
             aviso.text = problema
             return
@@ -295,6 +339,7 @@ final class PanelLlavero {
         if demo {
             if let fuente { demoCuentas.remove(fuente) }
             demoCuentas.insert(objetivo)
+            if conUsuario { onUsuarioGuardado?(usuarioEscrito, usuarioAntes, fuente?.account, objetivo.account) }
             reload(cuenta: objetivo, mensaje: L("Guardada ✓ (\(objetivo.account))"))
             return
         }
@@ -323,7 +368,9 @@ final class PanelLlavero {
                 guard let self else { return }
                 ocupado = false
                 switch resultado {
-                case .success(let mensaje): reload(cuenta: objetivo, mensaje: mensaje)
+                case .success(let mensaje):
+                    if conUsuario { onUsuarioGuardado?(usuarioEscrito, usuarioAntes, fuente?.account, objetivo.account) }
+                    reload(cuenta: objetivo, mensaje: mensaje)
                 case .failure(let error):
                     aviso.text = error.localizedDescription
                     validar()
@@ -392,13 +439,17 @@ final class PanelLlavero {
         pendienteBorrar = nil
         if demo {
             demoCuentas.remove(ref)
+            onBorrada?(ref)
             reload(mensaje: L("Credencial borrada"))
             return
         }
         Task { [weak self] in
             do {
                 try await KeychainStore().deleteInBackground(ref)
-                self?.enqueue { [weak self] in self?.reload(mensaje: L("Credencial borrada")) }
+                self?.enqueue { [weak self] in
+                    self?.onBorrada?(ref)
+                    self?.reload(mensaje: L("Credencial borrada"))
+                }
             } catch {
                 let mensaje = error.localizedDescription
                 self?.enqueue { [weak self] in self?.aviso.text = mensaje }

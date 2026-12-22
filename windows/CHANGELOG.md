@@ -5,6 +5,19 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ## Sin publicar
 
+### Añadido
+
+- **Túneles:** duplicar uno y entrar por varios saltos, desde el panel.
+- **Cada contraseña guardada lleva su usuario habitual**, como en el Mac: la predeterminada ya no tiene un campo de usuario
+  aparte, y al elegir una contraseña en un equipo sin usuario se rellena el suyo. Un equipo con otro usuario no cambia.
+
+### Cambiado
+
+- **Contraseñas guardadas, Túneles, Espacios, Buscar en el terminal y Conexión rápida tienen la forma de los del Mac**, y
+  los avisos y el resto de paneles, sus botones.
+- **«Pegar» (Ctrl+Mayús+V o clic derecho) pega el texto entero** después de revisarlo, como en el Mac y como decía
+  Ajustes; antes lo enviaba línea a línea. Para eso está «Pegado seguro…», en la propia revisión y en la barra.
+
 ### Corregido
 
 - **La pestaña no se enteraba de que su proceso había terminado** (al escribir `exit` o al cortarse el ssh): se quedaba
@@ -12,6 +25,12 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 - **La terminal local se abría en la carpeta de la app** (o en la que se hubiera lanzado). Ahora abre en la tuya.
 - **Un túnel cuyo ssh había muerto podía quedarse como en marcha** si su ProxyCommand seguía vivo. Ahora, como en el
   Mac, el ProxyCommand se cierra con el ssh y al parar el túnel.
+- **La versión portable enseñaba sus archivos como si estuvieran en tu AppData** (`~/AppData/Roaming/…`): ahora dice
+  `datos/…`, que es donde están.
+- **El brillo de neón de la pestaña elegida se veía como un marco escalonado**: ahora se apaga poco a poco, como en el
+  Mac. Lo mismo en el punto de estado y en los demás halos.
+- **En los temas que brillan faltaba el brillo de los paneles:** ahora brillan el botón principal, los demás al pasar el
+  ratón, los interruptores, casillas y segmentos elegidos y el campo en el que escribes, como en el Mac.
 
 ## 1.2.4 - 2026-12-21
 

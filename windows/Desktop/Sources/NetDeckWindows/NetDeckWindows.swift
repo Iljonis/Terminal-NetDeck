@@ -247,6 +247,8 @@ final class NetDeckWindows: SwiftApplication {
     /// Ventanas emergentes (Ajustes, Botones, Macros…): una tarjeta encima de la ventana, como las hojas del Mac.
     private let capaEmergente = Grid()
     private let tarjeta = Border()
+    private lazy var brilloTarjeta = BrilloControles(contenidoTarjeta, mientras: capaEmergente) { [weak self] in self?.estilo }
+    private lazy var brilloAsistente = BrilloControles(asistente.view, mientras: asistente.view) { [weak self] in self?.estilo }
     private let contenidoTarjeta = Grid()
     private let cerrarTarjeta = Button()
     private var hayEmergente: Bool { capaEmergente.visibility == .visible }
@@ -293,13 +295,14 @@ final class NetDeckWindows: SwiftApplication {
         tabs.orientation = .horizontal
         tabs.spacing = 4
         tabs.verticalAlignment = .center
-        // (sitio para el halo de la elegida, que el ScrollViewer recortaría: la barra mide 40 y las pestañas, 29)
-        tabs.padding = Thickness(left: 4, top: 5, right: 4, bottom: 5)
+        // (sitio arriba y abajo para el halo de la elegida: la barra mide 40 y las pestañas, 29. A los lados, como el Mac,
+        // se corta donde acaba la tira: con un margen de 4 px se veía un canto)
+        tabs.padding = Thickness(left: 0, top: 5, right: 0, bottom: 5)
         tabsScroll.content = tabs
         tabsScroll.horizontalScrollBarVisibility = .auto
         tabsScroll.verticalScrollBarVisibility = .disabled
         tabsScroll.verticalAlignment = .center
-        tabsScroll.margin = Thickness(left: 6, top: 0, right: 6, bottom: 0)
+        tabsScroll.margin = Thickness(left: 10, top: 0, right: 10, bottom: 0)
         tabsScroll.horizontalScrollMode = .enabled
         tabsScroll.pointerWheelChanged.addHandler { [weak self] _, args in
             guard let self, let args, tabsScroll.scrollableWidth > 0,
@@ -470,6 +473,9 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRow(asistente.view, Int32(1))
         Grid.setRowSpan(asistente.view, Int32(4))
         marco.children.append(asistente.view)
+        Grid.setRow(brilloAsistente.capa, Int32(1))
+        Grid.setRowSpan(brilloAsistente.capa, Int32(4))
+        marco.children.append(brilloAsistente.capa)
 
         // Capa de ventanas emergentes: el terminal sigue detrás (oscurecido); se cierra con la ✕ o con Esc, no al
         // pulsar fuera, para no perder lo escrito en un formulario.
@@ -482,6 +488,7 @@ final class NetDeckWindows: SwiftApplication {
         let interior = Grid()
         interior.children.append(contenidoTarjeta)
         interior.children.append(cerrarTarjeta)
+        interior.children.append(brilloTarjeta.capa)
         tarjeta.child = interior
         tarjeta.maxWidth = 900
         tarjeta.margin = Thickness(left: 40, top: 20, right: 40, bottom: 20)
@@ -604,7 +611,6 @@ final class NetDeckWindows: SwiftApplication {
             contenidoTarjeta.children.append(panel.view)
             panel.onCancel = { [weak self] in self?.showPanel(nil) }
         }
-        pegado.onConfirm = { [weak self] _ in self?.confirmPaste() }
         Grid.setRow(confirmarMulti.view, 2)
         contenidoTarjeta.children.append(confirmarMulti.view)
         confirmarMulti.onCancel = { [weak self] in self?.showPanel(nil) }
@@ -711,17 +717,32 @@ final class NetDeckWindows: SwiftApplication {
         llavero.onUsarPorDefecto = { [weak self] nombre in
             guard let self else { return "" }
             var nuevos = settings
-            nuevos.usuarioClavePorDefecto = DefaultCredential.initialUser(saved: nuevos.usuarioClavePorDefecto, name: "")
             nuevos.clavePorDefecto = nombre
             saveAjustes(nuevos)
-            return nuevos.usuarioClavePorDefecto
+            return nuevos.credencialPorDefecto?.user ?? ""
+        }
+        llavero.usuarioHabitual = { [weak self] nombre in self?.settings.usuariosClave.user(of: nombre) }
+        llavero.onUsuarioGuardado = { [weak self] usuario, antes, anterior, nuevo in
+            guard let self else { return }
+            var cambios = settings
+            cambios.usuariosClave.saved(user: usuario, original: antes, from: anterior, to: nuevo)
+            saveAjustes(cambios)
+        }
+        llavero.onBorrada = { [weak self] ref in
+            guard let self, ref.service == .named else { return }
+            var cambios = settings
+            cambios.usuariosClave.remove(ref.account)
+            if cambios.clavePorDefecto == ref.account { cambios.clavePorDefecto = "" }
+            saveAjustes(cambios)
         }
         llavero.onEstado = { [weak self] texto in self?.estado = texto }
         llavero.onRenombrada = { [weak self] anterior, nueva in
             guard let self else { return }
-            if anterior.service == .named, settings.clavePorDefecto == anterior.account {
+            if anterior.service == .named, nueva.service == .named {
+                // (el usuario viaja con el nombre antes que la predeterminada: nunca se queda un instante sin él)
                 var cambios = settings
-                cambios.clavePorDefecto = nueva.account
+                cambios.usuariosClave.rename(anterior.account, to: nueva.account)
+                if cambios.clavePorDefecto == anterior.account { cambios.clavePorDefecto = nueva.account }
                 saveAjustes(cambios)
             }
             recargarSesiones()
@@ -1084,7 +1105,7 @@ final class NetDeckWindows: SwiftApplication {
         let botones: [(ToolbarButton, String, String, SolidColorBrush?, () -> Void)] = [
             (.nuevaLocal, Glifo.terminal, L("Nueva terminal local"), nil, { [weak self] in self?.open(.local()) }),
             (.pegarSeguro, Glifo.pegar, L("Pegado seguro: revisa l\u{00ED}neas peligrosas antes de enviarlas"), nil,
-             { [weak self] in self?.safePaste() }),
+             { [weak self] in self?.safePaste(seguro: true) }),
             (.macros, Glifo.grabar, L("Macros: grabar lo que escribes para repetirlo"), nil, { [weak self] in self?.showMacros() }),
         ]
         for (boton, glifo, ayuda, tinte, accion) in botones where barra.isVisible(boton) {
@@ -1499,7 +1520,7 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Las pestañas no pasan de lo que dejan los iconos y los botones de la ventana (el resto, desplazando).
     private func ajustarAnchoPestanas() {
-        let libre = barraSuperior.actualWidth - iconos.actualWidth - 140 - 80
+        let libre = barraSuperior.actualWidth - iconos.actualWidth - 140 - 88
         tabsScroll.maxWidth = max(120, libre)
     }
 
@@ -1946,6 +1967,10 @@ final class NetDeckWindows: SwiftApplication {
         estado = ""
         let credenciales = nombresCredenciales()
         let saltos = MainActor.assumeIsolated { sessions.profiles.filter { $0.name != session.name }.map(\.name) }
+        editor.usuariosClave = settings.usuariosClave
+        editor.predeterminada = settings.credencialPorDefecto
+        editor.credencialDelGrupo = session.credential.isEmpty
+            ? MainActor.assumeIsolated { sessions.profiles.first { $0.name == original }?.namedCredential } : nil
         editor.show(session, original: original, estilo: estilo, credenciales: credenciales, saltos: saltos)
         editor.focusName()
         showPanel(editor.view)
@@ -2022,6 +2047,7 @@ final class NetDeckWindows: SwiftApplication {
         // (los avisos y confirmaciones, como las alertas del Mac: la tarjeta del tamaño de lo que dice, no de 900)
         let avisos = [borrarSesion, macroConfirm, confirmarMulti, renombrar, actualizacion, pegado, confirmarGrupo,
                       confirmarBoton, multi, reglas].map(\.view) + [huecos.view]
+            + [llavero.view, espacios.view, hojaConexion.view, buscarTerminal.view]      // (hojas compactas)
         tarjeta.horizontalAlignment = avisos.contains { $0 === panel } ? .center : .stretch
         // Ajustes, como en el Mac: hasta 1000×720, sin márgenes y con su propio «Cerrar».
         let sonAjustes = panel === ajustes.view
@@ -2086,8 +2112,8 @@ final class NetDeckWindows: SwiftApplication {
         return String(decodingCString: pointer.assumingMemoryBound(to: UInt16.self), as: UTF16.self)
     }
 
-    /// Una línea se pega sin Intro. Las órdenes remotas multilínea esperan al equipo una a una.
-    private func safePaste() {
+    /// Pegar el portapapeles. `seguro`: «Pegado seguro» (el botón de la barra), que envía línea a línea.
+    private func safePaste(seguro: Bool = false) {
         guard let selected, !selected.closed else {
             estado = L("No hay ningún terminal abierto")
             return
@@ -2097,11 +2123,12 @@ final class NetDeckWindows: SwiftApplication {
             estado = L("El portapapeles no tiene texto")
             return
         }
-        pegar(text, en: selected)
+        pegar(text, en: selected, seguro: seguro)
     }
 
-    /// Lo que hace «Pegado seguro» con un texto ya leído (la demo entra aquí sin pasar por el portapapeles).
-    func pegar(_ text: String, en selected: PestanaTerminal) {
+    /// Lo que hace «Pegar» con un texto ya leído (la demo entra aquí sin pasar por el portapapeles). Como en el Mac: una
+    /// línea se pega sin más; la revisión sólo pregunta y «Pegar» lo pega entero; línea a línea, con «Pegado seguro».
+    func pegar(_ text: String, en selected: PestanaTerminal, seguro: Bool = false) {
         let clean = String(text.unicodeScalars.filter {
             $0 == "\t" || $0 == "\r" || $0 == "\n" || ($0.value >= 32 && !(127...159).contains($0.value))
         }).trimmingCharacters(in: .newlines)
@@ -2115,41 +2142,56 @@ final class NetDeckWindows: SwiftApplication {
         }
         let lines = PasteRules.lines(of: clean)
         guard !lines.isEmpty else { return }
-        // Como el Mac (Ajustes → Terminal → Pegar): sólo pregunta si pasa del umbral o lleva órdenes peligrosas; con la
-        // revisión apagada, nunca.
-        guard PasteReview.needed(clean, enabled: settings.revisarPegado, threshold: settings.umbralPegado) else {
+        // Línea a línea sólo se puede a un equipo (ssh o telnet).
+        let remota = !selected.route.isLocal && [.ssh, .telnet].contains(selected.route.transport)
+        let porLineas = seguro && remota
+        // Como el Mac (Ajustes → Terminal → Pegar): «Pegar» sólo pregunta si pasa del umbral o lleva órdenes peligrosas,
+        // y con la revisión apagada, nunca. «Pegado seguro» enseña siempre lo que va a enviar.
+        guard porLineas
+                || PasteReview.needed(clean, enabled: settings.revisarPegado, threshold: settings.umbralPegado) else {
             selected.paste(clean)
             return
         }
-        let dangerous = !selected.route.isLocal && !PasteRules.dangerousLines(in: clean).isEmpty
+        let dangerous = PasteRules.dangerousLines(in: clean)
         estado = ""
-        pendingPaste = (selected, clean, dangerous)
-        let hint = dangerous ? L("En «\(selected.title)». Las marcadas con ⚠ son órdenes peligrosas: revísalas antes de continuar.")
-            : L("En «\(selected.title)», línea a línea.")
+        pendingPaste = (selected, clean, !dangerous.isEmpty)
         // (como la hoja del Mac: ⚠ delante de cada orden peligrosa y los caracteres de control a la vista; lo que se
         // envía es `pendingPaste`, no este texto)
-        let peligrosas = dangerous ? Set(PasteRules.dangerousLines(in: clean)) : []
+        let peligrosas = Set(dangerous)
         let vista = PasteRules.rows(of: clean).map { (peligrosas.contains($0) ? "⚠ " : "   ") + PasteRules.visible($0) }
-        pegado.show(title: L("¿Pegar \(lines.count) líneas?"), hint: hint,
-                    text: vista.joined(separator: "\n"), editable: false,
-                    confirmTitle: dangerous ? L("Enviar órdenes peligrosas") : L("Pegar"),
-                    destructivo: dangerous, icono: Glifo.pegar)
+        pegado.onConfirm = { [weak self] _ in self?.confirmPaste(porLineas: porLineas) }
+        // (desde la revisión, «Pegado seguro…» vuelve a enseñarlo para enviarlo línea a línea: hace falta otro clic)
+        pegado.onExtra = { [weak self] in
+            guard let self, let pending = self.pendingPaste else { return }
+            self.pegar(pending.text, en: pending.tab, seguro: true)
+        }
+        let confirmar = !porLineas ? L("Pegar")
+            : dangerous.isEmpty ? L("Enviar \(lines.count) líneas") : L("Enviar órdenes peligrosas")
+        let nota = porLineas ? L("Una a una, esperando al equipo. Se para si da error, si pagina o con Esc.")
+            : remota ? L("Se pega entero y de golpe, como siempre. «Pegado seguro…» lo envía línea a línea esperando al equipo.")
+            : nil
+        pegado.show(title: porLineas ? L("Pegado seguro") : L("¿Pegar \(lines.count) líneas?"),
+                    hint: L("En «\(selected.title)»"), text: vista.joined(separator: "\n"), editable: false,
+                    confirmTitle: confirmar, destructivo: !dangerous.isEmpty,
+                    icono: dangerous.isEmpty ? Glifo.pegar : nil,
+                    aviso: dangerous.isEmpty ? nil
+                        : L("⚠ Lleva \(String(dangerous.count)) orden(es) peligrosa(s): revísalas antes de pegar"),
+                    nota: nota, extra: !porLineas && remota ? L("Pegado seguro…") : nil)
         showPanel(pegado.view)
     }
 
-    private func confirmPaste() {
+    private func confirmPaste(porLineas: Bool) {
         guard let pending = pendingPaste, selected === pending.tab, !pending.tab.closed,
               !reservada(pending.tab) else {
             showPanel(nil)
             return
         }
         let tab = pending.tab
-        if tab.route.isLocal {
+        guard porLineas else {
             showPanel(nil)
             tab.paste(pending.text)
             return
         }
-        guard [.ssh, .telnet].contains(tab.route.transport) else { return }
         let text = pending.text
         let player = SafePaster(allowDangerous: pending.dangerous)
         startAutomation(on: tab, title: L("Pegado seguro")) { io, abort in
@@ -3510,6 +3552,7 @@ final class NetDeckWindows: SwiftApplication {
 
     func showLlavero(cuenta: String? = nil, nueva: Bool = false, volverAAjustes: Bool = false) {
         volverAContrasenas = volverAAjustes
+        llavero.pedirUsuario = !volverABotones      // (los botones no tienen usuario)
         llavero.mostrar(cuenta: cuenta, nueva: nueva)
         showPanel(llavero.view)
     }

@@ -63,6 +63,10 @@ final class PanelBotones {
     private let duplicar = Button()
     private let subir = Button()
     private let bajar = Button()
+    private let nuevo = Button()
+    private let nuevaCategoria = Button()
+    private let importar = Button()
+    private let recargar = Button()
 
     static func nombreTecla(_ k: String) -> String {
         guard !k.isEmpty else { return L("(ninguna)") }
@@ -117,6 +121,7 @@ final class PanelBotones {
         ruta.textTrimming = .characterEllipsis
         ruta.horizontalAlignment = .right
         ruta.verticalAlignment = .center
+        ruta.margin = Thickness(left: 8, top: 0, right: 34, bottom: 0)   // (sitio para la ✕ de la tarjeta)
         Grid.setColumn(porGrupos, 1)
         Grid.setColumn(ruta, 2)
         for v in [etiquetaBarra as FrameworkElement, porGrupos, ruta] { arriba.children.append(v) }
@@ -145,7 +150,6 @@ final class PanelBotones {
         herramientas.orientation = .horizontal
         herramientas.spacing = 4
         herramientas.margin = Thickness(left: 0, top: 6, right: 8, bottom: 0)
-        let nuevo = Button(), nuevaCategoria = Button()
         let iconos: [(Button, String, String, String, () -> Void)] = [
             (nuevo, Glifo.mas, L("Nuevo botón"), "Botones_Nuevo", { [weak self] in self?.anadir() }),
             (quitar, Glifo.quitar, L("Borrar"), "Botones_Borrar", { [weak self] in self?.borrarElegido() }),
@@ -241,7 +245,6 @@ final class PanelBotones {
             self.elegido = self.file.buttons.first?.id
             self.pintar()
         }
-        let importar = Button(), recargar = Button()
         importar.content = L("Importar…")
         ToolTipService.setToolTip(importar, L("Añade los botones de un botones.txt (p. ej. el de un compañero); no se guardan hasta pulsar «Guardar»"))
         importar.click.addHandler { [weak self] _, _ in self?.importarArchivo() }
@@ -286,11 +289,31 @@ final class PanelBotones {
         posicion.selectedIndex = Int32(Self.posiciones.firstIndex(of: barra) ?? 0)
         porGrupos.isChecked = grupos
         cargando = false
-        ruta.text = AppPaths.tilde(ButtonFile.defaultURL.path)
+        ruta.text = AppPaths.shown(ButtonFile.defaultURL.path)
         ToolTipService.setToolTip(ruta, ruta.text)
         mensaje.text = ""
         ocultarPregunta()
+        vestirBotones(EstiloMac.actual)
         cargar(archivo, elegir: select)
+    }
+
+    /// Con el tema de ahora: los iconos de debajo de la lista y las acciones del archivo, como en el Mac.
+    private func vestirBotones(_ e: EstiloMac) {
+        let iconos: [(Button, String, String, String)] = [
+            (nuevo, Glifo.mas, L("Nuevo botón"), "Botones_Nuevo"),
+            (quitar, Glifo.quitar, L("Borrar"), "Botones_Borrar"),
+            (duplicar, Glifo.duplicar, L("Duplicar"), "Botones_Duplicar"),
+            (subir, Glifo.flechaArriba, L("Subir"), "Botones_Subir"),
+            (bajar, Glifo.flechaAbajo, L("Bajar"), "Botones_Bajar"),
+            (nuevaCategoria, Glifo.nuevaCarpeta, L("Nueva categoría"), "Botones_NuevaCategoria"),
+        ]
+        for (b, glifo, ayuda, id) in iconos { _ = e.vestirIcono(b, glifo, ayuda: ayuda, id: id) }
+        nuevaCategoria.margin = Thickness(left: 12, top: 0, right: 0, bottom: 0)
+        e.rotular(ejemplos, L("Empezar con los de ejemplo"))
+        e.rotular(importar, L("Importar…"), glifo: Glifo.importar)
+        e.rotular(exportar, L("Exportar…"))
+        e.rotular(recargar, L("Recargar"), glifo: Glifo.recargar)
+        e.rotular(quitarRepetidos, L("Quitar los repetidos"))
     }
 
     /// Al volver del Llavero: los nombres de las contraseñas (y, si se guardó la que esperaba un botón, se la pone).
@@ -342,7 +365,9 @@ final class PanelBotones {
         mensaje.foreground = mensaje.text.hasPrefix("\u{2717}") ? e.mal : e.texto
         ejemplos.visibility = file.buttons.isEmpty ? .visible : .collapsed
         exportar.isEnabled = !file.buttons.isEmpty
-        guardar.isEnabled = file.render() != guardado.render()
+        let cambiado = file.render() != guardado.render()
+        e.rotular(guardar, L("Guardar"), glifo: Glifo.hecho, papel: cambiado ? .principal : .normal)
+        guardar.isEnabled = cambiado
         let hay = indiceElegido != nil
         for b in [quitar, duplicar, subir, bajar] { b.isEnabled = hay }
     }
@@ -578,7 +603,7 @@ final class PanelBotones {
         formulario.children.append(nota(ayuda(b.mode), color: e.apagado))
 
         let probar = Button()
-        probar.content = L("Probar en la pestaña activa")
+        e.rotular(probar, L("Probar en la pestaña activa"), glifo: Glifo.reproducir)
         probar.horizontalAlignment = .right
         AutomationProperties.setAutomationId(probar, "Botones_Usar")
         probar.click.addHandler { [weak self] _, _ in
@@ -673,7 +698,7 @@ final class PanelBotones {
                 formulario.children.append(nota(L("Queda en botones.txt y en sus copias de seguridad (sólo tu usuario puede leerlas); no va al exportar."),
                                                 color: e.apagado))
                 let llevar = Button()
-                llevar.content = L("Guardarla en el Llavero…")
+                e.rotular(llevar, L("Guardarla en el Llavero…"))
                 llevar.isEnabled = !b.command.isEmpty
                 llevar.click.addHandler { [weak self] _, _ in
                     guard let self, let j = self.indiceElegido else { return }
@@ -766,11 +791,11 @@ final class PanelBotones {
             elegir(nombres[Int(lista.selectedIndex)])
         }
         let nueva = Button()
-        nueva.content = L("Nueva…")
+        e.rotular(nueva, L("Nueva…"), glifo: Glifo.mas)
         ToolTipService.setToolTip(nueva, L("Guardar una contraseña nueva en el Llavero y usarla en este botón"))
         nueva.click.addHandler { [weak self] _, _ in self?.pedirClaveNueva(b, login: login) }
         let gestionar = Button()
-        gestionar.content = L("Gestionar…")
+        e.rotular(gestionar, L("Gestionar…"))
         ToolTipService.setToolTip(gestionar, L("Guardar o cambiar contraseñas del Llavero (Ajustes → Contraseñas)"))
         gestionar.click.addHandler { [weak self] _, _ in self?.onLlavero?(nil) }
         let fila = StackPanel()
@@ -787,12 +812,12 @@ final class PanelBotones {
             acciones.orientation = .horizontal
             acciones.spacing = 8
             let llevar = Button()
-            llevar.content = L("Guardarla en el Llavero…")
+            e.rotular(llevar, L("Guardarla en el Llavero…"))
             llevar.click.addHandler { [weak self] _, _ in self?.pedirClaveNueva(b, login: login) }
             acciones.children.append(llevar)
             if let dejarEnBoton {
                 let dejar = Button()
-                dejar.content = L("Dejarla escrita en el botón")
+                e.rotular(dejar, L("Dejarla escrita en el botón"))
                 dejar.click.addHandler { _, _ in dejarEnBoton() }
                 acciones.children.append(dejar)
             }
@@ -970,10 +995,10 @@ final class PanelBotones {
             if args.key == .escape { args.handled = true; self?.ocultarPregunta() }
         }
         let ok = Button()
-        ok.content = aceptar
+        e.rotular(ok, aceptar, papel: .principal)
         ok.click.addHandler { _, _ in hacer() }
         let cancelar = Button()
-        cancelar.content = L("Cancelar")
+        e.rotular(cancelar, L("Cancelar"))
         cancelar.click.addHandler { [weak self] _, _ in self?.ocultarPregunta() }
         for v in [caja as FrameworkElement, ok, cancelar] { fila.children.append(v) }
         pregunta.children.append(texto)
@@ -995,11 +1020,7 @@ final class PanelBotones {
         fila.spacing = 8
         for (n, o) in opciones.enumerated() {
             let b = Button()
-            b.content = o
-            if n == destructiva {
-                b.background = e.mal
-                b.foreground = EstiloMac.pincel(e.tema.bad.readable)
-            }
+            e.rotular(b, o, papel: n == destructiva ? .destructivo : .normal)
             b.click.addHandler { [weak self] _, _ in
                 self?.ocultarPregunta()
                 seguir(n)
@@ -1007,7 +1028,7 @@ final class PanelBotones {
             fila.children.append(b)
         }
         let cancelar = Button()
-        cancelar.content = L("Cancelar")
+        e.rotular(cancelar, L("Cancelar"))
         cancelar.click.addHandler { [weak self] _, _ in self?.ocultarPregunta() }
         fila.children.append(cancelar)
         pregunta.children.append(fila)

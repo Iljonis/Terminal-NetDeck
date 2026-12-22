@@ -64,6 +64,10 @@ public enum AppPaths {
         #endif
     }
 
+    /// Como `tilde`, pero en la portable de Windows lo de dentro de su carpeta de datos sale como «datos/…». Sólo para
+    /// enseñarlo: no se puede volver a leer con `expand`.
+    public static func shown(_ path: String) -> String { PortableMode.shownPath(path, home: home) ?? tilde(path) }
+
     /// «~/…» con la carpeta personal de la app (también la de NETDECK_HOME).
     public static func expand(_ path: String) -> String {
         #if os(Windows)

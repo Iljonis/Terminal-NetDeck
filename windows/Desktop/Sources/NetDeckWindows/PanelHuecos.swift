@@ -16,6 +16,7 @@ final class PanelHuecos {
     private let vista = TextBlock()
     private let campos = StackPanel()
     private let enviar = Button()
+    private let cancelar = Button()
     private var boton: CommandButton?
     private var cajas: [(nombre: String, defecto: String, caja: TextBox)] = []
 
@@ -31,8 +32,6 @@ final class PanelHuecos {
         vista.textWrapping = .wrap
         vista.isTextSelectionEnabled = true
         campos.spacing = 8
-        let cancelar = Button()
-        cancelar.content = L("Cancelar")
         cancelar.click.addHandler { [weak self] _, _ in self?.onCancelar?() }
         enviar.click.addHandler { [weak self] _, _ in self?.mandar() }
         AutomationProperties.setAutomationId(enviar, "Huecos_Enviar")
@@ -105,7 +104,9 @@ final class PanelHuecos {
             campos.children.append(fila)
             cajas.append((hueco.name, hueco.value, caja))
         }
-        enviar.content = multiExec ? L("Enviar a todas (MultiExec)") : L("Enviar")
+        e.rotular(cancelar, L("Cancelar"))
+        e.rotular(enviar, multiExec ? L("Enviar a todas (MultiExec)") : L("Enviar"), papel: .principal)
+        for b in [cancelar, enviar] { b.minWidth = 92; b.minHeight = 28 }
         pintarVista()
         if let primera = cajas.first?.caja { _ = try? primera.focus(.programmatic) }
     }

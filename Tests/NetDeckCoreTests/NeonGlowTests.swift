@@ -18,17 +18,21 @@ import Testing
         #expect(cristal.glows)
     }
 
-    /// Los aros cubren 3r (σ = r) sin solaparse, se apagan hacia fuera y no pasan de la mitad del color en el borde.
+    /// Los aros cubren 3r (σ = r) de píxel en píxel y, puestos unos encima de otros, dan en cada píxel la luz de la
+    /// sombra: no más de la mitad del color en el borde, sin saltos y apagada al final.
     @Test func arosComoLaSombra() {
         let aros = NeonGlow.rings(radius: 8, opacity: 0.6)
-        #expect(aros.count == 6)
-        #expect(abs(aros.map(\.width).reduce(0, +) - 24) < 1e-9)
-        for (a, b) in zip(aros, aros.dropFirst()) {
-            #expect(abs(a.inner + a.width - b.inner) < 1e-9)
-            #expect(b.alpha < a.alpha)
+        #expect(aros.count == 24)
+        #expect(aros.allSatisfy { $0.inner == 0 && $0.alpha > 0 && $0.alpha < 1 })
+        #expect(zip(aros, aros.dropFirst()).allSatisfy { abs($1.width - $0.width - 1) < 1e-9 })
+        let luz = (0..<24).map { pixel in
+            1 - aros.filter { $0.width > Double(pixel) + 0.5 }.reduce(1.0) { $0 * (1 - $1.alpha) }
         }
-        #expect(aros[0].alpha < 0.3 && aros[0].alpha > 0.1)
-        #expect((aros.last?.alpha ?? 1) < 0.01)
+        for (pixel, alfa) in luz.enumerated() {
+            #expect(abs(alfa - 0.6 * NeonGlow.edge(Double(pixel) + 0.5, radius: 8)) < 1e-9)
+        }
+        #expect(zip(luz, luz.dropFirst()).allSatisfy { $1 < $0 && $0 - $1 < 0.04 })     // (se apaga sin escalones)
+        #expect(luz[0] < 0.3 && luz[0] > 0.27 && luz[23] < 0.01)
         #expect(NeonGlow.rings(radius: 0, opacity: 0.6).isEmpty)
         #expect(NeonGlow.rings(radius: 3, opacity: 0).isEmpty)
         #expect(NeonGlow.rings(radius: 0.3, opacity: 1).isEmpty)        // (menos de 1 px de halo, 3r: nada)

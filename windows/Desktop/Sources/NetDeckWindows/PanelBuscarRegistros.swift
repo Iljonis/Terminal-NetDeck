@@ -46,14 +46,17 @@ final class PanelBuscarRegistros {
     private var tarea: Task<Void, Never>?
     private var enfocar = false
     private var estilo = EstiloMac(tema: nil)
+    private let titulo = TextBlock()
+    private let buscarBoton = Button()
+    private let cerrar = Button()
 
     init() {
         let form = StackPanel()
         form.spacing = 8
         form.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
-        let titulo = TextBlock()
         titulo.text = L("Buscar en todos los registros…")
-        titulo.fontSize = 20
+        titulo.fontSize = 17
+        titulo.fontWeight = FontWeight(weight: 700)
 
         consulta.placeholderText = L("IP, MAC (cualquier formato), interfaz, texto…")
         consulta.minWidth = 420
@@ -63,8 +66,6 @@ final class PanelBuscarRegistros {
             args.handled = true
             self?.buscar()
         }
-        let buscarBoton = Button()
-        buscarBoton.content = L("Buscar")
         AutomationProperties.setAutomationId(buscarBoton, "BuscarRegistros_Buscar")
         buscarBoton.click.addHandler { [weak self] _, _ in self?.buscar() }
         let filaConsulta = StackPanel()
@@ -141,8 +142,6 @@ final class PanelBuscarRegistros {
         mostrar.content = L("Mostrar en el Explorador")
         copiarLinea.content = L("Copiar línea")
         copiarRuta.content = L("Copiar ruta")
-        let cerrar = Button()
-        cerrar.content = L("Cerrar")
         AutomationProperties.setAutomationId(cerrar, "BuscarRegistros_Cerrar")
         abrir.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onAbrir?($0.file) } }
         mostrar.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onMostrar?($0.file) } }
@@ -182,6 +181,13 @@ final class PanelBuscarRegistros {
     func show(carpeta: URL, estilo: EstiloMac) {
         self.carpeta = carpeta
         self.estilo = estilo
+        titulo.foreground = estilo.acento
+        estilo.rotular(buscarBoton, L("Buscar"), glifo: Glifo.buscar, papel: .principal)
+        estilo.rotular(abrir, L("Abrir el registro"))
+        estilo.rotular(mostrar, L("Mostrar en el Explorador"))
+        estilo.rotular(copiarLinea, L("Copiar línea"))
+        estilo.rotular(copiarRuta, L("Copiar ruta"))
+        estilo.rotular(cerrar, L("Cerrar"), glifo: Glifo.cerrar)
         if aciertos.isEmpty { estado.text = L("Se busca en \(AppPaths.tilde(carpeta.path))") }
         porEquipo.visibility = .collapsed
         copiarLinea.visibility = onCopiar == nil ? .collapsed : .visible

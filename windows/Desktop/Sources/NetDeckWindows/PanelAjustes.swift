@@ -63,13 +63,13 @@ struct AjustesTerminal: Equatable {
     var contrasenaAutomatica = true
     var ofrecerGuardar = true
     var modoClaveEquipo = PasswordAutomation.Mode.suggest
-    var clavePorDefecto = ""
-    var usuarioClavePorDefecto = ""
-    var credencialPorDefecto: DefaultCredential? {
-        let u = usuarioClavePorDefecto.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !u.isEmpty, !clavePorDefecto.isEmpty else { return nil }
-        return .init(name: clavePorDefecto, user: u)
+    /// La contraseña con nombre de los equipos que no tienen una propia; su usuario es el habitual de cada contraseña.
+    var clavePorDefecto = "" {
+        didSet { usuariosClave.adopt(clavePorDefecto) }
     }
+    /// El usuario habitual de cada contraseña con nombre (`CredentialUsers`, como en el Mac).
+    var usuariosClave = CredentialUsers()
+    var credencialPorDefecto: DefaultCredential? { usuariosClave.defaultCredential(name: clavePorDefecto) }
     var grabarSesiones = true
     var carpetaRegistros = SessionLogger.defaultDirectory.path
     var depuracion = true
@@ -143,8 +143,8 @@ struct AjustesTerminal: Equatable {
         a.ofrecerGuardar = bool("offerSaveTyped", true)
         a.modoClaveEquipo = defaults.string(forKey: "devicePasswordMode").flatMap(PasswordAutomation.Mode.init(rawValue:)) ?? .suggest
         a.clavePorDefecto = defaults.string(forKey: "defaultCredentialName") ?? ""
-        a.usuarioClavePorDefecto = DefaultCredential.initialUser(saved: defaults.string(forKey: "defaultCredentialUser"),
-                                                                 name: a.clavePorDefecto)
+        // (después del nombre: `CredentialUsers.load` pasa el «Usuario exacto» de antes a ser el habitual de esa contraseña)
+        a.usuariosClave = CredentialUsers.load(from: defaults)
         a.grabarSesiones = bool("logEnabled", true)
         if ProcessInfo.processInfo.environment["NETDECK_DESKTOP_DEMO"] != "1" {
             a.carpetaRegistros = defaults.string(forKey: "logPath") ?? a.carpetaRegistros
@@ -194,7 +194,7 @@ struct AjustesTerminal: Equatable {
         defaults.set(ofrecerGuardar, forKey: "offerSaveTyped")
         defaults.set(modoClaveEquipo.rawValue, forKey: "devicePasswordMode")
         defaults.set(clavePorDefecto, forKey: "defaultCredentialName")
-        defaults.set(usuarioClavePorDefecto, forKey: "defaultCredentialUser")
+        defaults.set(usuariosClave.byName, forKey: CredentialUsers.storageKey)
         defaults.set(grabarSesiones, forKey: "logEnabled")
         defaults.set(carpetaRegistros, forKey: "logPath")
         defaults.set(depuracion, forKey: "debugLog")
@@ -430,78 +430,18 @@ final class PanelAjustes {
 
     // MARK: - formulario con el tema (ThemedFormStyle del Mac)
 
-    /// Un apartado: su título (11 negrita, acento2), la tarjeta con las filas y el pie (10,5, apagado).
+    // (las piezas están en `EstiloMac+Controles`: las usan todos los paneles)
     func apartado(_ titulo: String?, _ filas: [FrameworkElement], pie: String? = nil, en formulario: StackPanel) {
-        let e = estilo
-        let caja = StackPanel()
-        caja.orientation = .vertical
-        caja.spacing = 6
-        if let titulo, !titulo.isEmpty {
-            let t = EstiloMac.letra(titulo, tamano: 11, peso: 700, color: e.acento2)
-            t.margin = Thickness(left: 4, top: 0, right: 0, bottom: 0)
-            caja.children.append(t)
-        }
-        let lista = StackPanel()
-        lista.orientation = .vertical
-        for (i, fila) in filas.enumerated() {
-            if i > 0 {
-                let raya = Border()
-                raya.height = 1
-                raya.background = e.panel
-                lista.children.append(raya)
-            }
-            fila.margin = Thickness(left: 12, top: 7, right: 12, bottom: 7)
-            lista.children.append(fila)
-        }
-        let tarjeta = Border()
-        tarjeta.child = lista
-        tarjeta.background = e.panel(alfa: 0.45)
-        tarjeta.borderBrush = e.acento(alfa: 0.35)
-        tarjeta.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        tarjeta.cornerRadius = EstiloMac.radio(6)
-        caja.children.append(tarjeta)
-        if let pie, !pie.isEmpty {
-            let p = TextBlock()
-            p.text = pie
-            p.fontSize = 10.5
-            p.foreground = e.apagado
-            p.textWrapping = .wrap
-            p.margin = Thickness(left: 4, top: 0, right: 0, bottom: 0)
-            caja.children.append(p)
-        }
-        formulario.children.append(caja)
+        estilo.apartado(titulo, filas, pie: pie, en: formulario)
     }
 
     /// Etiqueta a la izquierda y el control a la derecha (`ThemedLabeledStyle`).
     func fila(_ etiqueta: String, _ control: FrameworkElement, id: String? = nil) -> Grid {
-        let g = Grid()
-        let c0 = ColumnDefinition()
-        c0.width = GridLength(value: 1, gridUnitType: .star)
-        let c1 = ColumnDefinition()
-        c1.width = GridLength(value: 1, gridUnitType: .auto)
-        g.columnDefinitions.append(c0)
-        g.columnDefinitions.append(c1)
-        let t = texto(etiqueta)
-        t.verticalAlignment = .center
-        t.margin = Thickness(left: 0, top: 0, right: 10, bottom: 0)
-        control.verticalAlignment = .center
-        Grid.setColumn(t, Int32(0))
-        Grid.setColumn(control, Int32(1))
-        g.children.append(t)
-        g.children.append(control)
-        AutomationProperties.setName(control, etiqueta)
-        if let id { AutomationProperties.setAutomationId(control, id) }
-        return g
+        estilo.fila(etiqueta, control, id: id)
     }
 
     func texto(_ s: String, tamano: Double = 12, apagado: Bool = false) -> TextBlock {
-        let t = TextBlock()
-        t.text = s
-        t.fontSize = tamano
-        t.fontFamily = EstiloMac.fuenteInterfaz
-        t.textWrapping = .wrap
-        t.foreground = apagado ? estilo.apagado : estilo.texto
-        return t
+        estilo.parrafo(s, tamano: tamano, apagado: apagado)
     }
 
     func nota(_ s: String) -> TextBlock { texto(s, tamano: 11, apagado: true) }
@@ -539,38 +479,14 @@ final class PanelAjustes {
     /// Botones de una sola elección, juntos (`ThemedSegmented`).
     private func segmentos(_ opciones: [(valor: String, texto: String)], _ actual: String, id: String,
                            _ elegir: @escaping (String) -> Void) -> StackPanel {
-        let e = estilo
-        let s = StackPanel()
-        s.orientation = .horizontal
-        s.spacing = 2
-        for o in opciones {
-            let b = Button()
-            let on = o.valor == actual
-            b.content = EstiloMac.letra(o.texto, tamano: 12, peso: on ? 600 : 400, color: on ? e.sobrePestana : e.texto)
-            b.background = on ? e.pestana : e.panel(alfa: 0.6)
-            b.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-            b.cornerRadius = EstiloMac.radio(5)
-            b.padding = Thickness(left: 12, top: 4, right: 12, bottom: 4)
-            AutomationProperties.setAutomationId(b, "\(id)_\(o.valor)")
-            b.click.addHandler { [weak self] _, _ in
-                guard let self, !self.cargando else { return }
-                elegir(o.valor)
-                self.construirSeccion()
-            }
-            s.children.append(b)
+        estilo.segmentos(opciones, actual, id: id) { [weak self] valor in
+            guard let self, !self.cargando else { return }
+            elegir(valor)
+            self.construirSeccion()
         }
-        return s
     }
 
-    func vestir(_ b: Button) {
-        let e = estilo
-        b.background = e.panel(alfa: 0.6)
-        b.borderBrush = e.acento(alfa: 0.6)
-        b.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        b.cornerRadius = EstiloMac.radio(5)
-        b.minHeight = 24
-        b.padding = Thickness(left: 10, top: 2, right: 10, bottom: 2)
-    }
+    func vestir(_ b: Button) { estilo.vestir(b) }
 
     func boton(_ titulo: String, id: String, _ accion: @escaping () -> Void) -> Button {
         let b = Button()
@@ -583,14 +499,7 @@ final class PanelAjustes {
     }
 
     func enLinea(_ elementos: [FrameworkElement], separacion: Double = 8) -> StackPanel {
-        let s = StackPanel()
-        s.orientation = .horizontal
-        s.spacing = separacion
-        for x in elementos {
-            x.verticalAlignment = .center
-            s.children.append(x)
-        }
-        return s
+        estilo.enLinea(elementos, separacion: separacion)
     }
 
     /// Etiqueta, deslizador que ocupa lo que quede y el valor a la derecha (50 de ancho).
@@ -640,7 +549,7 @@ final class PanelAjustes {
                  boton(L("Gestionar contrase\u{00F1}as\u{2026}"), id: "Ajustes_GestionarContrasenas") { [weak self] in
                      self?.onManagePasswords?()
                  }),
-        ], pie: L("Guarda aquí una contraseña con un nombre (por ejemplo, «Red») y elígela en los equipos que la usen. Si cambia, la cambias sólo aquí."),
+        ], pie: L("Guarda aquí cada usuario con su contraseña y elígelo en los equipos que lo usen. Si la contraseña cambia, la cambias sólo aquí."),
            en: f)
         let modos: [(PasswordAutomation.Mode, String)] = [(.autoType, L("Ponerla sola")), (.suggest, L("Preguntarme antes (sale un botón)")),
                                                          (.off, L("No hacer nada"))]
@@ -667,21 +576,14 @@ final class PanelAjustes {
             boton(L("Nueva…"), id: "Contrasenas_Nueva") { [weak self] in self?.onEditarCredencial?(nil) },
         ]
         if !actual.isEmpty {
-            let usuario = TextBox()
-            usuario.text = settings.usuarioClavePorDefecto
-            usuario.placeholderText = L("tu.usuario")
-            usuario.minWidth = 240
-            let falta = texto(L("Indica el usuario para activar la credencial predeterminada."), tamano: 11)
-            falta.foreground = estilo.aviso
-            let sinUsuario = { (u: String) in u.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            falta.visibility = sinUsuario(usuario.text) ? .visible : .collapsed
-            usuario.textChanged.addHandler { [weak self] origen, _ in
-                guard let campo = origen as? TextBox else { return }
-                falta.visibility = sinUsuario(campo.text) ? .visible : .collapsed
-                self?.cambiar { $0.usuarioClavePorDefecto = campo.text }
+            // (el usuario ya no se escribe aquí: es el habitual de la contraseña, que se cambia en «Editar credencial…»)
+            if let predeterminada = settings.credencialPorDefecto {
+                filas.append(texto(L("Se pone sola en los equipos que pidan el usuario «\(predeterminada.user)»."), tamano: 11))
+            } else {
+                let falta = texto(L("Para que se ponga sola, escribe su usuario en «Editar credencial…»."), tamano: 11)
+                falta.foreground = estilo.aviso
+                filas.append(falta)
             }
-            filas.append(fila(L("Usuario, tal cual lo pide el equipo"), usuario))
-            filas.append(falta)
             let editar = boton(L("Editar credencial…"), id: "Contrasenas_Editar") { [weak self] in self?.onEditarCredencial?(actual) }
             editar.isEnabled = disponibles.contains(actual)
             filas.append(editar)
@@ -940,7 +842,7 @@ final class PanelAjustes {
     /// El tema con sus colores a medida, como uno nuevo entre los importados; y se pasa a él (como el Mac).
     private func guardarTemaNuevo(_ tema: Theme) {
         let biblioteca = TemasTerminal.biblioteca()
-        let carpeta = AppPaths.tilde(biblioteca.importDirectory.path)
+        let carpeta = AppPaths.shown(biblioteca.importDirectory.path)
         onPedirTexto?(L("Guardar como tema nuevo"), L("Con los colores de ahora. Se guarda en \(carpeta)."),
                       L("\(tema.name) a medida"), L("Guardar")) { [weak self] nombre in
             guard let self else { return }
@@ -1309,7 +1211,7 @@ final class PanelAjustes {
         restaurar.isEnabled = settings.carpetaRegistros != porDefecto
         apartado(L("Registro de las sesiones"), [
             interruptor(L("Grabar todas las sesiones a un archivo"), settings.grabarSesiones, id: "Registro_Auto") { $0.grabarSesiones = $1 },
-            fila(AppPaths.tilde(carpeta.path), enLinea([
+            fila(AppPaths.shown(carpeta.path), enLinea([
                 boton(L("Elegir carpeta…"), id: "Registro_Elegir") { [weak self] in
                     guard let self, let carpeta = onElegirCarpetaRegistro?() else { return }
                     cambiar { $0.carpetaRegistros = carpeta.path }

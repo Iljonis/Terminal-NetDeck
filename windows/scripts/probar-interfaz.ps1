@@ -98,12 +98,71 @@ function Recorrer-App {
     Remove-Item Env:NETDECK_DESKTOP_DEMO
 }
 
+# Teclear y guardar con un tema que brilla: la capa del brillo de los paneles no debe retrasar lo que se escribe
+# (con un bucle en otro hilo, el usuario se partia entre dos cajas). Deja capturas del campo con foco y de una lista
+# desplazada, para mirar que el brillo sigue a su control.
+function Teclear-Con-Brillo {
+    Abrir-App
+    if (Buscar 'Asistente_OmitirTodo' 3) { Pulsar 'Asistente_OmitirTodo' }
+    Abrir-Ajustes
+    Pulsar 'Ajustes_Seccion_temas'
+    Pulsar 'Tema_netdeck-cyberpunk'
+    Guardar-Paso 'brillo-tema'
+    Pulsar 'Ajustes_Seccion_terminal'
+    $desplazable = New-Object System.Windows.Automation.PropertyCondition($AE::IsScrollPatternAvailableProperty, $true)
+    foreach ($lista in @(Todos $desplazable)) {
+        $barra = $lista.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+        if ($barra.Current.VerticallyScrollable) { $barra.SetScrollPercent(-1, 40) }
+    }
+    Start-Sleep -Seconds 1
+    Guardar-Paso 'brillo-lista-desplazada'
+    Pulsar 'Ajustes_Seccion_contrasenas'
+    Pulsar 'Contrasenas_Nueva'
+    Escribir (Buscar 'Llavero_Usuario') 'tu.usuario'
+    Guardar-Paso 'brillo-campo-con-foco'
+    Escribir (Buscar 'Llavero_Nombre') $nombreBrillo
+    $cajas = Cajas-Clave
+    Escribir $cajas[0] $valorPrueba
+    Escribir $cajas[1] $valorPrueba
+    $valor = { param($id) (Buscar $id).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+    Comprobar ((& $valor 'Llavero_Usuario') -eq 'tu.usuario') 'con un tema que brilla, el usuario se escribe entero'
+    Comprobar ((& $valor 'Llavero_Nombre') -eq $nombreBrillo) 'con un tema que brilla, el nombre se escribe entero'
+    Guardar-Paso 'brillo-relleno'
+    $activo = (Buscar 'Llavero_Guardar').Current.IsEnabled
+    Comprobar $activo 'con un tema que brilla, «Guardar» se activa'
+    if ($activo) { Pulsar 'Llavero_Guardar' }
+    Start-Sleep -Seconds 3
+    Guardar-Paso 'brillo-tras-guardar'
+    Comprobar (Credencial-Guardada $nombreBrillo) 'con un tema que brilla, la credencial queda guardada'
+    Cerrar-App
+}
+
 # (valor de prueba de este script; la credencial se borra al acabar)
 $nombrePrueba = 'prueba-interfaz'
+$nombreBrillo = 'prueba-brillo'
 $valorPrueba = 'Prueba1234'
+
+# La portable tal cual, sin NETDECK_HOME: las rutas que se enseñan son las de «datos», no unas que parecen del usuario
+function Ver-Portable {
+    $marcador = Join-Path (Split-Path -Parent $Exe) 'NetDeck.portable'
+    if (!(Test-Path -LiteralPath $marcador)) { return }
+    $antes = $env:NETDECK_HOME
+    Remove-Item Env:NETDECK_HOME
+    try {
+        Abrir-App
+        if (Buscar 'Asistente_OmitirTodo' 3) { Pulsar 'Asistente_OmitirTodo' }
+        Pulsar 'Botones'
+        Guardar-Paso 'ver-portable-botones'
+        $texto = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+        $rutas = @(Todos $texto | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'botones\.txt$' })
+        Comprobar ([bool]($rutas | Where-Object { $_ -like 'datos/*' })) "en la portable, botones.txt sale en datos ($($rutas -join ' | '))"
+        Cerrar-App
+    } finally { $env:NETDECK_HOME = $antes }
+}
 
 try {
     cmdkey.exe "/delete:netdeck:$nombrePrueba" | Out-Null
+    cmdkey.exe "/delete:netdeck:$nombreBrillo" | Out-Null
     Abrir-App
     Guardar-Paso 'primera-vez'
     # El asistente tapa toda la ventana: ni iconos ni terminal detras, y Esc no lo cierra
@@ -137,6 +196,10 @@ try {
 
     $nombre = Buscar 'Llavero_Nombre'
     if (!$nombre) { throw 'No se ve el formulario de la credencial' }
+    # (una credencial nueva pide su usuario habitual; el nombre es opcional)
+    $sinUsuario = Buscar 'Llavero_Falta' 3
+    Comprobar ([bool]($sinUsuario -and $sinUsuario.Current.Name -match 'escribe el usuario')) 'una credencial nueva sin usuario dice que falta el usuario'
+    Escribir (Buscar 'Llavero_Usuario') 'tu.usuario'
     Escribir $nombre $nombrePrueba
     $cajas = Cajas-Clave
     Comprobar ($cajas.Count -eq 2) "el formulario tiene dos cajas de contrasena (hay $($cajas.Count))"
@@ -177,6 +240,8 @@ try {
     } else { Comprobar $false 'se ve la lista de credenciales' }
     Cerrar-App
     Recorrer-App
+    Ver-Portable
+    Teclear-Con-Brillo
 } catch {
     Guardar-Paso 'error'
     $script:fallos += $_.Exception.Message
@@ -184,6 +249,7 @@ try {
 } finally {
     Cerrar-App
     cmdkey.exe "/delete:netdeck:$nombrePrueba" | Out-Null
+    cmdkey.exe "/delete:netdeck:$nombreBrillo" | Out-Null
     Get-ChildItem $env:NETDECK_HOME -Recurse -File -Include '*.log' -ErrorAction SilentlyContinue |
         ForEach-Object { Copy-Item $_.FullName (Join-Path $Salida $_.Name) -Force }
 }

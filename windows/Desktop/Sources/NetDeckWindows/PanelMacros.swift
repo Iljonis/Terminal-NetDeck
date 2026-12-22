@@ -46,6 +46,7 @@ final class PanelMacros {
     private let reproducir = Button()
     private let enMulti = Button()
     private var borrar: Button?
+    private let cerrar = Button()
 
     private var dirty: Bool { baseline != draft }
 
@@ -125,8 +126,6 @@ final class PanelMacros {
 
     /// Cerrar, Guardar, la pestaña de «Reproducir aquí», Reproducir aquí y En MultiExec (como el pie del Mac).
     private func construirPie() -> StackPanel {
-        let cerrar = Button()
-        cerrar.content = L("Cerrar")
         cerrar.click.addHandler { [weak self] _, _ in self?.onClose?() }
         guardar.content = L("Guardar")
         guardar.click.addHandler { [weak self] _, _ in
@@ -260,6 +259,10 @@ final class PanelMacros {
         let pestaña = activeTab()
         destino.text = pestaña.map { L("En «\($0)»") } ?? ""
         destino.foreground = e.apagado
+        e.rotular(cerrar, L("Cerrar"), glifo: Glifo.cerrar)
+        e.rotular(guardar, L("Guardar"), glifo: Glifo.hecho, papel: dirty ? .principal : .normal)
+        e.rotular(reproducir, L("Reproducir aquí"), glifo: Glifo.reproducir)
+        e.rotular(enMulti, L("En MultiExec"), glifo: Glifo.multiExec)
         guardar.isEnabled = dirty
         reproducir.isEnabled = p == nil && pestaña != nil
         enMulti.isEnabled = p == nil && multiExecOn()
@@ -340,7 +343,7 @@ final class PanelMacros {
         anadir.children.append(EstiloMac.letra(L("Añadir:"), tamano: 11, color: e.apagado))
         for k in MacroStep.Kind.allCases {
             let b = Button()
-            b.content = k.title
+            e.rotular(b, k.title)
             ToolTipService.setToolTip(b, k.help)
             AutomationProperties.setAutomationId(b, "Macros_Anadir_\(k.rawValue)")
             b.click.addHandler { [weak self] _, _ in

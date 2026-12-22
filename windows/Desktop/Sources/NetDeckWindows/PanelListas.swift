@@ -90,6 +90,8 @@ final class PanelListas {
         self.biblioteca = biblioteca
         self.estilo = estilo
         listas.background = estilo.barra
+        estilo.rotular(guardar, L("Guardar lista"), glifo: Glifo.hecho)
+        estilo.rotular(abrir, L("Abrir"), papel: .principal)
         mensaje.foreground = estilo.aviso
         resumen.foreground = estilo.apagado
         salto.placeholderText = saltos.isEmpty ? "bastion" : saltos.joined(separator: ", ")
@@ -129,8 +131,7 @@ final class PanelListas {
 
     private func boton(_ texto: String, accion: @escaping () -> Void) -> Button {
         let b = Button()
-        b.content = EstiloMac.letra(texto, tamano: 12, color: estilo.texto)
-        b.background = estilo.panel
+        estilo.rotular(b, texto)
         b.click.addHandler { _, _ in accion() }
         return b
     }
