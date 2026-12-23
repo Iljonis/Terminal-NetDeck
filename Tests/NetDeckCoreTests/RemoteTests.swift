@@ -470,6 +470,7 @@ final class EndlessReader: RemoteReader, @unchecked Sendable {
         #expect(solo.files["/a/TRES"] == Data("tres".utf8) && solo.files["/a/tres"] == nil)
         try await RemoteOps.rename(fs, uno, to: "nuevo")
         #expect(fs.files["/a/nuevo"] == Data("1".utf8) && fs.files["/a/uno"] == nil)
+        #if !os(Windows)                                        // (las dos ayudas son de tests que allí no se compilan)
         // (un servidor que no aclara si hay algo: sólo si su rename no pisa, que decida él)
         let raro = SFTPLikeFileSystem()
         raro.files = ["/a/uno": Data("1".utf8)]
@@ -477,6 +478,7 @@ final class EndlessReader: RemoteReader, @unchecked Sendable {
         await #expect(throws: RemoteError.self) { try await RemoteOps.rename(raro, uno, to: "nuevo") }
         try await RemoteOps.rename(EdicionFallosFS(raro, path: "/", failure: .reject, noReplace: true), uno, to: "nuevo")
         #expect(raro.files["/a/nuevo"] == Data("1".utf8) && raro.files["/a/uno"] == nil)
+        #endif
     }
 
     @Test func queNoSePuedeMover() {

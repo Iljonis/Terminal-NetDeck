@@ -100,10 +100,18 @@ public struct RemoteError: LocalizedError, Equatable, Sendable {
     public let message: String
     /// El servidor ha dicho que no existe (SFTP «no such file»): lo único que cuenta como ausencia confirmada.
     public var missing = false
+    /// Se ha cortado la conexión, no sólo ha fallado esa petición: el explorador deja de darse por conectado.
+    public var lost = false
 
     public init(_ message: String, missing: Bool = false) {
         self.message = message
         self.missing = missing
+    }
+
+    public static func lost(_ message: String) -> RemoteError {
+        var e = RemoteError(message)
+        e.lost = true
+        return e
     }
 
     public var errorDescription: String? { message }

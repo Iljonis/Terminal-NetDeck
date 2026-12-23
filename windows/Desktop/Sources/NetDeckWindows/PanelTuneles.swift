@@ -188,19 +188,19 @@ final class PanelTuneles {
     private func buildForm() {
         let e = EstiloMac.actual
         form.children.clear()
-        let kind = e.segmentos(Tunnel.Kind.allCases.map { ($0.rawValue, $0.title) }, draft.kind.rawValue,
+        let kind = Segmentos(e, Tunnel.Kind.allCases.map { ($0.rawValue, $0.title) }, draft.kind.rawValue,
                                id: "Tuneles_Tipo") { [weak self] value in
             guard let self, let kind = Tunnel.Kind(rawValue: value), kind != self.draft.kind else { return }
             self.draft.kind = kind
             self.rebuildForm()
-        }
-        let way = e.segmentos([("si", L("Sesión guardada")), ("no", L("Equipo"))], bySession ? "si" : "no",
+        }.vista
+        let way = Segmentos(e, [("si", L("Sesión guardada")), ("no", L("Equipo"))], bySession ? "si" : "no",
                               id: "Tuneles_Por") { [weak self] value in
             guard let self, (value == "si") != self.bySession else { return }
             self.bySession = value == "si"
             self.draft.chooseBySession(self.bySession)
             self.rebuildForm()
-        }
+        }.vista
         var rows: [FrameworkElement] = [
             e.fila(L("Nombre"), field(draft.name, id: "Tuneles_Nombre", width: 320, hint: L("Nombre")) { $0.name = $1 }),
             e.fila(L("Tipo"), kind), e.fila(L("Por"), way),

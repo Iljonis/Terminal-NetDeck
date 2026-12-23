@@ -48,7 +48,7 @@ final class PaginaTemas: SeccionAjustes {
 
     private var ajustes: AjustesTerminal { app.settings }
 
-    /// El tema con sus colores a medida; de `todos`, sin volver a leer los archivos.
+    /// El tema con sus colores a medida, para enseñarlo (sin su cristal); de `todos`, sin volver a leer los archivos.
     private func tema(_ id: String) -> Theme? {
         todos.first { $0.theme.id == id }.map {
             ThemeOverrides.effective($0.theme, ajustes.coloresTema[id].map { ThemeOverrides($0) }, solid: true)
@@ -321,7 +321,7 @@ final class PaginaTemas: SeccionAjustes {
                                                  campo: (L("Nombre del tema"), L("\(t.name) a medida")), id: "Temas_Pregunta")
             guard r.boton == 0, let self else { return }
             do {
-                let nuevo = try biblioteca.saveNew(tema(t.id) ?? t, name: r.texto)
+                let nuevo = try biblioteca.saveNew(ajustes.temaPersonalizado(t.id) ?? t, name: r.texto)
                 mensajeColores = L("✓ Tema «\(nuevo.name)» guardado en \(carpeta)")
                 leer()
                 elegir(nuevo.id)
@@ -339,7 +339,7 @@ final class PaginaTemas: SeccionAjustes {
               let destino = SelectorArchivos.guardar(titulo: L("Exportar .tema…"), tipo: L("Temas (.tema)"), patron: "*.tema",
                                                      nombre: "\(t.id)-a-medida.tema", owner: owner) else { return }
         do {
-            try SafeFile.write(t.temaText, to: destino)
+            try SafeFile.write((ajustes.temaPersonalizado(t.id) ?? t).temaText, to: destino)
             mensajeColores = L("✓ Tema exportado a \(AppPaths.tilde(destino.path))")
         } catch {
             ErrorLog.error("temas", "exportar \(destino.lastPathComponent): \(error.localizedDescription)")

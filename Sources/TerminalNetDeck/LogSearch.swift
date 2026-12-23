@@ -84,7 +84,10 @@ private struct LogSearchBody: View {
                 finder.search()
             }
         }
-        .onDisappear { finder.stop() }
+        .onDisappear {
+            finder.stop()
+            finder.onHits = {}                  // (guarda esta vista, que guarda el buscador: no se soltarían nunca)
+        }
     }
 
     /// Los interruptores, el equipo y el periodo.

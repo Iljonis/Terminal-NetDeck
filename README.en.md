@@ -86,7 +86,7 @@ Every feature, in detail and with more screenshots, is in the **[guide](docs/gui
 - **Double click selects what you expect:** a whole IP address, interface, MAC address or path. The separators can be
   changed in Settings → Terminal.
 - **Fixes:** “Add the new built-in ones” no longer freezes Settings on the Mac, tunnels notice that their ssh has ended,
-  and renaming over FTP no longer replaces another file without warning.
+  and renaming over FTP, uploading or copying no longer replaces another file without warning.
 - **Security on Windows:** when you copy a folder to the local panel or edit a file, a malicious server can no longer
   write outside the folder you chose.
 - **Website** in Spanish and English: [iljonis.github.io/Terminal-NetDeck/en](https://iljonis.github.io/Terminal-NetDeck/en/).

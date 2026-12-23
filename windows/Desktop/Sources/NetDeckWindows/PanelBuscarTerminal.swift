@@ -12,6 +12,9 @@ final class BarraBuscarTerminal {
     /// El teclado es de la barra: Ctrl+C, V, X, A y Z son del campo y no del terminal.
     private(set) var conFoco = false
 
+    /// Se está escribiendo en su campo (al momento: `conFoco` llega con el aviso de WinUI, después).
+    var tieneTeclado: Bool { abierta && campo.focusState != .unfocused }
+
     private unowned let tab: PestanaTerminal
     private weak var vista: VistaTerminal?
     private var busca = TerminalFind()

@@ -22,6 +22,7 @@ final class PanelBuscarRegistros {
     private var pintados: [LogHit] = []
     private var filas: [LogHit.ID: Button] = [:]
     private var elegida: Button?
+    private var partes = Grid()
 
     init(_ app: NetDeckWindows) {
         self.app = app
@@ -171,14 +172,15 @@ final class PanelBuscarRegistros {
             Grid.setColumn(pieza, Int32(i))
             g.children.append(pieza)
         }
+        partes = g
         var arrastrando = false
-        asa.pointerPressed.addHandler { [weak g] origen, args in
-            guard let g, let args, let p = try? args.getCurrentPoint(g), p.properties.isLeftButtonPressed else { return }
+        asa.pointerPressed.addHandler { [weak self] origen, args in
+            guard let g = self?.partes, let args, let p = try? args.getCurrentPoint(g), p.properties.isLeftButtonPressed else { return }
             arrastrando = (try? (origen as? Border)?.capturePointer(args.pointer)) == true
             args.handled = true
         }
-        asa.pointerMoved.addHandler { [weak g] _, args in
-            guard arrastrando, let g, let args, let p = try? args.getCurrentPoint(g) else { return }
+        asa.pointerMoved.addHandler { [weak self] _, args in
+            guard arrastrando, let g = self?.partes, let args, let p = try? args.getCurrentPoint(g) else { return }
             let ancho = g.actualWidth - 9, izquierda = max(360, min(Double(p.position.x), ancho - 300))
             columnas[0].width = GridLength(value: izquierda, gridUnitType: .star)
             columnas[2].width = GridLength(value: ancho - izquierda, gridUnitType: .star)

@@ -23,6 +23,7 @@ final class EditorBotones {
     private var f = Formulario(), orden = Formulario(margen: 0)
     private var deLaElegida: [Button] = []
     private var guardarlos = Button()
+    private var donde: Segmentos?
 
     /// De qué botón es el formulario, y lo que obliga a hacer de nuevo la parte de su orden; lo demás se repinta.
     private struct Forma: Equatable { var boton: CommandButton.ID? }
@@ -78,15 +79,16 @@ final class EditorBotones {
     }
 
     private func cabecera(_ e: EstiloMac) -> Grid {
-        let donde = e.segmentos([("arriba", L("Arriba")), ("abajo", L("Abajo")), ("oculta", L("Oculta"))], app.settings.posicionBotones,
+        let donde = Segmentos(e, [("arriba", L("Arriba")), ("abajo", L("Abajo")), ("oculta", L("Oculta"))], app.settings.posicionBotones,
                                 id: "Ajustes_PosicionBotones") { [weak self] in
             let nueva = $0
             self?.app.cambiarAjustes { $0.posicionBotones = nueva }
         }
+        self.donde = donde
         let porGrupos = e.interruptor(app.settings.botonesPorGrupos) { [weak self] si in
             self?.app.cambiarAjustes { $0.botonesPorGrupos = si }
         }
-        let g = PiezasExplorador.enFila([(.auto, [e.enLinea([e.parrafo(L("Barra")), donde], separacion: 12)]),
+        let g = PiezasExplorador.enFila([(.auto, [e.enLinea([e.parrafo(L("Barra")), donde.vista], separacion: 12)]),
                                          (.auto, [e.fila(L("Por grupos (☰)"), porGrupos, id: "Ajustes_BotonesPorGrupos")]),
                                          (.star, [e.ruta(AppPaths.shown(ButtonFile.defaultURL.path))])])
         g.columnSpacing = 12

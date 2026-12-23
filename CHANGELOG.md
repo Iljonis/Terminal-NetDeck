@@ -58,6 +58,11 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   paid Windows signature that the project does not have. It now checks the published sha256, as the Mac does, and still
   rejects an installer whose signature is broken. Windows will keep showing “Unknown publisher”.
 - Renaming over FTP no longer replaces, without warning, another file that already has that name.
+- Uploading, or copying from one explorer to another, now asks before replacing a file that appeared after the folder was
+  read. It only checked the list on screen.
+- SFTP/FTP explorer: while something is being copied, it no longer takes you back to the previous folder or selection, and
+  a dropped connection shows as dropped.
+- Windows: deleting from a network or USB drive, which has no Recycle Bin, now warns that the file is gone for good.
 - macOS: with a theme that brings its own interface font, the one chosen in Settings → Fonts was not used.
 - macOS: a new tunnel or macro you have not touched no longer asks whether to save it.
 - Windows: the saved password was not typed when the `ssh` or `telnet` came from a macro, a button, a paste or MultiExec.

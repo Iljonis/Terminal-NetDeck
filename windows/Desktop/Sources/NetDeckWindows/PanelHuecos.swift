@@ -64,7 +64,7 @@ final class PanelHuecos {
         e.vestir(lista)
         lista.content = EstiloMac.icono(Glifo.lista, tamano: 12)
         lista.isEnabled = !propuestas.isEmpty
-        lista.flyout = MenuTema.alAbrir { [weak campo] in propuestas.map { p in .orden(p) { campo?.text = p } } }
+        lista.flyout = MenuTema.alAbrir { propuestas.map { p in .orden(p) { campo.text = p } } }
         ToolTipService.setToolTip(lista, L("Sugerencias"))
         AutomationProperties.setName(lista, L("Sugerencias"))
         let g = PiezasExplorador.enFila([(.auto, [etiqueta]), (.star, [campo]), (.auto, [lista])])

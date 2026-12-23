@@ -27,6 +27,7 @@ final class AsistenteInicio {
     private let pie = Grid()
     // (sus manejadores los miran como `weak`)
     private var botones: [BotonNeon] = []
+    private var modosClave: Segmentos?
     /// Las tarjetas del paso «Temas», las mismas mientras se está en él (la que se pulsa no se rehace).
     private var temario: (previa: VistaTema, neon: [(id: String, tarjeta: TarjetaTema)], rejilla: Grid, todos: GaleriaTemas)?
 
@@ -369,12 +370,13 @@ final class AsistenteInicio {
         titulo.foreground = e.acento2
         let modos: FormOptions<PasswordAutomation.Mode> = [(.autoType, L("Ponerla sola")), (.suggest, L("Preguntarme antes (sale un botón)")),
                                                           (.off, L("No hacer nada"))]
-        let elegir = e.segmentos(modos.map { ($0.value.rawValue, $0.label) }, elegido.modoClaveEquipo.rawValue, id: "Asistente_ModoClave") { [weak self] v in
+        let elegir = Segmentos(e, modos.map { ($0.value.rawValue, $0.label) }, elegido.modoClaveEquipo.rawValue, id: "Asistente_ModoClave") { [weak self] v in
             if let modo = PasswordAutomation.Mode(rawValue: v) { self?.elegido.modoClaveEquipo = modo }
         }
+        modosClave = elegir
         let nota = e.parrafo(L("La app nunca pone la contraseña de un usuario distinto del que te piden."), tamano: 11, apagado: true)
         return [interruptor(e, SetupStep.autoPassword, elegido.contrasenaAutomatica, id: "Asistente_ContrasenaAutomatica") { $0.elegido.contrasenaAutomatica = $1 },
-                caja(e, columna([titulo, elegir, nota], separacion: 8))]
+                caja(e, columna([titulo, elegir.vista, nota], separacion: 8))]
     }
 
     private func resaltado(_ e: EstiloMac) -> [FrameworkElement] {

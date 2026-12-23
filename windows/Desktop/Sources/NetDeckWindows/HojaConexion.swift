@@ -16,6 +16,7 @@ final class HojaConexion {
     private var conectar = Button()
     private var salto = ""
     private var protocolo = SessionProfile.Transport.ssh
+    private var protocolos: Segmentos?
 
     init() {
         view.verticalScrollBarVisibility = .auto
@@ -36,7 +37,7 @@ final class HojaConexion {
             }
         }
         let saltos = e.desplegable([("", L("Directo"))] + sesiones, "", nombre: L("Salto"), id: "Hoja_Salto") { [weak self] in self?.salto = $0 }
-        let protocolos = e.segmentos([SessionProfile.Transport.ssh, .telnet].map { ($0.rawValue, $0.rawValue) }, protocolo.rawValue,
+        let protocolos = Segmentos(e, [SessionProfile.Transport.ssh, .telnet].map { ($0.rawValue, $0.rawValue) }, protocolo.rawValue,
                                      id: "Hoja_Transporte") { [weak self] in
             if let elegido = SessionProfile.Transport(rawValue: $0) { self?.protocolo = elegido }
         }
@@ -47,7 +48,8 @@ final class HojaConexion {
         form.spacing = 18
         form.padding = Thickness(left: 18, top: 18, right: 18, bottom: 18)
         e.apartado(nil, [e.fila(L("Equipo"), campo: equipo), e.fila(L("Salto"), saltos), e.fila(L("Usuario"), campo: usuario),
-                         e.fila(L("Protocolo"), protocolos)], en: form)
+                         e.fila(L("Protocolo"), protocolos.vista)], en: form)
+        self.protocolos = protocolos
         form.children.append(e.pie([], [cancelar, conectar]))
         view.content = form
         revisar()

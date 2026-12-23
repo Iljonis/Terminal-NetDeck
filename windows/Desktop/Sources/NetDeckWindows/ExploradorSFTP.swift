@@ -330,9 +330,9 @@ final class ExploradorSFTP {
         // (se coge la fila o lo elegido; sobre una carpeta se suelta dentro, y sobre un archivo, en su carpeta)
         arrastrable(border, entry)
         let destino = entry.isDirectory ? entry.path : RemotePath.parent(entry.path)
-        aceptarSueltas(en: border, carpeta: { destino }) { [weak self] texto in
+        aceptarSueltas(en: border, carpeta: { destino }) { [weak self, weak hecha] texto in    // (la guarda `filas`)
             self?.avisarSuelta(nil)                          // (el aviso de la lista entera, fuera)
-            hecha.marco?.visibility = texto == nil ? .collapsed : .visible
+            hecha?.marco?.visibility = texto == nil ? .collapsed : .visible
         }
         border.pointerEntered.addHandler { [weak self] _, _ in self?.pintarFila(entry.path, encima: true) }
         border.pointerExited.addHandler { [weak self] _, _ in self?.pintarFila(entry.path) }

@@ -93,15 +93,20 @@ extension RemoteBrowser {
 
     /// Sube a la carpeta abierta; si algo ya existe allí, se pregunta antes de sustituirlo.
     public func upload(_ urls: [URL]) {
-        guard fs != nil, state == .connected else { return }
-        let names = Set(entries.map(\.name)), dir = path
-        let clash = urls.map(\.lastPathComponent).filter(names.contains)
+        guard let fs, state == .connected else { return }
+        let dir = path
         Task {
+            let there: Set<String>
+            do { there = Set(try await RemoteSend.existing(in: dir, of: fs)) } catch {
+                message = "✗ \(error.localizedDescription)"
+                return
+            }
+            let clash = urls.map(\.lastPathComponent).filter(there.contains)
             if !clash.isEmpty {
                 guard await confirm(L("Ya existe en \(dir): \(clash.prefix(3).joined(separator: ", "))"),
                                     L("Se sustituirá lo que haya en el servidor."), ok: L("Sustituir"), destructive: true) else { return }
             }
-            guard let fs, state == .connected else { return }     // (mientras se preguntaba)
+            guard self.fs === fs, state == .connected else { return }     // (mientras se preguntaba)
             host?.transfers.upload(urls, to: fs, dir: dir)
         }
     }
@@ -128,11 +133,9 @@ extension RemoteBrowser {
             host.status = L("✗ Es la misma carpeta del mismo servidor: elige otra de destino")
             return
         }
-        let known = other.known(in: dir)?.map(\.name)
         Task {
-            // (soltado en una carpeta que no se ha leído: se lee ahora, para saber qué hay)
             let there: [String]
-            do { there = try await RemoteSend.existing(in: dir, of: dst, known: known) } catch {
+            do { there = try await RemoteSend.existing(in: dir, of: dst) } catch {
                 host.status = "✗ \(error.localizedDescription)"
                 return
             }

@@ -34,11 +34,6 @@ import Testing
         #expect(!RemoteSend.ontoItself(entradas, into: "/srv/otra", sameServer: true))
     }
 
-    @Test func loYaConocidoNoSeVuelveALeer() async throws {
-        let hay = try await RemoteSend.existing(in: "/no/existe", of: LocalFileSystem(), known: ["a"])
-        #expect(hay == ["a"])
-    }
-
     @Test func compararConUnMD5Conocido() {
         let hash = "900150983cd24fb0d6963f7d28e17f72"
         #expect(TransferDigest.verdict("MD5 (abc) = \(hash.uppercased())", hash: hash) == true)

@@ -86,11 +86,6 @@ extension EstiloMac {
         return b
     }
 
-    /// Botones de una sola elección, juntos (`ThemedSegmented`).
-    func segmentos(_ opciones: FormOptions<String>, _ actual: String, id: String, _ elegir: @escaping (String) -> Void) -> StackPanel {
-        Segmentos(self, opciones, actual, id: id, elegir).vista
-    }
-
     /// Un botón de icono que ahora no vale se apaga, como los del Mac (su plantilla no toca los colores que lleva puestos).
     static func activar(_ b: Button, _ si: Bool) {
         b.isEnabled = si
@@ -367,7 +362,8 @@ extension EstiloMac {
     }
 }
 
-/// `ThemedSegmented`. Quien le tenga que cambiar el valor sin hacerlo de nuevo, lo guarda.
+/// `ThemedSegmented`. Quien lo pone lo guarda (si no va a hacerse de nuevo al elegir): sin nadie que lo guarde, el clic no
+/// marca la opción pulsada.
 final class Segmentos {
     let vista = StackPanel()
     var valor: String { didSet { if valor != oldValue { pintar() } } }

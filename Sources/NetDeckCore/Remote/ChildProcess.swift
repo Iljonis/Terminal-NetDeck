@@ -151,7 +151,7 @@ public final class ChildProcess: @unchecked Sendable {
     public var exited: Bool { reaped.lock.withLock { reaped.status != nil } }
 
     public func write(_ d: Data) throws {
-        do { try input.write(contentsOf: d) } catch { throw RemoteError(L("Se ha perdido la conexión")) }
+        do { try input.write(contentsOf: d) } catch { throw RemoteError.lost(L("Se ha perdido la conexión")) }
     }
 
     public func terminate() {

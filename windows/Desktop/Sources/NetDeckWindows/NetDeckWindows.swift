@@ -643,7 +643,7 @@ final class NetDeckWindows: SwiftApplication {
                 guard app.settings.windowsClaro != claro else { return }
                 var nuevos = app.settings
                 nuevos.windowsClaro = claro
-                app.saveAjustes(nuevos.conTamanoDelTema())
+                app.saveAjustes(nuevos)
             }
         }
         applySettings(settings)
@@ -2377,6 +2377,7 @@ final class NetDeckWindows: SwiftApplication {
 
     /// Cada cambio de Ajustes se aplica y se guarda al momento, como en el Mac.
     func saveAjustes(_ new: AjustesTerminal) {
+        let new = new.conTamanoDelTema()
         let otroInicio = new.sesionInicio != settings.sesionInicio
         settings = new
         for tab in todas { tab.cambiarModo(modoClaves(tab.route)) }
@@ -2682,6 +2683,7 @@ final class NetDeckWindows: SwiftApplication {
     private func cambiaEstado(_ tab: PestanaTerminal) {
         guard !tab.cerrada else { return }
         pintoresPestana[ObjectIdentifier(tab)]?()
+        MainActor.assumeIsolated { lateralSFTP.haEntrado(tab) }     // (el prompt se reconoce después de llegar su texto)
         for (sesion, _, _, punto) in botonesSesion { punto.visibility = abierta(sesion) ? .visible : .collapsed }
         if let suelta = ventanasPestana[ObjectIdentifier(tab)] {
             suelta.titulo.text = titulo(tab)
@@ -3808,7 +3810,9 @@ final class NetDeckWindows: SwiftApplication {
         guard vistas.indices.contains(panelActivo) else { return }
         _ = try? vistas[panelActivo].surface.focus(.programmatic)
         _ = try? window?.dispatcherQueue?.tryEnqueue { [weak self] in
-            guard let self, !hayEmergente, !hayAsistente, vistas.indices.contains(panelActivo) else { return }
+            // (ni con la barra de buscar recién abierta: lo que se escriba en ella no puede ir al equipo)
+            guard let self, !hayEmergente, !hayAsistente, selected?.barraBuscar?.tieneTeclado != true,
+                  vistas.indices.contains(panelActivo) else { return }
             _ = try? vistas[panelActivo].surface.focus(.programmatic)
         }
     }

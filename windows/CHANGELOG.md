@@ -80,6 +80,11 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 - **La grabadora de macros perdía las líneas editadas** con las flechas o completadas con Tab.
 - **Las pestañas en su propia ventana** no tenían los avisos de contraseña, la revisión del pegado ni la opción de reconectar.
 - **Renombrar por FTP** ya no sustituye sin avisar otro archivo que tenga ese nombre.
+- **Subir archivos, o copiarlos de un explorador a otro,** pregunta antes de sustituir uno que haya aparecido después de leer la
+  carpeta: sólo miraba la lista en pantalla.
+- **El explorador, durante una copia,** ya no te devuelve a la carpeta ni a lo elegido de antes, y una conexión cortada se ve como
+  cortada.
+- **Borrar en una unidad de red o USB**, que no tiene papelera, avisa de que se borra del todo.
 - **La pestaña no se enteraba de que su proceso había terminado** (al escribir `exit` o al cortarse el ssh): se quedaba
   como abierta. Ahora queda cerrada, con lo que hubiera en pantalla; el panel SFTP de al lado sigue hasta cerrarla.
 - **La terminal local se abría en la carpeta de la app** (o en la que se hubiera lanzado). Ahora abre en la tuya.

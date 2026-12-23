@@ -18,6 +18,8 @@ struct RemoteBrowserTests {
         let sessionAutoPassword = false
         var credentialsRenaming = false
         let carpeta: URL
+        /// ssh dice por qué se ha cortado en cuanto aparece «cortar» al lado de la carpeta.
+        var seCorta = false
         /// Lo que se contesta a cada pregunta (sin nada, «Cancelar») y lo preguntado.
         var respuestas: [(button: Int, text: String)] = []
         var preguntas: [RemoteQuestion] = []
@@ -26,7 +28,12 @@ struct RemoteBrowserTests {
         init(_ carpeta: URL) { self.carpeta = carpeta }
         func credentialsChanged() {}
         func sftpLaunch(_ route: ConnectionRoute) throws -> SFTPLaunch? {
-            SFTPLaunch(executable: "/usr/libexec/sftp-server", arguments: ["-d", carpeta.path], environment: [:], askpass: nil)
+            guard !seCorta else {
+                let guion = #"exec 3<&0; /usr/libexec/sftp-server -d "$1" <&3 & while [ ! -e "$1-cortar" ]; do sleep 0.05; done; "#
+                    + #"echo "Connection to 192.0.2.30 closed by remote host." >&2; kill $!"#
+                return SFTPLaunch(executable: "/bin/sh", arguments: ["-c", guion, "sh", carpeta.path], environment: [:], askpass: nil)
+            }
+            return SFTPLaunch(executable: "/usr/libexec/sftp-server", arguments: ["-d", carpeta.path], environment: [:], askpass: nil)
         }
         func ask(_ q: RemoteQuestion, from browser: RemoteBrowser) async -> (button: Int, text: String) {
             preguntas.append(q)
@@ -42,12 +49,13 @@ struct RemoteBrowserTests {
     }
 
     /// Una carpeta con «core-01.cfg» y «otra», y su explorador ya conectado.
-    private func conectado() async throws -> (RemoteBrowser, Ventana, URL) {
+    private func conectado(seCorta: Bool = false) async throws -> (RemoteBrowser, Ventana, URL) {
         let dir = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent("netdeck-explorador-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("otra"), withIntermediateDirectories: true)
         try "hostname core-01\n".write(to: dir.appendingPathComponent("core-01.cfg"), atomically: true, encoding: .utf8)
         let ventana = Ventana(dir)
+        ventana.seCorta = seCorta
         let b = RemoteBrowser(route: ConnectionRoute(title: "ficheros-01", target: Endpoint(user: "tu.usuario", host: "192.0.2.30"), transport: .sftp), host: ventana)
         b.connect()
         try await esperar("conectar") { b.state == .connected && !b.entries.isEmpty }
@@ -95,6 +103,60 @@ struct RemoteBrowserTests {
         b.upload([local])
         try await esperar("subida") { v.transfers.jobs.first?.state == .done }
         #expect(texto(dir.appendingPathComponent("core-01.cfg")) == "nuevo")
+    }
+
+    /// Lo que ya hay se mira en el destino: la lista a la vista puede ser de antes.
+    @Test func subirYCopiarMiranElDestinoYNoLaListaALaVista() async throws {
+        let (b, v, dir) = try await conectado()
+        let (otro, _, destino) = try await conectado()
+        defer {
+            b.shutdown(); otro.shutdown()
+            try? FileManager.default.removeItem(at: dir); try? FileManager.default.removeItem(at: destino)
+        }
+        for carpeta in [dir, destino] {
+            try "de otra persona".write(to: carpeta.appendingPathComponent("nuevo.cfg"), atomically: true, encoding: .utf8)
+        }
+        let local = dir.appendingPathComponent("otra/nuevo.cfg")
+        try "mío".write(to: local, atomically: true, encoding: .utf8)
+        #expect(!b.entries.contains { $0.name == "nuevo.cfg" } && !otro.entries.contains { $0.name == "nuevo.cfg" })
+        b.upload([local])
+        try await esperar("pregunta al subir") { v.preguntas.count == 1 }
+        b.open(b.path + "/otra")
+        try await esperar("abrir") { b.entries.contains { $0.name == "nuevo.cfg" } }
+        b.send(b.entries, to: otro)
+        try await esperar("pregunta al copiar") { v.preguntas.count == 2 }
+        #expect(v.transfers.jobs.isEmpty)
+    }
+
+    /// Una copia en marcha refresca cada poco: ni devuelve a la carpeta de antes ni deshace lo que se elige mientras tanto.
+    @Test func refrescarNoDeshaceLoQueSeHaceMientras() async throws {
+        let (b, _, dir) = try await conectado()
+        defer { b.shutdown(); try? FileManager.default.removeItem(at: dir) }
+        let otra = b.path + "/otra", cfg = b.path + "/core-01.cfg"
+        b.selection = [cfg]
+        b.refresh(note: "leído")
+        b.selection = [otra]
+        try await esperar("refrescar") { b.message == "leído" }
+        #expect(b.selection == [otra])
+        b.open(otra)
+        b.refresh(note: "leída")
+        try await esperar("refrescar otra vez") { b.message == "leída" }
+        #expect(b.path == otra && b.selection.isEmpty)
+    }
+
+    /// Lo que dice ssh al cortarse no siempre es lo mismo: cuenta que se ha cortado, no el texto.
+    @Test func unaConexionCortadaDejaDeDarsePorConectada() async throws {
+        signal(SIGPIPE, SIG_IGN)                                // (como la app al arrancar)
+        let (b, _, dir) = try await conectado(seCorta: true)
+        let cortar = URL(fileURLWithPath: dir.path + "-cortar")
+        defer { b.shutdown(); for u in [dir, cortar] { try? FileManager.default.removeItem(at: u) } }
+        try Data().write(to: cortar)
+        try await Task.sleep(for: .milliseconds(600))           // (que llegue lo que dice ssh)
+        for _ in 0..<100 where b.state == .connected {
+            b.refresh()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard case .failed = b.state else { Issue.record("\(b.state) \(b.message ?? "")"); return }
     }
 
     @Test func copiarAOtroConChoqueMantieneLosDosOSeCancela() async throws {

@@ -87,6 +87,8 @@ public final class RemoteBrowser {
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     @ObservationIgnored private var connectionGeneration: UInt64 = 0
     @ObservationIgnored private var refreshing = false
+    /// Cada carpeta que se pide abrir: la que vale es la última, acabe cuando acabe de leerse.
+    @ObservationIgnored private var navigation: UInt64 = 0
     @ObservationIgnored private var refreshAgain = false
     /// El aviso que queda abajo cuando acabe el refresco (leer la carpeta lo borraría).
     @ObservationIgnored private var noteAfterRefresh: String?
@@ -297,7 +299,7 @@ public final class RemoteBrowser {
         #endif
         state = .connected
         if let local {
-            await go(local.start, record: false)
+            await go(local.startFolder(), record: false)
             return
         }
         DebugLog.log("explorador", "«\(route.title)» conectado en \(home)")
@@ -323,23 +325,32 @@ public final class RemoteBrowser {
     }
 
     public func go(_ p: String, record: Bool = true) async {
+        navigation &+= 1
+        let asked = navigation
+        await read(p, record: record) { self.navigation == asked }
+    }
+
+    /// Lee la carpeta `p` y la enseña si, al llegar, sigue haciendo falta (`wanted`).
+    private func read(_ p: String, record: Bool, wanted: () -> Bool) async {
         guard let fs else { return }
         let generation = connectionGeneration
         do {
             let list = try await fs.list(p)
-            guard !Task.isCancelled, connectionGeneration == generation, self.fs === fs else { return }
+            guard !Task.isCancelled, connectionGeneration == generation, self.fs === fs, wanted() else { return }
             if record { history.visit(from: path, to: p) }
-            if path != p { onNavigate?(p) }
+            if path != p {
+                onNavigate?(p)
+                selection = []
+            }
             path = p
             entries = Self.forSnapshot(list)
-            selection = []
             expanded = []
             children = [:]
             message = nil
         } catch {
             guard !Task.isCancelled, connectionGeneration == generation, self.fs === fs else { return }
             message = "✗ \(error.localizedDescription)"
-            if isConnectionLost(error) { state = .failed(error.localizedDescription) }
+            if (error as? RemoteError)?.lost == true { state = .failed(error.localizedDescription) }
         }
     }
 
@@ -362,14 +373,14 @@ public final class RemoteBrowser {
         if let note { noteAfterRefresh = note }
         guard !refreshing else { refreshAgain = true; return }
         refreshing = true
-        let open = expanded, chosen = selection
+        let open = expanded, folder = path
         Task {
-            await go(path, record: false)
+            await read(folder, record: false) { self.path == folder }
             // (sólo las que siguen ahí: una carpeta movida o borrada no se vuelve a pedir ni da error)
             for p in open.sorted() where entries.contains(where: { $0.path == p })
                 || children.values.contains(where: { $0.contains { $0.path == p } }) { await expand(p) }
             let present = Set(entries.map(\.path)).union(children.values.joined().map(\.path))
-            selection = chosen.intersection(present)
+            selection.formIntersection(present)
             refreshing = false
             if refreshAgain {
                 refreshAgain = false
@@ -407,11 +418,6 @@ public final class RemoteBrowser {
         }
     }
 
-    private func isConnectionLost(_ e: Error) -> Bool {
-        let t = e.localizedDescription
-        return t == L("Se ha perdido la conexión") || t == L("Se ha cerrado la conexión") || t == L("Conexión cerrada")
-    }
-
     // MARK: lo que se ve
 
     /// Ocultos, filtro y orden: la regla, de `RemoteListing`.
@@ -429,9 +435,6 @@ public final class RemoteBrowser {
     }
 
     public var selectedEntries: [RemoteEntry] { rows.map(\.entry).filter { selection.contains($0.path) } }
-
-    /// Lo que hay en una carpeta (de lo ya leído): para avisar antes de pisar algo.
-    public func known(in dir: String) -> [RemoteEntry]? { dir == path ? entries : children[dir] }
 
     // MARK: cambios
 

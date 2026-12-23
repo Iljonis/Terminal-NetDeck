@@ -86,7 +86,7 @@ Cada función, con detalle y más capturas, en la **[guía](docs/guia.md)**.
 - **El doble clic elige lo que esperas:** una IP, una interfaz, una MAC o una ruta enteras. Los separadores se cambian en
   Ajustes → Terminal.
 - **Arreglos:** «Añadir las nuevas de serie» ya no cuelga Ajustes en el Mac, los túneles se enteran de que su ssh ha
-  terminado, y renombrar por FTP ya no sustituye otro archivo sin avisar.
+  terminado, y renombrar por FTP, subir o copiar archivos ya no sustituye otro sin avisar.
 - **Seguridad en Windows:** al copiar una carpeta al panel local o editar un archivo, un servidor malicioso ya no puede
   escribir fuera de la carpeta que has elegido.
 - **Página web** en castellano e inglés: [iljonis.github.io/Terminal-NetDeck](https://iljonis.github.io/Terminal-NetDeck/).

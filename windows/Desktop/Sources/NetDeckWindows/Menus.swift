@@ -22,7 +22,7 @@ extension NetDeckWindows {
     }
 
     func volverAlTerminal() {
-        guard !modal, selected != nil else { return }
+        guard !modal, let selected, selected.barraBuscar?.tieneTeclado != true else { return }
         focusTerminal()
     }
 

@@ -32,11 +32,10 @@ public struct RemoteSend: Sendable {
         sameServer && entries.contains { RemotePath.parent($0.path) == dir }
     }
 
-    /// Lo que hay en `dir`: lo que ya se sabe o, si esa carpeta no se ha leído, se lee ahora (con tope).
-    public static func existing(in dir: String, of fs: any RemoteFileSystem, known: [String]?,
+    /// Lo que hay en `dir`, leído ahora (con tope): la lista a la vista puede ser de antes y se pisaría algo sin preguntar.
+    public static func existing(in dir: String, of fs: any RemoteFileSystem,
                                 timeout: Int = RemoteOps.callTimeout) async throws -> [String] {
-        if let known { return known }
-        return try await RemoteOps.withTimeout(timeout) { try await fs.list(dir) }.map(\.name)
+        try await RemoteOps.withTimeout(timeout) { try await fs.list(dir) }.map(\.name)
     }
 }
 
