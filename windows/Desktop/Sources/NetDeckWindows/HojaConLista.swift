@@ -181,7 +181,7 @@ final class FilasDeLista {
             textos.verticalAlignment = .center
             textos.margin = Thickness(left: alPrincipio.isEmpty ? 0 : 8, top: 0, right: 0, bottom: 0)
             detalle.opacity = 0.7
-            textos.children.append(junto.map { e.enLinea([titulo, $0]) } ?? titulo)
+            if let junto { textos.children.append(e.enLinea([titulo, junto])) } else { textos.children.append(titulo) }
             textos.children.append(detalle)
             if let debajo { textos.children.append(debajo) }
             e.plano(boton, fijo: e.transparente)                    // (el color lo pone la fila, con lo que lleve detrás)
