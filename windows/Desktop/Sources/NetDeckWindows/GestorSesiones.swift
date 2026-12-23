@@ -215,7 +215,7 @@ final class GestorSesiones {
         return .fila(clave: "\(s.id)\(glifo)\(alArrancar)\(favorita)", dato: s.id, s.displayName, s.endpoint(here: L("Este equipo")),
                      elegida: s.id == draft.selected) { [weak self] in
             let e = EstiloMac.actual
-            var marcas: [FrameworkElement] = []
+            var marcas: [TextBlock] = []
             if alArrancar {
                 let encendido = EstiloMac.icono(Glifo.encendido, tamano: 9, color: e.aviso)
                 ToolTipService.setToolTip(encendido, L("Se abre al arrancar (Ctrl+Alt+K)"))
@@ -223,7 +223,7 @@ final class GestorSesiones {
             }
             if favorita { marcas.append(EstiloMac.icono(Glifo.estrella, tamano: 9, color: e.aviso)) }
             let id = s.id
-            let fila = HojaConLista.Fila(glifo, detras: e.enLinea(marcas), id: "Gestor_Sesion_\(s.name)") { [weak self] in
+            let fila = HojaConLista.Fila(glifo, detras: e.enLinea(marcas), conColor: marcas, id: "Gestor_Sesion_\(s.name)") { [weak self] in
                 if let self, !arrastre.acabaDeArrastrar { draft.choose(id) }
             }
             fila.boton.contextFlyout = MenuTema.alAbrir { [weak self] in self?.opcionesSesion(id) ?? [] }
@@ -257,6 +257,9 @@ final class GestorSesiones {
         if nueva != forma {
             // (con la misma sesión, donde estaba; con otra, desde arriba)
             let alto = nueva.sesion == forma?.sesion && nueva.importando == forma?.importando ? derecha.verticalOffset : 0
+            // (y el foco, en el mismo control: al quitarlo de la pantalla saltaba a «Cerrar»)
+            let conFoco = nueva.sesion == forma?.sesion ? Self.control(en: derecha) { $0.focusState != .unfocused } : nil
+            let foco = conFoco.map { (id: AutomationProperties.getAutomationId($0), como: $0.focusState) }
             forma = nueva
             (importador, neones) = (nil, [])
             // (la importación lleva su propia lista: se queda con el alto de la hoja)
@@ -268,9 +271,21 @@ final class GestorSesiones {
             } else {
                 derecha.content = s.map(formulario) ?? vacio()
             }
+            if let foco, !foco.id.isEmpty {
+                try? derecha.updateLayout()
+                _ = try? Self.control(en: derecha) { AutomationProperties.getAutomationId($0) == foco.id }?.focus(foco.como)
+            }
             _ = try? derecha.changeView(nil, alto, nil, true)
         }
         if s != nil { f.pintar() }
+    }
+
+    private static func control(en raiz: DependencyObject, donde vale: (Control) -> Bool) -> Control? {
+        if let control = raiz as? Control, vale(control) { return control }
+        for i in 0..<max(0, VisualTreeHelper.getChildrenCount(raiz)) {
+            if let hijo = VisualTreeHelper.getChild(raiz, i), let control = control(en: hijo, donde: vale) { return control }
+        }
+        return nil
     }
 
     private func vacio() -> StackPanel {

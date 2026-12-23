@@ -193,11 +193,11 @@ final class ExploradorSFTP {
             args.handled = true
             let destino = rutaBox.text.trimmingCharacters(in: .whitespaces)
             escribirLaRuta(false)
-            if args.key == .enter, destino.hasPrefix("/") { browser.open(destino) }
+            if args.key == .enter, let destino = browser.typedPath(destino) { browser.open(destino) }
         }
         escribirRuta.click.addHandler { [weak self] _, _ in self?.escribirLaRuta(true) }
         copiarRuta.click.addHandler { [weak self] _, _ in
-            if let self { _ = VistaTerminal.escribirPortapapeles(browser.path) }
+            if let self { _ = VistaTerminal.escribirPortapapeles(browser.systemPath(browser.path)) }
         }
         for b in [escribirRuta, copiarRuta] { b.margin = Thickness(left: 4, top: 0, right: 0, bottom: 0) }
         barraRuta.child = PiezasExplorador.enFila([(.auto, [iconoRuta]), (.star, [migasVisor, rutaBox]),
@@ -258,7 +258,7 @@ final class ExploradorSFTP {
 
     /// «Escribir la ruta»: el campo en lugar de las migas (Intro va, Esc lo deja como estaba).
     private func escribirLaRuta(_ si: Bool) {
-        if si { rutaBox.text = browser.path }
+        if si { rutaBox.text = browser.systemPath(browser.path) }
         rutaBox.visibility = si ? .visible : .collapsed
         for pieza in [migasVisor as FrameworkElement, escribirRuta, copiarRuta] { pieza.visibility = si ? .collapsed : .visible }
         if si { _ = try? rutaBox.focus(.programmatic) }
@@ -316,7 +316,7 @@ final class ExploradorSFTP {
         let plegable = entry.isDirectory
             ? PiezasExplorador.Plegable(abierta: fila.abierta, cargando: fila.cargando, alternar: { [weak self] in self?.browser.toggle(entry) })
             : nil
-        let hecha = PiezasExplorador.fila(entry, columnas, nivel: fila.nivel, plegable: plegable, impar: impar)
+        let hecha = PiezasExplorador.fila(entry, ruta: browser.shown(entry.path), columnas, nivel: fila.nivel, plegable: plegable, impar: impar)
         let border = hecha.borde
         border.contextFlyout = MenuTema.alAbrir { [weak self] in self?.opcionesFila(entry) ?? [] }
         border.tapped.addHandler { [weak self] _, args in
@@ -453,13 +453,12 @@ final class ExploradorSFTP {
             AutomationProperties.setAutomationId(t, "SFTP_Mensaje")
             huecoMensaje.child = e.recortado(t, porElCentro: true)
         } else if browser.state == .connected {
-            let visibles = browser.rows.map(\.entry)
             let total = Run()
-            total.text = L("\(visibles.count) elementos · \(RemoteListing.size(RemoteListing.bytes(visibles)))")
+            total.text = RemoteBrowser.countText(browser.rows.map(\.entry))
             cuenta.inlines.append(total)
             if !browser.selection.isEmpty {
                 let elegidos = Run()
-                elegidos.text = "    " + L("\(browser.selection.count) elegidos")
+                elegidos.text = "    " + RemoteBrowser.selectedText(browser.selection.count)
                 elegidos.foreground = e.acento
                 cuenta.inlines.append(elegidos)
             }

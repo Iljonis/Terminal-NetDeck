@@ -217,7 +217,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.snapshotWait) { Self.capture(to: path) }
+        let md5 = ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT_ACTION"] == "explorador:md5"
+        Task { @MainActor in
+            let start = ContinuousClock.now
+            try? await Task.sleep(for: .seconds(Self.snapshotWait))
+            // (un explorador que aún conecta: hasta 11 s, que tools/verificar_demo.sh espera la imagen unos 15)
+            while !Self.contentReady || (md5 && !AppCore.shared.allBrowsers.contains { $0.1.md5?.matches == true }),
+                  ContinuousClock.now - start < .seconds(11) { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .milliseconds(300))          // (que acabe de pintarse)
+            Self.capture(to: path)
+        }
     }
 
     /// Los exploradores de las pestañas, conectados y con su carpeta listada (aunque esté vacía).

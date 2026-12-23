@@ -61,7 +61,7 @@ final class PanelMD5 {
         let e = EstiloMac.actual
         (leido, progreso, conocido, sello, veredicto, botones) = (nil, nil, nil, nil, nil, [])
         let titulo = EstiloMac.letra(L("MD5 de «\(check.entry.name)»"), tamano: 14, peso: 700, color: e.texto)
-        let detalle = EstiloMac.letra(check.entry.path + (check.entry.size.map { " · " + RemoteListing.size($0) } ?? ""), tamano: 11, color: e.apagado)
+        let detalle = EstiloMac.letra(browser.shown(check.entry.path) + (check.entry.size.map { " · " + RemoteListing.size($0) } ?? ""), tamano: 11, color: e.apagado)
         var piezas: [FrameworkElement] = []
         switch check.state {
         case .computing:

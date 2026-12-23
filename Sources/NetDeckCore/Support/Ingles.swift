@@ -1525,6 +1525,8 @@ enum Ingles {
             "✗ Invalid name",
         "⇅ TRANSFERENCIAS %@/%@":
             "⇅ TRANSFERS %@/%@",
+        "1 elegido": "1 selected",
+        "1 elemento · %@": "1 item · %@",
         "%@ elegidos":
             "%@ selected",
         "%@ elementos":
@@ -2557,8 +2559,8 @@ enum Ingles {
         "Alt+Intro": "Alt+Enter",
         "Nueva terminal local: tu consola en este equipo (Ctrl+Mayús+T)":
             "New local terminal: a console on this PC (Ctrl+Shift+T)",
-        "Pegado seguro: revisa líneas peligrosas antes de enviarlas (Ctrl+Mayús+V)":
-            "Safe paste: checks dangerous lines before sending them (Ctrl+Shift+V)",
+        "Pegado seguro: revisa líneas peligrosas antes de enviarlas":
+            "Safe paste: checks dangerous lines before sending them",
         "Corta cualquier secuencia automática (Esc o Ctrl+C en el terminal, Ctrl+.)":
             "Stops any automatic sequence (Esc or Ctrl+C in the terminal, Ctrl+.)",
         "Buscar en la salida de la pestaña (Ctrl+Mayús+F) o en todos los registros (Ctrl+Alt+Mayús+F)":

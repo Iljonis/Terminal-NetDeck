@@ -188,6 +188,10 @@ extension EstiloMac {
         return s
     }
 
+    /// En una fila de formulario: WinUI reserva 40 de alto para un interruptor de 20. Así la fila mide lo que las demás (24 y su
+    /// margen) y el control sigue midiendo 40, con toda su zona de clic.
+    static let margenInterruptor = Thickness(left: 0, top: -8, right: 0, bottom: -8)
+
     // MARK: - textos
 
     /// El título de un panel («TÚNELES», «MACROS»): grueso y de acento, como en el Mac.
@@ -197,7 +201,7 @@ extension EstiloMac {
 
     func parrafo(_ s: String, tamano: Double = 12, apagado: Bool = false) -> TextBlock {
         let t = TextBlock()
-        t.text = s
+        Self.poner(s, en: t)
         t.fontSize = tamano
         t.fontFamily = Self.fuenteInterfaz
         t.textWrapping = .wrap

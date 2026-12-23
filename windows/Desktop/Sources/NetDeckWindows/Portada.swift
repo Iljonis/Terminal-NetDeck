@@ -297,7 +297,7 @@ final class Portada {
         var fila = StackPanel()
         var ocupado = 0.0
         for (tecla, que) in [(L("Ctrl+Mayús+K"), L("Conectar")), (L("Ctrl+Mayús+T"), L("Terminal local")),
-                             (L("Ctrl+Mayús+L"), L("Listas")), (L("Ctrl+Mayús+V"), L("Pegado seguro")),
+                             (L("Ctrl+Mayús+L"), L("Listas")), (L("Ctrl+Mayús+V"), L("Pegar")),
                              (L("Ctrl+Mayús+M"), L("MultiExec")), (L("Esc"), L("Cancelar")), ("Ctrl+,", L("Ajustes"))] {
             let par = StackPanel()
             par.orientation = .horizontal

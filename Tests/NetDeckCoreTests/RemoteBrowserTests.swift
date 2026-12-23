@@ -139,7 +139,9 @@ struct RemoteBrowserTests {
         try await esperar("refrescar") { b.message == "leído" }
         #expect(b.selection == [otra])
         b.open(otra)
-        b.refresh(note: "leída")
+        b.refresh()
+        try await esperar("entrar en la carpeta") { b.path == otra }
+        b.refresh(note: "leída")                                // (sale cuando ya no queda ninguna lectura de las de antes)
         try await esperar("refrescar otra vez") { b.message == "leída" }
         #expect(b.path == otra && b.selection.isEmpty)
     }
@@ -234,6 +236,29 @@ struct RemoteBrowserTests {
 }
 
 @Suite struct RemoteSizeTests {
+    @Test func lasRutasDeEsteEquipoComoEnSuSistema() {
+        #expect(LocalFileSystem.shown("/C:/Datos/cfg", windows: true) == "C:\\Datos\\cfg")
+        #expect(LocalFileSystem.shown("/", windows: true) == LocalFileSystem.thisComputer)
+        #expect(LocalFileSystem.shown("/tmp/cfg", windows: false) == "/tmp/cfg")
+    }
+
+    @Test func unaRutaEscritaAMano() {
+        for escrita in ["C:\\Datos\\cfg", "C:/Datos/cfg", "/C:/Datos/cfg", "C:\\Datos\\cfg\\"] {
+            #expect(LocalFileSystem.typed(escrita, windows: true) == "/C:/Datos/cfg", "\(escrita)")
+        }
+        #expect(LocalFileSystem.typed("d:", windows: true) == "/d:" && LocalFileSystem.typed("/", windows: true) == "/")
+        for mala in ["", "cfg", "C:cfg", "/Datos", "\\\\core-01\\cfg"] { #expect(LocalFileSystem.typed(mala, windows: true) == nil, "\(mala)") }
+        // (en el Mac y en un servidor, como siempre: tal cual si empieza por «/»)
+        #expect(LocalFileSystem.typed("/tmp/cfg", windows: false) == "/tmp/cfg" && LocalFileSystem.typed("C:\\cfg", windows: false) == nil)
+    }
+
+    @MainActor @Test func elPieEnSingularConUno() {
+        let uno = RemoteEntry(name: "core-01.cfg", path: "/core-01.cfg", kind: .file, size: 17, modified: nil)
+        #expect(RemoteBrowser.countText([uno]) == L("1 elemento · \(RemoteListing.size(17))"))
+        #expect(RemoteBrowser.countText([uno, uno]) == L("\(2) elementos · \(RemoteListing.size(34))"))
+        #expect([1, 2].map(RemoteBrowser.selectedText) == [L("1 elegido"), L("\(2) elegidos")])
+    }
+
     @Test func comoElFinder() {
         #expect(RemoteListing.size(17) == ByteCountFormatter.string(fromByteCount: 17, countStyle: .file))
         #expect(RemoteListing.size(17).hasPrefix("17 "))

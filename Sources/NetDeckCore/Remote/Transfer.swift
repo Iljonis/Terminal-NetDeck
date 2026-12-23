@@ -779,7 +779,7 @@ public enum RemoteOps {
             case .intoItself?: throw RemoteError(L("«\(e.name)» no se puede mover dentro de sí misma"))
             case nil:
                 guard RemotePath.isValidName(e.name), !todo.contains(where: { $0.name == e.name }) else {
-                    throw RemoteError(L("Ya hay «\(e.name)» en \(dir): no se mueve"))
+                    throw RemoteError(L("Ya hay «\(e.name)» en \(fs.shown(dir)): no se mueve"))
                 }
                 todo.append(e)
             }
@@ -787,7 +787,7 @@ public enum RemoteOps {
         guard !todo.isEmpty else { return [] }
         let there = Set(try await withTimeout(timeout) { try await fs.list(dir) }.map(\.name))
         if let clash = todo.first(where: { there.contains($0.name) }) {
-            throw RemoteError(L("Ya hay «\(clash.name)» en \(dir): no se mueve"))
+            throw RemoteError(L("Ya hay «\(clash.name)» en \(fs.shown(dir)): no se mueve"))
         }
         var moved: [String] = []
         for e in todo {
@@ -797,7 +797,7 @@ public enum RemoteOps {
             //  distinguir mayúsculas, y RNTO sí sustituye; SFTP no, pero tampoco sobra)
             let kind = await fs.kind(of: to), size = await fs.size(of: to)
             if kind != nil || size != nil {
-                throw RemoteError(L("Ya hay «\(e.name)» en \(dir): no se mueve"))
+                throw RemoteError(L("Ya hay «\(e.name)» en \(fs.shown(dir)): no se mueve"))
             }
             try await withTimeout(timeout) { try await fs.rename(e.path, to: to) }
             moved.append(to)
@@ -817,7 +817,7 @@ public enum RemoteOps {
             // (si el servidor no lo aclara y al renombrar no pisa, decide él)
             do { return try await fs.lookup(to) != nil } catch _ where fs.renameDoesNotOverwrite { return false }
         }
-        guard !taken else { throw RemoteError(L("Ya hay «\(name)» en \(dir): no se renombra")) }
+        guard !taken else { throw RemoteError(L("Ya hay «\(name)» en \(fs.shown(dir)): no se renombra")) }
         try await withTimeout(timeout) { try await fs.rename(entry.path, to: to) }
     }
 

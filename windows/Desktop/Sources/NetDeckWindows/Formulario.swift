@@ -86,6 +86,7 @@ final class Formulario {
 
     func interruptor(_ valor: Enlace<Bool>) -> ToggleSwitch {
         let s = e.interruptor(valor.leer()) { if $0 != valor.leer() { valor.escribir($0) } }
+        s.margin = EstiloMac.margenInterruptor
         alPintar { if s.isOn != valor.leer() { s.isOn = valor.leer() } }
         return s
     }
@@ -164,7 +165,7 @@ final class Formulario {
         if let color { t.foreground = color }
         alPintar {
             let dicho = texto()
-            t.text = dicho ?? ""
+            EstiloMac.poner(dicho ?? "", en: t)
             t.visibility = dicho == nil ? .collapsed : .visible
         }
         return t

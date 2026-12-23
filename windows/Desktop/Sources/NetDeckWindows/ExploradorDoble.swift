@@ -182,9 +182,8 @@ final class ExploradorDoble {
         let listos = deAqui.state == .connected && servidor.state == .connected
         EstiloMac.activar(subir, listos && !deAqui.selection.isEmpty)
         EstiloMac.activar(bajar, listos && !servidor.selection.isEmpty)
-        let carpeta = LocalFileSystem.native(deAqui.path, windows: true).map(AppPaths.tilde) ?? deAqui.label
         ToolTipService.setToolTip(subir, L("Subir lo elegido al servidor (a \(servidor.path))"))
-        ToolTipService.setToolTip(bajar, L("Bajar lo elegido a este equipo (a \(carpeta))"))
+        ToolTipService.setToolTip(bajar, L("Bajar lo elegido a este equipo (a \(deAqui.shown(deAqui.path)))"))
     }
 
     /// De un panel al otro, a la carpeta abierta del destino (al arrastrar se ocupa cada panel).

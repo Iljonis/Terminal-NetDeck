@@ -177,7 +177,7 @@ final class PanelTuneles {
         }
         paint()
         rowPainters[id] = paint
-        return .init(delante: light, detras: toggle, debajo: reason, id: "Tunel_\(tunnel.name)") { [weak self] in
+        return .init(delante: light, detras: toggle, debajo: reason, conColor: [reason], id: "Tunel_\(tunnel.name)") { [weak self] in
             guard let self, self.baseline?.id != id else { return }
             self.leave { [weak self] in self?.choose(id) }
         }
@@ -221,8 +221,10 @@ final class PanelTuneles {
                 field(draft.targetHost, id: "Tuneles_Destino", width: 150, hint: "192.0.2.10") { $0.targetHost = $1 },
                 field(String(draft.targetPort), id: "Tuneles_PuertoDestino", width: 70) { $0.targetPort = Self.port($1) }, e)))
         }
+        let exposed = e.interruptor(draft.exposed) { [weak self] on in self?.change { $0.exposed = on } }
+        exposed.margin = EstiloMac.margenInterruptor
         rows.append(e.fila(L("Permitir conexiones de otros equipos (escuchar fuera de loopback)"),
-                           e.interruptor(draft.exposed) { [weak self] on in self?.change { $0.exposed = on } },
+                           exposed,
                            id: "Tuneles_Abierto"))
         e.apartado(nil, rows, en: form)
     }

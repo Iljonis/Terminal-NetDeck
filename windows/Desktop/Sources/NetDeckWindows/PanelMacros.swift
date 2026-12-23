@@ -166,9 +166,10 @@ final class PanelMacros {
         }
         let problem = library.problem(saving: draft)
         if let problem {
-            warning.text = "✗ " + problem
+            EstiloMac.poner("✗ " + problem, en: warning)
         } else if !draft.dangerousLines.isEmpty {
-            warning.text = L("⚠ Lleva órdenes peligrosas: se confirman antes de reproducirla (\(draft.dangerousLines.prefix(3).joined(separator: " · ")))")
+            EstiloMac.poner(L("⚠ Lleva órdenes peligrosas: se confirman antes de reproducirla (\(draft.dangerousLines.prefix(3).joined(separator: " · ")))"),
+                            en: warning)
         }
         warning.foreground = problem == nil ? e.aviso : e.mal
         warning.visibility = problem == nil && draft.dangerousLines.isEmpty ? .collapsed : .visible

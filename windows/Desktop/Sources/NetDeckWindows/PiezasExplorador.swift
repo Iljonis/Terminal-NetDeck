@@ -171,7 +171,7 @@ enum PiezasExplorador {
 
     /// Las celdas de una fila (mono 11.5; el nombre, 12 y en seminegrita si es carpeta; lo secundario, `apagado`). Como el
     /// Mac: ▸ (carpetas, 14), icono (18) y nombre, con 16 de sangría por nivel del árbol.
-    static func fila(_ entry: RemoteEntry, _ tipo: Columnas, nivel: Int, plegable: Plegable?, impar: Bool) -> Fila {
+    static func fila(_ entry: RemoteEntry, ruta: String, _ tipo: Columnas, nivel: Int, plegable: Plegable?, impar: Bool) -> Fila {
         let e = EstiloMac.actual
         let grid = rejilla(tipo)
         let cabeza = Grid()
@@ -201,7 +201,7 @@ enum PiezasExplorador {
         nombre.verticalAlignment = .center
         Grid.setColumn(icono, 1)
         let huecoNombre = e.recortado(nombre, porElCentro: true)
-        ToolTipService.setToolTip(huecoNombre, entry.path)
+        ToolTipService.setToolTip(huecoNombre, ruta)
         Grid.setColumn(huecoNombre, 2)
         cabeza.children.append(icono)
         cabeza.children.append(huecoNombre)
@@ -239,7 +239,7 @@ enum PiezasExplorador {
         fila.borde.height = 24
         fila.borde.padding = Thickness(left: 8, top: 0, right: 10, bottom: 0)   // (+2 de la raya de la elegida: 10, como el Mac)
         fila.borde.borderThickness = Thickness(left: 2, top: 0, right: 0, bottom: 0)
-        ToolTipService.setToolTip(fila.borde, entry.path)
+        ToolTipService.setToolTip(fila.borde, ruta)
         AutomationProperties.setAutomationId(fila.borde, "SFTP_Fila_\(entry.name)")
         AutomationProperties.setName(fila.borde, entry.name)
         return fila

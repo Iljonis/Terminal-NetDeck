@@ -76,6 +76,16 @@ public final class LocalFileSystem: RemoteFileSystem, @unchecked Sendable {
         return "/" + parts.joined(separator: "/")
     }
 
+    /// Una ruta del explorador como se lee en pantalla: con `~` y, en Windows, «C:\Datos» en vez de «/C:/Datos».
+    static func shown(_ path: String, windows: Bool) -> String { native(path, windows: windows).map(AppPaths.tilde) ?? thisComputer }
+
+    /// La ruta del explorador para una escrita a mano (nil: no es entera). En Windows valen «C:\Datos», «C:/Datos», «/C:/Datos» y
+    /// «/» («Este equipo»); no «C:Datos» ni una de red, que serían otra carpeta.
+    static func typed(_ text: String, windows: Bool) -> String? {
+        guard windows, text != "/" else { return text.hasPrefix("/") ? text : nil }
+        return text.wholeMatch(of: /\/?[A-Za-z]:([\\\/].*)?/) == nil ? nil : virtual(text, windows: true)
+    }
+
     /// Un nombre que se puede crear aquí: el de `RemotePath` y, en Windows, sin `< > : " \ | ? *`, sin acabar en
     /// punto o espacio y sin los reservados (CON, NUL, COM1…; un «a:b» crearía un flujo alternativo de «a»).
     public static func isValidName(_ name: String, windows: Bool = isWindows) -> Bool {
@@ -319,5 +329,12 @@ final class LocalNewFile: RemoteWriter, @unchecked Sendable {
             closed = true
             try? FileManager.default.removeItem(atPath: path)
         }
+    }
+}
+
+extension RemoteFileSystem {
+    /// Una ruta suya para enseñarla: la de un servidor, tal cual; la de este equipo, como en su sistema.
+    func shown(_ path: String) -> String {
+        self is LocalFileSystem ? LocalFileSystem.shown(path, windows: LocalFileSystem.isWindows) : path
     }
 }

@@ -86,7 +86,9 @@ function Probar-Menu($e, [string]$opcion = '') {
     if (!$e) { Comprobar $false "$($script:caso): no esta donde hacer el clic derecho"; return }
     $c = Centro $e
     Clic $c[0] $c[1] -Derecho
-    $items = Elementos-Menu
+    # (en una pantalla pequena el menu tarda en aparecer: hasta 5 s)
+    $limite = (Get-Date).AddSeconds(5)
+    do { $items = @(Elementos-Menu); if ($items.Count) { break }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $limite)
     Comprobar ($items.Count -ge 1) "$($script:caso): el clic derecho abre un menu ($($items.Count) opciones)"
     if ($opcion) { Comprobar ([bool]($items | Where-Object { $_.Current.Name -like $opcion })) "$($script:caso): el menu tiene «$opcion»" }
 }
@@ -221,7 +223,7 @@ function Preparar-Casa {
 
 function Caso {
     param([string]$nombre, [string]$idioma, [string]$tema, [string]$accion, [string[]]$esperar = @(), [scriptblock]$pasos = $null,
-          [string]$filtro = '', [string]$ocultos = '', [string]$sub = '', [switch]$seCierra)
+          [string]$filtro = '', [string]$ocultos = '', [string]$sub = '', [string]$errorEsperado = '', [switch]$seCierra)
     if ($Solo -and $nombre -notmatch $Solo) { return }
     $script:caso = $nombre
     Write-Host "---- $nombre"
@@ -252,7 +254,9 @@ function Caso {
         if (!$seCierra) {
             Comprobar (-not $script:app.HasExited) "$($nombre): la app sigue abierta"
             $aviso = Buscar 'EstadoTerminal' 0
-            if ($aviso -and $aviso.Current.Name -like '✗*') { Comprobar $false "$($nombre): sale un error: $($aviso.Current.Name)" }
+            $texto = if ($aviso) { $aviso.Current.Name } else { '' }
+            if ($errorEsperado) { Comprobar ($texto -like $errorEsperado) "$($nombre): sale el aviso esperado («$texto»)" }
+            elseif ($texto -like '✗*') { Comprobar $false "$($nombre): sale un error: $texto" }
         }
     } catch {
         Guardar-Paso "$nombre-error"
@@ -475,6 +479,7 @@ Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-
         Comprobar ([bool]($items | Where-Object { $_.Current.Name -like 'ficheros-01 *' })) "$($script:caso): «Enviar a» ofrece la otra pestana SFTP ($nombres)"
         [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 500
+        Comprobar (!(Elementos-Menu).Count) "$($script:caso): Esc cierra el menu «Enviar a»"
     }
     $bajar = Buscar 'SFTP_Descargar' 8
     Comprobar ([bool]$bajar) "$($script:caso): esta el boton «Descargar»"
@@ -509,10 +514,16 @@ Caso 'panel-sftp' 'es' 'neo-tokyo' 'panel-sftp' -esperar 'SFTP_ConectarYa' -paso
     Pulsar 'SFTP_ConectarYa'
     Comprobar (!@(Esperar $filas).Count) "$($script:caso): salen los archivos"
 }
-Caso 'macros' 'es' 'neo-tokyo' 'macros' -esperar 'Macros_Guardar', 'Macros_Reproducir'
+Caso 'macros' 'es' 'neo-tokyo' 'macros' -esperar 'Macros_Guardar', 'Macros_Reproducir' -pasos {
+    # la capa del panel tapa la barra de arriba: un clic de ratón (Invoke la atravesaría) no cambia de panel
+    $c = Centro (Buscar 'Ajustes')
+    Clic $c[0] $c[1]
+    Start-Sleep -Seconds 1
+    Comprobar ((Buscar 'Macros_Guardar' 2) -and -not (Buscar 'Ajustes_Seccion_contrasenas' 1)) "$($script:caso): un clic en Ajustes no cambia de panel"
+}
 Caso 'macros-en' 'en' 'neo-tokyo' 'macros' -esperar 'Macros_Guardar', 'Macros_Reproducir'
 Caso 'tuneles' 'es' 'neo-tokyo' 'tuneles' -esperar 'Tuneles_Nuevo'
-Caso 'tuneles-fallo' 'es' 'neo-tokyo' 'tuneles' -esperar 'Tuneles_Nuevo' -pasos {
+Caso 'tuneles-fallo' 'es' 'neo-tokyo' 'tuneles' -esperar 'Tuneles_Nuevo' -errorEsperado '✗ Túnel «túnel»: no responde*' -pasos {
     Pulsar 'Tuneles_Guardar'; Pulsar 'Tuneles_Duplicar'; Pulsar 'Tuneles_Guardar'; Pulsar 'Tunel_Iniciar_túnel'
     Comprobar ((Buscar 'Tunel_Iniciar_túnel').Current.Name -eq 'Parar') "$($script:caso): al iniciarlo, su boton pasa a «Parar»"
     # (sin nadie al otro lado, ssh se rinde a los 20 s)
@@ -570,6 +581,11 @@ Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Botones_Nue
     Pulsar 'Ajustes_PosicionBotones_abajo'
     $marcadas = @('arriba', 'abajo', 'oculta' | Where-Object { (Buscar "Ajustes_PosicionBotones_$_").Current.ItemStatus }) -join ' '
     Comprobar ($marcadas -eq 'abajo') "$($script:caso): la opción pulsada queda marcada («$marcadas»)"
+    # con Ajustes abierto, el clic sobre su icono cae en la capa y los cierra, como cualquier clic fuera
+    $c = Centro (Buscar 'Ajustes')
+    Clic $c[0] $c[1]
+    Start-Sleep -Seconds 1
+    Comprobar (-not (Buscar 'Ajustes_Seccion_botones' 1)) "$($script:caso): un clic fuera cierra Ajustes"
 }
 Caso 'asistente' 'es' 'neo-tokyo' 'setup:0' -esperar 'Asistente_Paso', 'Asistente_OmitirTodo'
 Caso 'buscar-registros' 'es' 'neo-tokyo' 'buscar-registros' -esperar 'BuscarRegistros_Consulta', '*core-01*' -pasos {
@@ -610,9 +626,9 @@ Caso 'menu-fondo-lista' 'es' 'neo-tokyo' 'explorador' -sub 'firmware' -esperar '
 Caso 'menu-pestana' 'es' 'neo-tokyo' 'pestañas:3' -pasos { Probar-Menu (Pestanas | Select-Object -Index 1) }
 Caso 'menu-sesion' 'es' 'neo-tokyo' 'nuevo' -esperar 'Sesion_bastion' -pasos { Probar-Menu (Buscar 'Sesion_bastion') }
 Caso 'menu-grupo' 'es' 'neo-tokyo' 'nuevo' -esperar 'Grupo_Core' -pasos {
-    Probar-Menu (Buscar 'Grupo_Core') '*Renombrar grupo*'
+    Probar-Menu (Buscar 'Grupo_Core')
     $nombres = @(Elementos-Menu | ForEach-Object { $_.Current.Name }) -join '|'
-    Comprobar ($nombres -like '*Exportar el grupo (JSON)*Exportar el grupo (CSV)*Contraseña del grupo*Quitar el grupo*') "$($script:caso): el menú del grupo («$nombres»)"
+    Comprobar ($nombres -ceq 'Abrir las 3|Abrir las 3 en vista dividida|Nueva sesión en «Core»|Gestionar el grupo…') "$($script:caso): el menú del grupo («$nombres»)"
 }
 Caso 'menu-terminal' 'es' 'neo-tokyo' 'terminal' -pasos {
     $c = Centro (Buscar 'PantallaTerminal')
@@ -627,6 +643,9 @@ Caso 'menu-terminal' 'es' 'neo-tokyo' 'terminal' -pasos {
     if ($todo) { $todo.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep -Seconds 1
     Comprobar ((Get-Clipboard -Raw) -match 'GigabitEthernet0/0/0') "$($script:caso): «Seleccionar todo» coge la salida"
+    # y el teclado vuelve al terminal: lo que se teclea sale en él, no se lo queda el menú
+    foreach ($t in 0x51, 0x5A, 0x51) { Tecla $t }          # «qzq»
+    Comprobar ((Buscar 'PantallaTerminal').Current.Name -match 'qzq') "$($script:caso): tras «Seleccionar todo», el foco vuelve al terminal"
 }
 
 # (el botón de cerrar de Windows: con pestañas en marcha pregunta, y «Cancelar» las deja como estaban)
@@ -661,7 +680,8 @@ Caso 'reabrir' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
     [void]@(Esperar 'CerrarVentana_Enviar')
     Pulsar 'CerrarVentana_Enviar'
     Comprobar ($script:app.WaitForExit(15000)) "$($script:caso): la app se cierra"
-    $env:NETDECK_SNAPSHOT_ACTION = 'nuevo'
+    # (sin accion la demo no abre su terminal: sale la portada, que es donde se ofrece reabrirlas)
+    $env:NETDECK_SNAPSHOT_ACTION = ''
     $script:app = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path $Exe) -PassThru -ArgumentList '-idioma', $idioma
     Start-Sleep -Seconds 10
     $ventana = & $deLaApp

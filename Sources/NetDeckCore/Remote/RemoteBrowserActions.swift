@@ -20,6 +20,30 @@ public struct RemoteQuestion: Sendable {
     }
 }
 
+/// Lo que se escribe en la pantalla de un explorador, igual en las dos apps.
+extension RemoteBrowser {
+    /// Una ruta de este explorador como se lee (`RemoteFileSystem.shown`).
+    public func shown(_ path: String) -> String { local?.shown(path) ?? path }
+
+    /// La misma, entera y para usarla fuera de la app o escribir otra: en este equipo, la de su sistema («C:\Datos»).
+    public func systemPath(_ path: String) -> String {
+        isLocal ? LocalFileSystem.native(path, windows: LocalFileSystem.isWindows) ?? path : path
+    }
+
+    /// Una ruta escrita a mano (nil: no es una ruta entera).
+    public func typedPath(_ text: String) -> String? {
+        LocalFileSystem.typed(text, windows: isLocal && LocalFileSystem.isWindows)
+    }
+
+    /// El pie: «12 elementos · 3,4 MB» y «2 elegidos».
+    public static func countText(_ list: [RemoteEntry]) -> String {
+        let size = RemoteListing.size(RemoteListing.bytes(list))
+        return list.count == 1 ? L("1 elemento · \(size)") : L("\(list.count) elementos · \(size)")
+    }
+
+    public static func selectedText(_ n: Int) -> String { n == 1 ? L("1 elegido") : L("\(n) elegidos") }
+}
+
 /// Las acciones que preguntan: carpeta nueva, renombrar, mover, borrar, subir y copiar a otro explorador.
 extension RemoteBrowser {
     /// Lo escrito, sin los espacios de los lados; nil si se cancela.
@@ -36,7 +60,7 @@ extension RemoteBrowser {
 
     public func askNewFolder() {
         Task {
-            guard let name = await askText(L("Nueva carpeta en \(path)"), ok: L("Crear"), field: (L("Nombre"), "")) else { return }
+            guard let name = await askText(L("Nueva carpeta en \(shown(path))"), ok: L("Crear"), field: (L("Nombre"), "")) else { return }
             makeFolder(name)
         }
     }
@@ -56,8 +80,8 @@ extension RemoteBrowser {
         Task {
             defer { asking = false }
             guard let dir = await askText(title, L("Carpeta de destino en este servidor (ruta completa). Se mueve sin copiar: no se sustituye nada que ya exista."),
-                                          ok: L("Mover"), field: (L("Carpeta"), path)) else { return }
-            move(list, to: dir)
+                                          ok: L("Mover"), field: (L("Carpeta"), systemPath(path))) else { return }
+            move(list, to: typedPath(dir) ?? dir)
         }
     }
 
@@ -103,7 +127,7 @@ extension RemoteBrowser {
             }
             let clash = urls.map(\.lastPathComponent).filter(there.contains)
             if !clash.isEmpty {
-                guard await confirm(L("Ya existe en \(dir): \(clash.prefix(3).joined(separator: ", "))"),
+                guard await confirm(L("Ya existe en \(shown(dir)): \(clash.prefix(3).joined(separator: ", "))"),
                                     L("Se sustituirá lo que haya en el servidor."), ok: L("Sustituir"), destructive: true) else { return }
             }
             guard self.fs === fs, state == .connected else { return }     // (mientras se preguntaba)
@@ -140,11 +164,11 @@ extension RemoteBrowser {
                 return
             }
             let send = RemoteSend(entries, existing: there, caseInsensitive: other.isLocal)   // (este disco no distingue mayúsculas)
-            guard let choice = await asker.askConflict(send.clashes, in: dir) else { return }
+            guard let choice = await asker.askConflict(send.clashes, in: other.shown(dir)) else { return }
             // (mientras se preguntaba, alguno pudo desconectarse)
             guard self.fs === src, other.fs === dst else { return }
             guard let plan = send.plan(choice) else {
-                host.status = L("Nada que copiar: ya estaba todo en \(dir)")
+                host.status = L("Nada que copiar: ya estaba todo en \(other.shown(dir))")
                 return
             }
             host.transfers.bridge(entries, from: src, to: dst, dir: dir, names: plan)

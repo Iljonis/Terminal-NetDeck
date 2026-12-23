@@ -21,8 +21,10 @@ final class BarraExplorador {
     var iconoOjo, iconoPanelLocal: IconoBarra?
 
     /// Cuánto cabe (`ViewThatFits` del Mac): entera; sin atrás, adelante ni renombrar; además, «Vista gráfica / Consola» sólo
-    /// con sus iconos; y la mínima, con lo demás en «⋯».
-    enum Paso: CaseIterable { case entera, estrecha, iconos, minima }
+    /// con sus iconos; la mínima, con lo demás en «⋯»; y, en un panel de la vista dividida, casi todo en «⋯» (y si ni así, sin
+    /// el selector: al ocultar el panel local vuelve a caber).
+    enum Paso: Int, CaseIterable { case entera, estrecha, iconos, minima, justa, solo }
+    var paso = Paso.entera
 }
 
 extension ExploradorSFTP {
@@ -137,6 +139,9 @@ extension ExploradorSFTP {
         case .entera: fuera.append(b.mas)
         case .estrecha, .iconos: fuera += [b.mas, b.atras, b.adelante, b.renombrar]
         case .minima: fuera += [b.adelante, b.nuevaCarpeta, b.renombrar] + b.rayas + (local ? [] : [b.atras, b.subir, b.descargar, b.huecoEnviar])
+        case .justa, .solo:
+            let quedan = local ? [b.arriba, b.mas] : paso == .solo ? [b.panelLocal, b.mas] : [b.panelLocal, b.huecoModo, b.mas]
+            fuera += b.piezas.filter { pieza in !quedan.contains { $0 === pieza } }
         }
         return fuera
     }
@@ -144,8 +149,9 @@ extension ExploradorSFTP {
     /// Lo que ocupa: márgenes, iconos de 30, rayas de 5 y 6 entre piezas; y el filtro (110 como poco) y el ojo.
     private func necesita(_ paso: BarraExplorador.Paso) -> Double {
         let b = barra, fuera = escondidas(en: paso)
-        let soloIconos = paso == .iconos || paso == .minima
-        var total = paso == .minima ? 20.0 : 20.0 + 8 + 110 + 6 + 30
+        let soloIconos = paso.rawValue >= BarraExplorador.Paso.iconos.rawValue
+        // (sin el filtro, los 6 de menos son los de la primera pieza, que no lleva hueco delante)
+        var total = paso.rawValue >= BarraExplorador.Paso.minima.rawValue ? 20.0 - 6 : 20.0 + 8 + 110 + 6 + 30
         for pieza in b.piezas where !fuera.contains(where: { $0 === pieza }) {
             let suyo = pieza === b.huecoModo ? selector?.ancho(soloIconos: soloIconos) ?? 0
                 : pieza === b.huecoEnviar ? BotonNeon.ancho(L("Enviar a…"), EstiloMac.actual)
@@ -157,9 +163,10 @@ extension ExploradorSFTP {
 
     func ajustarBarra() {
         guard !compacto, !barra.piezas.isEmpty else { return }
-        let pasos: [BarraExplorador.Paso] = local ? [.entera, .minima] : BarraExplorador.Paso.allCases
-        let paso = pasos.first { necesita($0) <= ancho } ?? .minima
-        let fuera = escondidas(en: paso), minima = paso == .minima
+        let pasos: [BarraExplorador.Paso] = local ? [.entera, .minima, .justa] : BarraExplorador.Paso.allCases
+        let paso = pasos.first { necesita($0) <= ancho } ?? pasos[pasos.count - 1]
+        let fuera = escondidas(en: paso), minima = paso.rawValue >= BarraExplorador.Paso.minima.rawValue
+        barra.paso = paso
         for pieza in barra.piezas { pieza.visibility = fuera.contains { $0 === pieza } ? .collapsed : .visible }
         selector?.soloIconos = paso == .iconos || minima
         barra.filtro.view.visibility = minima ? .collapsed : .visible
@@ -177,9 +184,18 @@ extension ExploradorSFTP {
     /// «⋯» del lateral y de la barra mínima: lo que no cabe en la barra.
     private func opcionesMas() -> [MenuTema.Entrada] {
         let listo = browser.state == .connected, elegidas = browser.selectedEntries, copias = !compacto && !dosPaneles
-        var out: [MenuTema.Entrada] = [
-            .orden(L("Nueva carpeta…"), Glifo.nuevaCarpeta, activa: listo) { [weak self] in self?.browser.askNewFolder() }
-        ]
+        let justa = !compacto && barra.paso.rawValue >= BarraExplorador.Paso.justa.rawValue      // (casi todo está aquí)
+        var out: [MenuTema.Entrada] = []
+        if justa {
+            out = [.orden(L("Atrás"), Glifo.atras, activa: !browser.back.isEmpty) { [weak self] in self?.browser.goBack() },
+                   .orden(L("Carpeta de arriba"), Glifo.arriba, activa: listo && browser.path != "/") { [weak self] in self?.browser.goUp() },
+                   .orden(L("Tu carpeta de inicio"), Glifo.inicio, activa: listo) { [weak self] in
+                       if let self { browser.open(browser.home) }
+                   },
+                   .orden(listo || local ? L("Actualizar") : L("Reconectar"), Glifo.recargar) { [weak self] in self?.actualizar() },
+                   .separador]
+        }
+        out.append(.orden(L("Nueva carpeta…"), Glifo.nuevaCarpeta, activa: listo) { [weak self] in self?.browser.askNewFolder() })
         if copias {
             out += [.orden(L("Subir aquí…"), Glifo.subir, activa: listo) { [weak self] in self?.subir() },
                     .orden(L("Descargar…"), Glifo.descargar, activa: !elegidas.isEmpty) { [weak self] in self?.descargar(elegidas) }]
@@ -187,6 +203,16 @@ extension ExploradorSFTP {
         out += [.orden(L("Renombrar…"), Glifo.editar, activa: elegidas.count == 1) { [weak self] in self?.renombrar() },
                 .orden(browser.showHidden ? L("Esconder los ocultos") : L("Mostrar los ocultos"),
                        browser.showHidden ? Glifo.ocultos : Glifo.ver) { [weak self] in self?.browser.showHidden.toggle() }]
+        if justa {
+            out.append(local
+                ? .orden(L("Mostrar en el Explorador"), Glifo.exploradorWindows, activa: listo) { [weak self] in self?.mostrarEnExplorador(elegidas) }
+                : .orden(L("Editar…"), Glifo.editarArchivo, activa: listo && laElegida.map(RemoteEdits.canEdit) == true) { [weak self] in
+                    if let self, let e = laElegida { browser.edits?.edit(e) }
+                })
+            out.append(.orden(local ? L("Llevar a la papelera") : L("Borrar…"), Glifo.papelera, activa: !elegidas.isEmpty, peligro: true) { [weak self] in
+                self?.browser.askDelete(elegidas)
+            })
+        }
         return copias || compacto ? out + [.separador] + opcionesEnviar(elegidas) : out
     }
 
@@ -214,8 +240,8 @@ extension ExploradorSFTP {
             .separador,
             .orden(L("Renombrar…"), Glifo.editar, activa: lista.count == 1) { [weak self] in self?.browser.askRename(entry) },
             .orden(L("Mover a…"), Glifo.moverACarpeta, activa: !browser.moving) { [weak self] in self?.browser.askMove(lista) },
-            .orden(L("Copiar la ruta"), Glifo.copiar) {
-                _ = VistaTerminal.escribirPortapapeles(lista.map(\.path).joined(separator: "\r\n"))
+            .orden(L("Copiar la ruta"), Glifo.copiar) { [weak self] in
+                if let self { _ = VistaTerminal.escribirPortapapeles(lista.map { self.browser.systemPath($0.path) }.joined(separator: "\r\n")) }
             }
         ]
         if !entry.isDirectory {                      // (el del archivo del clic, aunque haya otros elegidos)

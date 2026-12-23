@@ -171,9 +171,12 @@ struct SessionEditor: View {
             }
             Spacer(minLength: 0)
             if model.settings.startupSession == s.name {
-                Image(systemName: "power").font(.system(size: 9)).foregroundStyle(SwiftUI.Color(t.warning)).help(L("Se abre al arrancar (⌥⌘K)"))
+                Image(systemName: "power").font(.system(size: 9)).foregroundStyle(SwiftUI.Color(on ? t.onTab : t.warning))
+                    .help(L("Se abre al arrancar (⌥⌘K)"))
             }
-            if model.favorites.contains(s.name) { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(SwiftUI.Color(t.warning)) }
+            if model.favorites.contains(s.name) {
+                Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(SwiftUI.Color(on ? t.onTab : t.warning))
+            }
         }
         .foregroundStyle(SwiftUI.Color(on ? t.onTab : t.text))
         .padding(.vertical, 5).padding(.horizontal, 7)

@@ -136,7 +136,7 @@ final class EditorBotones {
         pintarPie = { [weak self] in
             guard let self else { return }
             for (t, dicho) in [(problema, draft.file.problems.first), (repetidos, draft.file.repeatsSummary)] {
-                t.text = dicho.map { "⚠︎ \($0)" } ?? ""
+                EstiloMac.poner(dicho.map { "⚠︎ \($0)" } ?? "", en: t)
                 t.visibility = dicho == nil ? .collapsed : .visible
                 ToolTipService.setToolTip(t, dicho ?? "")
             }

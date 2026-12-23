@@ -246,16 +246,34 @@ struct EstiloMac {
         }
     }
 
-    /// El texto, con «⏻» en la fuente de los iconos: Segoe UI no lo trae y salía un cuadro vacío.
+    /// Los signos que no valen como letra: Segoe UI no trae «⏻» (salía un cuadro vacío) y «⚠» salía como emoji amarillo.
+    private static let signos: [Unicode.Scalar: String] = ["\u{23FB}": Glifo.encendido, "\u{26A0}": Glifo.aviso]
+
+    /// El texto, con esos signos en la fuente de los iconos y el color de la letra; para el lector de pantalla, tal cual.
     static func poner(_ texto: String, en t: TextBlock) {
-        guard texto.hasPrefix("\u{23FB}") else { t.text = texto; return }
-        let signo = Run()
-        signo.text = Glifo.encendido
-        signo.fontFamily = fuenteIconos
-        let resto = Run()
-        resto.text = String(texto.dropFirst())
-        t.inlines.append(signo)
-        t.inlines.append(resto)
+        func signo(_ c: Character) -> String? { c.unicodeScalars.first.flatMap { signos[$0] } }
+        guard texto.contains(where: { signo($0) != nil }) else {
+            t.text = texto
+            AutomationProperties.setName(t, "")
+            return
+        }
+        t.text = ""
+        func trozo(_ s: String, _ fuente: FontFamily? = nil) {
+            guard !s.isEmpty else { return }
+            let run = Run()
+            run.text = s
+            if let fuente { run.fontFamily = fuente }
+            t.inlines.append(run)
+        }
+        var letras = ""
+        for c in texto {
+            guard let glifo = signo(c) else { letras.append(c); continue }
+            trozo(letras)
+            trozo(glifo, fuenteIconos)
+            letras = ""
+        }
+        trozo(letras)
+        AutomationProperties.setName(t, texto)
     }
 
     /// `Tag` del Mac: un texto pequeño con el borde fino de su color.

@@ -30,6 +30,8 @@ public final class ButtonDraft {
     public var selected: CommandButton.ID?
     public var message = ""
     @ObservationIgnored private let once = OneAtATime()
+    /// Aún no hay botones.txt: los de ejemplo lo crean al guardarlos.
+    @ObservationIgnored private var fileMissing = false
 
     public init() {}
 
@@ -43,7 +45,8 @@ public final class ButtonDraft {
         saved = file
         if let choosing { selected = (file.buttons.first { $0.id == choosing.id } ?? file.buttons.first { $0 == choosing })?.id }
         chooseSome()
-        message = host.exists() ? "" : L("Botones de ejemplo: «Guardar» para crear el archivo")
+        fileMissing = !host.exists()
+        noteSamples()
     }
 
     /// `false`: no se ha podido (el motivo, en el mensaje).
@@ -54,6 +57,7 @@ public final class ButtonDraft {
             return false
         }
         saved = file
+        fileMissing = false
         message = L("✓ Guardados")
         return true
     }
@@ -136,6 +140,12 @@ public final class ButtonDraft {
     public func useSamples() {
         file = ButtonFile.samples
         chooseSome()
+        noteSamples()
+    }
+
+    /// Sólo con botones a la vista: con la lista vacía no hay ejemplos que guardar.
+    private func noteSamples() {
+        message = fileMissing && !file.buttons.isEmpty ? L("Botones de ejemplo: «Guardar» para crear el archivo") : ""
     }
 
     // MARK: categorías (el orden, el del archivo)

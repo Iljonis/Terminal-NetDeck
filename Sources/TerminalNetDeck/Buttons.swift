@@ -223,7 +223,7 @@ struct ButtonEditor: View {
                     o.append(("abajo", L("Abajo")))
                     o.append(("oculta", L("Oculta")))
                 }
-                .frame(width: 240)
+                .fixedSize()
                 Toggle(L("Por grupos (☰)"), isOn: $s.buttonBarGrouped)
                 Spacer()
                 Text(AppPaths.tilde(ButtonFile.defaultURL.path))

@@ -231,7 +231,7 @@ extension NetDeckWindows {
         nuevo.flyout = menuNuevo
         iconos.children.append(nuevo)
         poner(.nuevaLocal, Glifo.terminal, L("Nueva terminal local: tu consola en este equipo (Ctrl+Mayús+T)")) { $0.open(.local()) }
-        poner(.pegarSeguro, Glifo.pegar, L("Pegado seguro: revisa líneas peligrosas antes de enviarlas (Ctrl+Mayús+V)")) {
+        poner(.pegarSeguro, Glifo.pegar, L("Pegado seguro: revisa líneas peligrosas antes de enviarlas")) {
             $0.pegadoSeguro()
         }
         poner(.macros, "", figura: .grabar, L("Macros: grabar lo que escribes para repetirlo"), menu: menu { $0.opcionesMacros() })

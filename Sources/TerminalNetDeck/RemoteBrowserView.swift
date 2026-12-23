@@ -199,6 +199,8 @@ struct RemoteBrowserView: View {
             fullToolbarRow(connected: connected, sel: sel, slim: true)
             fullToolbarRow(connected: connected, sel: sel, slim: true, icons: true)
             narrowToolbarRow(connected: connected, sel: sel)
+            // (en un panel de la vista dividida: «⋯» siempre a la vista, con todo lo demás dentro)
+            narrowToolbarRow(connected: connected, sel: sel, tiny: true)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .frame(maxWidth: .infinity)
@@ -248,19 +250,21 @@ struct RemoteBrowserView: View {
     }
 
     /// La barra más estrecha (el servidor con el panel local al lado en una ventana pequeña): lo que no cabe, en «⋯».
-    private func narrowToolbarRow(connected: Bool, sel: [RemoteEntry]) -> some View {
+    private func narrowToolbarRow(connected: Bool, sel: [RemoteEntry], tiny: Bool = false) -> some View {
         HStack(spacing: 6) {
             localPaneButton
             RemoteModeSwitch(session: session, icons: true).fixedSize()
-            IconButton(icon: "arrow.up",
-                       help: L("Carpeta de arriba")) { browser.goUp() }.disabled(!connected || browser.path == "/")
-            IconButton(icon: "house.fill",
-                       help: L("Tu carpeta de inicio")) { browser.open(browser.home) }.disabled(!connected)
-            IconButton(icon: "arrow.clockwise",
-                       help: connected ? L("Actualizar") : L("Reconectar")) { connected ? browser.refresh() : browser.reconnect() }
-            editButton(sel)
-            IconButton(icon: "trash", tint: t.bad, help: L("Borrar")) { browser.askDelete(sel) }.disabled(sel.isEmpty)
-            moreMenu(connected: connected, sel: sel, copies: !twoPane)
+            if !tiny {
+                IconButton(icon: "arrow.up",
+                           help: L("Carpeta de arriba")) { browser.goUp() }.disabled(!connected || browser.path == "/")
+                IconButton(icon: "house.fill",
+                           help: L("Tu carpeta de inicio")) { browser.open(browser.home) }.disabled(!connected)
+                IconButton(icon: "arrow.clockwise",
+                           help: connected ? L("Actualizar") : L("Reconectar")) { connected ? browser.refresh() : browser.reconnect() }
+                editButton(sel)
+                IconButton(icon: "trash", tint: t.bad, help: L("Borrar")) { browser.askDelete(sel) }.disabled(sel.isEmpty)
+            }
+            moreMenu(connected: connected, sel: sel, copies: !twoPane, all: tiny)
             Spacer(minLength: 0)
         }
         // (sin el campo a la vista, un filtro puesto escondería archivos sin decirlo)
@@ -268,8 +272,18 @@ struct RemoteBrowserView: View {
     }
 
     /// «⋯»: lo que no está en la barra. `copies`: también subir, descargar y enviar (con dos paneles, van con las flechas).
-    private func moreMenu(connected: Bool, sel: [RemoteEntry], copies: Bool = false) -> some View {
+    /// `all`: también navegar, editar y borrar (la barra más estrecha).
+    private func moreMenu(connected: Bool, sel: [RemoteEntry], copies: Bool = false, all: Bool = false) -> some View {
         IconMenu(icon: "ellipsis", help: L("Más")) {
+            if all {
+                Button { browser.goBack() } label: { Label(L("Atrás"), systemImage: "chevron.left") }.disabled(browser.back.isEmpty)
+                Button { browser.goUp() } label: { Label(L("Carpeta de arriba"), systemImage: "arrow.up") }.disabled(!connected || browser.path == "/")
+                Button { browser.open(browser.home) } label: { Label(L("Tu carpeta de inicio"), systemImage: "house") }.disabled(!connected)
+                Button { connected ? browser.refresh() : browser.reconnect() } label: {
+                    Label(connected ? L("Actualizar") : L("Reconectar"), systemImage: "arrow.clockwise")
+                }
+                MenuDivider()
+            }
             Button { browser.askNewFolder() } label: { Label(L("Nueva carpeta…"), systemImage: "folder.badge.plus") }.disabled(!connected)
             if copies {
                 Button { upload() } label: { Label(L("Subir aquí…"), systemImage: "square.and.arrow.up") }.disabled(!connected)
@@ -278,6 +292,12 @@ struct RemoteBrowserView: View {
             Button { if let e = sel.first { browser.askRename(e) } } label: { Label(L("Renombrar…"), systemImage: "pencil") }.disabled(sel.count != 1)
             Button { browser.showHidden.toggle() } label: {
                 Label(browser.showHidden ? L("Esconder los ocultos") : L("Mostrar los ocultos"), systemImage: browser.showHidden ? "eye.slash" : "eye")
+            }
+            if all {
+                let one = sel.count == 1 ? sel[0] : nil
+                Button { if let one { browser.edits?.edit(one) } } label: { Label(L("Editar…"), systemImage: "square.and.pencil") }
+                    .disabled(!connected || !(one.map(RemoteEdits.canEdit) ?? false))
+                Button(role: .destructive) { browser.askDelete(sel) } label: { Label(L("Borrar…"), systemImage: "trash") }.disabled(sel.isEmpty)
             }
             if copies || compact {
                 MenuDivider()
@@ -449,8 +469,9 @@ struct RemoteBrowserView: View {
             if let dropping {
                 RoundedRectangle(cornerRadius: t.corner ?? 6).strokeBorder(SwiftUI.Color(t.accent), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                     .padding(6)
-                    .overlay(Text(dropping == .upload ? L("Suelta para subir a \(browser.path)")
-                                  : dropping == .copy ? L("Suelta para copiar a \(browser.path)") : L("Suelta para mover a \(browser.path)"))
+                    .overlay(Text(dropping == .upload ? L("Suelta para subir a \(browser.shown(browser.path))")
+                                  : dropping == .copy ? L("Suelta para copiar a \(browser.shown(browser.path))")
+                                  : L("Suelta para mover a \(browser.shown(browser.path))"))
                         .font(t.ui(13, .bold)).foregroundStyle(SwiftUI.Color(t.accent)))
                     .allowsHitTesting(false)
             }
@@ -533,16 +554,14 @@ struct RemoteBrowserView: View {
     // MARK: pie
 
     private var footer: some View {
-        let rows = browser.rows
-        let bytes = RemoteListing.bytes(rows.map(\.entry))
-        return HStack(spacing: 12) {
+        HStack(spacing: 12) {
             if let m = browser.message {
                 Text(m).foregroundStyle(SwiftUI.Color(t.bad)).lineLimit(1).truncationMode(.middle)
                     .onTapGesture { browser.message = nil }
             } else if browser.state == .connected {
-                Text(L("\(rows.count) elementos · \(RemoteListing.size(bytes))")).foregroundStyle(SwiftUI.Color(t.dim))
+                Text(RemoteBrowser.countText(browser.rows.map(\.entry))).foregroundStyle(SwiftUI.Color(t.dim))
                 if !browser.selection.isEmpty {
-                    Text(L("\(browser.selection.count) elegidos")).foregroundStyle(SwiftUI.Color(t.accent))
+                    Text(RemoteBrowser.selectedText(browser.selection.count)).foregroundStyle(SwiftUI.Color(t.accent))
                 }
             }
             Spacer()
@@ -721,7 +740,7 @@ private struct EntryRow: View {
         }
         .gesture(TapGesture(count: 2).onEnded { open() })
         .simultaneousGesture(TapGesture().onEnded { select() })
-        .help(entry.path)
+        .help(browser.shown(entry.path))
     }
 
     private func background(_ selected: Bool) -> SwiftUI.Color {
@@ -917,7 +936,7 @@ private struct MD5Panel: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L("MD5 de «\(check.entry.name)»")).font(t.ui(14, .bold)).foregroundStyle(SwiftUI.Color(t.text))
                         .lineLimit(1).truncationMode(.middle)
-                    Text(check.entry.path + (check.entry.size.map { " · " + RemoteListing.size($0) } ?? ""))
+                    Text(browser.shown(check.entry.path) + (check.entry.size.map { " · " + RemoteListing.size($0) } ?? ""))
                         .font(t.ui(11)).foregroundStyle(SwiftUI.Color(t.dim)).lineLimit(1).truncationMode(.middle)
                 }
             }

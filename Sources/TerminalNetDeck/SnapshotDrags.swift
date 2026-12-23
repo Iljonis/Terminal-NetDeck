@@ -139,7 +139,12 @@ enum SnapshotDrags {
         NSApp.terminate(nil)
     }
 
-    private static func say(_ s: String) { lines.append(s) }
+    /// Se guarda línea a línea: si la app se cierra a medias, el informe dice dónde (sin «RESULTADO» no vale por bueno).
+    private static func say(_ s: String) {
+        lines.append(s)
+        guard let path = ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT_DRAGS"] else { return }
+        try? lines.joined(separator: "\n").appending("\n").write(toFile: path, atomically: true, encoding: .utf8)
+    }
 
     private static func check(_ ok: Bool, _ s: String) {
         checks += 1
@@ -498,7 +503,8 @@ enum SnapshotDrags {
                   && c?.window.map { $0.frame.contains(spot) || $0.frame.insetBy(dx: -40, dy: -40).contains(spot) } == true,
                   "arrastre fuera: ventana nueva en \(spot) (\(place == w.screen ? "esta pantalla" : "otra pantalla")) con «\(s.title)»")
             // y cerrarla: sus pestañas se cortan; las de las otras siguen
-            if let c, let cw = c.window {
+            // (sólo la recién creada: sin ella, `c` es otra, y cerrar la principal acaba la app sin informe)
+            if made, let c, c !== model, c !== b, let cw = c.window {
                 let others = core.allTabs.filter { $0 !== s }
                 cw.close()
                 let gone = await until { !core.allTabs.contains { $0 === s } && core.attachedWindows.count == n }

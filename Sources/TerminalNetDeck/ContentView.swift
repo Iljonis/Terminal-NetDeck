@@ -145,7 +145,7 @@ extension ContentView {
             if a == "explorador:vista" { model.makeSplit(.side2) }
             if a == "explorador:local" {             // los dos paneles: el Mac (la carpeta de la demo) y el servidor
                 Task { @MainActor in
-                    for _ in 0..<40 {
+                    for _ in 0..<120 {               // (hasta 12 s: el Mac Intel de GitHub tarda en conectar)
                         try? await Task.sleep(for: .milliseconds(100))
                         guard let l = model.current?.localBrowser, l.state == .connected,
                               let f = l.entries.first(where: { !$0.isDirectory && !$0.name.hasPrefix(".") }) else { continue }
@@ -156,7 +156,7 @@ extension ContentView {
             }
             if a == "explorador:md5" {               // la ventana del MD5 de un archivo, comparado (en verde)
                 Task { @MainActor in
-                    for _ in 0..<40 {
+                    for _ in 0..<120 {               // (hasta 12 s: el Mac Intel de GitHub tarda en conectar)
                         try? await Task.sleep(for: .milliseconds(100))
                         guard let b = model.current?.browser, let f = b.entries.first(where: { !$0.isDirectory }) else { continue }
                         b.computeMD5(f)

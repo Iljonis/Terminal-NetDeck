@@ -65,7 +65,8 @@ final class MenuTema {
     /// `entradas` se pide al abrirlo. El menú es el `sender` de sus eventos: su objeto Swift no lo guarda nadie más.
     /// `alLado`: el de la izquierda (-1) o el de la derecha (1), en la barra de menús.
     static func alAbrir(ancho: Double = 210, hacia lado: FlyoutPlacementMode = .bottomEdgeAlignedLeft, amplio: Bool = false,
-                        alLado: ((Int) -> Void)? = nil, _ entradas: @escaping () -> [Entrada]) -> Flyout {
+                        alLado: ((Int) -> Void)? = nil, alCerrar: (() -> Void)? = nil,
+                        _ entradas: @escaping () -> [Entrada]) -> Flyout {
         let flyout = Flyout()
         flyout.placement = lado
         flyout.shouldConstrainToRootBounds = false               // (como un menú: puede salirse de la ventana)
@@ -77,16 +78,20 @@ final class MenuTema {
             vestir(flyout, menu.estilo, alto: amplio ? 800 : 520)
             flyout.content = menu.contenido(entradas(), ancho: ancho, alLado: alLado)
         }
+        // (WinUI no da el teclado a un `Flyout` abierto con el ratón desde un botón sin foco, como los `BotonNeon`: ni Esc ni
+        // las flechas iban al menú, y el clic siguiente sólo lo cerraba. Sin marca, la fila con el foco no se resalta)
         flyout.opened.addHandler { _, _ in
-            guard let abierto, let marcada = abierto.marcada else { return }
-            abierto.encender(marcada)
-            _ = try? abierto.filas[marcada].boton.focus(.keyboard)
+            guard let abierto else { return }
+            if let marcada = abierto.marcada { abierto.encender(marcada) }
+            guard let fila = abierto.marcada ?? abierto.alcanzables.first else { return }
+            _ = try? abierto.filas[fila].boton.focus(.keyboard)
         }
         // (la acción, con el menú ya cerrado, como en el Mac: antes, el foco volvía después a donde estaba)
         flyout.closed.addHandler { sender, _ in
             (sender as? Flyout)?.content = nil
             let accion = abierto?.elegida
             abierto = nil
+            alCerrar?()
             accion?()
         }
         return flyout
@@ -96,7 +101,8 @@ final class MenuTema {
     static func mostrar(_ entradas: [Entrada], en elemento: UIElement, _ punto: Point) {
         let opciones = FlyoutShowOptions()
         opciones.position = punto
-        try? alAbrir({ entradas }).showAt(elemento, opciones)
+        // (el teclado vuelve a `elemento` antes de la acción, que puede llevárselo: WinUI se lo daba al primer botón de la ventana)
+        try? alAbrir(alCerrar: { _ = try? elemento.focus(.programmatic) }, { entradas }).showAt(elemento, opciones)
     }
 
     /// El marco de un `Flyout` con el fondo y el borde del tema (los del Mac: la barra, opaca).
@@ -337,11 +343,14 @@ final class MenuTema {
         if let nueva { pintar(nueva, true) }
     }
 
+    /// Las filas a las que llegan las flechas: encendidas y a la vista.
+    private var alcanzables: [Int] {
+        filas.indices.filter { i in filas[i].boton.isEnabled && filas[i].grupos?.allSatisfy { $0.visibility == .visible } == true }
+    }
+
     /// La de abajo (1) o la de arriba (-1); de la última se pasa a la primera.
     private func mover(_ paso: Int) {
-        let orden = filas.indices.filter { i in
-            filas[i].boton.isEnabled && filas[i].grupos?.allSatisfy { $0.visibility == .visible } == true
-        }
+        let orden = alcanzables
         guard !orden.isEmpty else { return }
         let i = encendida.flatMap(orden.firstIndex(of:)).map { $0 + paso } ?? (paso > 0 ? 0 : orden.count - 1)
         let nueva = orden[(i + orden.count) % orden.count]

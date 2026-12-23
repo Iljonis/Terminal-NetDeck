@@ -43,6 +43,7 @@ enum MuestraResaltado {
                       paleta: [String: RGB]) -> Border {
         let bloque = bloque(ajustes, e), caja = Border()
         pintar(bloque, texto, con: h, paleta: paleta)
+        bloque.textTrimming = .characterEllipsis            // (sin sitio para todo, como el Mac: ninguna línea a medias)
         caja.child = bloque
         caja.padding = Thickness(left: 12, top: 12, right: 12, bottom: 12)
         caja.background = e.fondo

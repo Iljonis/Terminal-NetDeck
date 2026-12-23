@@ -36,8 +36,11 @@ final class TarjetaEmergente {
     private var foco: RetenFoco?
     private var conFoco: Control?
 
+    /// Tapa la ventana menos la barra de menús (`bajo`), que se apaga sola: con las pestañas y los iconos a mano, uno de ellos
+    /// cambiaba de hoja sin preguntar por lo que estaba sin guardar.
     /// `tapada`: hay otra cosa encima (una hoja sobre ésta, una pregunta), que es la que tiene el teclado.
-    func montar(en ventana: Grid, desde fila: Int, filas: Int, tapada: @escaping () -> Bool) {
+    func montar(en ventana: Grid, filas: Int, bajo: Double, tapada: @escaping () -> Bool) {
+        capa.margin = Thickness(left: 0, top: bajo, right: 0, bottom: 0)
         capa.background = SolidColorBrush(Color(a: 115, r: 0, g: 0, b: 0))
         capa.visibility = .collapsed
         let interior = Grid()
@@ -56,7 +59,6 @@ final class TarjetaEmergente {
             ajustarAlto()
         }
         capa.gotFocus.addHandler { [weak self] _, args in self?.conFoco = args?.originalSource as? Control }
-        Grid.setRow(capa, Int32(fila))
         Grid.setRowSpan(capa, Int32(filas))
         ventana.children.append(capa)
         foco = RetenFoco(capa, en: ventana, mientras: { [weak self] in self?.abierta == true && !tapada() },

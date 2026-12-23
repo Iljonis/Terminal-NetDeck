@@ -470,8 +470,8 @@ final class NetDeckWindows: SwiftApplication {
         Grid.setRowSpan(brilloAsistente.capa, Int32(4))
         marco.children.append(brilloAsistente.capa)
 
-        tarjeta.montar(en: marco, desde: 1, filas: 4) { [weak self] in self?.subhoja.abierta == true || Pregunta.principal.abierta }
-        subhoja.montar(en: marco, desde: 1, filas: 4) { Pregunta.principal.abierta }
+        tarjeta.montar(en: marco, filas: 5, bajo: titulo.height) { [weak self] in self?.subhoja.abierta == true || Pregunta.principal.abierta }
+        subhoja.montar(en: marco, filas: 5, bajo: titulo.height) { Pregunta.principal.abierta }
         // (pulsar fuera de los Ajustes los cierra, como en el Mac; lo demás no: se perdería lo escrito)
         tarjeta.alPulsarFuera = { [weak self] in
             MainActor.assumeIsolated {

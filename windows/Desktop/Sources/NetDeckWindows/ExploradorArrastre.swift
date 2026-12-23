@@ -42,10 +42,11 @@ extension ExploradorSFTP {
                 resaltar?(nil)
                 return
             }
+            let carpeta = browser.shown(dir())
             let aviso = switch que {
-            case .subir: L("Suelta para subir a \(dir())")
-            case .mover: L("Suelta para mover a \(dir())")
-            case .copiar: L("Suelta para copiar a \(dir())")
+            case .subir: L("Suelta para subir a \(carpeta)")
+            case .mover: L("Suelta para mover a \(carpeta)")
+            case .copiar: L("Suelta para copiar a \(carpeta)")
             }
             if case .mover = que { args.acceptedOperation = .move } else { args.acceptedOperation = .copy }
             args.dragUIOverride?.caption = aviso

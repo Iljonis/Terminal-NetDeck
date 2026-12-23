@@ -41,6 +41,16 @@ import Testing
         app.exists = false
         draft.load(app.host)
         #expect(!draft.message.isEmpty)
+        // sin archivo ni botones no se habla de ejemplos hasta que se ponen; una vez guardados, tampoco
+        let (empty, other) = open("")
+        other.exists = false
+        empty.load(other.host)
+        #expect(empty.message.isEmpty)
+        empty.useSamples()
+        #expect(!empty.message.isEmpty && empty.dirty)
+        #expect(empty.save(other.host))
+        empty.useSamples()
+        #expect(empty.message.isEmpty)
     }
 
     @Test func botones() {

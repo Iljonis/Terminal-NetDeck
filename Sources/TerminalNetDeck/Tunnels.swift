@@ -186,7 +186,7 @@ struct TunnelSheet: View {
                 Text(tu.name).font(t.ui(12, .semibold)).lineLimit(1)
                 Text(unsaved ? L("(nuevo, sin guardar)") : tu.summary).font(t.ui(9.5)).opacity(0.7).lineLimit(1).truncationMode(.middle)
                 if case .failed(let why) = s {
-                    Text(why).font(t.ui(9.5)).foregroundStyle(SwiftUI.Color(t.bad)).lineLimit(2)
+                    Text(why).font(t.ui(9.5)).foregroundStyle(SwiftUI.Color(on ? t.onTab : t.bad)).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)

@@ -167,11 +167,14 @@ final class FilasDeLista {
         private let titulo: TextBlock
         private let detalle = EstiloMac.letra("", tamano: 9.5)
         private let icono: TextBlock?
+        private let conColor: [(letra: TextBlock, color: Brush?)]
 
         /// `deSistema`: como la `List` de macOS (el editor de botones): sin negrita, con una raya entre filas y la elegida en gris.
+        /// `conColor`: lo de `detras` o `debajo` que tiene color propio; en la fila elegida, el del nombre, que es el que se lee.
         init(_ glifo: String? = nil, delante: FrameworkElement? = nil, junto: FrameworkElement? = nil, detras: FrameworkElement? = nil,
-             debajo: FrameworkElement? = nil, deSistema: Bool = false, id: String, _ pulsar: @escaping () -> Void) {
+             debajo: FrameworkElement? = nil, conColor: [TextBlock] = [], deSistema: Bool = false, id: String, _ pulsar: @escaping () -> Void) {
             self.deSistema = deSistema
+            self.conColor = conColor.map { ($0, $0.foreground) }
             titulo = EstiloMac.letra("", tamano: deSistema ? 13 : 12, peso: deSistema ? 400 : 600)
             icono = glifo.map { EstiloMac.icono($0, tamano: 10) }
             icono?.width = 16
@@ -204,6 +207,7 @@ final class FilasDeLista {
             detalle.visibility = texto.isEmpty ? .collapsed : .visible
             let color = elegida && !deSistema ? e.sobrePestana : e.texto
             for letra in [titulo, detalle] { letra.foreground = color }
+            for (letra, suyo) in conColor { letra.foreground = elegida && !deSistema ? color : suyo }
             icono?.foreground = elegida ? e.sobrePestana : e.acento2
             let encendida = deSistema ? EstiloMac.pincel(e.tema.text, alfa: 0.28) : e.pestana
             vista.background = elegida ? encendida : e.transparente

@@ -18,6 +18,12 @@
   - Los saltos del ssh_config no se refrescaban en las pestañas reabiertas.
   - Las ventanas sueltas no tenían avisos de contraseña, pegado, Ctrl+C, reconectar ni sus preguntas.
   - Renombrar por FTP sustituía sin avisar un archivo con ese nombre (también en el Mac): ahora se niega.
+  - Con un panel abierto, las pestañas y los iconos de arriba seguían vivos: un clic en «Ajustes» cerraba Macros o Túneles sin
+    preguntar por lo que estaba sin guardar. La capa oscura los tapa también; sólo queda libre la barra de menús, que se apaga.
+  - Los menús abiertos con el ratón no cogían el teclado (WinUI no se lo da a un `Flyout` que sale de un botón sin foco): ni Esc
+    ni las flechas, y el clic siguiente sólo los cerraba. Al cerrar el del terminal, el teclado vuelve al terminal.
+  - En un panel de la vista dividida, la barra del explorador se cortaba y «⋯» no se veía (también en el Mac).
+  - El panel de este equipo enseñaba y copiaba las rutas como `/C:/…`.
 - **Quitado, porque el Mac no lo tiene:** el panel y el menú «Enviar a todas (MultiExec)» (MultiExec sigue igual), «Reabrir las N
   de la última vez» del menú «+» (está en la portada) y el ajuste «Con dos paneles, ponerlos».
 - **Falta:** pasar las dos demos y mirar sus capturas. Lo primero que hay que probar en un PC: que la barra de buscar conserve
