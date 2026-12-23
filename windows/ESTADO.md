@@ -22,6 +22,8 @@
     preguntar por lo que estaba sin guardar. La capa oscura los tapa también; sólo queda libre la barra de menús, que se apaga.
   - Los menús abiertos con el ratón no cogían el teclado (WinUI no se lo da a un `Flyout` que sale de un botón sin foco): ni Esc
     ni las flechas, y el clic siguiente sólo los cerraba. Al cerrar el del terminal, el teclado vuelve al terminal.
+  - Al pasar de un menú a otro, el globo de ayuda de la pestaña o la fila salía encima del menú nuevo (55 de 88 veces, medido).
+    `MenuTema` quita los globos mientras el menú está abierto.
   - En un panel de la vista dividida, la barra del explorador se cortaba y «⋯» no se veía (también en el Mac).
   - El panel de este equipo enseñaba y copiaba las rutas como `/C:/…`.
 - **Quitado, porque el Mac no lo tiene:** el panel y el menú «Enviar a todas (MultiExec)» (MultiExec sigue igual), «Reabrir las N

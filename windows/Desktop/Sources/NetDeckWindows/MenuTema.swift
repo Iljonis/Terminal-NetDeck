@@ -71,8 +71,10 @@ final class MenuTema {
         flyout.placement = lado
         flyout.shouldConstrainToRootBounds = false               // (como un menú: puede salirse de la ventana)
         var abierto: MenuTema?
+        var globos: [(DependencyObject, Any)] = []
         flyout.opening.addHandler { sender, _ in
             guard let flyout = sender as? Flyout else { return }
+            if let elemento = flyout.target { globos += quitarGlobos(de: elemento) }
             let menu = MenuTema(flyout, .actual, amplio: amplio)
             abierto = menu
             vestir(flyout, menu.estilo, alto: amplio ? 800 : 520)
@@ -80,11 +82,7 @@ final class MenuTema {
         }
         // (WinUI no da el teclado a un `Flyout` abierto con el ratón desde un botón sin foco, como los `BotonNeon`: ni Esc ni
         // las flechas iban al menú, y el clic siguiente sólo lo cerraba. Sin marca, la fila con el foco no se resalta)
-        flyout.opened.addHandler { sender, _ in
-            // (un globo de ayuda ya abierto se quedaba encima del menú hasta mover el ratón; el Mac lo quita al abrirlo)
-            if let raiz = (sender as? Flyout)?.xamlRoot, let abiertos = VisualTreeHelper.getOpenPopupsForXamlRoot(raiz) {
-                for ventana in abiertos { (ventana?.child as? ToolTip)?.isOpen = false }
-            }
+        flyout.opened.addHandler { _, _ in
             guard let abierto else { return }
             if let marcada = abierto.marcada { abierto.encender(marcada) }
             guard let fila = abierto.marcada ?? abierto.alcanzables.first else { return }
@@ -93,12 +91,34 @@ final class MenuTema {
         // (la acción, con el menú ya cerrado, como en el Mac: antes, el foco volvía después a donde estaba)
         flyout.closed.addHandler { sender, _ in
             (sender as? Flyout)?.content = nil
+            // (si entretanto han puesto otro, como la pestaña al cambiar de estado, vale el nuevo)
+            for (elemento, globo) in globos where ToolTipService.getToolTip(elemento) == nil {
+                ToolTipService.setToolTip(elemento, globo)
+            }
+            globos = []
             let accion = abierto?.elegida
             abierto = nil
             alCerrar?()
             accion?()
         }
         return flyout
+    }
+
+    /// Los globos de ayuda de `elemento` y de lo que lleva dentro, quitados mientras su menú está abierto: WinUI sacaba el
+    /// suyo encima del menú al pasar de uno a otro. (Lo que tiene menú propio, como las filas de una lista, no cuenta)
+    private static func quitarGlobos(de elemento: DependencyObject) -> [(DependencyObject, Any)] {
+        var quitados: [(DependencyObject, Any)] = []
+        if let globo = ToolTipService.getToolTip(elemento) {
+            quitados.append((elemento, globo))
+            ToolTipService.setToolTip(elemento, nil)
+        }
+        let hijos = VisualTreeHelper.getChildrenCount(elemento)
+        guard hijos > 0 else { return quitados }
+        for i in 0..<hijos {
+            guard let hijo = VisualTreeHelper.getChild(elemento, i), (hijo as? UIElement)?.contextFlyout == nil else { continue }
+            quitados += quitarGlobos(de: hijo)
+        }
+        return quitados
     }
 
     /// El del clic derecho en un sitio de `elemento` (el terminal, que no cuelga de un botón).

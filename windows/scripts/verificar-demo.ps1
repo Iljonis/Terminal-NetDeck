@@ -389,11 +389,14 @@ Caso 'explorador-ventana' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
             Start-Sleep -Milliseconds 400
         } while ((Get-Date) -lt $limite)
     }
-    # (con el panel local a la vista «Enviar a» esta en el menu de la fila: se abre antes y despues de moverla)
-    Probar-Menu (Buscar $filas) 'ficheros-01 *'
-    [NetDeck.Raton]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 500
-    Probar-Menu (& $boton 'copias-02') 'Mover a una ventana nueva'
+    # (con el panel local a la vista «Enviar a» esta en el menu de la fila: se abre antes y despues de moverla. Cuatro veces:
+    #  al pasar de un menu a otro, el globo de ayuda de la pestana salia encima del suyo mas de la mitad de ellas)
+    foreach ($i in 1..4) {
+        if ($i -gt 1) { Tecla 0x1B }
+        Probar-Menu (Buscar $filas) 'ficheros-01 *'
+        Tecla 0x1B
+        Probar-Menu (& $boton 'copias-02') 'Mover a una ventana nueva'
+    }
     $mover = Elementos-Menu | Where-Object { $_.Current.Name -eq 'Mover a una ventana nueva' } | Select-Object -First 1
     if ($mover) { $mover.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     $fila = & $enSuelta $filas
