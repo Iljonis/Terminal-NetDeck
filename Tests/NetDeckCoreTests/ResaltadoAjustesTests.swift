@@ -149,6 +149,8 @@ import Testing
         #expect(HighlightSample.backgrounds(spans, in: "é up\nb up").map { [$0.start, $0.length] } == [[2, 2], [7, 2]])
         #expect(HighlightSample.backgrounds(spans, in: "é up\r\nb up").map { [$0.start, $0.length] } == [[2, 2], [8, 2]])
         #expect(HighlightSample.backgrounds(spans, in: "é up\nb up").allSatisfy { $0.color == negro })
+        let verde = RGB(0, 255, 0), trozo = HighlightSample.Span(text: "up", foreground: verde, background: negro)
+        #expect(HighlightSample.backgrounds([trozo], in: "up").map(\.foreground) == [verde])
         #expect(HighlightSample.backgrounds(spans, in: "").isEmpty)                       // (nada que buscar: sin fondos)
         #expect(HighlightSample.backgrounds(HighlightSample.spans(HighlightSample.text, with: nil, palette: [:]),
                                             in: HighlightSample.text).isEmpty)

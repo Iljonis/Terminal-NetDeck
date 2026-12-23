@@ -23,6 +23,7 @@ enum MuestraResaltado {
         for fondo in HighlightSample.backgrounds(trozos, in: bloque.text) {
             let marca = TextHighlighter()
             marca.background = EstiloMac.pincel(fondo.color)
+            if let c = fondo.foreground { marca.foreground = EstiloMac.pincel(c) } else { marca.foreground = bloque.foreground }
             marca.ranges.append(WinUI.TextRange(startIndex: Int32(fondo.start), length: Int32(fondo.length)))
             bloque.textHighlighters.append(marca)
         }

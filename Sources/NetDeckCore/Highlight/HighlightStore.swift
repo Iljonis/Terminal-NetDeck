@@ -362,6 +362,8 @@ public enum HighlightSample {
         public let start: Int
         public let length: Int
         public let color: RGB
+        /// La letra del trozo (nil: la del control). El `TextHighlighter` la pinta en negro si no se le dice.
+        public let foreground: RGB?
     }
 
     /// Los fondos de `spans` dentro de `shown`, el texto que arma el control con esos trozos (Windows: un `Run` no
@@ -376,7 +378,9 @@ public enum HighlightSample {
                   let i = (cursor...(todo.count - trozo.count)).first(where: { todo[$0..<$0 + trozo.count].elementsEqual(trozo) })
             else { continue }
             cursor = i + trozo.count
-            if let c = span.background { out.append(Background(start: i, length: trozo.count, color: c)) }
+            if let c = span.background {
+                out.append(Background(start: i, length: trozo.count, color: c, foreground: span.foreground))
+            }
         }
         return out
     }

@@ -265,28 +265,28 @@ final class PanelBuscarRegistros {
         let lineas = finder.context, comparador = finder.matcher
         contexto.children.clear()
         for l in lineas {
-            let numero = mono(String(l.number), []), texto = mono(l.text.isEmpty ? " " : l.text, comparador?.ranges(in: l.text) ?? [])
+            let numero = mono(String(l.number), [])
+            let texto = mono(l.text.isEmpty ? " " : l.text, comparador?.ranges(in: l.text) ?? [], color: l.isHit ? e.acento : nil)
             numero.width = 40
             numero.textAlignment = .right
             numero.foreground = EstiloMac.pincel(e.tema.text, alfa: 0.35)
             texto.textWrapping = .wrap
             texto.isTextSelectionEnabled = true
-            if l.isHit {
-                texto.foreground = e.acento
-                texto.fontWeight = .init(weight: 600)
-            }
+            if l.isHit { texto.fontWeight = .init(weight: 600) }
             let fila = PiezasExplorador.enFila([(.auto, [numero]), (.star, [texto])])
             fila.columnSpacing = 8
             contexto.children.append(fila)
         }
     }
 
-    /// Un `Run` no tiene fondo: lo que acierta se marca con un `TextHighlighter`, que cuenta en UTF-16.
-    private func mono(_ texto: String, _ rangos: [Range<Int>]) -> TextBlock {
-        let t = EstiloMac.letra(texto, tamano: 10, color: e.texto), marca = TextHighlighter()
+    /// Un `Run` no tiene fondo: lo que acierta se marca con un `TextHighlighter`, que cuenta en UTF-16 y, si no se le dice
+    /// el color de la letra, la pinta en negro.
+    private func mono(_ texto: String, _ rangos: [Range<Int>], color: SolidColorBrush? = nil) -> TextBlock {
+        let t = EstiloMac.letra(texto, tamano: 10, color: color ?? e.texto), marca = TextHighlighter()
         t.fontFamily = EstiloMac.fuenteMono
         guard !rangos.isEmpty else { return t }
         marca.background = e.acento(alfa: 0.35)
+        marca.foreground = color ?? e.texto
         var donde = 0
         for trozo in LogSegment.split(texto, ranges: rangos) {
             let largo = trozo.text.utf16.count
