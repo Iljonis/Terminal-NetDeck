@@ -80,7 +80,11 @@ final class MenuTema {
         }
         // (WinUI no da el teclado a un `Flyout` abierto con el ratón desde un botón sin foco, como los `BotonNeon`: ni Esc ni
         // las flechas iban al menú, y el clic siguiente sólo lo cerraba. Sin marca, la fila con el foco no se resalta)
-        flyout.opened.addHandler { _, _ in
+        flyout.opened.addHandler { sender, _ in
+            // (un globo de ayuda ya abierto se quedaba encima del menú hasta mover el ratón; el Mac lo quita al abrirlo)
+            if let raiz = (sender as? Flyout)?.xamlRoot, let abiertos = VisualTreeHelper.getOpenPopupsForXamlRoot(raiz) {
+                for ventana in abiertos { (ventana?.child as? ToolTip)?.isOpen = false }
+            }
             guard let abierto else { return }
             if let marcada = abierto.marcada { abierto.encender(marcada) }
             guard let fila = abierto.marcada ?? abierto.alcanzables.first else { return }
