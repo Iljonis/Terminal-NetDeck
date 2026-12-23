@@ -21,8 +21,11 @@ public final class ConPTYProcess: @unchecked Sendable {
     private var hProcess: HANDLE = INVALID_HANDLE_VALUE
     private let ptyInWrite: HANDLE
     private var done = false
+    private var codigo: Int32?
 
     public let output: AsyncStream<Data>
+    /// Con qué código ha terminado; nil mientras vive o si lo ha cortado `terminate()`.
+    public var exitCode: Int32? { lock.withLock { done ? nil : codigo } }
 
     /// `currentDirectory` nil: la de la app.
     public init(executable: String, arguments: [String], environment: [String: String],
@@ -141,6 +144,8 @@ public final class ConPTYProcess: @unchecked Sendable {
         Thread.detachNewThread { [weak self] in
             let proceso: HANDLE = UnsafeMutableRawPointer(bitPattern: direccion)!
             WaitForSingleObject(proceso, kWaitForever)
+            var fin: DWORD = 0
+            if GetExitCodeProcess(proceso, &fin) { self?.anota(fin: Int32(bitPattern: fin)) }
             CloseHandle(proceso)
             // (conhost puede estar aún pasando lo último: se cierra cuando la tubería calla 250 ms; 2 s como mucho,
             // por si un nieto sigue escribiendo)
@@ -153,6 +158,8 @@ public final class ConPTYProcess: @unchecked Sendable {
             self?.cerrarPseudoconsola()
         }
     }
+
+    private func anota(fin: Int32) { lock.withLock { codigo = fin } }
 
     /// La cierra una sola vez quien la toma (`terminate()` o el hilo que vigila), y fuera del candado: en algunos
     /// Windows `ClosePseudoConsole` no vuelve hasta que se ha vaciado la tubería.

@@ -8,8 +8,8 @@ private func fila(_ s: String) -> (text: String, cellWidths: [Int]) {
     return (s, w)
 }
 
-private func palabra(_ s: String, en col: Int, cols: Int = 60) -> String {
-    let r = WordSelection.columns(at: col, in: fila(s), cols: cols)
+private func palabra(_ s: String, en col: Int, cols: Int = 60, hasta separadores: String = WordSelection.defaultSeparators) -> String {
+    let r = WordSelection.columns(at: col, in: fila(s), cols: cols, separators: separadores) ?? 0..<0
     let celdas = Array(s.padding(toLength: max(s.count, cols), withPad: " ", startingAt: 0))
     return String(celdas[r])
 }
@@ -31,6 +31,44 @@ private func palabra(_ s: String, en col: Int, cols: Int = 60) -> String {
         #expect(palabra("via 2001:db8::1 eth0", en: 8) == "2001:db8::1")
         #expect(palabra("ssh tu.usuario@core-01", en: 10) == "tu.usuario@core-01")
         #expect(palabra("cd /var/log/netdeck_1", en: 9) == "/var/log/netdeck_1")
+        #expect(palabra("cat ~/logs/core-01.log", en: 9) == "~/logs/core-01.log")
+        #expect(palabra("cd /usr/lib/c++/v1", en: 14) == "/usr/lib/c++/v1")
+        #expect(palabra("│core-01│up│", en: 3) == "core-01")
+    }
+
+    /// Los separadores se eligen: con el punto, un octeto; sin la coma, la lista entera; sin ninguno, hasta el espacio.
+    @Test func separadoresElegidos() {
+        #expect(palabra("via 192.0.2.11 eth0", en: 6, hasta: ".") == "192")
+        #expect(palabra("vlan 10,20,30-35 up", en: 9) == "20")
+        #expect(palabra("vlan 10,20,30-35 up", en: 9, hasta: ";") == "10,20,30-35")
+        #expect(palabra("x [edit(a)=\"b\"] y", en: 4, hasta: "") == "[edit(a)=\"b\"]")
+        #expect(palabra("xe-0/0/1.100", en: 7, hasta: "/-") == "1.100")
+    }
+
+    /// Lo que ya elige bien SwiftTerm se queda: una URL, lo que hay entre comillas o paréntesis y lo que sigue abajo.
+    @Test func loQueEligeSwiftTerm() {
+        func columnas(_ s: String, _ col: Int, _ elegido: String, _ separadores: String = WordSelection.defaultSeparators) -> Range<Int>? {
+            WordSelection.columns(at: col, in: fila(s), cols: 40, separators: separadores, chosen: elegido)
+        }
+        let url = "https://192.0.2.1/x?a=1"
+        #expect(columnas("ver \(url) ya", 10, url) == nil)
+        #expect(columnas("ver \(url) ya", 13, url, "/.") == 12..<15)
+        #expect(columnas("set \"a b\" ya", 4, "\"a b\"") == nil)
+        #expect(columnas("a (b", 2, "") == 2..<3)                          // (sin pareja, SwiftTerm no elige nada)
+        #expect(columnas("via 2001:db8::1 x", 6, "2001") == 4..<15)         // (él corta la IPv6 por los dos puntos)
+        #expect(columnas("/var/log/uno/dos", 6, "/var/log/uno/dos/tres.log") == nil)
+        #expect(columnas("/var/log/uno/dos", 6, "/var/log/uno/dos/tres.log", "/") == 5..<8)
+    }
+
+    /// Arrastrando tras el doble clic se va por palabras, y la primera no se pierde al ir hacia atrás.
+    @Test func arrastrarPorPalabras() {
+        func hasta(_ otra: WordSelection.Span) -> [Int] {
+            let s = WordSelection.extend(((3, 10), (3, 17)), to: otra)
+            return [s.from.row, s.from.col, s.to.row, s.to.col]
+        }
+        #expect(hasta(((3, 20), (3, 25))) == [3, 10, 3, 25])
+        #expect(hasta(((2, 0), (2, 4))) == [3, 17, 2, 0])
+        #expect(hasta(((3, 10), (3, 17))) == [3, 10, 3, 17])
     }
 
     /// El punto o los dos puntos que cierran una frase no entran, salvo que se haga clic en ellos.
@@ -46,7 +84,7 @@ private func palabra(_ s: String, en col: Int, cols: Int = 60) -> String {
         #expect(WordSelection.columns(at: 21, in: fila(interfaz), cols: 60) == 20..<23)
         #expect(WordSelection.columns(at: 58, in: fila("abc"), cols: 60) == 3..<60)
         #expect(WordSelection.columns(at: 99, in: fila("abc"), cols: 10) == 3..<10)
-        #expect(WordSelection.columns(at: 0, in: fila(""), cols: 0) == 0..<0)
+        #expect(WordSelection.columns(at: 0, in: fila(""), cols: 0) == nil)
     }
 
     /// Un carácter ancho ocupa sus dos columnas; clicar en su segunda mitad elige lo mismo.

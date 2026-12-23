@@ -7,7 +7,7 @@ Huawei y Nokia. Gratis y de código abierto (MIT): una alternativa a SecureCRT y
 
 [![Descargar para Windows](https://img.shields.io/badge/Descargar-Setup.exe_para_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-> **Versión 1.2.5** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador.
+> **Versión 1.2.5** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador («Editor desconocido»).
 > Consulta el [estado del port](ESTADO.md) y el [informe de verificación](resultados/escritorio-2026-11-19.md) para ver
 > qué se ha probado en la ventana y qué queda pendiente.
 
@@ -41,10 +41,15 @@ Otras descargas de la misma Release:
   El acceso del escritorio es opcional (`ADDLOCAL=Principal,AccesoEscritorio`).
 - En silencio con el Setup.exe: `Terminal-NetDeck-<versión>-Setup.exe /quiet` (con `/log archivo.txt` para el registro).
 
-El actualizador de la app descarga el Setup.exe de la versión nueva y comprueba su SHA-256 y su firma. La portable se
-actualiza sola desde la 1.2.2: descarga su `.zip`, comprueba el SHA-256 y sustituye sólo los archivos de la app.
+El actualizador de la app descarga el Setup.exe de la versión nueva, comprueba que su SHA-256 es el publicado en la
+Release (si trae firma, además, que no esté rota) y lo instala. La portable se actualiza sola desde la 1.2.2: descarga su
+`.zip`, comprueba el SHA-256 y sustituye sólo los archivos de la app.
 
-Mientras no haya firma, Windows (SmartScreen) puede avisar de que el instalador es de un editor desconocido.
+**Con la 1.2.4 o anterior**, la versión instalada exigía una firma que el proyecto no tiene: instala la 1.2.5 a mano
+una vez y desde ahí se actualiza sola.
+
+Mientras no haya firma, Windows (SmartScreen) puede avisar de que el instalador es de un editor desconocido. No hace
+falta para actualizarse, pero sigue siendo recomendable.
 
 ## Primera vez
 
@@ -122,7 +127,7 @@ MobaXterm y de los demás formatos se omiten. Las sesiones se guardan en `%USERP
 | Listas | Equipos, salto SSH, usuario y credencial para los lotes |
 
 Para los detalles de seguridad de las contraseñas, consulta la [ADR de credenciales](decisiones/0004-credenciales-p9.md).
-La comprobación de actualizaciones verifica el SHA-256 y la firma antes de ejecutar el instalador.
+Antes de ejecutar un instalador se comprueba que su SHA-256 es el publicado y que, si trae firma, no está rota.
 
 ## Atajos de teclado
 

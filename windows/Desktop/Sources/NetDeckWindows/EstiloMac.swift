@@ -80,6 +80,11 @@ struct EstiloMac {
     var chaflan: Double? { tema.style == .neon ? 9 : nil }
     var esquinasPestana: Double { tema.style == .fluent ? 6 : 10 }
 
+    /// La separación entre las letras de un título (`Theme.titleTracking`, en puntos), en milésimas de la letra.
+    func espaciado(_ tamano: Double, _ puntos: Double? = nil) -> Int32 {
+        Int32(((puntos ?? tema.titleTracking) / tamano * 1000).rounded())
+    }
+
     /// Enciende (o apaga) el halo de un elemento: `color` con la opacidad y el radio de la sombra del Mac.
     func halo(para h: Halo, color: Color, opacidad: Double, radio: Double, esquinas: Double = 6, encendido: Bool = true) {
         h.pintar(color, aros: NeonGlow.rings(radius: halo(radio), opacity: encendido ? opacidad : 0), esquinas: esquinas)
@@ -182,22 +187,6 @@ struct EstiloMac {
         panel.children.append(raya)
     }
 
-    /// Una opción de menú con la barra de su borde izquierdo al pasar el ratón, como el Mac (sólo en los temas que
-    /// brillan) y el acento al 14 % de fondo. Devuelve lo que se pone en el menú.
-    func filaMenu(_ boton: Button) -> Grid {
-        let (vista, barra) = conBarra(boton)
-        let normal = transparente, resaltado = acento(alfa: 0.14), conBarra = brilla
-        boton.pointerEntered.addHandler { [weak barra] origen, _ in   // (con `origen`: el botón no se retiene a sí mismo)
-            (origen as? Button)?.background = resaltado
-            if conBarra { barra?.visibility = .visible }
-        }
-        boton.pointerExited.addHandler { [weak barra] origen, _ in
-            (origen as? Button)?.background = normal
-            barra?.visibility = .collapsed
-        }
-        return vista
-    }
-
     static func conAlfa(_ c: Color, _ alfa: Double) -> Color {
         Color(a: UInt8(max(0, min(255, (Double(c.a) * alfa).rounded()))), r: c.r, g: c.g, b: c.b)
     }
@@ -257,6 +246,32 @@ struct EstiloMac {
         }
     }
 
+    /// El texto, con «⏻» en la fuente de los iconos: Segoe UI no lo trae y salía un cuadro vacío.
+    static func poner(_ texto: String, en t: TextBlock) {
+        guard texto.hasPrefix("\u{23FB}") else { t.text = texto; return }
+        let signo = Run()
+        signo.text = Glifo.encendido
+        signo.fontFamily = fuenteIconos
+        let resto = Run()
+        resto.text = String(texto.dropFirst())
+        t.inlines.append(signo)
+        t.inlines.append(resto)
+    }
+
+    /// `Tag` del Mac: un texto pequeño con el borde fino de su color.
+    func etiqueta(_ texto: String, _ color: RGB, tamano: Double = 9.5, alfa: Double = 0.6) -> Border {
+        let letra = Self.letra(texto, tamano: tamano, peso: 700, color: Self.pincel(color))
+        letra.characterSpacing = espaciado(tamano, 1)
+        let caja = Border()
+        caja.child = letra
+        caja.borderBrush = Self.pincel(color, alfa: alfa)
+        caja.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
+        caja.cornerRadius = Self.radio(4)
+        caja.padding = Thickness(left: 7, top: 2, right: 7, bottom: 2)
+        caja.verticalAlignment = .center
+        return caja
+    }
+
     static func letra(_ texto: String, tamano: Double, peso: UInt16 = 400, color: Brush? = nil) -> TextBlock {
         let t = TextBlock()
         t.text = texto
@@ -267,45 +282,6 @@ struct EstiloMac {
         t.textTrimming = .characterEllipsis
         if let color { t.foreground = color }
         return t
-    }
-
-    /// Un botón de la barra de iconos como los del Mac (30×26, esquinas de 6, relleno del panel al 40 % y, al pasar el
-    /// ratón, del panel al 70 %; no el gris de Windows), con su ayuda. Devuelve el glifo para marcarlo activo.
-    @discardableResult
-    func vestirIcono(_ boton: Button, _ glifo: String, ayuda: String, id: String, tinte: SolidColorBrush? = nil) -> TextBlock {
-        let g = Self.icono(glifo, tamano: 14, color: tinte ?? texto)
-        boton.content = g
-        boton.minWidth = 30
-        boton.height = 26
-        boton.padding = Thickness(left: 8, top: 0, right: 8, bottom: 0)
-        boton.cornerRadius = Self.radio(6)
-        boton.background = panel(alfa: 0.4)
-        boton.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-        boton.verticalAlignment = .center
-        Self.conservarColores(boton, encima: panel(alfa: 0.7), pulsado: acento(alfa: 0.3))
-        ToolTipService.setToolTip(boton, ayuda)
-        AutomationProperties.setName(boton, ayuda)
-        AutomationProperties.setAutomationId(boton, id)
-        return g
-    }
-
-    /// Estado activo de un icono de la barra (MultiExec, pantalla dividida, SFTP lateral, sesiones), como el Mac:
-    /// relleno de acento, el glifo con el color que se lee sobre él y, en los temas que brillan, su halo (tinte o acento,
-    /// 0,6 y radio 6).
-    func marcarIcono(_ boton: Button, glifo: TextBlock, activo: Bool, tinte: SolidColorBrush? = nil, halo h: Halo? = nil) {
-        if let h { halo(para: h, color: (tinte ?? acento).color, opacidad: 0.6, radio: 6, encendido: activo) }
-        boton.background = activo ? acento : panel(alfa: 0.4)
-        glifo.foreground = activo ? Self.pincel(tema.accent.readable) : (tinte ?? texto)
-        Self.conservarColores(boton, encima: activo ? acento(alfa: 0.85) : panel(alfa: 0.7),
-                              pulsado: activo ? acento(alfa: 0.7) : acento(alfa: 0.3))
-    }
-
-    func botonIcono(_ glifo: String, ayuda: String, id: String, tinte: SolidColorBrush? = nil,
-                    accion: @escaping () -> Void) -> Button {
-        let b = Button()
-        _ = vestirIcono(b, glifo, ayuda: ayuda, id: id, tinte: tinte)
-        b.click.addHandler { _, _ in accion() }
-        return b
     }
 
     /// Botón plano (sin borde ni relleno): filas de la barra lateral y pie. `fijo`: el fondo de lo elegido, también con el
@@ -319,14 +295,24 @@ struct EstiloMac {
         if let fijo { Self.conservarColores(boton, encima: fijo, pulsado: fijo) }
     }
 
+    /// Un campo de texto como los del Mac: el borde de acento, a `borde` y más vivo con el foco.
+    func vestirCampo(_ caja: TextBox, fondo: SolidColorBrush, borde: Double) {
+        caja.background = fondo
+        caja.foreground = texto
+        caja.borderBrush = acento(alfa: borde)
+        guard let recursos = caja.resources else { return }
+        for estado in ["PointerOver", "Focused"] { _ = recursos.insert("TextControlBackground" + estado, fondo) }
+        _ = recursos.insert("TextControlBorderBrushPointerOver", acento(alfa: borde))
+        _ = recursos.insert("TextControlBorderBrushFocused", acento(alfa: 0.85))
+    }
+
     /// Los controles de WinUI con los colores del tema y no con los de Windows (G1 de PENDIENTE): botones, campos,
     /// desplegables, casillas, interruptores, menús, ayudas y el texto por defecto. Se ponen en los recursos del marco y
     /// los heredan todos los paneles de la tarjeta emergente; lo que ya lleva su color (iconos, pestañas, filas) no cambia.
     func vestirControles(_ recursos: ResourceDictionary) {
         let sobreAcento = Self.pincel(tema.accent.readable)
         let valores: [(SolidColorBrush, [String])] = [
-            (texto, ["TextFillColorPrimaryBrush", "SystemControlForegroundBaseHighBrush", "ButtonForeground",
-                     "ButtonForegroundPointerOver", "ButtonForegroundPressed", "TextControlForeground",
+            (texto, ["TextFillColorPrimaryBrush", "SystemControlForegroundBaseHighBrush", "ButtonForeground", "TextControlForeground",
                      "TextControlForegroundPointerOver", "TextControlForegroundFocused", "ComboBoxForeground",
                      "ComboBoxForegroundPointerOver", "ComboBoxForegroundPressed", "ComboBoxItemForeground",
                      "ComboBoxItemForegroundPointerOver", "ComboBoxItemForegroundSelected", "CheckBoxForegroundUnchecked",
@@ -338,25 +324,33 @@ struct EstiloMac {
             (apagado, ["TextFillColorSecondaryBrush", "TextFillColorTertiaryBrush", "TextFillColorDisabledBrush",
                        "TextControlPlaceholderForeground", "TextControlPlaceholderForegroundPointerOver",
                        "TextControlPlaceholderForegroundFocused", "TextControlHeaderForeground", "ComboBoxPlaceHolderForeground",
-                       "ButtonForegroundDisabled", "TextControlForegroundDisabled", "ComboBoxForegroundDisabled",
-                       "MenuFlyoutItemKeyboardAcceleratorTextForeground", "ToggleSwitchStrokeOff", "ToggleSwitchKnobFillOff",
-                       "CheckBoxCheckBackgroundStrokeUnchecked"]),
+                       "TextControlForegroundDisabled", "ComboBoxForegroundDisabled",
+                       "MenuFlyoutItemKeyboardAcceleratorTextForeground", "ToggleSwitchKnobFillOff"]),
+            // (un botón: `ThemedButtonStyle`; apagado, al 45 %)
             (panel(alfa: 0.6), ["ButtonBackground", "ComboBoxBackground", "ToggleButtonBackground"]),
-            (panel(alfa: 0.85), ["ButtonBackgroundPointerOver", "ComboBoxBackgroundPointerOver",
-                                 "ToggleButtonBackgroundPointerOver"]),
-            (acento(alfa: 0.3), ["ButtonBackgroundPressed", "ComboBoxBackgroundPressed", "ToggleButtonBackgroundPressed",
+            (panel(alfa: 0.9), ["ButtonBackgroundPointerOver", "ComboBoxBackgroundPointerOver",
+                                "ToggleButtonBackgroundPointerOver"]),
+            (panel, ["ButtonBackgroundPressed", "ToggleButtonBackgroundPressed"]),
+            (panel(alfa: 0.27), ["ButtonBackgroundDisabled"]),
+            (Self.pincel(tema.text, alfa: 0.45), ["ButtonForegroundDisabled"]),
+            (acento(alfa: 0.135), ["ButtonBorderBrushDisabled"]),
+            (acento(alfa: 0.85), ["ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "TextControlBorderBrushFocused"]),
+            (acento(alfa: 0.3), ["ButtonBorderBrush", "ToggleButtonBorderBrush", "ComboBoxBackgroundPressed",
                                  "ComboBoxItemBackgroundSelected", "ComboBoxItemBackgroundSelectedPointerOver",
                                  "ListViewItemBackgroundSelected", "ListViewItemBackgroundSelectedPointerOver"]),
-            (panel(alfa: 0.3), ["ButtonBackgroundDisabled", "ComboBoxBackgroundDisabled", "TextControlBackgroundDisabled"]),
-            (acento(alfa: 0.6), ["ButtonBorderBrush", "ComboBoxBorderBrush", "ToggleButtonBorderBrush"]),
-            (acento, ["ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ComboBoxBorderBrushPointerOver",
-                      "ComboBoxBorderBrushPressed", "ComboBoxBorderBrushFocused", "TextControlBorderBrushPointerOver",
-                      "HyperlinkButtonForegroundPointerOver"]),
-            (acento(alfa: 0.35), ["TextControlBorderBrush", "ComboBoxDropDownBorderBrush", "MenuFlyoutPresenterBorderBrush",
-                                  "FlyoutBorderThemeBrush", "ToolTipBorderBrush", "ButtonBorderBrushDisabled"]),
-            (panel(alfa: 0.45), ["TextControlBackground", "TextControlBackgroundPointerOver", "ToggleSwitchFillOff",
-                                 "ToggleSwitchFillOffPointerOver", "CheckBoxCheckBackgroundFillUnchecked"]),
-            (fondo, ["TextControlBackgroundFocused"]),
+            (panel(alfa: 0.3), ["ComboBoxBackgroundDisabled"]),
+            (acento(alfa: 0.6), ["ComboBoxBorderBrush", "CheckBoxCheckBackgroundStrokeUnchecked"]),
+            (acento(alfa: 0.4), ["ToggleSwitchStrokeOff"]),
+            (acento, ["ButtonForegroundPointerOver", "ButtonForegroundPressed", "ComboBoxBorderBrushPointerOver",
+                      "ComboBoxBorderBrushPressed", "ComboBoxBorderBrushFocused", "HyperlinkButtonForegroundPointerOver"]),
+            (acento(alfa: 0.35), ["ComboBoxDropDownBorderBrush", "MenuFlyoutPresenterBorderBrush",
+                                  "FlyoutBorderThemeBrush", "ToolTipBorderBrush"]),
+            (panel, ["ToggleSwitchFillOff", "ToggleSwitchFillOffPointerOver", "CheckBoxCheckBackgroundFillUnchecked"]),
+            // (un campo: `ThemedTextFieldStyle`)
+            (Self.pincel(tema.background, alfa: 0.75), ["TextControlBackground", "TextControlBackgroundPointerOver",
+                                                        "TextControlBackgroundFocused"]),
+            (Self.pincel(tema.background, alfa: 0.35), ["TextControlBackgroundDisabled"]),
+            (acento(alfa: 0.25), ["TextControlBorderBrush", "TextControlBorderBrushPointerOver"]),
             (barra, ["ComboBoxDropDownBackground", "MenuFlyoutPresenterBackground", "FlyoutPresenterBackground",
                      "ToolTipBackground"]),
             (panel, ["MenuFlyoutItemBackgroundPointerOver", "MenuFlyoutItemBackgroundPressed", "ComboBoxItemBackgroundPointerOver",
@@ -369,7 +363,7 @@ struct EstiloMac {
                       "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",
                       "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed",
                       "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundFillCheckedPointerOver",
-                      "CheckBoxCheckBackgroundStrokeChecked", "TextControlBorderBrushFocused", "ComboBoxItemPillFillBrush",
+                      "CheckBoxCheckBackgroundStrokeChecked", "ComboBoxItemPillFillBrush",
                       "ProgressBarForeground"]),
         ]
         for (pincel, claves) in valores {
@@ -378,6 +372,7 @@ struct EstiloMac {
         // La letra de la interfaz también en los controles de WinUI (botones, campos, desplegables, menús): sin esto sólo la
         // usaban los textos hechos con `letra` y el resto seguía en Segoe UI.
         _ = recursos.insert("ContentControlThemeFontFamily", Self.fuenteInterfaz)
+        _ = recursos.insert("ControlContentThemeFontSize", 12.0)
     }
 
     /// Con el ratón encima o pulsado, la plantilla de Button pone su gris y pisa el color del tema (la pestaña elegida se
@@ -436,6 +431,10 @@ final class Halo {
     var trazo: Brush? {
         get { fondo.stroke }
         set { fondo.stroke = newValue }
+    }
+    var grosor: Double {
+        get { fondo.strokeThickness }
+        set { fondo.strokeThickness = newValue }
     }
 
     /// Pestaña de neón: el relleno y los aros siguen la esquina cortada (se rehacen al cambiar de tamaño).
@@ -509,53 +508,72 @@ final class Halo {
     }
 }
 
-/// Glifos de Segoe Fluent Icons (los equivalentes de los SF Symbols del Mac).
+/// Los iconos: de cada SF Symbol del Mac, el de Segoe que más se le parece (códigos comprobados en las tablas de Segoe
+/// Fluent Icons y Segoe MDL2 Assets: el mismo dibujo en Windows 11 y en Windows 10).
 enum Glifo {
     static let mas = "\u{E710}"
     static let terminal = "\u{E756}"
     static let pegar = "\u{E77F}"
     static let grabar = "\u{E7C8}"
-    static let tuneles = "\u{E968}"
-    static let dividir = "\u{E8A9}"
+    static let tuneles = "\u{F003}"
+    static let dividir = "\u{25EB}"
     static let llave = "\u{E8D7}"
-    static let multiExec = "\u{E762}"
-    static let parar = "\u{E71A}"
+    static let multiExec = "\u{E81E}"
+    static let parar = "\u{E73B}"
     static let buscar = "\u{E721}"
-    static let espacios = "\u{E8F1}"
+    static let espacios = "\u{E8A9}"
     static let editar = "\u{E70F}"
-    static let barraLateral = "\u{E8A0}"
+    static let barraLateral = "\u{E90C}"
+    static let panelDerecho = "\u{E90D}"
+    static let menu = "\u{E700}"
+    static let deslizadores = "\u{E9E9}"
+    static let nuevaSesion = "\u{E7C4}"
+    static let servidor = "\u{E968}"
+    static let sugerencia = "\u{2726}"
+    static let enviar = "\u{E8AB}"
+    static let moverACarpeta = "\u{E8DE}"
+    static let exploradorWindows = "\u{EC50}"
+    static let desplegarAqui = "\u{E8C4}"
     static let ajustes = "\u{E713}"
     static let cerrar = "\u{E711}"
     static let importar = "\u{E896}"
     static let recargar = "\u{E72C}"
-    static let carpeta = "\u{E8B7}"
-    static let carpetaAbierta = "\u{E838}"
+    static let carpeta = "\u{E8D5}"
+    static let carpetaAbierta = "\u{E8B7}"
     static let flechaDerecha = "\u{E76C}"
     static let flechaAbajo = "\u{E70D}"
     static let estrella = "\u{E735}"
     static let encendido = "\u{E7E8}"
     static let recientes = "\u{E81C}"
-    static let lista = "\u{E700}"
+    static let lista = "\u{E8FD}"
     static let red = "\u{E839}"
     static let serie = "\u{E88E}"
-    static let disco = "\u{E8F7}"
-    static let salto = "\u{E72A}"
-    static let conectar = "\u{E703}"
+    static let disco = "\u{E8CE}"
+    static let salto = "\u{E7A6}"
+    static let conectar = "\u{E945}"
+    static let intro = "\u{E751}"
     static let aviso = "\u{E7BA}"
     static let descargar = "\u{E896}"
     static let quitar = "\u{E738}"
     static let duplicar = "\u{E8C8}"
     static let papelera = "\u{E74D}"
-    // Explorador SFTP/FTP (códigos comprobados en las tablas de Segoe Fluent Icons y Segoe MDL2 Assets de Microsoft)
-    static let atras = "\u{E72B}"
-    static let adelante = "\u{E72A}"
+    // Explorador SFTP/FTP
+    static let atras = "\u{E76B}"
+    static let adelante = "\u{E76C}"
+    static let haciaIzquierda = "\u{E72B}"
+    static let haciaDerecha = "\u{E72A}"
+    static let agrandar = "\u{E740}"
+    static let md5 = "\u{E8EF}"
     static let arriba = "\u{E74A}"
+    static let abajo = "\u{E74B}"
     static let inicio = "\u{E80F}"
     static let nuevaCarpeta = "\u{E8F4}"
     static let subir = "\u{E898}"
-    static let renombrar = "\u{E8AC}"
+    static let editarArchivo = "\u{E932}"
     static let borrar = "\u{E74D}"
     static let ver = "\u{E890}"
+    static let ocultos = "\u{ED1A}"
+    static let antena = "\u{E704}"
     static let masOpciones = "\u{E712}"
     static let copiar = "\u{E8C8}"
     static let cursorTexto = "\u{E933}"
@@ -569,6 +587,9 @@ enum Glifo {
     static let espera = "\u{E916}"
     static let flechaArriba = "\u{E70E}"
     static let hecho = "\u{E73E}"
+    static let completo = "\u{EC61}"
+    static let deshacer = "\u{E7A7}"
+    static let pausa = "\u{E769}"
     static let reproducir = "\u{E768}"
     /// El panel local del explorador («Este equipo», el monitor de Segoe).
     static let equipo = "\u{E7F4}"

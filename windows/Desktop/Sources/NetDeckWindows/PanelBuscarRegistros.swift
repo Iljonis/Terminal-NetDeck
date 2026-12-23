@@ -1,349 +1,311 @@
 import Foundation
 import NetDeckCore
 import WinUI
-import struct UWP.FontWeight
 
-// no verificado en Windows: escrito desde el Mac contra la API de los demás paneles (CheckBox, ComboBox, Run); la
-// búsqueda, el contexto, los textos y el resaltado son los de `NetDeckCore.LogSearch`, que sí se prueba en el Mac.
-
-/// Buscar en TODOS los registros de las sesiones, como `LogSearchSheet` del Mac: una IP, una descripción, una MAC en
-/// cualquier formato… y salen las líneas de todos los días y equipos, con el contexto de la elegida. Sólo pinta: la
-/// lógica (patrón, lectura a trozos, tope, filtros) está en `LogSearch`. De momento sólo lee los `.log`; los
-/// `.log.gz` se cuentan como «archivos comprimidos sin leer».
+/// Buscar en TODOS los registros, la hoja `LogSearchSheet` del Mac (940 × 600). Lo que pasa en ella está en `LogFinder`
+/// (núcleo): aquí sólo se pinta. // no verificado en Windows
+@MainActor
 final class PanelBuscarRegistros {
     let view = ScrollViewer()
-    var onClose: (() -> Void)?
-    var onAbrir: ((URL) -> Void)?
-    var onMostrar: ((URL) -> Void)?
-    /// Copia un texto al portapapeles.
-    var onCopiar: ((String) -> Void)?
-    /// Lleva un bloque al hilo de WinUI.
-    var enqueue: (@escaping () -> Void) -> Void = { _ in }
 
-    private let consulta = TextBox()
-    private let regex = CheckBox()
-    private let mayusculas = CheckBox()
-    private let palabra = CheckBox()
-    private let equipo = ComboBox()
-    private let periodo = ComboBox()
-    private let estado = TextBlock()
-    private let porEquipo = TextBlock()
-    private let lista = StackPanel()
-    private let contexto = TextBlock()
-    private let abrir = Button()
-    private let mostrar = Button()
-    private let copiarLinea = Button()
-    private let copiarRuta = Button()
-    private var carpeta = URL(fileURLWithPath: ".")
-    private var aciertos: [LogHit] = []
-    private var comparador: LogMatcher?
-    /// Los equipos del selector (sin «Todos»: el índice 0 del ComboBox).
-    private var equipos: [String] = []
-    private var rellenando = false
-    private var buscado = false
-    private var elegido: Int?
-    private var turno = 0
-    private var tarea: Task<Void, Never>?
-    private var enfocar = false
-    private var estilo = EstiloMac(tema: nil)
-    private let titulo = TextBlock()
-    private let buscarBoton = Button()
-    private let cerrar = Button()
+    private unowned let app: NetDeckWindows
+    private var finder = LogFinder(folder: URL(fileURLWithPath: "."))
+    private lazy var pintor = Pintor { [weak self] in self?.pintar() }
+    private lazy var pintorContexto = Pintor { [weak self] in self?.pintarContexto() }
+    // (se hacen de nuevo cada vez que se abre, con el tema de entonces)
+    private var e = EstiloMac.actual
+    private var alPintar: [() -> Void] = []
+    private var campo = CampoBuscar("", id: "")
+    private var lista = StackPanel()
+    private var visorLista = ScrollViewer()
+    private var contexto = StackPanel()
+    private var pintados: [LogHit] = []
+    private var filas: [LogHit.ID: Button] = [:]
+    private var elegida: Button?
 
-    init() {
-        let form = StackPanel()
-        form.spacing = 8
-        form.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
-        titulo.text = L("Buscar en todos los registros…")
-        titulo.fontSize = 17
-        titulo.fontWeight = FontWeight(weight: 700)
-
-        consulta.placeholderText = L("IP, MAC (cualquier formato), interfaz, texto…")
-        consulta.minWidth = 420
-        AutomationProperties.setAutomationId(consulta, "BuscarRegistros_Consulta")
-        consulta.keyDown.addHandler { [weak self] _, args in
-            guard let args, args.key.rawValue == 13 else { return }
-            args.handled = true
-            self?.buscar()
-        }
-        AutomationProperties.setAutomationId(buscarBoton, "BuscarRegistros_Buscar")
-        buscarBoton.click.addHandler { [weak self] _, _ in self?.buscar() }
-        let filaConsulta = StackPanel()
-        filaConsulta.orientation = .horizontal
-        filaConsulta.spacing = 8
-        filaConsulta.children.append(consulta)
-        filaConsulta.children.append(buscarBoton)
-
-        // (las mismas opciones que la hoja del Mac; cambiar una repite la búsqueda ya hecha)
-        let filaOpciones = StackPanel()
-        filaOpciones.orientation = .horizontal
-        filaOpciones.spacing = 12
-        for (casilla, texto, ayuda, id) in [
-            (regex, L("Regex"), L("Interpretar como expresión regular"), "BuscarRegistros_Regex"),
-            (mayusculas, L("Mayúsculas"), L("Distinguir mayúsculas de minúsculas"), "BuscarRegistros_Mayusculas"),
-            (palabra, L("Palabra"), L("Sólo palabras completas"), "BuscarRegistros_Palabra")
-        ] {
-            casilla.content = texto
-            ToolTipService.setToolTip(casilla, ayuda)
-            AutomationProperties.setAutomationId(casilla, id)
-            casilla.checked.addHandler { [weak self] _, _ in self?.repetir() }
-            casilla.unchecked.addHandler { [weak self] _, _ in self?.repetir() }
-            filaOpciones.children.append(casilla)
-        }
-        equipo.minWidth = 170
-        equipo.items.append(L("Todos los equipos"))
-        equipo.selectedIndex = 0
-        AutomationProperties.setName(equipo, L("Equipo"))
-        AutomationProperties.setAutomationId(equipo, "BuscarRegistros_Equipo")
-        equipo.selectionChanged.addHandler { [weak self] _, _ in
-            guard let self, !self.rellenando else { return }
-            self.repetir()
-        }
-        for p in LogPeriod.allCases { periodo.items.append(p.title) }
-        periodo.selectedIndex = Int32(LogPeriod.allCases.firstIndex(of: .all) ?? 0)
-        periodo.minWidth = 150
-        AutomationProperties.setName(periodo, L("Periodo"))
-        AutomationProperties.setAutomationId(periodo, "BuscarRegistros_Periodo")
-        periodo.selectionChanged.addHandler { [weak self] _, _ in self?.repetir() }
-        filaOpciones.children.append(equipo)
-        filaOpciones.children.append(periodo)
-
-        for texto in [estado, porEquipo] {
-            texto.opacity = 0.7
-            texto.fontSize = 12
-            texto.textWrapping = .wrap
-        }
-
-        let columnas = Grid()
-        columnas.columnSpacing = 10
-        for ancho in [1.2, 1.0] {
-            let c = ColumnDefinition()
-            c.width = GridLength(value: ancho, gridUnitType: .star)
-            columnas.columnDefinitions.append(c)
-        }
-        let visorLista = ScrollViewer()
-        visorLista.height = 380
-        visorLista.content = lista
-        lista.spacing = 1
-        let visorContexto = ScrollViewer()
-        visorContexto.height = 380
-        visorContexto.horizontalScrollBarVisibility = .auto
-        contexto.fontFamily = FontFamily("Cascadia Mono, Consolas")
-        contexto.fontSize = 12
-        contexto.isTextSelectionEnabled = true
-        contexto.verticalAlignment = .top
-        contexto.padding = Thickness(left: 8, top: 8, right: 8, bottom: 8)
-        visorContexto.content = contexto
-        Grid.setColumn(visorContexto, 1)
-        columnas.children.append(visorLista)
-        columnas.children.append(visorContexto)
-
-        abrir.content = L("Abrir el registro")
-        mostrar.content = L("Mostrar en el Explorador")
-        copiarLinea.content = L("Copiar línea")
-        copiarRuta.content = L("Copiar ruta")
-        for (boton, id) in [(cerrar, "Cerrar"), (copiarLinea, "CopiarLinea"), (copiarRuta, "CopiarRuta")] {
-            AutomationProperties.setAutomationId(boton, "BuscarRegistros_\(id)")
-        }
-        abrir.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onAbrir?($0.file) } }
-        mostrar.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onMostrar?($0.file) } }
-        copiarLinea.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onCopiar?($0.text) } }
-        copiarRuta.click.addHandler { [weak self] _, _ in self?.elegidoActual.map { self?.onCopiar?(ArchivosExplorador.ruta($0.file)) } }
-        cerrar.click.addHandler { [weak self] _, _ in
-            self?.tarea?.cancel()
-            self?.onClose?()
-        }
-        let izquierda = StackPanel()
-        izquierda.orientation = .horizontal
-        izquierda.spacing = 8
-        for b in [abrir, mostrar, copiarLinea, copiarRuta] { izquierda.children.append(b) }
-        let acciones = Grid()
-        for unidad in [GridUnitType.star, .auto] {
-            let c = ColumnDefinition()
-            c.width = GridLength(value: 1, gridUnitType: unidad)
-            acciones.columnDefinitions.append(c)
-        }
-        Grid.setColumn(cerrar, 1)
-        acciones.children.append(izquierda)
-        acciones.children.append(cerrar)
-
-        for item in [titulo as FrameworkElement, filaConsulta, filaOpciones, estado, porEquipo, columnas, acciones] {
-            form.children.append(item)
-        }
-        view.content = form
-        view.verticalScrollBarVisibility = .auto
+    init(_ app: NetDeckWindows) {
+        self.app = app
+        view.verticalScrollBarVisibility = .disabled
+        view.verticalScrollMode = .disabled
         view.horizontalScrollBarVisibility = .disabled
-        view.visibility = .collapsed
-        view.layoutUpdated.addHandler { [weak self] _, _ in
-            guard let self, enfocar, view.visibility == .visible, consulta.actualWidth > 0 else { return }
-            if (try? consulta.focus(.keyboard)) == true { enfocar = false }
-        }
     }
 
-    func show(carpeta: URL, estilo: EstiloMac) {
-        self.carpeta = carpeta
-        self.estilo = estilo
-        titulo.foreground = estilo.acento
-        estilo.rotular(buscarBoton, L("Buscar"), glifo: Glifo.buscar, papel: .principal)
-        estilo.rotular(abrir, L("Abrir el registro"))
-        estilo.rotular(mostrar, L("Mostrar en el Explorador"))
-        estilo.rotular(copiarLinea, L("Copiar línea"))
-        estilo.rotular(copiarRuta, L("Copiar ruta"))
-        estilo.rotular(cerrar, L("Cerrar"), glifo: Glifo.cerrar)
-        if aciertos.isEmpty { estado.text = L("Se busca en \(AppPaths.tilde(carpeta.path))") }
-        porEquipo.visibility = .collapsed
-        actualizarBotones()
-        cargarEquipos()
-        enfocar = true
+    func mostrar() {
+        finder.stop()
+        finder = LogFinder(folder: app.settings.urlRegistro)
+        finder.onHits = { [weak self] in _ = try? self?.visorLista.focus(.programmatic) }
+        montar()
+        pintor.ya()
+        pintorContexto.ya()
+        Task { [finder] in await finder.loadHosts() }
     }
 
-    private var elegidoActual: LogHit? { elegido.flatMap { aciertos.indices.contains($0) ? aciertos[$0] : nil } }
-
-    private func actualizarBotones() {
-        for b in [abrir, mostrar, copiarLinea, copiarRuta] { b.isEnabled = elegidoActual != nil }
+    func cerrar() {
+        finder.stop()
+        app.showPanel(nil)
     }
-
-    /// Los equipos con registros, para el selector (conservando el elegido, si sigue ahí).
-    private func cargarEquipos() {
-        let dir = carpeta
-        Task.detached { [weak self] in
-            let nombres = LogSearch.hosts(in: dir)
-            self?.enqueue { [weak self] in self?.rellenarEquipos(nombres) }
-        }
-    }
-
-    private func rellenarEquipos(_ nombres: [String]) {
-        let antes = equipoElegido
-        rellenando = true
-        equipo.items.clear()
-        equipo.items.append(L("Todos los equipos"))
-        for n in nombres { equipo.items.append(n) }
-        equipos = nombres
-        equipo.selectedIndex = Int32((antes.flatMap { nombres.firstIndex(of: $0) }.map { $0 + 1 }) ?? 0)
-        rellenando = false
-    }
-
-    private var equipoElegido: String? {
-        let i = Int(equipo.selectedIndex) - 1
-        return equipos.indices.contains(i) ? equipos[i] : nil
-    }
-
-    private func consultaActual() -> LogQuery {
-        let p = Int(periodo.selectedIndex)
-        return LogQuery(text: consulta.text, isRegex: regex.isChecked == true, caseSensitive: mayusculas.isChecked == true,
-                        wholeWord: palabra.isChecked == true, host: equipoElegido,
-                        period: LogPeriod.allCases.indices.contains(p) ? LogPeriod.allCases[p] : .all)
-    }
-
-    /// Cambiar una opción repite la búsqueda ya hecha.
-    private func repetir() { if buscado { buscar() } }
 
     /// Busca `texto` sin teclearlo (la demo).
     func buscarTexto(_ texto: String) {
-        consulta.text = texto
-        buscar()
+        campo.caja.text = texto
+        finder.query = texto
+        finder.search()
     }
 
-    private func buscar() {
-        let q = consultaActual()
-        guard !q.trimmed.isEmpty else { return }
-        buscado = true
-        tarea?.cancel()
-        turno += 1
-        let pedido = turno, dir = carpeta
-        aciertos = []
-        elegido = nil
-        lista.children.clear()
-        contexto.inlines.clear()
-        porEquipo.visibility = .collapsed
-        actualizarBotones()
-        estado.text = L("Buscando…")
-        tarea = Task.detached { [weak self] in
-            let compilado = try? q.matcher()
-            let resultado: Result<LogSearchResult, any Error> = Result {
-                try LogSearch.search(q, in: dir, isCancelled: { Task.isCancelled })
+    // MARK: - piezas
+
+    private func montar() {
+        e = EstiloMac.actual
+        (alPintar, pintados, filas, elegida) = ([], [], [:], nil)
+        let finder = finder
+
+        campo = CampoBuscar(L("IP, MAC (cualquier formato), interfaz, texto…"), id: "BuscarRegistros_Consulta")
+        campo.vestir(e)
+        campo.caja.textChanged.addHandler { origen, _ in finder.query = (origen as? TextBox)?.text ?? "" }
+        campo.caja.previewKeyDown.addHandler { [weak self] _, args in
+            guard let self, let args else { return }
+            switch args.key.rawValue {
+            case 13: finder.search()
+            case 40: _ = try? visorLista.focus(.keyboard)
+            default: return
             }
-            self?.enqueue { [weak self] in
-                guard let self, self.turno == pedido else { return }
-                switch resultado {
-                case .success(let r): self.mostrarAciertos(r, comparador: compilado)
-                case .failure(let e): self.estado.text = (e as? LogSearchError)?.errorDescription ?? e.localizedDescription
+            args.handled = true
+        }
+        let buscar = e.boton(L("Buscar"), id: "BuscarRegistros_Buscar") { finder.search() }
+        let espera = EstiloMac.icono(Glifo.espera, tamano: 14, color: e.acento)
+        espera.verticalAlignment = .center
+        alPintar.append { espera.visibility = finder.searching ? .visible : .collapsed }
+        let arriba = PiezasExplorador.enFila([(.star, [campo.view]), (.auto, [e.enLinea([buscar, espera])])])
+        arriba.columnSpacing = 8
+
+        let lineas = [0, 1].map { n in
+            let t = EstiloMac.letra("", tamano: 10)
+            t.textTrimming = .characterEllipsis
+            alPintar.append { [e] in
+                let estado = finder.status
+                t.visibility = n < estado.count ? .visible : .collapsed
+                guard n < estado.count else { return }
+                t.text = estado[n].text
+                switch estado[n].tone {
+                case .quiet: t.foreground = e.apagado
+                case .warning: t.foreground = e.aviso
+                case .failure: t.foreground = EstiloMac.pincel(e.tema.bad)
                 }
             }
+            return t
         }
+        let estado = StackPanel()
+        estado.spacing = 2
+        for t in lineas { estado.children.append(t) }
+
+        let hoja = HojaConLista.enColumna([(arriba, false), (opciones(), false), (estado, false), (paneles(), true), (pie(), false)],
+                                          separacion: 10)
+        hoja.padding = Thickness(left: 16, top: 16, right: 16, bottom: 16)
+        view.content = hoja
     }
 
-    private func mostrarAciertos(_ r: LogSearchResult, comparador: LogMatcher?) {
-        aciertos = r.hits
-        self.comparador = comparador
-        estado.text = ([r.summary] + r.warnings).joined(separator: " · ")
-        porEquipo.text = r.hostSummary() ?? ""
-        porEquipo.visibility = r.hostSummary() == nil ? .collapsed : .visible
-        for (i, a) in r.hits.enumerated() {
-            let boton = Button()
-            estilo.plano(boton)
-            boton.horizontalAlignment = .stretch
-            boton.horizontalContentAlignment = .left
-            boton.padding = Thickness(left: 8, top: 3, right: 8, bottom: 3)
-            let celdas = StackPanel()
-            let texto = EstiloMac.letra("", tamano: 12, color: estilo.texto)
-            texto.fontFamily = FontFamily("Cascadia Mono, Consolas")
-            let vista = a.preview()
-            anadir(LogSegment.split(vista.text, ranges: vista.ranges), a: texto)
-            let origen = EstiloMac.letra("\(a.file.deletingLastPathComponent().lastPathComponent) · \(a.file.lastPathComponent):\(a.line)",
-                                         tamano: 10.5, color: estilo.apagado)
-            celdas.children.append(texto)
-            celdas.children.append(origen)
-            boton.content = celdas
-            boton.click.addHandler { [weak self] _, _ in self?.elegir(i) }
-            lista.children.append(boton)
+    /// Las opciones como botones, el equipo y el periodo.
+    private func opciones() -> StackPanel {
+        let finder = finder
+        let equipo = Desplegable(e, finder.hostOptions, finder.host, nombre: L("Equipo"), id: "BuscarRegistros_Equipo") { finder.host = $0 }
+        alPintar.append { equipo.opciones = finder.hostOptions }
+        let periodos = LogFinder.periodOptions
+        let periodo = Desplegable(e, Desplegable.conClave(periodos), "\(finder.period)", nombre: L("Periodo"),
+                                  id: "BuscarRegistros_Periodo") { elegido in
+            if let p = periodos.first(where: { "\($0.value)" == elegido }) { finder.period = p.value }
         }
-        if !r.hits.isEmpty { elegir(0) }
+        let filaEquipo = e.fila(L("Equipo"), equipo.boton), filaPeriodo = e.fila(L("Periodo"), periodo.boton)
+        filaEquipo.width = 260
+        filaEquipo.margin = Thickness(left: 6, top: 0, right: 0, bottom: 0)
+        filaPeriodo.width = 220
+        return e.enLinea([
+            opcion(L("Regex"), L("Interpretar como expresión regular"), "Regex", \.isRegex),
+            opcion(L("Mayúsculas"), L("Distinguir mayúsculas de minúsculas"), "Mayusculas", \.caseSensitive),
+            opcion(L("Palabra"), L("Sólo palabras completas"), "Palabra", \.wholeWord), filaEquipo, filaPeriodo
+        ], separacion: 10)
     }
 
-    /// Los trozos de una línea como `Run`: los que aciertan, en el color de acento y en negrita.
-    private func anadir(_ trozos: [LogSegment], a texto: TextBlock) {
-        for t in trozos {
-            let run = Run()
-            run.text = t.text
-            if t.isMatch {
-                run.foreground = estilo.acento(alfa: 1)
-                run.fontWeight = FontWeight(weight: 700)
+    private func opcion(_ titulo: String, _ ayuda: String, _ id: String, _ valor: ReferenceWritableKeyPath<LogFinder, Bool>) -> Button {
+        let finder = finder
+        let b = e.boton(titulo, id: "BuscarRegistros_" + id) { finder[keyPath: valor].toggle() }
+        ToolTipService.setToolTip(b, ayuda)
+        alPintar.append { [e] in e.encender(b, finder[keyPath: valor]) }
+        return b
+    }
+
+    /// La lista y el contexto, con la separación que se arrastra (`HSplitView`).
+    private func paneles() -> Grid {
+        lista = StackPanel()
+        visorLista = HojaConLista.conScroll(lista)
+        visorLista.isTabStop = true
+        AutomationProperties.setAutomationId(visorLista, "BuscarRegistros_Lista")
+        AutomationProperties.setName(visorLista, L("Resultados"))
+        let finder = finder
+        visorLista.previewKeyDown.addHandler { [weak self] _, args in
+            guard let args else { return }
+            switch args.key.rawValue {
+            case 38: finder.move(-1)
+            case 40: finder.move(1)
+            case 13:
+                guard let hit = finder.current else { return }
+                self?.app.abrirRuta(hit.file)
+            default: return
             }
-            texto.inlines.append(run)
+            args.handled = true
+        }
+        contexto = StackPanel()
+        contexto.padding = Thickness(left: 8, top: 8, right: 8, bottom: 8)
+
+        let g = Grid(), asa = Border(), columnas = [ColumnDefinition(), ColumnDefinition(), ColumnDefinition()]
+        for (c, ancho) in zip(columnas, [1.2, 0, 1]) {
+            c.width = ancho == 0 ? GridLength(value: 9, gridUnitType: .pixel) : GridLength(value: ancho, gridUnitType: .star)
+            g.columnDefinitions.append(c)
+        }
+        let cajaLista = Border()
+        cajaLista.child = visorLista
+        cajaLista.background = e.panel(alfa: 0.5)
+        cajaLista.cornerRadius = EstiloMac.radio(6)
+        asa.child = e.raya(vertical: true)
+        asa.background = e.transparente                             // (sin fondo no le llega el ratón)
+        for (i, pieza) in [cajaLista as FrameworkElement, asa, HojaConLista.conScroll(contexto)].enumerated() {
+            Grid.setColumn(pieza, Int32(i))
+            g.children.append(pieza)
+        }
+        var arrastrando = false
+        asa.pointerPressed.addHandler { [weak g] origen, args in
+            guard let g, let args, let p = try? args.getCurrentPoint(g), p.properties.isLeftButtonPressed else { return }
+            arrastrando = (try? (origen as? Border)?.capturePointer(args.pointer)) == true
+            args.handled = true
+        }
+        asa.pointerMoved.addHandler { [weak g] _, args in
+            guard arrastrando, let g, let args, let p = try? args.getCurrentPoint(g) else { return }
+            let ancho = g.actualWidth - 9, izquierda = max(360, min(Double(p.position.x), ancho - 300))
+            columnas[0].width = GridLength(value: izquierda, gridUnitType: .star)
+            columnas[2].width = GridLength(value: ancho - izquierda, gridUnitType: .star)
+            args.handled = true
+        }
+        asa.pointerReleased.addHandler { origen, args in
+            arrastrando = false
+            if let args { try? (origen as? Border)?.releasePointerCapture(args.pointer) }
+        }
+        asa.pointerCaptureLost.addHandler { _, _ in arrastrando = false }
+        return g
+    }
+
+    private func pie() -> Grid {
+        let finder = finder
+        func boton(_ titulo: String, _ id: String, _ accion: @escaping (LogHit) -> Void) -> Button {
+            e.boton(titulo, id: "BuscarRegistros_" + id) { if let hit = finder.current { accion(hit) } }
+        }
+        let suyos = e.enLinea([
+            boton(L("Abrir el registro"), "Abrir") { [app] in app.abrirRuta($0.file) },
+            boton(L("Mostrar en el Explorador"), "Mostrar") { [app] in app.mostrarEnExplorador($0.file) },
+            boton(L("Copiar línea"), "CopiarLinea") { VistaTerminal.escribirPortapapeles($0.text) },
+            boton(L("Copiar ruta"), "CopiarRuta") { VistaTerminal.escribirPortapapeles(ArchivosExplorador.ruta($0.file)) }
+        ])
+        alPintar.append { suyos.visibility = finder.current == nil ? .collapsed : .visible }
+        return e.pie([suyos], [e.boton(L("Cerrar"), id: "BuscarRegistros_Cerrar") { [weak self] in self?.cerrar() }])
+    }
+
+    // MARK: - pintar
+
+    private func pintar() {
+        for pintor in alPintar { pintor() }
+        if finder.hits != pintados {
+            pintados = finder.hits
+            (filas, elegida) = ([:], nil)
+            lista.children.clear()
+            for hit in pintados {
+                let b = fila(hit)
+                filas[hit.id] = b
+                lista.children.append(b)
+            }
+        }
+        let ahora = finder.selected.flatMap { filas[$0] }
+        guard ahora !== elegida else { return }
+        if let elegida { marcar(elegida, false) }
+        if let ahora {
+            marcar(ahora, true)
+            try? ahora.startBringIntoView()
+        }
+        elegida = ahora
+    }
+
+    /// La línea, con los aciertos marcados, y de dónde sale.
+    private func fila(_ hit: LogHit) -> Button {
+        let vista = hit.preview(), b = Button(), textos = StackPanel()
+        let linea = mono(vista.text, vista.ranges)
+        linea.textTrimming = .characterEllipsis
+        textos.spacing = 2
+        textos.children.append(linea)
+        textos.children.append(EstiloMac.letra(hit.place, tamano: 10, color: e.apagado))
+        b.content = textos
+        b.padding = Thickness(left: 8, top: 4, right: 8, bottom: 4)
+        b.borderBrush = EstiloMac.pincel(e.tema.text, alfa: 0.12)
+        b.isTabStop = false                                         // (se recorre con las flechas, desde la lista)
+        marcar(b, false)
+        AutomationProperties.setName(b, "\(vista.text), \(hit.place)")
+        b.click.addHandler { [weak self] _, _ in
+            self?.finder.selected = hit.id
+            _ = try? self?.visorLista.focus(.programmatic)
+        }
+        return b
+    }
+
+    private func marcar(_ b: Button, _ si: Bool) {
+        e.plano(b, fijo: si ? EstiloMac.pincel(e.tema.text, alfa: 0.28) : e.transparente)
+        b.cornerRadius = EstiloMac.radio(si ? 6 : 0)
+        b.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: si ? 0 : 1)
+        AutomationProperties.setItemStatus(b, si ? L("elegido") : "")
+    }
+
+    private func pintarContexto() {
+        let lineas = finder.context, comparador = finder.matcher
+        contexto.children.clear()
+        for l in lineas {
+            let numero = mono(String(l.number), []), texto = mono(l.text.isEmpty ? " " : l.text, comparador?.ranges(in: l.text) ?? [])
+            numero.width = 40
+            numero.textAlignment = .right
+            numero.foreground = EstiloMac.pincel(e.tema.text, alfa: 0.35)
+            texto.textWrapping = .wrap
+            texto.isTextSelectionEnabled = true
+            if l.isHit {
+                texto.foreground = e.acento
+                texto.fontWeight = .init(weight: 600)
+            }
+            let fila = PiezasExplorador.enFila([(.auto, [numero]), (.star, [texto])])
+            fila.columnSpacing = 8
+            contexto.children.append(fila)
         }
     }
 
-    private func elegir(_ i: Int) {
-        guard aciertos.indices.contains(i) else { return }
-        elegido = i
-        for (n, hijo) in lista.children.enumerated() {
-            (hijo as? Button)?.background = n == i ? estilo.acento(alfa: 0.18) : estilo.transparente
+    /// Un `Run` no tiene fondo: lo que acierta se marca con un `TextHighlighter`, que cuenta en UTF-16.
+    private func mono(_ texto: String, _ rangos: [Range<Int>]) -> TextBlock {
+        let t = EstiloMac.letra(texto, tamano: 10, color: e.texto), marca = TextHighlighter()
+        t.fontFamily = EstiloMac.fuenteMono
+        guard !rangos.isEmpty else { return t }
+        marca.background = e.acento(alfa: 0.35)
+        var donde = 0
+        for trozo in LogSegment.split(texto, ranges: rangos) {
+            let largo = trozo.text.utf16.count
+            if trozo.isMatch { marca.ranges.append(WinUI.TextRange(startIndex: Int32(donde), length: Int32(largo))) }
+            donde += largo
         }
-        actualizarBotones()
-        let a = aciertos[i], pedido = turno
-        Task.detached { [weak self] in
-            // (fuera del hilo de la interfaz y por trozos: un registro grande no congela la ventana)
-            let lineas = LogSearch.context(file: a.file, line: a.line, isCancelled: { Task.isCancelled })
-            self?.enqueue { [weak self] in
-                guard let self, self.turno == pedido, self.elegido == i else { return }
-                self.mostrarContexto(lineas)
-            }
-        }
+        t.textHighlighters.append(marca)
+        return t
     }
+}
 
-    private func mostrarContexto(_ lineas: [LogContextLine]) {
-        contexto.inlines.clear()
-        for (n, l) in lineas.enumerated() {
-            let marca = Run()
-            marca.text = (l.isHit ? "\u{25B6} " : "  ")
-            contexto.inlines.append(marca)
-            anadir(LogSegment.split(l.text, ranges: comparador?.ranges(in: l.text) ?? []), a: contexto)
-            if n < lineas.count - 1 {
-                let salto = Run()
-                salto.text = "\n"
-                contexto.inlines.append(salto)
-            }
+extension EstiloMac {
+    /// Un botón que se queda encendido (`Toggle` con `.toggleStyle(.button)`): relleno y borde de acento.
+    func encender(_ b: Button, _ si: Bool) {
+        vestir(b)
+        if si {
+            let fondo = acento(alfa: 0.25)
+            b.background = fondo
+            b.borderBrush = acento
+            Self.conservarColores(b, encima: fondo, pulsado: fondo, borde: acento)
         }
+        AutomationProperties.setItemStatus(b, si ? L("elegido") : "")
     }
 }

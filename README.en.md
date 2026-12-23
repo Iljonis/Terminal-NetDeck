@@ -68,24 +68,25 @@ Every feature, in detail and with more screenshots, is in the **[guide](docs/gui
 
 ## New in 1.2.5
 
-- **One click connects:** the sessions in the list open with a single click instead of two. On the Mac it works the
-  first time even with the app behind another window, and so do folders, themes and switches.
-- **Every saved password keeps its usual username:** picking it on a device without a username fills it in. The separate
-  “exact username” box is gone, and what you had set up is kept.
-- **The Windows app is much closer to the Mac one:**
-  - The SFTP and FTP browser lives inside the window, in its own tab or next to the terminal, with “Send to…”, drag and
-    drop and a card to compare MD5 sums.
-  - It opens on a start page: quick connect, your sessions and “Reopen the ones from last time”. If you prefer the
-    local terminal it used to open, it is in Settings.
-  - It asks before closing with open connections, and every tab shows whether it is connecting, open, closed or waiting
-    for a password.
-  - “Paste” sends the whole text after you review it. To go line by line, use “Safe Paste…”.
-  - A right-click menu in the terminal (with Ctrl, if you use it to paste), and the mouse works in vim, tmux and mc.
-  - Session groups can be renamed and exported, and can have their own password.
-  - Tunnels use the saved password and, if it is missing, the app asks for it in a window, as in the SFTP browser. A
-    running tunnel no longer leaves the black ssh console open.
-- **Fixes:** Settings → Highlighting no longer freezes after “Add the new built-in ones”, the Spanish word “los” is no
-  longer painted red, tunnels always notice that their ssh has ended and, in the SFTP console, `get` saves to your home folder.
+- **On Windows, this one has to be installed by hand:** if you use the installed version, download the `…-Setup.exe` and
+  run it over the current one; you lose nothing. The updater required a paid signature the app does not have, so it
+  turned every version down. That is fixed: from 1.2.5 on it updates itself. The portable version updates as usual.
+- **The Windows app, like the Mac one:** the menu bar, Settings, sessions, passwords, tunnels, macros, themes and the
+  setup assistant have the same screens, in the same place. It opens on a start page to connect or reopen your last tabs.
+- **SFTP and FTP inside the Windows window:** in their own tab or next to the terminal, with “Send to…”, drag and drop and
+  a card to compare MD5 sums.
+- **Clearer connections on Windows:** if a session drops, Enter reconnects and Esc closes. Every tab shows its state, and
+  the app warns you before closing with open connections or when a device's key has changed.
+- **The Windows terminal:** a right-click menu, the mouse in vim, tmux and mc, and “Paste” sends the whole text after you
+  review it. To go line by line, use “Safe Paste…”.
+- **One click connects:** the sessions in the list open with a single click instead of two. On the Mac it works the first
+  time even with the app behind another window.
+- **Every saved password keeps its usual username:** picking it on a device without a username fills it in. What you had
+  set up is kept.
+- **Double click selects what you expect:** a whole IP address, interface, MAC address or path. The separators can be
+  changed in Settings → Terminal.
+- **Fixes:** “Add the new built-in ones” no longer freezes Settings on the Mac, tunnels notice that their ssh has ended,
+  and renaming over FTP no longer replaces another file without warning.
 - **Security on Windows:** when you copy a folder to the local panel or edit a file, a malicious server can no longer
   write outside the folder you chose.
 - **Website** in Spanish and English: [iljonis.github.io/Terminal-NetDeck/en](https://iljonis.github.io/Terminal-NetDeck/en/).

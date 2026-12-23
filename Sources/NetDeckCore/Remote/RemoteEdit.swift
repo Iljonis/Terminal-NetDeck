@@ -169,7 +169,7 @@ public enum RemoteEdit {
     // MARK: por dentro
 
     private static func tooBig(_ name: String, _ max: Int64) -> RemoteError {
-        RemoteError(L("«\(name)» es demasiado grande para editarlo (máximo \(ByteCountFormatter.string(fromByteCount: max, countStyle: .file)))"))
+        RemoteError(L("«\(name)» es demasiado grande para editarlo (máximo \(RemoteListing.size(max)))"))
     }
 
     private static func readLocal(_ file: RemoteEditFile) throws -> Data {

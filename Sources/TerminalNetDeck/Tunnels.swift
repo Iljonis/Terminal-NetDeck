@@ -38,7 +38,7 @@ extension AppModel {
     /// Inicia un túnel guardado (sólo desde un clic): la ruta de su sesión, con el ssh_config de Ajustes y la conexión al
     /// salto compartida como las pestañas; la contraseña, si hace falta, por el askpass (en una ventana).
     func startTunnel(_ t: Tunnel) {
-        guard !core.renamingCredential else { status = "✗ " + L("Espera a que termine el renombrado de la credencial"); return }
+        guard !core.credentials.renaming else { status = "✗ " + CredentialCenter.renamingMessage; return }
         guard !tunnelRunner.state(t.id).isRunning else { return }
         do {
             let route = try t.route(using: sessions)
@@ -111,6 +111,8 @@ struct TunnelSheet: View {
     @Stored private var draft = Tunnel(name: "tunel")
     /// Lo guardado del elegido (nil: nuevo, sin guardar).
     @Stored private var baseline: Tunnel?
+    /// El nuevo recién hecho: sin tocar, no se pregunta por él.
+    @Stored private var blank: Tunnel?
     /// Por una sesión guardada (si no, usuario@equipo escrito).
     @Stored private var bySession = true
     @Stored private var message = ""
@@ -332,6 +334,7 @@ struct TunnelSheet: View {
             bySession = !tu.session.isEmpty
         } else {
             draft = library.blankTunnel(sessionNames: sessionNames)
+            blank = draft
             baseline = nil
             bySession = true
         }
@@ -353,7 +356,7 @@ struct TunnelSheet: View {
 
     /// Con cambios sin guardar: guardar, descartar o quedarse (`false`).
     private func confirmLeave() async -> Bool {
-        guard dirty else { return true }
+        guard dirty, draft != blank else { return true }
         switch await ThemedAlert.run(L("El túnel «\(draft.name)» tiene cambios sin guardar"),
                                      buttons: [L("Guardar"), L("Descartar"), L("Cancelar")]).button {
         case 0: return save()

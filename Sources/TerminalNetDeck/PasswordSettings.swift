@@ -2,10 +2,6 @@ import AppKit
 import NetDeckCore
 import SwiftUI
 
-extension CredentialRef {
-    var menuTitle: String { service == .named ? L("\(account) (con nombre)") : L("\(account) (equipo)") }
-}
-
 /// Catálogo del Llavero: los nombres y asociaciones se editan sin sacar los secretos de macOS.
 struct PasswordSettings: View {
     private struct Edition: Identifiable {
@@ -28,22 +24,23 @@ struct PasswordSettings: View {
                     SearchField(text: $query, prompt: L("Buscar"))
                     Button(L("Nueva…")) { edition = Edition(ref: nil) }
                 }
-                if model.core.keychainLoading { ProgressView().controlSize(.small) }
-                if let error = model.core.keychainError {
+                if model.core.credentials.loading { ProgressView().controlSize(.small) }
+                if let error = model.core.credentials.error {
                     HStack {
                         Text(error).font(.caption).foregroundStyle(.orange)
-                        Button(L("Recargar")) { model.core.refreshKeychain() }
+                        Button(L("Recargar")) { model.core.credentials.refresh() }
                     }
                 }
-                if filtered.isEmpty, !model.core.keychainLoading {
+                if filtered.isEmpty, !model.core.credentials.loading {
                     Text(model.keychainAccounts.isEmpty ? L("Todavía no has guardado ninguna. Pulsa «Nueva…».") : L("Sin coincidencias"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                ForEach(filtered.filter { $0.service == .named }, id: \.self) { ref in row(ref) }
+                let usage = CredentialUsage(model)
+                ForEach(filtered.filter { $0.service == .named }, id: \.self) { ref in row(ref, usage) }
                 let old = filtered.filter { $0.service == .device }
                 if !old.isEmpty {
                     DisclosureGroup(L("De usuario y equipo (\(String(old.count)))")) {
-                        ForEach(old, id: \.self) { ref in row(ref) }
+                        ForEach(old, id: \.self) { ref in row(ref, usage) }
                     }
                 }
                 if !message.isEmpty { Text(message).font(t.ui(11)) }
@@ -97,9 +94,9 @@ struct PasswordSettings: View {
             }
         }
         .formStyle(.themed)
-        .disabled(model.core.editingCredential)
+        .disabled(model.core.credentials.editing)
         .sheet(item: $edition) { item in
-            CredentialEditorSheet(ref: item.ref, namedOnly: item.ref == nil) { target, result in
+            CredentialEditorSheet(.init(ref: item.ref, namedOnly: item.ref == nil)) { target, result in
                 message = result
                 offered = item.ref == nil && target.service == .named ? target.account : nil
             }
@@ -112,24 +109,24 @@ struct PasswordSettings: View {
         }
     }
 
-    private var named: [String] { model.keychainAccounts.filter { $0.service == .named && $0.account != "-" }.map(\.account) }
+    private var named: [String] { model.core.credentials.names }
     private var filtered: [CredentialRef] {
         model.keychainAccounts.filter { query.isEmpty || $0.account.localizedCaseInsensitiveContains(query) }
     }
     private func edit(_ ref: CredentialRef) { edition = Edition(ref: ref) }
 
-    private func row(_ ref: CredentialRef) -> some View {
+    private func row(_ ref: CredentialRef, _ usage: CredentialUsage) -> some View {
         HStack {
             Image(systemName: ref.service == .named ? "key.fill" : "server.rack")
             VStack(alignment: .leading, spacing: 2) {
                 Text(ref.account).lineLimit(1).truncationMode(.middle)
-                Text(detail(ref)).font(t.ui(10.5)).foregroundStyle(.secondary).lineLimit(2)
+                Text(usage.detail(ref)).font(t.ui(10.5)).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer()
             if model.ledger.isBlocked(ref) {
                 Button(L("Desbloquear")) { model.unlockCredential(ref) }
             } else if case .probing = model.ledger.state(of: ref) {
-                Button(L("Restablecer pendiente")) { model.ledger.reset(ref); model.keychainRevision += 1 }
+                Button(L("Restablecer pendiente")) { model.core.credentials.releasePending(ref) }
                     .help(L("Úsalo sólo si el login pendiente ya terminó. No cambia la contraseña guardada."))
             }
             Button(L("Cambiar…")) { edit(ref) }.help(L("Cambiar el nombre o la contraseña"))
@@ -137,48 +134,11 @@ struct PasswordSettings: View {
         }
     }
 
-    /// Bajo el nombre: su usuario habitual y dónde se usa.
-    private func detail(_ ref: CredentialRef) -> String {
-        let user = ref.service == .named ? model.settings.credentialUsers.user(of: ref.account) : nil
-        let use = usage(ref) ?? L("Todavía no se usa: elígela al editar una sesión, o hazla la predeterminada.")
-        return [user, use].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private func usage(_ ref: CredentialRef) -> String? {
-        let file = model.sessionFile
-        var parts: [String] = []
-        if ref.service == .named {
-            let use = file.usage(ofNamed: ref.account)
-            if !use.sessions.isEmpty { parts.append(L("sesiones: \(use.sessions.prefix(6).joined(separator: ", "))\(use.sessions.count > 6 ? "…" : "")")) }
-            if !use.groups.isEmpty { parts.append(L("grupos: \(use.groups.joined(separator: ", "))")) }
-            let buttons = model.buttons.buttons.filter {
-                ($0.mode == .pass && $0.command == ref.account)
-                    || ($0.mode == .login && CommandButton.loginParts($0.command)?.credential == ref.account)
-            }.map(\.name)
-            if !buttons.isEmpty { parts.append(L("botones: \(buttons.prefix(6).joined(separator: ", "))\(buttons.count > 6 ? "…" : "")")) }
-            if model.settings.defaultCredentialName == ref.account { parts.append(L("por defecto")) }
-        } else {
-            let names = file.sessions.filter {
-                "\($0.user.isEmpty ? AppPaths.userName : $0.user)@\($0.host.isEmpty ? $0.name : $0.host)" == ref.account
-            }.map(\.name)
-            if !names.isEmpty { parts.append(L("sesiones: \(names.prefix(6).joined(separator: ", "))\(names.count > 6 ? "…" : "")")) }
-        }
-        return parts.isEmpty ? nil : L("Se usa en: ") + parts.joined(separator: " · ")
-    }
-
     private func delete(_ ref: CredentialRef) {
         Task {
-            let detail = [usage(ref), L("Las asignaciones que la usen quedarán sin contraseña guardada."), L("No se puede deshacer.")].compactMap { $0 }.joined(separator: "\n")
-            guard await ThemedAlert.confirm(L("¿Borrar «\(ref.account)» del Llavero?"), message: detail, ok: L("Borrar"), destructive: true) else { return }
-            do {
-                try await model.store.deleteInBackground(ref)
-                if ref.service == .named {
-                    model.settings.credentialUsers.remove(ref.account)
-                    if model.settings.defaultCredentialName == ref.account { model.settings.defaultCredentialName = "" }
-                }
-            }
-            catch { message = error.localizedDescription }
-            model.keychainRevision += 1
+            guard await ThemedAlert.confirm(L("¿Borrar «\(ref.account)» del Llavero?"), message: CredentialUsage(model).deletion(ref),
+                                            ok: L("Borrar"), destructive: true) else { return }
+            do { try await model.core.credentials.delete(ref, in: model) } catch { message = error.localizedDescription }
         }
     }
 }
@@ -188,89 +148,41 @@ struct CredentialEditorSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
     @Environment(\.dismiss) private var dismiss
-    let ref: CredentialRef?
-    var namedOnly = false
-    var done: (CredentialRef, String) -> Void = { _, _ in }
-    @Stored private var service = CredentialRef.Service.named
-    @Stored private var name = ""
-    @Stored private var user = ""
-    @Stored private var host = ""
-    /// El habitual de una con nombre, y el que tenía al abrir.
-    @Stored private var usualUser = ""
-    /// Si pide el usuario habitual (no en los botones ni las listas, que no tienen usuario).
-    private let askUser: Bool
-    @Stored private var originalUser = ""
-    @Stored private var first = ""
-    @Stored private var second = ""
+    @Stored private var form: CredentialForm
+    var done: (CredentialRef, String) -> Void
     @Stored private var error = ""
     @Stored private var busy = false
 
-    /// `name` y `password`: para guardar en el Llavero lo que estaba escrito a la vista (p. ej. en un botón).
-    init(ref: CredentialRef?, namedOnly: Bool = false, name: String = "", password: String = "", usualUser: String = "",
-         askUser: Bool = true, done: @escaping (CredentialRef, String) -> Void = { _, _ in }) {
-        self.ref = ref; self.namedOnly = namedOnly; self.done = done
-        _service = Stored(initialValue: ref?.service ?? .named)
-        _name = Stored(initialValue: ref?.service == .named ? ref?.account ?? "" : name)
-        _first = Stored(initialValue: password); _second = Stored(initialValue: password)
-        _usualUser = Stored(initialValue: usualUser)
-        self.askUser = askUser
-        var user = "", host = ""
-        if let ref, ref.service == .device {
-            if let at = ref.account.lastIndex(of: "@") {
-                user = String(ref.account[..<at]); host = String(ref.account[ref.account.index(after: at)...])
-            } else { host = ref.account }
-        }
-        _user = Stored(initialValue: user); _host = Stored(initialValue: host)
-    }
-
-    private var destination: CredentialRef {
-        // (una nueva sin nombre se llama como su usuario)
-        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return service == .named ? .named(typed.isEmpty && ref == nil ? usualUser.trimmingCharacters(in: .whitespacesAndNewlines) : typed)
-            : .device(user.trimmingCharacters(in: .whitespacesAndNewlines), host.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-    private var state: CredentialValidation.FormState {
-        CredentialValidation.formState(original: ref, target: destination, password: first, repeated: second,
-                                       user: askUser && service == .named ? usualUser : nil, originalUser: originalUser)
+    init(_ form: CredentialForm, done: @escaping (CredentialRef, String) -> Void) {
+        _form = Stored(initialValue: form)
+        self.done = done
     }
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    if ref == nil, !namedOnly {
-                        ThemedPicker(L("Tipo"), selection: $service) { o in
+                    if form.ref == nil, !form.namedOnly {
+                        ThemedPicker(L("Tipo"), selection: $form.service) { o in
                             o.append((CredentialRef.Service.named, L("Para varios equipos")))
                             o.append((CredentialRef.Service.device, L("Sólo para un equipo")))
                         }
                     }
-                    if service == .named {
-                        if askUser {
-                            LabeledContent(L("Usuario")) { TextField("", text: $usualUser, prompt: Text(L("tu.usuario"))) }
+                    if form.service == .named {
+                        if form.askUser {
+                            LabeledContent(L("Usuario")) { TextField("", text: $form.usualUser, prompt: Text(L("tu.usuario"))) }
                         }
-                        LabeledContent(ref == nil && askUser ? L("Nombre (opcional)") : L("Nombre")) {
-                            TextField("", text: $name, prompt: Text(ref == nil && askUser ? L("Si lo dejas vacío, se usa el usuario") : ""))
-                        }
+                        LabeledContent(form.nameTitle) { TextField("", text: $form.name, prompt: Text(form.namePrompt)) }
                     } else {
-                        LabeledContent(L("Usuario")) { TextField("", text: $user) }
-                        LabeledContent(L("Equipo")) { TextField("", text: $host, prompt: Text("core-01")) }
+                        LabeledContent(L("Usuario")) { TextField("", text: $form.user) }
+                        LabeledContent(L("Equipo")) { TextField("", text: $form.host, prompt: Text("core-01")) }
                     }
-                } header: { Text(ref == nil ? L("Nueva credencial") : L("Editar credencial")) } footer: {
-                    Text(service == .named
-                         ? L("El usuario es el habitual: si la eliges en un equipo con otro usuario, vale también para él.")
-                         : L("La cuenta propia corresponde a ese usuario y equipo. Para contraseñas distintas según el servicio, usa credenciales con nombre."))
-                        .font(.caption)
-                }
+                } header: { Text(form.title) } footer: { Text(form.note).font(.caption) }
                 Section {
-                    SecureField(ref == nil ? L("Contraseña") : L("Contraseña nueva (opcional)"), text: $first)
-                    SecureField(L("Escríbela otra vez"), text: $second)
-                } footer: {
-                    Text(ref == nil ? L("Se guarda únicamente en el Llavero de macOS.")
-                         : L("Deja ambos campos vacíos para conservar la contraseña. Renombrar conserva también su bloqueo por fallo."))
-                        .font(.caption)
-                }
-                // (un botón apagado sin explicación parece un fallo: se dice qué falta)
-                if case .missing(let reason) = state { Text(reason).font(.caption).foregroundStyle(.orange) }
+                    SecureField(form.passwordTitle, text: $form.password)
+                    SecureField(L("Escríbela otra vez"), text: $form.repeated)
+                } footer: { Text(form.passwordNote).font(.caption) }
+                if let missing = form.missing { Text(missing).font(.caption).foregroundStyle(.orange) }
                 if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
             }
             .formStyle(.themed)
@@ -279,7 +191,7 @@ struct CredentialEditorSheet: View {
                 Spacer()
                 Button(L("Cancelar")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(busy ? L("Guardando…") : L("Guardar")) { save() }
-                    .keyboardShortcut(.defaultAction).disabled(state != .ready)
+                    .keyboardShortcut(.defaultAction).disabled(form.state != .ready)
             }.padding(12)
         }
         .frame(width: 540, height: 460)
@@ -289,27 +201,18 @@ struct CredentialEditorSheet: View {
         .themedControls()
         .disabled(busy)
         .interactiveDismissDisabled(busy)
-        .onAppear {
-            guard askUser, service == .named, let ref, let stored = model.settings.credentialUsers.user(of: ref.account) else { return }
-            usualUser = stored
-            originalUser = stored
-        }
+        .onAppear { form.fill(from: model.settings.credentialUsers) }
     }
 
     private func save() {
-        let target = destination, password = first.isEmpty ? nil : first
-        let typedUser = usualUser, previousUser = originalUser
+        let saving = form
         busy = true; error = ""
-        first = ""; second = ""
+        form.password = ""; form.repeated = ""
         Task {
             defer { busy = false }
             do {
-                let message = try await model.guardarCredencial(from: ref, to: target, password: password)
-                if askUser, target.service == .named {
-                    model.settings.credentialUsers.saved(user: typedUser, original: previousUser,
-                                                         from: ref?.account, to: target.account)
-                }
-                done(target, message)
+                let message = try await model.core.credentials.save(saving, in: model)
+                done(saving.target, message)
                 dismiss()
             } catch { self.error = error.localizedDescription }
         }

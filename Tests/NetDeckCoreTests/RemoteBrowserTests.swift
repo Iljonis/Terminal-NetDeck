@@ -1,0 +1,181 @@
+#if !os(Windows)
+import Foundation
+import Testing
+@testable import NetDeckCore
+
+/// El explorador común a las dos apps contra un sftp-server de verdad (el del Mac, sin ssh ni red): lo que pregunta,
+/// cuándo pisa y cuándo no, y «Editar» sin perder nunca la copia local.
+@MainActor
+@Suite(.serialized, .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/libexec/sftp-server")))
+struct RemoteBrowserTests {
+    final class Ventana: RemoteBrowserHost {
+        var status = ""
+        let sessions = SessionManager()
+        let store: CredentialStore = MemoryCredentialStore()
+        let policy = CredentialPolicy()
+        let ledger = CredentialLedger()
+        let transfers = TransferCenter()
+        let sessionAutoPassword = false
+        var credentialsRenaming = false
+        let carpeta: URL
+        /// Lo que se contesta a cada pregunta (sin nada, «Cancelar») y lo preguntado.
+        var respuestas: [(button: Int, text: String)] = []
+        var preguntas: [RemoteQuestion] = []
+        var abiertos: [URL] = []
+
+        init(_ carpeta: URL) { self.carpeta = carpeta }
+        func credentialsChanged() {}
+        func sftpLaunch(_ route: ConnectionRoute) throws -> SFTPLaunch? {
+            SFTPLaunch(executable: "/usr/libexec/sftp-server", arguments: ["-d", carpeta.path], environment: [:], askpass: nil)
+        }
+        func ask(_ q: RemoteQuestion, from browser: RemoteBrowser) async -> (button: Int, text: String) {
+            preguntas.append(q)
+            return respuestas.isEmpty ? (q.buttons.count - 1, "") : respuestas.removeFirst()
+        }
+        func openInEditor(_ file: URL, failed: @escaping @MainActor @Sendable (String) -> Void) { abiertos.append(file) }
+        func refreshBrowsers(showing dirs: Set<String>, of fs: any RemoteFileSystem, except: RemoteBrowser?) {}
+    }
+
+    private func esperar(_ que: String, _ listo: () -> Bool) async throws {
+        for _ in 0..<800 where !listo() { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(listo(), "\(que)")
+    }
+
+    /// Una carpeta con «core-01.cfg» y «otra», y su explorador ya conectado.
+    private func conectado() async throws -> (RemoteBrowser, Ventana, URL) {
+        let dir = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("netdeck-explorador-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("otra"), withIntermediateDirectories: true)
+        try "hostname core-01\n".write(to: dir.appendingPathComponent("core-01.cfg"), atomically: true, encoding: .utf8)
+        let ventana = Ventana(dir)
+        let b = RemoteBrowser(route: ConnectionRoute(title: "ficheros-01", target: Endpoint(user: "tu.usuario", host: "192.0.2.30"), transport: .sftp), host: ventana)
+        b.connect()
+        try await esperar("conectar") { b.state == .connected && !b.entries.isEmpty }
+        return (b, ventana, dir)
+    }
+
+    private func texto(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+
+    @Test func carpetaNuevaRenombrarYMover() async throws {
+        let (b, v, dir) = try await conectado()
+        defer { b.shutdown(); try? FileManager.default.removeItem(at: dir) }
+        v.respuestas = [(0, " nueva "), (0, "core-02.cfg"), (0, b.path + "/otra")]
+        b.askNewFolder()
+        try await esperar("carpeta") { b.entries.contains { $0.name == "nueva" } }
+        b.askRename(try #require(b.entries.first { $0.name == "core-01.cfg" }))
+        try await esperar("renombrar") { b.entries.contains { $0.name == "core-02.cfg" } }
+        b.askMove(b.entries.filter { $0.name == "core-02.cfg" })
+        try await esperar("mover") { FileManager.default.fileExists(atPath: dir.appendingPathComponent("otra/core-02.cfg").path) }
+        #expect(v.preguntas.map(\.destructive) == [nil, nil, nil])
+        #expect(v.preguntas.map { $0.field?.value } == ["", "core-01.cfg", b.path])
+    }
+
+    @Test func borrarPreguntaUnaVezYCancelarNoBorra() async throws {
+        let (b, v, dir) = try await conectado()
+        defer { b.shutdown(); try? FileManager.default.removeItem(at: dir) }
+        b.askDelete(b.entries)
+        b.askDelete(b.entries)                       // (dos clics seguidos)
+        try await esperar("pregunta") { !v.preguntas.isEmpty && !b.asking }
+        #expect(v.preguntas.count == 1 && v.preguntas[0].destructive == 0)
+        #expect(texto(dir.appendingPathComponent("core-01.cfg")) != nil)
+        v.respuestas = [(0, "")]
+        b.askDelete(b.entries.filter { $0.name == "core-01.cfg" })
+        try await esperar("borrar") { !b.entries.contains { $0.name == "core-01.cfg" } }
+    }
+
+    @Test func subirLoQueYaExistePregunta() async throws {
+        let (b, v, dir) = try await conectado()
+        let local = dir.appendingPathComponent("otra/core-01.cfg")
+        defer { b.shutdown(); try? FileManager.default.removeItem(at: dir) }
+        try "nuevo".write(to: local, atomically: true, encoding: .utf8)
+        b.upload([local])
+        try await esperar("pregunta") { v.preguntas.count == 1 }
+        #expect(v.transfers.jobs.isEmpty)
+        v.respuestas = [(0, "")]
+        b.upload([local])
+        try await esperar("subida") { v.transfers.jobs.first?.state == .done }
+        #expect(texto(dir.appendingPathComponent("core-01.cfg")) == "nuevo")
+    }
+
+    @Test func copiarAOtroConChoqueMantieneLosDosOSeCancela() async throws {
+        let (b, v, dir) = try await conectado()
+        let (otro, _, destino) = try await conectado()
+        defer {
+            b.shutdown(); otro.shutdown()
+            try? FileManager.default.removeItem(at: dir); try? FileManager.default.removeItem(at: destino)
+        }
+        let cfg = b.entries.filter { $0.name == "core-01.cfg" }
+        b.send(cfg, to: otro)
+        try await esperar("aviso de la misma carpeta o pregunta") { v.preguntas.count == 1 }
+        #expect(v.preguntas[0].buttons.count == 4 && v.transfers.jobs.isEmpty)
+        v.respuestas = [(1, "")]
+        b.send(cfg, to: otro)
+        try await esperar("copia") { v.transfers.jobs.first?.state == .done }
+        #expect(FileManager.default.fileExists(atPath: destino.appendingPathComponent("core-01 2.cfg").path))
+    }
+
+    /// Guardar en el editor sube; si el servidor ha cambiado entretanto, se pregunta y cancelar no toca nada.
+    @Test func editarSubeAlGuardarYPreguntaSiHaCambiado() async throws {
+        let (b, v, dir) = try await conectado()
+        let remoto = dir.appendingPathComponent("core-01.cfg")
+        defer { b.shutdown(); try? FileManager.default.removeItem(at: dir) }
+        let edits = try #require(b.edits)
+        edits.edit(try #require(b.entries.first { $0.name == "core-01.cfg" }))
+        try await esperar("abrir") { v.abiertos.count == 1 }
+        let copia = v.abiertos[0]
+        try "hostname core-01-editado\n".write(to: copia, atomically: true, encoding: .utf8)
+        try await esperar("subir") { texto(remoto) == "hostname core-01-editado\n" }
+        #expect(v.preguntas.isEmpty)
+        try await esperar("dar por subido") { v.status.hasPrefix("✓") }
+
+        try "de otra persona\n".write(to: remoto, atomically: true, encoding: .utf8)
+        try "mi segundo cambio\n".write(to: copia, atomically: true, encoding: .utf8)
+        try await esperar("conflicto") { v.preguntas.count == 1 }
+        #expect(v.preguntas[0].buttons.count == 3 && v.preguntas[0].destructive == 0)
+        #expect(texto(remoto) == "de otra persona\n" && texto(copia) == "mi segundo cambio\n")
+
+        v.respuestas = [(1, "")]
+        try "mi tercer cambio\n".write(to: copia, atomically: true, encoding: .utf8)
+        try await esperar("copia al lado") { (try? FileManager.default.contentsOfDirectory(atPath: dir.path).count) == 3 }
+        #expect(texto(remoto) == "de otra persona\n")
+        b.shutdown()
+        #expect(texto(copia) == "mi tercer cambio\n")          // (el editor sigue abierto: su copia no se borra)
+        try? FileManager.default.removeItem(at: copia.deletingLastPathComponent())
+    }
+
+    @Test func cancelarLaConexionNoLaDejaColgada() async throws {
+        let ventana = Ventana(FileManager.default.temporaryDirectory)
+        let b = RemoteBrowser(route: ConnectionRoute(title: "ficheros-01", target: Endpoint(user: "tu.usuario", host: "192.0.2.30"), transport: .sftp), host: ventana)
+        b.connect()
+        b.cancelConnect()
+        guard case .failed = b.state else { Issue.record("\(b.state)"); return }
+        try await Task.sleep(for: .milliseconds(200))
+        guard case .failed = b.state else { Issue.record("\(b.state)"); return }
+    }
+
+    /// El panel junto al terminal: espera a que entre, y ocultarlo no corta la conexión (cerrar la pestaña, sí).
+    @Test func elPanelLateralEsperaAlTerminalYOcultarNoCorta() async throws {
+        let ventana = Ventana(FileManager.default.temporaryDirectory)
+        let terminal = ConnectionRoute(title: "core-01", target: Endpoint(user: "tu.usuario", host: "192.0.2.10"), transport: .ssh)
+        let panel = SFTPSidePanel(key: "core-01", layout: SFTPPanelLayout(visible: false, width: 420), host: ventana)
+        panel.show(for: terminal, now: false)
+        let b = try #require(panel.browser)
+        #expect(panel.waitingForLogin && b.state == .idle)
+        panel.terminalLoggedIn(terminal)
+        try await esperar("conectar") { b.state == .connected }
+        panel.visible = false
+        panel.show(for: terminal, now: true)
+        #expect(panel.browser === b && b.state == .connected)
+        panel.close()
+        #expect(panel.browser == nil && b.state != .connected)
+    }
+}
+
+@Suite struct RemoteSizeTests {
+    @Test func comoElFinder() {
+        #expect(RemoteListing.size(17) == ByteCountFormatter.string(fromByteCount: 17, countStyle: .file))
+        #expect(RemoteListing.size(17).hasPrefix("17 "))
+        #expect(RemoteListing.size(524_000).hasSuffix("KB"))
+    }
+}
+#endif

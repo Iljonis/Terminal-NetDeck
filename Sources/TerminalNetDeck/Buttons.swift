@@ -76,7 +76,7 @@ struct CommandChip: View {
     var body: some View {
         let tint = button.tint(in: t)
         let c = SwiftUI.Color(tint)
-        Button { model.runButton(button) } label: {
+        Button { model.automation.run(button) } label: {
             HStack(spacing: 5) {
                 Text(button.name).font(t.ui(11, .semibold)).lineLimit(1)
                 if let k = button.hotkey {
@@ -100,7 +100,10 @@ struct CommandChip: View {
         .help("\(button.mode.title): \(helpText)"
               + (model.multiExecOn ? L(" · en todas (MultiExec)") : ""))
         .themedContextMenu {
-            Button(L("Editar…")) { model.openSettings("botones") }
+            Button(L("Editar…")) {
+                model.buttonToEdit = button
+                model.openSettings("botones")
+            }
             if !button.mode.isPassword, button.mode != .login {
                 Button(L("Copiar la orden")) {
                     NSPasteboard.general.clearContents()
@@ -143,7 +146,7 @@ struct ButtonFillSheet: View {
         let b = model.pendingButton
         VStack(alignment: .leading, spacing: 14) {
             Text(b?.name ?? "").font(t.ui(15, .bold))
-            Text(b.map { $0.filled(values) } ?? "").font(.system(.callout, design: .monospaced))
+            Text(b.map { $0.filled(ButtonHoles.finalValues($0.holes, values)) } ?? "").font(.system(.callout, design: .monospaced))
                 .foregroundStyle(SwiftUI.Color(t.accent2)).textSelection(.enabled)
             ForEach(b?.holes ?? [], id: \.name) { h in
                 HStack {
@@ -165,21 +168,17 @@ struct ButtonFillSheet: View {
         .padding(20)
         .frame(width: 520)
         .onAppear {
-            for h in b?.holes ?? [] { values[h.name] = h.value.isEmpty ? (suggestions(for: h.name).first ?? "") : h.value }
+            values = ButtonHoles.initialValues(b?.holes ?? [], suggestions: suggestions)
         }
     }
 
     private func send() {
         guard let b = model.pendingButton else { return }
-        var filled = values
-        for h in b.holes {
-            let v = (values[h.name] ?? "").trimmingCharacters(in: .whitespaces)
-            filled[h.name] = v.isEmpty ? h.value : v
-            Self.remember(h.name, filled[h.name] ?? "")
-        }
+        let filled = ButtonHoles.finalValues(b.holes, values)
+        for h in b.holes { ButtonHoles.remember(h.name, filled[h.name] ?? "") }
         model.pendingButton = nil
         dismiss()
-        model.runButton(b, values: filled)
+        model.automation.run(b, values: filled)
     }
 
     /// Lo copiado (si encaja), lo de la pantalla y lo usado otras veces, según el nombre del hueco (`ButtonHoles`).
@@ -188,32 +187,35 @@ struct ButtonFillSheet: View {
         return ButtonHoles.suggestions(for: name, clipboard: NSPasteboard.general.string(forType: .string),
                                        screen: screen, remembered: ButtonHoles.remembered(name))
     }
-
-    static func remember(_ name: String, _ v: String) { ButtonHoles.remember(name, v) }
 }
 
-/// Editor de botones (Ajustes → Botones): el mismo botones.txt que NetDeck.
+/// Editor de botones (Ajustes → Botones): el mismo botones.txt que NetDeck. Lo que se edita y lo que se puede hacer con
+/// ello está en `ButtonDraft` (núcleo): aquí sólo se pinta.
 struct ButtonEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
-    @Stored private var file = ButtonFile()
-    @Stored private var selected: UUID?
-    @Stored private var message = ""
+    @Stored private var draft = ButtonDraft()
     @Stored private var loaded = false
     @Stored private var newCredential: NewCredential?
+    /// Quién pone el aviso de cambios sin guardar en Ajustes (`AppModel.settingsLeave`).
+    @Stored private var token = UUID()
 
     /// Hoja «Nueva contraseña» desde un botón: al guardarla, el botón se queda con su nombre.
     private struct NewCredential: Identifiable {
-        let id = UUID()
+        let id: CommandButton.ID
         let name: String
         let password: String
-        let apply: (String) -> Void
     }
 
-    static let keys = [""] + (1...12).flatMap { n in ["", "S-", "M-", "C-"].map { "\($0)F\(n)" } }
+    private var host: ButtonDraft.Host {
+        .init(load: { model.reloadButtons(); return model.buttons }, store: { model.saveButtons($0) },
+              exists: { FileManager.default.fileExists(atPath: ButtonFile.defaultURL.path) },
+              group: { model.settings.buttonGroup }, setGroup: { model.settings.buttonGroup = $0 }, ask: .alert)
+    }
 
     var body: some View {
         @Bindable var s = model.settings
+        let file = draft.file
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 ThemedSegmented(L("Barra"), selection: $s.buttonBar) { o in
@@ -231,7 +233,7 @@ struct ButtonEditor: View {
             HStack(spacing: 0) {
                 list.frame(width: 270)
                 Divider()
-                if let i = file.buttons.firstIndex(where: { $0.id == selected }) { form(i) } else {
+                if let i = draft.index { form(i) } else {
                     Text(L("Elige un botón o crea uno")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -241,19 +243,14 @@ struct ButtonEditor: View {
                 if let r = file.repeatsSummary {
                     Text("⚠︎ \(r)").font(.caption).foregroundStyle(.orange).lineLimit(1).help(r)
                     if file.repeats.contains(where: { $0.kind == .identical }) {
-                        Button(L("Quitar los repetidos")) {
-                            let n = file.removeIdenticalRepeats()
-                            if !file.buttons.contains(where: { $0.id == selected }) { selected = file.buttons.first?.id }
-                            message = L("\(n) quitados · pulsa «Guardar»")
-                        }
-                        .help(L("Quita los botones iguales a otro de su categoría (mismo nombre, modo y orden). Los que sólo se llaman igual se quedan."))
+                        Button(L("Quitar los repetidos")) { draft.removeRepeats() }
+                            .help(L("Quita los botones iguales a otro de su categoría (mismo nombre, modo y orden). Los que sólo se llaman igual se quedan."))
                     }
                 }
-                Text(message).font(.caption).lineLimit(1)
+                Text(draft.message).font(.caption).lineLimit(1)
                 Spacer()
                 if file.buttons.isEmpty {
-                    // (instalación nueva: la barra empieza vacía; éstos no se guardan hasta pulsar «Guardar»)
-                    Button(L("Empezar con los de ejemplo")) { file = ButtonFile.samples; selected = file.buttons.first?.id }
+                    Button(L("Empezar con los de ejemplo")) { draft.useSamples() }
                         .help(L("Unos botones de muestra (show interfaces de Cisco, Juniper y Huawei, ping…) para editarlos a tu gusto"))
                 }
                 Button(L("Importar…")) { importFile() }
@@ -261,34 +258,38 @@ struct ButtonEditor: View {
                 Button(L("Exportar…")) { exportFile() }
                     .help(L("Guarda estos botones en un .txt para pasárselos a otro (las contraseñas no van: sólo su nombre en el Llavero)"))
                     .disabled(file.buttons.isEmpty)
-                Button(L("Recargar")) { load() }
-                Button(L("Guardar")) {
-                    message = model.saveButtons(file).map { "✗ \($0)" } ?? L("✓ Guardados")
-                }
-                .keyboardShortcut("s")
-                .disabled(file.render() == model.buttons.render())
+                Button(L("Recargar")) { draft.reload(host) }
+                Button(L("Guardar")) { draft.save(host) }
+                    .keyboardShortcut("s")
+                    .disabled(!draft.dirty)
             }
             .padding(12)
         }
-        .onAppear { if !loaded { load() } }
+        .onAppear {
+            model.settingsLeave = (token, { draft.dirty }, { await draft.leave(host) })
+            guard !loaded else { return }
+            loaded = true
+            draft.load(host, choosing: model.buttonToEdit)
+            model.buttonToEdit = nil
+        }
+        .onDisappear { if model.settingsLeave?.owner == token { model.settingsLeave = nil } }
         .sheet(item: $newCredential) { n in
-            CredentialEditorSheet(ref: nil, namedOnly: true, name: n.name, password: n.password, askUser: false) { ref, result in
-                n.apply(ref.account)
-                message = result + " · " + L("pulsa «Guardar» para quitarla de botones.txt (sus copias .anterior y .original la conservan)")
+            CredentialEditorSheet(.init(namedOnly: true, name: n.name, password: n.password, askUser: false)) { ref, result in
+                draft.use(ref, in: n.id, result)
             }
         }
     }
 
     private var list: some View {
-        let repetidos = file.repeatedIDs
+        let repeated = draft.file.repeatedIDs
         return VStack(spacing: 0) {
-            List(selection: $selected) {
-                ForEach(file.groups, id: \.self) { g in
+            List(selection: $draft.selected) {
+                ForEach(draft.file.groups, id: \.self) { g in
                     Section {
-                        ForEach(file.buttons.filter { $0.group == g }) { b in
+                        ForEach(draft.file.buttons.filter { $0.group == g }) { b in
                             HStack {
                                 Text(b.name)
-                                if repetidos.contains(b.id) {
+                                if repeated.contains(b.id) {
                                     Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(.orange)
                                         .help(L("Repite a otro botón de su categoría"))
                                 }
@@ -297,7 +298,7 @@ struct ButtonEditor: View {
                                 Text(b.mode.rawValue).font(.caption2).foregroundStyle(.secondary)
                             }
                             .tag(b.id)
-                            .themedContextMenu { buttonMenu(b.id) }
+                            .themedContextMenu { buttonMenu(b) }
                         }
                     } header: {
                         HStack {
@@ -312,14 +313,16 @@ struct ButtonEditor: View {
             }
             .scrollContentBackground(.hidden)
             HStack(spacing: 4) {
-                Button { add() } label: { Image(systemName: "plus") }.help(L("Nuevo botón"))
-                Button { remove() } label: { Image(systemName: "minus") }.disabled(selected == nil).help(L("Borrar"))
-                Button { duplicate() } label: { Image(systemName: "plus.square.on.square") }
-                    .disabled(selected == nil).help(L("Duplicar"))
-                Button { move(-1) } label: { Image(systemName: "arrow.up") }.disabled(selected == nil).help(L("Subir"))
-                Button { move(1) } label: { Image(systemName: "arrow.down") }.disabled(selected == nil).help(L("Bajar"))
+                Button { draft.add(host) } label: { Image(systemName: "plus") }.help(L("Nuevo botón"))
+                Group {
+                    Button { draft.remove() } label: { Image(systemName: "minus") }.help(L("Borrar"))
+                    Button { draft.duplicate() } label: { Image(systemName: "plus.square.on.square") }.help(L("Duplicar"))
+                    Button { draft.move(-1) } label: { Image(systemName: "arrow.up") }.help(L("Subir"))
+                    Button { draft.move(1) } label: { Image(systemName: "arrow.down") }.help(L("Bajar"))
+                }
+                .disabled(draft.selected == nil)
                 Spacer()
-                Button { addGroup() } label: { Image(systemName: "folder.badge.plus") }.help(L("Nueva categoría"))
+                Button { draft.addGroup(host) } label: { Image(systemName: "folder.badge.plus") }.help(L("Nueva categoría"))
             }
             .buttonStyle(.borderless)
             .padding(8)
@@ -327,148 +330,98 @@ struct ButtonEditor: View {
     }
 
     @ViewBuilder private func groupMenu(_ g: String) -> some View {
-        let gs = file.groups
-        Button(L("Renombrar…")) { renameGroup(g) }
-        Button(L("Subir la categoría")) { file.moveGroup(g, by: -1) }.disabled(gs.first == g)
-        Button(L("Bajar la categoría")) { file.moveGroup(g, by: 1) }.disabled(gs.last == g)
-        Button(L("Nuevo botón aquí")) { add(in: g) }
+        let gs = draft.file.groups
+        Button(L("Renombrar…")) { draft.renameGroup(g, host) }
+        Button(L("Subir la categoría")) { draft.file.moveGroup(g, by: -1) }.disabled(gs.first == g)
+        Button(L("Bajar la categoría")) { draft.file.moveGroup(g, by: 1) }.disabled(gs.last == g)
+        Button(L("Nuevo botón aquí")) { draft.add(in: g, host) }
         MenuDivider()
         ThemedSubmenu(title: L("Borrar y pasar sus botones a…")) {
-            ForEach(gs.filter { $0 != g }, id: \.self) { o in Button(o) { file.removeGroup(g, movingTo: o) } }
+            ForEach(gs.filter { $0 != g }, id: \.self) { o in Button(o) { draft.removeGroup(g, movingTo: o, host) } }
         }
         .disabled(gs.count < 2)
-        Button(L("Borrar con sus botones…"), role: .destructive) { removeGroup(g) }
+        Button(L("Borrar con sus botones…"), role: .destructive) { draft.removeGroup(g, host) }
     }
 
-    @ViewBuilder private func buttonMenu(_ id: CommandButton.ID) -> some View {
-        let g = file.buttons.first { $0.id == id }?.group
-        Button(L("Duplicar")) { selected = file.duplicateButton(id, suffix: L(" (copia)")) ?? selected }
+    @ViewBuilder private func buttonMenu(_ b: CommandButton) -> some View {
+        Button(L("Duplicar")) { draft.duplicate(b.id) }
         ThemedSubmenu(title: L("Mover a la categoría")) {
-            ForEach(file.groups.filter { $0 != g }, id: \.self) { o in Button(o) { file.moveButton(id, toGroup: o) } }
-            MenuDivider()
-            Button(L("Nueva categoría…")) {
-                Task {
-                    if let n = await SessionEditor.ask(L("Nombre de la categoría nueva")), ButtonFile.validGroup(n) {
-                        file.moveButton(id, toGroup: n)
-                    }
-                }
+            ForEach(draft.file.groups.filter { $0 != b.group }, id: \.self) { o in
+                Button(o) { draft.file.moveButton(b.id, toGroup: o) }
             }
+            MenuDivider()
+            Button(L("Nueva categoría…")) { draft.addGroup(moving: b.id, host) }
         }
-        Button(L("Borrar"), role: .destructive) { selected = id; remove() }
+        Button(L("Borrar"), role: .destructive) { draft.remove(b.id) }
     }
 
     private func form(_ i: Int) -> some View {
-        let b = $file.buttons[i]
+        let b = $draft.file.buttons[i], button = draft.file.buttons[i]
         return Form {
-            ThemedPicker(L("Categoría"), selection: Binding(get: { file.buttons[i].group },
-                                                     set: { file.moveButton(file.buttons[i].id, toGroup: $0) })) { o in
-                for x in file.groups { o.append((x, x)) }
-            }
-            LabeledContent(L("Nombre")) { TextField("", text: b.name, prompt: Text(L("Nombre"))).frame(maxWidth: 380) }
-            // (las dos de contraseña son un solo modo: el origen se elige abajo; lo escrito en el botón no pasa a la vista)
-            ThemedSegmented(L("Modo"), selection: Binding(get: { file.buttons[i].mode == .clave ? .pass : file.buttons[i].mode },
-                                                       set: { m in
-                                                           guard !(m == .pass && file.buttons[i].mode.isPassword) else { return }
-                                                           if file.buttons[i].mode == .clave { file.buttons[i].command = "" }
-                                                           file.buttons[i].mode = m
-                                                       })) { o in
-                for x in CommandButton.Mode.allCases where x != .clave { o.append((x, x.title)) }
-            }
-            commandField(i)
-            ThemedPicker(L("Tecla rápida"), selection: Binding(get: { file.buttons[i].hotkey ?? "" },
-                                                       set: { file.buttons[i].hotkey = $0.isEmpty ? nil : $0 })) { o in
-                for k in Self.keys { o.append((k, k.isEmpty ? L("(ninguna)") : keyName(k))) }
-            }
-            if let k = file.buttons[i].hotkey, file.buttons.filter({ $0.hotkey == k }).count > 1 {
-                Text(L("La tecla \(k) la usa otro botón")).font(.caption).foregroundStyle(.orange)
-            }
-            colorRow(i)
-            Text(help(file.buttons[i].mode)).font(.caption).foregroundStyle(.secondary)
+            ThemedPicker(L("Categoría"), selection: Binding(get: { button.group }, set: { draft.file.moveButton(button.id, toGroup: $0) }),
+                         options: draft.file.groups.map { ($0, $0) })
+            LabeledContent(L("Nombre")) { TextField("", text: b.typedName, prompt: Text(L("Nombre"))).frame(maxWidth: 380) }
+            ThemedSegmented(L("Modo"), selection: b.formMode, options: CommandButton.modeOptions)
+            commandField(b)
+            ThemedPicker(L("Tecla rápida"), selection: b.hotkeyText, options: button.hotkeyOptions)
+            if let note = draft.hotkeyNote { Text(note).font(.caption).foregroundStyle(.orange) }
+            colorRow(b)
+            Text(button.help).font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button(L("Probar en la pestaña activa")) { model.runButton(file.buttons[i]) }.disabled(model.current == nil)
+                Button(L("Probar en la pestaña activa")) { model.automation.run(button) }.disabled(model.current == nil)
             }
         }
         .formStyle(.themed)
         .scrollContentBackground(.hidden)
     }
 
-    /// Lo que hace el botón: texto libre para órdenes y textos; para contraseña, login y sesión se elige de una lista
-    /// (las contraseñas con nombre del Llavero, tus sesiones), sin tener que acordarse del nombre exacto.
     /// Su color en la barra: el selector, el nombre del que lleva y «Usar el del modo» si tiene uno propio.
-    private func colorRow(_ i: Int) -> some View {
-        let b = file.buttons[i]
-        let c = b.tint(in: t)
-        return LabeledContent(L("Color")) {
+    private func colorRow(_ b: Binding<CommandButton>) -> some View {
+        LabeledContent(L("Color")) {
             HStack(spacing: 8) {
                 ColorPicker(L("Color del botón"), selection: Binding(
-                    get: { SwiftUI.Color(c) },
+                    get: { SwiftUI.Color(b.wrappedValue.tint(in: t)) },
                     set: { new in
                         guard let s = NSColor(new).usingColorSpace(.sRGB) else { return }
                         // (un color de P3 da componentes fuera de 0…1: «#rrggbb» no los cabe)
                         func v(_ x: CGFloat) -> Double { (Double(min(max(x, 0), 1)) * 255).rounded() }
-                        file.buttons[i].color = RGB(v(s.redComponent), v(s.greenComponent), v(s.blueComponent))
+                        b.wrappedValue.color = RGB(v(s.redComponent), v(s.greenComponent), v(s.blueComponent))
                     }), supportsOpacity: false)
                     .labelsHidden()
                     .accessibilityLabel(L("Color del botón"))
-                Text(b.color == nil ? L("\(c.nombre) (el del modo)") : c.nombre).font(.caption).foregroundStyle(.secondary)
-                if b.color != nil {
-                    Button(L("Usar el del modo")) { file.buttons[i].color = nil }
+                Text(b.wrappedValue.colorNote(in: t)).font(.caption).foregroundStyle(.secondary)
+                if b.wrappedValue.color != nil {
+                    Button(L("Usar el del modo")) { b.wrappedValue.color = nil }
                 }
             }
         }
     }
 
-    @ViewBuilder private func commandField(_ i: Int) -> some View {
-        let b = $file.buttons[i]
-        switch file.buttons[i].mode {
+    /// Lo que hace el botón: texto libre para órdenes y textos; para contraseña, login y sesión se elige de una lista
+    /// (las contraseñas con nombre del Llavero, tus sesiones), sin tener que acordarse del nombre exacto.
+    @ViewBuilder private func commandField(_ b: Binding<CommandButton>) -> some View {
+        let button = b.wrappedValue
+        switch button.mode {
         case .pass, .clave:
-            let id = file.buttons[i].id
-            ThemedSegmented(L("Origen"), selection: Binding(get: { file.buttons[i].mode }, set: { m in
-                guard m != file.buttons[i].mode else { return }
-                file.buttons[i].command = ""
-                file.buttons[i].mode = m
-            })) { o in
-                o.append((CommandButton.Mode.pass, L("Del Llavero")))
-                o.append((CommandButton.Mode.clave, L("Escrita en el botón")))
-            }
-            if file.buttons[i].mode == .pass {
-                credentialPicker(L("Contraseña del Llavero"), selection: b.command, button: file.buttons[i].name) {
-                    setMode(id, .clave, command: nil)
-                }
+            ThemedSegmented(L("Origen"), selection: b.origin, options: CommandButton.originOptions)
+            if button.mode == .pass {
+                credentialPicker(L("Contraseña del Llavero"), b)
             } else {
-                // (una línea: un salto de línea pegado rompería botones.txt; «\r\n» es un solo carácter, de ahí `isNewline`)
-                LabeledContent(L("Contraseña")) {
-                    SecureField("", text: Binding(get: { file.buttons[i].command },
-                                                  set: { file.buttons[i].command = $0.filter { !$0.isNewline } }))
-                        .frame(maxWidth: 380)
-                }
+                LabeledContent(button.prompt) { SecureField("", text: b.written).frame(maxWidth: 380) }
                 HStack {
                     Text(L("Queda en botones.txt y en sus copias de seguridad (sólo tu usuario puede leerlas); no va al exportar."))
                         .font(.caption).foregroundStyle(.secondary)
-                    Button(L("Guardarla en el Llavero…")) {
-                        newCredential = NewCredential(name: file.buttons[i].name, password: file.buttons[i].command) {
-                            setMode(id, .pass, command: $0)
-                        }
-                    }
-                    .disabled(file.buttons[i].command.isEmpty)
+                    Button(L("Guardarla en el Llavero…")) { keep(button) }.disabled(button.command.isEmpty)
                 }
             }
         case .login:
-            let parts = CommandButton.loginParts(file.buttons[i].command)
-            let user = parts?.user ?? file.buttons[i].command.trimmingCharacters(in: .whitespaces), cred = parts?.credential ?? ""
-            LabeledContent(L("Usuario")) { TextField("", text: Binding(get: { user }, set: { file.buttons[i].command = "\($0.trimmingCharacters(in: .whitespaces)) / \(cred)" }), prompt: Text(L("Usuario"))).frame(maxWidth: 380) }
-            credentialPicker(L("Su contraseña del Llavero"), selection: Binding(get: { cred }, set: { file.buttons[i].command = "\(user) / \($0)" }),
-                             button: file.buttons[i].name)
+            LabeledContent(button.prompt) { TextField("", text: b.loginUser, prompt: Text(button.prompt)).frame(maxWidth: 380) }
+            credentialPicker(L("Su contraseña del Llavero"), b)
         case .session:
-            let names = model.sessions.profiles.map(\.name)
-            ThemedPicker(L("Sesión"), selection: b.command) { o in
-                o.append(("", L("(elige una)")))
-                for x in model.sessions.profiles { o.append((x.name, x.displayName)) }
-                if !b.command.wrappedValue.isEmpty, !names.contains(b.command.wrappedValue) { o.append((b.command.wrappedValue, L("\(b.command.wrappedValue) (no está en tus sesiones)"))) }
-            }
+            ThemedPicker(button.prompt, selection: b.command, options: button.sessionOptions(model.sessions.profiles))
         case .run, .type:
-            TextField(prompt(file.buttons[i].mode), text: b.command, axis: .vertical)
+            TextField(button.prompt, text: b.command, axis: .vertical)
                 .font(.system(.body, design: .monospaced))
                 .lineLimit(2...6)
         }
@@ -476,189 +429,44 @@ struct ButtonEditor: View {
 
     /// Las contraseñas con nombre del Llavero (las que usan los botones). Lo que no es una de ellas no se enseña (puede
     /// ser la contraseña escrita a la vista) y se ofrece guardarlo en el Llavero con el nombre del botón.
-    @ViewBuilder private func credentialPicker(_ title: String, selection: Binding<String>, button: String,
-                                               keepInButton: (() -> Void)? = nil) -> some View {
-        let named = model.keychainAccounts.filter { $0.service == .named }.map(\.account)
-        let unknown = !selection.wrappedValue.isEmpty && !named.contains(selection.wrappedValue) && !model.core.keychainLoading && model.core.keychainError == nil
+    @ViewBuilder private func credentialPicker(_ title: String, _ b: Binding<CommandButton>) -> some View {
+        let button = b.wrappedValue, names = model.core.credentials.names
+        let known = button.credential.isEmpty || model.core.credentials.mayContain(.named(button.credential))
         HStack {
-            ThemedPicker(title, selection: selection) { o in
-                o.append(("", L("(elige una)")))
-                for x in named { o.append((x, x)) }
-                if unknown { o.append((selection.wrappedValue, L("•••• (no está en el Llavero)"))) }
-            }
-            Button(L("Nueva…")) {
-                newCredential = NewCredential(name: button, password: "") { selection.wrappedValue = $0 }
-            }
-            .help(L("Guardar una contraseña nueva en el Llavero y usarla en este botón"))
-            Button(L("Gestionar…")) { model.openSettings("contraseñas") }
+            ThemedPicker(title, selection: b.credential, options: button.credentialOptions(names, known: known))
+            Button(L("Nueva…")) { newCredential = NewCredential(id: button.id, name: button.name, password: "") }
+                .help(L("Guardar una contraseña nueva en el Llavero y usarla en este botón"))
+            Button(L("Gestionar…")) { Task { if await draft.leave(host) { model.openSettings("contraseñas") } } }
                 .help(L("Guardar o cambiar contraseñas del Llavero (Ajustes → Contraseñas)"))
         }
-        if unknown {
+        if !known {
             HStack {
                 Text(L("Aquí hay un texto que no es una contraseña del Llavero. Si es la contraseña, guárdala en el Llavero: así no queda escrita en botones.txt."))
                     .font(.caption).foregroundStyle(.orange)
                 VStack(alignment: .trailing) {
-                    Button(L("Guardarla en el Llavero…")) {
-                        newCredential = NewCredential(name: button, password: selection.wrappedValue) { selection.wrappedValue = $0 }
-                    }
-                    if let keepInButton { Button(L("Dejarla escrita en el botón")) { keepInButton() } }
+                    Button(L("Guardarla en el Llavero…")) { keep(button) }
+                    if button.mode == .pass { Button(L("Dejarla escrita en el botón")) { b.wrappedValue.mode = .clave } }
                 }
             }
-        } else if named.isEmpty {
+        } else if names.isEmpty {
             Text(L("No hay contraseñas con nombre en el Llavero: guárdala primero en Ajustes → Contraseñas."))
                 .font(.caption).foregroundStyle(.orange)
         }
     }
 
-    private func prompt(_ m: CommandButton.Mode) -> String {
-        switch m {
-        case .run: L("Orden (varias con « ;; »)")
-        case .type: L("Texto a escribir")
-        case .pass: L("Nombre de la contraseña del Llavero")
-        case .clave: L("Contraseña")
-        case .login: L("usuario / nombre-de-la-contraseña")
-        case .session: L("Sesión del ssh_config")
-        }
-    }
+    /// La que está escrita en el botón, al Llavero con su nombre.
+    private func keep(_ b: CommandButton) { newCredential = NewCredential(id: b.id, name: b.name, password: b.credential) }
 
-    private func help(_ m: CommandButton.Mode) -> String {
-        switch m {
-        case .run: L("Escribe la orden y pulsa Intro. Varias: una a una esperando al equipo (se para si da error). Huecos: {{interfaz}}, {{vlan=100}}.")
-        case .type: L("Sólo la escribe, para que la completes tú. También admite huecos {{…}}.")
-        case .pass: L("Escribe esa contraseña del Llavero + Intro, sólo si la línea pide «Password:» (si no, no hace nada).")
-        case .clave: L("Escribe la contraseña de este botón + Intro, sólo si la línea pide «Password:» (si no, no hace nada).")
-        case .login: L("Escribe el usuario cuando pidan «Username:/login:» y luego su contraseña cuando la pidan.")
-        case .session: L("Abre una pestaña con esa sesión.")
-        }
-    }
-
-    private func keyName(_ k: String) -> String {
-        k.replacingOccurrences(of: "S-", with: "⇧").replacingOccurrences(of: "M-", with: "⌥").replacingOccurrences(of: "C-", with: "⌃")
-    }
-
-    private func load() {
-        file = model.buttons
-        loaded = true
-        selected = selected ?? file.buttons.first?.id
-        message = FileManager.default.fileExists(atPath: ButtonFile.defaultURL.path) ? "" : L("Botones de ejemplo: «Guardar» para crear el archivo")
-    }
-
-    /// Un botones.txt de otro: se añaden a los tuyos (sin repetir) o los sustituyen. Queda en el editor hasta «Guardar».
     private func importFile() {
         let p = NSOpenPanel()
         p.showsHiddenFiles = true                       // (el de NetDeck está en ~/.config/netdeck)
         p.message = L("Elige el botones.txt que quieres importar")
-        guard p.runModal() == .OK, let u = p.url else { return }
-        let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= 1_000_000 else { message = L("✗ \(u.lastPathComponent) es demasiado grande para ser un botones.txt"); return }
-        let other: ButtonFile
-        do { other = try ButtonFile(contentsOf: u) } catch {
-            ErrorLog.error("botones", "importar \(u.lastPathComponent): \(error.localizedDescription)")
-            message = L("✗ No se ha podido leer \(u.lastPathComponent) (¿es un texto UTF-8?)")
-            return
-        }
-        guard !other.buttons.isEmpty else {
-            message = L("✗ \(u.lastPathComponent) no tiene botones (formato «Grupo :: modo :: Nombre :: comando»)")
-            return
-        }
-        let skipped = other.problems.isEmpty ? "" : L(" · \(String(other.problems.count)) líneas mal escritas se han saltado")
-        Task {
-            var replace = false
-            if !file.buttons.isEmpty {
-                let r = await ThemedAlert.run(L("Importar \(String(other.buttons.count)) botones de \(u.lastPathComponent)"),
-                                              message: L("«Añadir» los junta con los tuyos (los repetidos no se duplican); «Sustituir» deja sólo los importados."),
-                                              buttons: [L("Añadir"), L("Sustituir"), L("Cancelar")], destructive: 1)
-                guard r.button == 0 || r.button == 1 else { return }
-                replace = r.button == 1
-            }
-            if replace || file.buttons.isEmpty {
-                file.buttons = other.buttons
-                message = L("✓ \(String(other.buttons.count)) botones importados: «Guardar» para quedártelos") + skipped
-            } else {
-                let r = file.merge(other)
-                message = L("✓ \(String(r.added)) añadidos, \(String(r.repeated)) ya los tenías: «Guardar» para quedártelos") + skipped
-            }
-            selected = file.buttons.first?.id
-            DebugLog.log("botones", "importados de \(u.lastPathComponent) (\(replace ? "sustituir" : "añadir"))")
-        }
+        if p.runModal() == .OK, let u = p.url { draft.importFile(u, host) }
     }
 
-    /// Lo que hay en el editor a un .txt con el mismo formato (para pasárselo a otro).
     private func exportFile() {
         let p = NSSavePanel()
         p.nameFieldStringValue = "botones.txt"
-        guard p.runModal() == .OK, let u = p.url else { return }
-        do {
-            try file.withoutSecrets.save(to: u)         // (SafeFile: copia .anterior si ya había uno y sólo para ti)
-            message = L("✓ \(String(file.buttons.count)) botones exportados a \(u.lastPathComponent)")
-        } catch {
-            ErrorLog.error("botones", "exportar \(u.lastPathComponent): \(error.localizedDescription)")
-            message = "✗ \(error.localizedDescription)"
-        }
-    }
-
-    /// Cambia el origen de la contraseña de un botón (por su id: la hoja puede cerrarse con otro elegido).
-    private func setMode(_ id: UUID, _ mode: CommandButton.Mode, command: String?) {
-        guard let i = file.buttons.firstIndex(where: { $0.id == id }) else { return }
-        file.buttons[i].mode = mode
-        if let command { file.buttons[i].command = command }
-    }
-
-    private func add(in group: String? = nil) {
-        let g = group ?? file.buttons.first { $0.id == selected }?.group ?? model.settings.buttonGroup
-        let b = CommandButton(group: g.isEmpty ? "General" : g, mode: .run, name: L("Nuevo"), command: "")
-        let at = (file.buttons.lastIndex { $0.group == b.group }).map { $0 + 1 } ?? file.buttons.count
-        file.buttons.insert(b, at: at)
-        selected = b.id
-    }
-
-    private func duplicate() {
-        guard let id = selected else { return }
-        selected = file.duplicateButton(id, suffix: L(" (copia)")) ?? selected
-    }
-
-    private func remove() {
-        guard let i = file.buttons.firstIndex(where: { $0.id == selected }) else { return }
-        file.buttons.remove(at: i)
-        selected = file.buttons.indices.contains(i) ? file.buttons[i].id : file.buttons.last?.id
-    }
-
-    private func move(_ d: Int) {
-        guard let id = selected else { return }
-        file.moveButton(id, by: d)
-    }
-
-    // MARK: categorías (el grupo de cada botón; el orden, el del archivo)
-
-    private func addGroup() {
-        Task {
-            guard let n = await SessionEditor.ask(L("Nombre de la categoría nueva"))?.trimmingCharacters(in: .whitespaces), !n.isEmpty else { return }
-            if file.groups.contains(n) { message = L("Ya hay una categoría «\(n)»"); return }
-            guard let id = file.addGroup(n, buttonName: L("Nuevo")) else { message = L("Nombre no válido (sin «::» ni «#» delante)"); return }
-            selected = id
-        }
-    }
-
-    private func renameGroup(_ g: String) {
-        Task {
-            guard let n = await SessionEditor.ask(L("Renombrar la categoría «\(g)»"), value: g)?.trimmingCharacters(in: .whitespaces), !n.isEmpty, n != g else { return }
-            guard ButtonFile.validGroup(n) else { message = L("Nombre no válido (sin «::» ni «#» delante)"); return }
-            if file.groups.contains(n), !(await confirm(L("Ya hay una categoría «\(n)»: ¿juntarlas?"), L("Juntar"))) { return }
-            file.renameGroup(g, to: n)
-            if model.settings.buttonGroup == g { model.settings.buttonGroup = n }
-        }
-    }
-
-    private func removeGroup(_ g: String) {
-        let n = file.buttons.filter { $0.group == g }.count
-        Task {
-            guard await confirm(L("¿Borrar la categoría «\(g)» y sus \(n) botones?"), L("Borrar")) else { return }
-            file.removeGroup(g)
-            if !file.buttons.contains(where: { $0.id == selected }) { selected = file.buttons.first?.id }
-        }
-    }
-
-    private func confirm(_ title: String, _ ok: String) async -> Bool {
-        await ThemedAlert.confirm(title, message: L("No se guarda hasta que pulses «Guardar» (queda copia en botones.txt.anterior)."), ok: ok)
+        if p.runModal() == .OK, let u = p.url { draft.exportFile(to: u) }
     }
 }

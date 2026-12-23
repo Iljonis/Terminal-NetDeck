@@ -168,8 +168,8 @@ struct NetDeckCommands: Commands {
             Button(L("Macros…")) { onFront { $0.present(.macros) } }.disabled(modal)
             Button(L("Túneles SSH…")) { onFront { $0.present(.tunnels) } }.disabled(modal)
             Button(L("Espacios de trabajo…")) { onFront { $0.sheet = .workspaces } }.disabled(modal)
-            Button(model?.recording == nil ? L("Grabar macro") : L("Parar la grabación")) { onFront { $0.toggleRecording() } }
-                .disabled(modal || (model?.recording == nil && model?.current == nil))
+            Button(model?.automation.recording == nil ? L("Grabar macro") : L("Parar la grabación")) { onFront { $0.automation.toggleRecording() } }
+                .disabled(modal || (model?.automation.recording == nil && model?.current == nil))
             Button(L("Buscar en todos los registros…")) { onFront { $0.sheet = .logs } }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(modal)
         }
     }

@@ -43,4 +43,14 @@ extension PasswordAutomation.ManualResult {
         case .typed, .notAsked, .busy: nil
         }
     }
+
+    /// Lo que se dice al escribir `ref` a mano (menú 🔑 y botones) en la pestaña `title`; nil, nada.
+    public func manualStatus(_ ref: CredentialRef, in title: String) -> String? {
+        switch self {
+        case .notAsked: L("🔑 Ahí no piden contraseña ahora")
+        case .missing: L("🔑 «\(ref)» no está en el Llavero")
+        case .busy: L("🔑 Ya se está escribiendo una contraseña en «\(title)»; espera a que conteste")
+        case .typed, .pending: nil
+        }
+    }
 }

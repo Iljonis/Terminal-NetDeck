@@ -288,6 +288,18 @@ public struct SessionFile: Sendable {
         return nil
     }
 
+    /// El archivo con la credencial `name` en la sesión `session`, si aún no entra con ninguna: ni suya, ni de su grupo,
+    /// ni la de su usuario@equipo (`known`: está en el Llavero). nil: no se toca.
+    public func assigning(_ name: String, to session: String, known: (CredentialRef) -> Bool) -> SessionFile? {
+        guard let i = sessions.firstIndex(where: { $0.name == session }), sessions[i].credential.isEmpty,
+              namedCredential(of: sessions[i]) == nil else { return nil }
+        let s = sessions[i]
+        guard !known(.device(s.user.isEmpty ? AppPaths.userName : s.user, s.host.isEmpty ? s.name : s.host)) else { return nil }
+        var f = self
+        f.sessions[i].credential = name
+        return f
+    }
+
     /// El texto del archivo, igual que lo escribe el gestor de Sesiones de NetDeck.
     public func render() -> String {
         func block(_ lines: [String]) -> String {

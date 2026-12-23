@@ -230,5 +230,8 @@ import Testing
         defer { defaults.removePersistentDomain(forName: suite) }
         for v in ["a", "b", "a"] { ButtonHoles.remember("Peer", v, defaults: defaults) }
         #expect(ButtonHoles.remembered("peer", defaults: defaults) == ["a", "b"])
+        let huecos = [(name: "peer", value: "192.0.2.1"), (name: "interfaz", value: "")]
+        #expect(ButtonHoles.initialValues(huecos) { ["\($0)-1"] } == ["peer": "192.0.2.1", "interfaz": "interfaz-1"])
+        #expect(ButtonHoles.finalValues(huecos, ["peer": " ", "interfaz": " Gi0/0/1 "]) == ["peer": "192.0.2.1", "interfaz": "Gi0/0/1"])
     }
 }

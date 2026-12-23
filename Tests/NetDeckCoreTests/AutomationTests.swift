@@ -34,17 +34,7 @@ import Testing
               default d: DefaultCredential? = nil) -> PasswordAutomation {
         let a = PasswordAutomation(mode: .autoType, store: store, ledger: ledger)
         a.candidates = { [weak a] req in
-            guard let a else { return [] }
-            let manager = SessionManager()
-            var request = req
-            if let account = request.account, let at = account.lastIndex(of: "@"),
-               !manager.expectedHosts(route: nil, typed: a.commandHosts).contains(String(account[account.index(after: at)...]).lowercased()) {
-                return []
-            }
-            if request.account == nil, let user = request.user ?? a.commandUser, let target = a.commandTarget {
-                request.account = "\(user)@\(target.host)"          // (sólo para buscar; la política recibe el prompt original)
-            }
-            return manager.credentialCandidates(for: request, route: nil, defaultCredential: d, typedHosts: a.commandHosts)
+            a.map { SessionManager().credentialCandidates(for: req, commandOf: $0, defaultCredential: d) } ?? []
         }
         a.settle = .milliseconds(1)
         return a

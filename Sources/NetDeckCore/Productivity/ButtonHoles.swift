@@ -31,6 +31,19 @@ public enum ButtonHoles {
         return out.filter { seen.insert($0).inserted }.prefix(15).map { $0 }
     }
 
+    /// Con qué empieza cada campo: el valor por defecto del hueco o, si no tiene, la primera sugerencia.
+    public static func initialValues(_ holes: [(name: String, value: String)], suggestions: (String) -> [String]) -> [String: String] {
+        Dictionary(holes.map { ($0.name, $0.value.isEmpty ? suggestions($0.name).first ?? "" : $0.value) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Lo que se envía con lo escrito: un campo vacío es el valor por defecto.
+    public static func finalValues(_ holes: [(name: String, value: String)], _ typed: [String: String]) -> [String: String] {
+        Dictionary(holes.map { hole in
+            let v = (typed[hole.name] ?? "").trimmingCharacters(in: .whitespaces)
+            return (hole.name, v.isEmpty ? hole.value : v)
+        }, uniquingKeysWith: { a, _ in a })
+    }
+
     /// Lo usado otras veces en un hueco con ese nombre (lo último primero).
     public static func remembered(_ name: String, defaults: UserDefaults = AppDefaults.shared) -> [String] {
         defaults.stringArray(forKey: "hueco.\(name.lowercased())") ?? []

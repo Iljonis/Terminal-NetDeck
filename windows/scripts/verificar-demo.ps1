@@ -5,7 +5,7 @@
 # portapapeles).
 #
 # Uso: powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/scripts/verificar-demo.ps1 -Exe <NetDeckWindows.exe>
-#        -Demo tools/demo -Salida <carpeta> [-Solo explorador]
+#        -Demo tools/demo -Salida <carpeta> [-Solo 'explorador|tuneles']
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Demo,
@@ -31,6 +31,11 @@ $sftp = @("$env:WINDIR\System32\OpenSSH\sftp-server.exe", "$env:ProgramFiles\Ope
 Write-Host "sftp-server: $(if ($sftp) { $sftp } else { 'NO HAY' })"
 
 # ---------- piezas ----------
+
+function Tecla([byte]$tecla) {
+    [NetDeck.Raton]::keybd_event($tecla, 0, 0, [UIntPtr]::Zero); [NetDeck.Raton]::keybd_event($tecla, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 700
+}
 
 # (movimiento como entrada real, en coordenadas absolutas 0-65535: con SetCursorPos solo, WinUI no siempre se entera)
 function Mover([double]$x, [double]$y) {
@@ -74,11 +79,6 @@ function Esperar([string[]]$patrones, [int]$segundos = 12) {
         Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $limite)
     return $faltan
-}
-
-function Elementos-Menu {
-    $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::MenuItem)
-    return @(Todos $c | Where-Object { -not $_.Current.IsOffscreen })
 }
 
 # Clic derecho en un control y comprueba que sale un menu (con la opcion, si se pide)
@@ -159,7 +159,7 @@ function Pestanas([double]$arriba = 0) {
     $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
     # (la barra se rehace al abrir, elegir o cerrar una pestaña: los botones nuevos tardan un instante en tener sitio)
     for ($i = 0; $i -lt 10; $i++) {
-        $p = @(Todos $c | Where-Object { $_.Current.BoundingRectangle.Y -lt ($arriba + 40) -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
+        $p = @(Todos $c | Where-Object { ($_.Current.BoundingRectangle.IsEmpty -or $_.Current.BoundingRectangle.Y -lt ($arriba + 70)) -and -not $_.Current.AutomationId -and $_.Current.Name -match '^(core|bastion|olt|sw|fw|rr|pe|Terminal)' } |
                Sort-Object { $_.Current.BoundingRectangle.X })
         if ($p.Count) { return $p }
         Start-Sleep -Milliseconds 200
@@ -186,6 +186,24 @@ function Comprobar-Muestra([string]$base) {
     Comprobar ([bool]$ip) "$($script:caso): la IP 192.0.2.11 resaltada"
 }
 
+# Doble clic en mitad de una IPv6 de la salida: sale entera (WordSelection) y, con «copiar al seleccionar», al portapapeles
+function Comprobar-Palabra([string]$base) {
+    $palabra = '2001:db8::1/64'
+    $lineas = @(Get-Content -Encoding UTF8 (Join-Path $Demo 'salida.txt'))
+    $fila = 0
+    while ($fila -lt $lineas.Count -and -not $lineas[$fila].Contains($palabra)) { $fila++ }
+    if ($fila -ge $lineas.Count) { Comprobar $false "$($script:caso): salida.txt no lleva $palabra"; return }
+    $columna = $lineas[$fila].IndexOf($palabra) + 6
+    $celda = (Get-Content "$base.celda.txt" -Raw).Trim().Split(' ') | ForEach-Object { [double]::Parse($_, [Globalization.CultureInfo]::InvariantCulture) }
+    $r = (Buscar 'PantallaTerminal').Current.BoundingRectangle
+    Set-Clipboard ' '
+    Mover ($r.X + ($columna + 0.5) * $celda[0]) ($r.Y + ($fila + 0.5) * $celda[1])
+    foreach ($i in 1..2) { Boton-Raton 0x0002; Boton-Raton 0x0004 }
+    Start-Sleep -Seconds 1
+    $copiado = "$(Get-Clipboard -Raw)".Trim()
+    Comprobar ($copiado -ceq $palabra) "$($script:caso): el doble clic elige la direccion entera («$copiado»)"
+}
+
 function Preparar-Casa {
     $casa = Join-Path $env:TEMP ('netdeck-demo-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
     New-Item -ItemType Directory -Force $casa | Out-Null
@@ -204,7 +222,7 @@ function Preparar-Casa {
 function Caso {
     param([string]$nombre, [string]$idioma, [string]$tema, [string]$accion, [string[]]$esperar = @(), [scriptblock]$pasos = $null,
           [string]$filtro = '', [string]$ocultos = '', [string]$sub = '', [switch]$seCierra)
-    if ($Solo -and $nombre -notlike "*$Solo*") { return }
+    if ($Solo -and $nombre -notmatch $Solo) { return }
     $script:caso = $nombre
     Write-Host "---- $nombre"
     $antes = $script:fallos.Count
@@ -251,7 +269,7 @@ function Caso {
 }
 
 function No-Existe([string]$nombre, [string]$motivo) {
-    if ($Solo -and $nombre -notlike "*$Solo*") { return }
+    if ($Solo -and $nombre -notmatch $Solo) { return }
     Write-Host "NO EXISTE  $($nombre): $motivo"
     $script:resultados += [pscustomobject]@{ Caso = $nombre; Resultado = 'NO EXISTE'; Nota = $motivo }
 }
@@ -329,7 +347,7 @@ Caso 'portada' 'es' 'neo-tokyo' '' -esperar 'Portada_Destino', 'Portada_Conectar
 }
 Caso 'portada-en' 'en' 'neo-tokyo' '' -esperar 'Portada_Destino'
 Caso 'terminal-mobaxterm' 'es' 'mobaxterm-net' 'terminal' -pasos $muestra
-Caso 'terminal-neo-tokyo' 'es' 'neo-tokyo' 'terminal' -pasos $muestra
+Caso 'terminal-neo-tokyo' 'es' 'neo-tokyo' 'terminal' -pasos { param($base) Comprobar-Muestra $base; Comprobar-Palabra $base }
 Caso 'terminal-papel' 'es' 'papel' 'terminal' -pasos $muestra
 Caso 'terminal-bloque' 'es' 'neo-tokyo' 'terminal' -pasos {
     param($base)
@@ -356,7 +374,7 @@ Caso 'explorador-vista' 'es' 'neo-tokyo' 'explorador:vista' -esperar $filas -pas
     Comprobar ((Contar 'SFTP_Filtro') -eq 0) "$($script:caso): sin medio filtro cortado"
 }
 Caso 'explorador-ventana' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
-    $boton = { param($n) Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $n)) | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 } | Select-Object -First 1 }
+    $boton = { param($n) Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $n)) | Where-Object { $_.Current.BoundingRectangle.Y -lt 70 } | Select-Object -First 1 }
     # (lo que hay en la ventana aparte, y no en la principal)
     $enSuelta = { param($id)
         $limite = (Get-Date).AddSeconds(8)
@@ -422,9 +440,11 @@ Caso 'explorador-copiar' 'es' 'mobaxterm-net' 'explorador' -esperar 'SFTP_Fila_s
     # (al acabar, el panel local lo ensena: hay dos filas con ese nombre y la del servidor es la de la derecha)
     Start-Sleep -Seconds 2
     Pulsar 'Doble_Bajar'
-    Comprobar (!@(Esperar 'Doble_Saltar', 'Doble_Sustituir' 8).Count) "$($script:caso): si ya esta, pregunta que hacer"
+    Comprobar (!@(Esperar 'SFTP_Pregunta_Enviar', 'Saltar' 8).Count) "$($script:caso): si ya esta, pregunta que hacer"
     Guardar-Paso "$($script:caso)-pregunta"
-    if (Buscar 'Doble_Saltar' 2) { Pulsar 'Doble_Saltar' }
+    # («Saltar» y «Mantener los dos» comparten id: se elige por su nombre)
+    $saltar = Todo-Visible | Where-Object { $_.Current.AutomationId -eq 'SFTP_Pregunta_Extra' -and $_.Current.Name -eq 'Saltar' } | Select-Object -First 1
+    if ($saltar) { $saltar.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Remove-Item -Force $bajado -ErrorAction SilentlyContinue
 }
 # (sin el panel local: «Enviar a…» a la otra pestana SFTP, todas las columnas y «Descargar…», que pregunta la carpeta;
@@ -435,7 +455,7 @@ Caso 'explorador-completo' 'es' 'neo-tokyo' 'explorador' -esperar 'SFTP_Fila_sw-
     $c = Centro (Buscar 'SFTP_Fila_sw-acceso-03.cfg'); Clic $c[0] $c[1]
     Guardar-Paso "$($script:caso)-columnas"
     # (la otra pestana SFTP, abierta a la vez y por detras: debe estar ya conectada al verla)
-    $boton = { param($n) Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $n)) | Where-Object { $_.Current.BoundingRectangle.Y -lt 40 } | Select-Object -First 1 }
+    $boton = { param($n) Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $n)) | Where-Object { $_.Current.BoundingRectangle.Y -lt 70 } | Select-Object -First 1 }
     $otra = & $boton 'ficheros-01'
     if ($otra) {
         $c = Centro $otra; Clic $c[0] $c[1]
@@ -505,11 +525,8 @@ $espacios = {
     $caja = Buscar 'Espacios_Nombre'
     $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('demo')
     Pulsar 'Espacios_Guardar'
-    # (como el Mac, el mensaje «guardado» no se ve: sólo lo importante sale como aviso. En la lista hay un botón por
-    # espacio, con su nombre exacto: el terminal lleva «PS-DEMO>»)
-    $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-    $filas = @(Todos $c | Where-Object { $_.Current.Name -ceq 'demo' -and -not $_.Current.IsOffscreen })
-    Comprobar ($filas.Count -eq 1) "$($script:caso): el espacio queda guardado en la lista"
+    # (como el Mac, el mensaje «guardado» no se ve: sólo lo importante sale como aviso. Cada fila de la lista es «Espacio_<nombre>»)
+    Comprobar (!@(Esperar 'Espacio_demo' 5).Count -and (Contar 'Espacio_demo') -eq 1) "$($script:caso): el espacio queda guardado en la lista"
 }
 Caso 'espacios' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
 Caso 'espacios-en' 'en' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pasos $espacios
@@ -520,7 +537,10 @@ Caso 'espacios-abrir' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pa
     Start-Sleep -Seconds 1
     Comprobar ((Pestanas).Count -eq $cuantas + 2) "$($script:caso): al abrirlo vuelven sus dos pestañas"
 }
-Caso 'sesion-nueva' 'es' 'neo-tokyo' 'sesion-nueva' -esperar 'Editor_Guardar', 'Editor_MasOpciones'
+# («Mas opciones» va al final del formulario: basta con que este, aunque haya que desplazarse)
+Caso 'sesion-nueva' 'es' 'neo-tokyo' 'sesion-nueva' -esperar 'Editor_Guardar' -pasos {
+    Comprobar ([bool](Buscar 'Editor_MasOpciones' 5)) "$($script:caso): el formulario tiene «Mas opciones»"
+}
 Caso 'ajustes-general' 'en' 'neo-tokyo' 'settings:general' -esperar 'Barra_NuevaLocal'
 Caso 'barra-reducida' 'es' 'neo-tokyo' 'pestañas:12' -ocultos 'Macros,Tuneles,DividirTerminal,Llavero,MultiExec,Espacios' -pasos {
     Comprobar ((Contar 'Macros') -eq 0 -and (Contar 'Llavero') -eq 0) "$($script:caso): los iconos ocultos no salen"
@@ -538,14 +558,14 @@ Caso 'ajustes-terminal' 'es' 'neo-tokyo' 'settings:terminal' -esperar 'Ajustes_H
 Caso 'ajustes-pegar' 'en' 'papel' 'settings:terminal:pegar' -esperar 'Ajustes_Historial'
 $pegado = {
     $caja = Buscar 'PegarSeguro_Texto'
-    $valor = if ($caja) { $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { '' }
+    $valor = if ($caja) { $caja.Current.Name } else { '' }          # (un texto, no una caja)
     Comprobar ($valor.Contains('interface GigabitEthernet0/0/1') -and $valor.Contains('reload')) "$($script:caso): se ven las cinco lineas, con «reload»"
 }
 Caso 'pegar-revision' 'es' 'neo-tokyo' 'pegar' -esperar 'PegarSeguro_Texto' -pasos $pegado
 Caso 'pegar-revision-en' 'en' 'papel' 'pegar' -esperar 'PegarSeguro_Texto' -pasos $pegado
 Caso 'ajustes-temas' 'es' 'neo-tokyo' 'settings:temas' -esperar 'Tema_neo-tokyo'
 Caso 'ajustes-resaltado' 'es' 'neo-tokyo' 'settings:resaltado' -esperar 'Ajustes_Resaltado'
-Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Ajustes_EditarBotones' -pasos { Comprobar-Elegida 'Ajustes_Seccion_botones' }
+Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Botones_Nuevo' -pasos { Comprobar-Elegida 'Ajustes_Seccion_botones' }
 Caso 'asistente' 'es' 'neo-tokyo' 'setup:0' -esperar 'Asistente_Paso', 'Asistente_OmitirTodo'
 Caso 'buscar-registros' 'es' 'neo-tokyo' 'buscar-registros' -esperar 'BuscarRegistros_Consulta', '*core-01*' -pasos {
     Set-Clipboard ' '
@@ -557,6 +577,19 @@ Caso 'buscar-registros' 'es' 'neo-tokyo' 'buscar-registros' -esperar 'BuscarRegi
     Comprobar ($linea -like '*192.0.2.1*' -and (Get-Content -LiteralPath $ruta -Raw -Encoding UTF8).Contains($linea)) "$($script:caso): «Copiar línea» copia la elegida («$linea»)"
 }
 Caso 'buscar-registros-en' 'en' 'papel' 'buscar-registros:aa:bb:cc:dd:ee:ff' -esperar 'BuscarRegistros_Consulta'
+# (la barra de menus del Mac, dentro de la ventana: con un menu abierto, la flecha derecha pasa al siguiente)
+Caso 'menu-barra' 'es' 'neo-tokyo' 'pestañas:3' -esperar 'Menu_Archivo' -pasos {
+    Pulsar 'Menu_Archivo'
+    $nombres = @(Elementos-Menu | ForEach-Object { $_.Current.Name }) -join '|'
+    Comprobar ($nombres -like '*Nueva terminal local*Cerrar pestaña*') "$($script:caso): «Archivo» tiene sus ordenes («$nombres»)"
+    Guardar-Paso "$($script:caso)-archivo"
+    Tecla 0x27                                                      # (flecha derecha)
+    $nombres = @(Elementos-Menu | ForEach-Object { $_.Current.Name }) -join '|'
+    Comprobar ($nombres -like '*Copiar*Pegar*Seleccionar todo*') "$($script:caso): la flecha pasa a «Edicion» («$nombres»)"
+    Guardar-Paso "$($script:caso)-edicion"
+    Tecla 0x1B
+    Comprobar (!(Elementos-Menu).Count) "$($script:caso): Esc lo cierra"
+}
 Caso 'menu-archivo' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos { Probar-Menu (Buscar $filas) '*MD5*' }
 Caso 'menu-fila-cortada' 'es' 'neo-tokyo' 'explorador' -esperar $filas -pasos {
     $ultima = Todo-Visible | Where-Object { $_.Current.AutomationId -like 'SFTP_Fila_sw-*' } |
@@ -607,7 +640,7 @@ Caso 'cerrar-con-conexiones' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
     Comprobar ($script:app.WaitForExit(15000)) "$($script:caso): al confirmar se cierra la app"
 }
 
-# (cerrar y volver a abrir: la ventana sale donde estaba y el menú «+» reabre las pestañas)
+# (cerrar y volver a abrir: la ventana sale donde estaba y la portada reabre las pestañas)
 Caso 'reabrir' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
     $deLaApp = { Ventanas-App | Where-Object { $_.Current.Name -eq 'Terminal NetDeck' } | Select-Object -First 1 }
     $cuantas = (Pestanas).Count
@@ -630,11 +663,10 @@ Caso 'reabrir' 'es' 'neo-tokyo' 'pestañas:3' -seCierra -pasos {
     $ahora = $ventana.Current.BoundingRectangle
     Comprobar ([Math]::Abs($ahora.X - $antes.X) -le 16 -and [Math]::Abs($ahora.Y - $antes.Y) -le 16 -and [Math]::Abs($ahora.Width - $antes.Width) -le 16) "$($script:caso): la ventana sale donde estaba ($antes → $ahora)"
     $sin = (Pestanas $ahora.Y).Count
-    Pulsar 'Nuevo'
-    $entrada = Todo-Visible | Where-Object { $_.Current.Name -like 'Reabrir las * de la última vez' } | Select-Object -First 1
-    Comprobar ([bool]$entrada) "$($script:caso): el menú «+» ofrece reabrirlas"
-    Guardar-Paso "$($script:caso)-menu"
-    if ($entrada) { $entrada.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    $entrada = Buscar 'Portada_Reabrir' 8
+    Comprobar ([bool]($entrada -and $entrada.Current.Name -like "Reabrir las $cuantas de la última vez*")) "$($script:caso): la portada ofrece reabrirlas"
+    Guardar-Paso "$($script:caso)-portada"
+    if ($entrada) { Pulsar 'Portada_Reabrir' }
     Start-Sleep -Seconds 3
     # (con la ventana estrecha, la tira esconde las que no caben: se cuentan maximizada)
     $ventana = & $deLaApp

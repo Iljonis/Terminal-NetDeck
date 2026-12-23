@@ -1,3 +1,29 @@
+## 2026-12-23 · 1.2.5: las pantallas de Windows, como las del Mac (desde el Mac, rama `claude/release-1.2.5`)
+- **Aún no se ha visto en un Windows real.** Escrito y comprobado desde el Mac (tipos y tests del núcleo); el aspecto, el foco y
+  las medidas están por ver en `demo-windows` y en un PC.
+- **Hecho · pantallas:** barra de menús dentro de la ventana; Ajustes, gestor de sesiones con importador, contraseñas, listas,
+  botones, macros, túneles, temas, fuentes, resaltado, espacios, registros, buscar en el terminal, conexión rápida, asistente de
+  8 pasos y explorador SFTP/FTP, con la forma y las medidas del Mac. Las preguntas salen dentro de la ventana.
+- **Hecho · núcleo:** la lógica de esas pantallas está una vez en `NetDeckCore` (piezas y quién las usa, en
+  `docs/agentes/arquitectura.md`). Separadores de palabra editables en las dos apps.
+- **Hecho · conexión:** Intro reconecta y Esc cierra; clave de equipo cambiada y salto rechazado, con su pregunta; el título sigue
+  al equipo; se ofrece guardar la contraseña tecleada; el pegado se revisa también con MultiExec.
+- **Fallos arreglados:**
+  - El actualizador exigía una firma que el proyecto no tiene y ninguna versión instalada podía actualizarse. Ahora vale el
+    sha256 publicado y se rechaza una firma rota. **La versión instalada lleva la comprobación vieja: la 1.2.5 se instala a
+    mano una vez** (Setup.exe encima). Sigue saliendo «Editor desconocido».
+  - Conectar por un salto abría el salto y nadie escribía la orden.
+  - Un ssh o telnet escrito por una macro, un botón, un pegado o MultiExec no armaba la contraseña automática.
+  - La grabadora de macros perdía las líneas editadas con flechas o Tab.
+  - Los saltos del ssh_config no se refrescaban en las pestañas reabiertas.
+  - Las ventanas sueltas no tenían avisos de contraseña, pegado, Ctrl+C, reconectar ni sus preguntas.
+  - Renombrar por FTP sustituía sin avisar un archivo con ese nombre (también en el Mac): ahora se niega.
+- **Quitado, porque el Mac no lo tiene:** el panel y el menú «Enviar a todas (MultiExec)» (MultiExec sigue igual), «Reabrir las N
+  de la última vez» del menú «+» (está en la portada) y el ajuste «Con dos paneles, ponerlos».
+- **Falta:** pasar las dos demos y mirar sus capturas. Lo primero que hay que probar en un PC: que la barra de buscar conserve
+  el foco al abrirla desde un menú, arrastrar el separador de «Buscar en los registros» y soltar archivos desde el
+  Explorador de Windows. Las diferencias que quedan, en `docs/agentes/paridad.md`; lo pendiente, en `windows/PENDIENTE.md`.
+
 ## 2026-12-22 · 1.2.5 preparada (desde el Mac, rama `mac/1.2.5`, PR #29)
 - **Juntado:** `windows/fin-de-proceso`, `windows/paridad-paneles`, `windows/paridad-sftp` y `windows/paridad-ventana`, con los
   PR #32, #34 y #35 y la web (#33).

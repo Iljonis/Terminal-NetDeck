@@ -58,6 +58,6 @@ struct TwoPaneBrowser: View {
 
     private func copy(_ entries: [RemoteEntry], from: RemoteBrowser, to: RemoteBrowser) {
         guard from.state == .connected, to.state == .connected else { return }
-        model.send(entries, from: from, to: to)
+        from.send(entries, to: to)
     }
 }

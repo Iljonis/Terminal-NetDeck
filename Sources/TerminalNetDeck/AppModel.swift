@@ -12,14 +12,6 @@ final class AppModel {
         var id: String { rawValue }
     }
 
-    /// Qué abre el gestor de Sesiones: una sesión, una nueva (en un grupo) o importar.
-    enum EditorFocus: Equatable {
-        case session(String)
-        case new(group: String?, kind: SessionProfile.Transport = .ssh)
-        case duplicate(String)
-        case importing
-    }
-
     /// Lo común a todas las ventanas.
     let core: AppCore
     /// Esta ventana para SwiftUI (`WindowGroup`) y para pasarle pestañas desde otra (lo pone `AppCore.model(for:)`).
@@ -40,9 +32,8 @@ final class AppModel {
         get { core.panelStore }
         set { core.panelStore = newValue }
     }
-    @ObservationIgnored let multiExec = MultiExecGroup()
-    /// Lo que afecta a varias pestañas (pegado a todas, listas): Esc en cualquiera lo corta.
-    @ObservationIgnored let sharedGate = AutomationGate()
+    /// Lo que la app escribe en sus pestañas (MultiExec, pegado, macros, botones, listas…), igual que en Windows.
+    @ObservationIgnored private(set) lazy var automation = TabAutomation(self)
 
     var tabs: [TerminalSession] = []
     /// Zonas de la ventana (en coordenadas de SwiftUI) donde arrastrar reordena y no mueve la ventana (`keepsWindowStill`).
@@ -76,20 +67,20 @@ final class AppModel {
     }
     var multiExecOn = false {
         didSet {
-            syncMultiExec()
+            automation.syncMultiExec()
             DebugLog.log("multiexec", multiExecOn ? "activado: \(multiExecTargets.map(\.title))" : "desactivado")
         }
     }
     /// Pantalla dividida (como ⊞ Split de NetDeck): qué pestañas y cómo.
     var split: Split? {
-        didSet { syncMultiExec(); updateVisibility() }
+        didSet { automation.syncMultiExec(); updateVisibility() }
     }
     var showSplit = false {
-        didSet { syncMultiExec(); updateVisibility() }
+        didSet { automation.syncMultiExec(); updateVisibility() }
     }
     /// Fuera de MultiExec (clic derecho en su cabecera).
     var excluded: Set<TerminalSession.ID> = [] {
-        didSet { syncMultiExec() }
+        didSet { automation.syncMultiExec() }
     }
     /// Ventana: pantalla completa. El sistema gestiona el espacio de la barra de título al mostrarla y ocultarla.
     var fullScreen = false
@@ -103,7 +94,7 @@ final class AppModel {
     var lastOpen: [ConnectionRoute] { core.lastOpen.tabs }
     /// En cuántas ventanas estaban.
     var lastOpenWindows: Int { core.lastOpen.windows.count }
-    var editorFocus: EditorFocus?
+    var editorFocus: SessionDraft.Focus?
     /// Ajustes dentro de la ventana (en pantalla completa no se van a otro escritorio) y con el tema. Es una capa
     /// encima del terminal, no otra ventana: al abrirse le quita el teclado (lo tecleado no llega al equipo ni a
     /// MultiExec; los campos de Ajustes lo toman al pulsarlos) y al cerrarse vuelve a la pestaña elegida
@@ -120,7 +111,7 @@ final class AppModel {
     }
     /// Hay una hoja, Ajustes o el asistente abiertos: los atajos que cambian de hoja o actúan sobre las pestañas se
     /// apagan (⌘K sustituiría el gestor con sus cambios; ⌘W cerraría la pestaña a la que va el botón que rellenas).
-    var modalOpen: Bool { sheet != nil || showSettings || showSetup || core.renamingCredential }
+    var modalOpen: Bool { sheet != nil || showSettings || showSetup || core.credentials.renaming }
     var settingsTab = "contraseñas"
     /// La sección de Ajustes abierta con cambios sin guardar (Sesiones, Listas) pregunta antes de cambiar de sección o
     /// cerrar (`true`: se puede salir). `owner`: la vista que lo puso (sólo ella lo quita). `pending`: al momento y sin
@@ -148,36 +139,19 @@ final class AppModel {
     var pendingButton: CommandButton?
     /// Lo que espera en la ventana de revisión del pegado (`PasteReviewSheet`; una por ventana).
     var pendingPaste: PendingPaste?
+    /// El del portapapeles al revisarlo (si cambia, se pega lo revisado, no lo nuevo).
+    @ObservationIgnored private var pasteChangeCount = 0
     /// El texto con el que se abre «Pegado seguro…» desde la revisión, y si iba a todas (lo recoge `PasteSheet`).
     @ObservationIgnored var pasteDraft: (text: String, toAll: Bool)?
     /// Sugerencia o elección manual pendiente en cada pestaña.
     var notices: [TerminalSession.ID: PasswordAutomation.Event] = [:]
     /// «Guardar la que has escrito»: la hoja de credencial nueva ya con ella puesta.
-    var typedSave: TypedSave?
-    struct TypedSave: Identifiable {
-        let id = UUID()
-        let name: String
-        let secret: String
-        let session: String?
-    }
+    var typedSave: TypedOffer?
     /// «¿Guardar la que has escrito?» en cada pestaña: un aviso encima del terminal, no una ventana modal (no se queda
-    /// con el teclado mientras sigues escribiendo). Se olvida en 2 min si no lo contestas.
+    /// con el teclado mientras sigues escribiendo). Viaja con la pestaña si pasa a otra ventana.
     var typedOffers: [TerminalSession.ID: TypedOffer] = [:]
-    struct TypedOffer: Identifiable {
-        let id = UUID()
-        let account: String
-        let save: TypedSave
-        /// Cuándo se olvida (viaja con la pestaña si pasa a otra ventana).
-        let expires = Date().addingTimeInterval(20)
-    }
-    /// Pestañas a las que ya se ha preguntado (una vez por pestaña: los saltos no vuelven a preguntar).
-    @ObservationIgnored private var typedOffered: Set<TerminalSession.ID> = []
     var passwordOffers: [TerminalSession.ID: PasswordAutomation.Offer] = [:]
     /// Para refrescar lo que depende del Llavero.
-    var keychainRevision: Int {
-        get { core.keychainRevision }
-        set { core.keychainRevision = newValue }
-    }
     /// El asistente de instalación ocupa la ventana: al abrirla desde fuera de Aplicaciones (DMG…), la primera vez que
     /// se abre (también si se arrastró a Aplicaciones desde el DMG) o desde el menú. Sólo en la primera ventana.
     var showSetup = false
@@ -202,14 +176,6 @@ final class AppModel {
     init(core: AppCore, token: UUID) {
         self.core = core
         self.token = token
-        // MultiExec: pide un secreto o aún no ha llegado a su primer prompt (lo tecleado iría al askpass como contraseña)
-        multiExec.awaitingAuth = { io in
-            SecretPrompt.asks(io.cursorLine) || (io as? TerminalSession).map { !$0.loggedIn && !$0.exited } == true
-        }
-        multiExec.canReceiveKeystrokes = { [weak self] io in
-            guard let self, let s = io as? TerminalSession else { return false }
-            return !self.automationReservation.contains(s.id)
-        }
         guard !core.started else { return }
         core.started = true
         isLaunchWindow = true
@@ -489,16 +455,19 @@ final class AppModel {
 
     // MARK: - gestor de sesiones (el ssh_config de NetDeck)
 
+    /// El botón de la barra desde el que se abren Ajustes → Botones: el que sale elegido.
+    @ObservationIgnored var buttonToEdit: CommandButton?
+
     func openSettings(_ tab: String? = nil) {
         guard !sharedEditorBusy() else { return }
-        core.refreshKeychain()
+        core.credentials.refresh()
         if let tab { settingsTab = tab }
         showSettings = true
     }
 
-    func editSessions(_ focus: EditorFocus? = nil) {
+    func editSessions(_ focus: SessionDraft.Focus? = nil) {
         guard !sharedEditorBusy() else { return }
-        core.refreshKeychain()
+        core.credentials.refresh()
         editorFocus = focus
         sheet = .sessions
     }
@@ -697,50 +666,6 @@ final class AppModel {
         }
     }
 
-    /// «Enviar a…», arrastrar de un explorador a otro y las flechas del explorador de dos paneles: a la carpeta `dir`
-    /// del otro (si no, en la que está), en memoria. Si algo ya existe allí, se pregunta una vez: sustituir, mantener
-    /// los dos («nombre 2») o saltar.
-    func send(_ entries: [RemoteEntry], from: RemoteBrowser, to: RemoteBrowser, dir: String? = nil) {
-        guard let src = from.fs, let dst = to.fs, !entries.isEmpty, from !== to else { return }
-        let dir = dir ?? to.path
-        let sameServer = from.isLocal == to.isLocal && from.route.target.host == to.route.target.host
-            && from.route.target.port == to.route.target.port && from.route.transport == to.route.transport
-        if RemoteSend.ontoItself(entries, into: dir, sameServer: sameServer) {
-            status = L("✗ Es la misma carpeta del mismo servidor: elige otra de destino")
-            return
-        }
-        let known = to.known(in: dir)?.map(\.name)
-        Task {
-            // (soltado en una carpeta que no se ha leído: se lee ahora, para saber qué hay)
-            let there: [String]
-            do { there = try await RemoteSend.existing(in: dir, of: dst, known: known) } catch {
-                status = "✗ \(error.localizedDescription)"
-                return
-            }
-            let send = RemoteSend(entries, existing: there, caseInsensitive: to.isLocal)   // (el disco del Mac no distingue mayúsculas)
-            guard let choice = await Self.askConflict(send.clashes, in: dir) else { return }
-            // (mientras se preguntaba, alguno pudo desconectarse)
-            guard from.fs === src, to.fs === dst else { return }
-            guard let plan = send.plan(choice) else {
-                status = L("Nada que copiar: ya estaba todo en \(dir)")
-                return
-            }
-            transfers.bridge(entries, from: src, to: dst, dir: dir, names: plan)
-            status = L("Copiando de «\(from.title)» a «\(to.title)»…")
-        }
-    }
-
-    /// Lo que ya existe en el destino: sustituir, mantener los dos o saltar (sin choques, sustituir sin preguntar;
-    /// nil: cancelado).
-    private static func askConflict(_ clash: [String], in dir: String) async -> ConflictChoice? {
-        guard !clash.isEmpty else { return .replace }
-        let r = await ThemedAlert.run(L("Ya existe en \(dir): \(clash.prefix(3).joined(separator: ", "))"),
-                                      message: L("Sustituir, copiar con otro nombre («nombre 2») o saltar los que ya están."),
-                                      buttons: [L("Sustituir"), L("Mantener los dos"), L("Saltar"), L("Cancelar")], destructive: 0)
-        let choices: [ConflictChoice] = [.replace, .keepBoth, .skip]      // (el 4.º botón, «Cancelar»: nil)
-        return choices.indices.contains(r.button) ? choices[r.button] : nil
-    }
-
     /// El panel local de una pestaña SFTP/FTP (se crea la primera vez que se ve, en la última carpeta usada con esa
     /// conexión; al cambiar de carpeta, se recuerda).
     @discardableResult
@@ -809,32 +734,13 @@ final class AppModel {
         }
     }
 
-    /// El salto de «s» no deja reenviar (-J): ¿entrar en él y escribir allí «ssh destino»? Se pregunta siempre (un
-    /// salto hostil podría provocarlo para ver la contraseña del destino), fuera del gesto y con la pestaña aún abierta.
-    func confirmHop(_ s: TerminalSession, _ r: ConnectionRoute) async -> Bool {
-        let jump = r.target.description, cmd = r.thenCommand ?? ""
+    /// Lo que pregunta la conexión de «s» (`ConnectionWatch`): fuera del gesto y con la pestaña aún abierta.
+    func ask(_ q: ConnectionQuestion, in s: TerminalSession) async -> Bool {
         guard tabs.contains(where: { $0.id == s.id }) else { return false }
-        let ok = await ThemedAlert.confirm(
-            L("«\(s.title)»: el salto no deja reenviar (-J)"),
-            message: L("Para llegar, la app entraría en «\(jump)» y escribiría allí «\(cmd)». Lo que escribas después (también la contraseña del destino) pasará por la shell de ese salto: hazlo sólo si confías en él. La contraseña del destino no se escribirá sola."),
-            ok: L("Entrar por el salto"), over: s.view.window)
+        let ok = q.dangerous
+            ? await ThemedAlert.run(q.title, message: q.message, buttons: [L("Cancelar"), q.accept], destructive: 1, over: s.view.window).button == 1
+            : await ThemedAlert.confirm(q.title, message: q.message, ok: q.accept, over: s.view.window)
         return ok && tabs.contains(where: { $0.id == s.id })
-    }
-
-    /// La clave del equipo de «s» no es la de known_hosts: ¿quitar la vieja y reconectar? Como MobaXterm o SecureCRT,
-    /// pero «Cancelar» es lo de por defecto: puede ser alguien interceptando la conexión.
-    func confirmHostKey(_ s: TerminalSession, _ m: HostKeyMismatch) async -> Bool {
-        guard tabs.contains(where: { $0.id == s.id }) else { return false }
-        let host = m.host ?? s.route.target.host
-        var message = L("La clave que presenta el equipo no es la guardada en known_hosts. Puede que se haya reinstalado o cambiado, o que alguien esté interceptando la conexión (ataque «man in the middle»). Acepta sólo si sabes por qué ha cambiado.")
-        if let fp = m.fingerprint { message += "\n\n" + L("Huella de la clave nueva (\(m.keyType ?? "?")): \(fp)") }
-        if let f = m.file {
-            let place = m.line.map { "\(AppPaths.tilde(f)):\($0)" } ?? AppPaths.tilde(f)
-            message += "\n" + L("Clave antigua en \(place)")
-        }
-        let r = await ThemedAlert.run(L("⚠️ La clave del equipo «\(host)» ha cambiado"), message: message,
-                                      buttons: [L("Cancelar"), L("Aceptar y Actualizar Clave")], destructive: 1, over: s.view.window)
-        return r.button == 1 && tabs.contains(where: { $0.id == s.id })
     }
 
     /// Terminal local: tu shell de inicio, como shell de login, en tu carpeta.
@@ -849,18 +755,8 @@ final class AppModel {
         let s = TerminalSession(route: route, passwords: pw, ledger: ledger)
         // (sesiones y ajustes son de todas las ventanas: sigue valiendo si la pestaña pasa a otra)
         pw.candidates = { [weak core = self.core, weak pw] req in
-            guard let core, let pw, let target = pw.commandTarget else { return [] }
-            // («Password:» escueto: el equipo sólo se sabe por la orden enviada, el usuario por ella o por el login)
-            var request = req
-            if request.account == nil, let user = request.user ?? pw.commandUser {
-                request.account = "\(user)@\(target.host)"
-            }
-            if let account = request.account, let at = account.lastIndex(of: "@"),
-               !core.sessions.expectedHosts(route: nil, typed: pw.commandHosts).contains(String(account[account.index(after: at)...]).lowercased()) {
-                return []
-            }
-            return core.sessions.credentialCandidates(for: request, route: nil, defaultCredential: core.settings.defaultCredential,
-                                                       typedHosts: pw.commandHosts, typedTarget: target)
+            guard let core, let pw else { return [] }
+            return core.sessions.credentialCandidates(for: req, commandOf: pw, defaultCredential: core.settings.defaultCredential)
         }
         wire(s)
         refreshProfile(s)
@@ -874,7 +770,7 @@ final class AppModel {
         }
         tabs.append(s)
         selection = s.id
-        syncMultiExec()
+        automation.syncMultiExec()
         saveOpenTabs()
         let askpass = askpassEnvironment(for: s)
         if settings.logEnabled { s.startLog(in: settings.logURL) }
@@ -912,8 +808,7 @@ final class AppModel {
         }
         s.onReconnect = { [weak self] s in self?.reconnect(s) }
         s.onCloseRequest = { [weak self] s in self?.close(s) }
-        s.confirmHop = { [weak self] s, r in await self?.confirmHop(s, r) ?? false }
-        s.onHostKeyChanged = { [weak self] s, m in await self?.confirmHostKey(s, m) ?? false }
+        s.onQuestion = { [weak self] s, q in await self?.ask(q, in: s) ?? false }
         s.onLogFailed = { [weak self] _, message in self?.status = message }
         s.onProblem = { [weak self] _, message in self?.status = message }
         s.onForwardingRefused = { [weak self] s in
@@ -936,7 +831,7 @@ final class AppModel {
         s.gate.abortAll()
         s.terminate()
         _ = Askpass.takeGiven(session: s.id)             // (lo que dejó el askpass si se cierra antes de entrar)
-        if recording == s.id { stopRecording() }
+        if automation.recording == s.id { automation.stopRecording() }
         notices[s.id] = nil
         typedOffers[s.id] = nil
         detach(s)
@@ -946,7 +841,7 @@ final class AppModel {
     /// Quita `s` de esta ventana (de la fila, de la vista dividida y de MultiExec) sin tocar su conexión: al cerrarla y
     /// al pasarla a otra ventana.
     private func detach(_ s: TerminalSession) {
-        multiExec.leave(s)
+        automation.multiExec.leave(s)
         excluded.remove(s.id)
         let i = tabs.firstIndex { $0 === s } ?? 0
         tabs.removeAll { $0 === s }
@@ -960,21 +855,15 @@ final class AppModel {
             selection = split.flatMap { sp in showSplit ? sp.panes.first : nil }
                 ?? (tabs.indices.contains(i) ? tabs[i].id : tabs.last?.id)
         }
-        syncMultiExec()
+        automation.syncMultiExec()
     }
 
     // MARK: - pasar una pestaña a otra ventana (sin cortar la conexión)
 
-    /// Por qué no se puede sacar `s` de esta ventana ahora (nil: se puede). Grabando una macro en ella o con una
-    /// secuencia en marcha (pegado, macro, lista), no: lo que se le está escribiendo es de esta ventana.
+    /// Por qué no se puede sacar `s` de esta ventana ahora (nil: se puede).
     func moveBlocker(_ s: TerminalSession) -> String? {
         // (una hoja abierta —pegado, rellenar un botón, macros— escribe en la pestaña elegida: no se le cambia debajo)
-        if modalOpen { return L("✗ Cierra antes lo que tienes abierto en esta ventana para mover la pestaña") }
-        if recording == s.id { return L("✗ Para la grabación de la macro antes de mover la pestaña") }
-        if automationReservation.contains(s.id) || s.gate.isBusy || sharedGate.isBusy {
-            return L("⏳ Hay una secuencia en marcha: Esc para cortarla antes de mover la pestaña")
-        }
-        return nil
+        modalOpen ? L("✗ Cierra antes lo que tienes abierto en esta ventana para mover la pestaña") : automation.moveBlocker(s)
     }
 
     /// Pasa `s` a la ventana de `target` (con su terminal, su conexión, su explorador y su aviso de contraseña), en
@@ -990,14 +879,11 @@ final class AppModel {
         }
         let notice = notices.removeValue(forKey: s.id)
         let offer = typedOffers.removeValue(forKey: s.id)
-        let offered = typedOffered.remove(s.id) != nil
         passwordOffers[s.id] = nil
-        let confirmed = anywayConfirmed.remove(s.id) != nil
         let wasExcluded = excluded.contains(s.id)
         detach(s)
-        target.adopt(s, notice: notice, anywayConfirmed: confirmed, excluded: wasExcluded, at: index)
+        target.adopt(s, notice: notice, excluded: wasExcluded, at: index)
         if let offer { target.showTypedOffer(offer, in: s) }
-        if offered { target.typedOffered.insert(s.id) }        // (allí tampoco se vuelve a preguntar)
         DebugLog.log("ventana", "«\(s.title)» pasa a otra ventana (\(tabs.count) quedan aquí, \(target.tabs.count) allí)")
         if tabs.isEmpty, core.attachedWindows.count > 1 { window?.close() }      // (vacía: sobra, como en Safari)
         saveOpenTabs()
@@ -1006,15 +892,13 @@ final class AppModel {
 
     /// Recibe una pestaña de otra ventana: la engancha a ésta, la deja elegida y trae la ventana delante. Si venía
     /// fuera de MultiExec sigue fuera; y si aquí está encendido, entra fuera (lo que escribas no le llega sin decidirlo).
-    private func adopt(_ s: TerminalSession, notice: PasswordAutomation.Event?, anywayConfirmed confirmed: Bool,
-                       excluded wasExcluded: Bool, at index: Int?) {
+    private func adopt(_ s: TerminalSession, notice: PasswordAutomation.Event?, excluded wasExcluded: Bool, at index: Int?) {
         wire(s)
         if let i = index, i <= tabs.count { tabs.insert(s, at: i) } else { tabs.append(s) }
         if let notice { notices[s.id] = notice }
-        if confirmed { anywayConfirmed.insert(s.id) }
         if wasExcluded || multiExecOn { excluded.insert(s.id) }
         show(s)
-        syncMultiExec()
+        automation.syncMultiExec()
         if multiExecOn, s.route.acceptsMultiExec {
             status = L("«\(s.title)» queda fuera de MultiExec en esta ventana: inclúyela con clic derecho si quieres")
         }
@@ -1079,7 +963,7 @@ final class AppModel {
 
     func reconnect(_ s: TerminalSession) {
         // (una secuencia compartida tampoco puede saltar a una conexión nueva)
-        sharedGate.abortAll(); s.gate.abortAll()
+        automation.sharedGate.abortAll(); s.gate.abortAll()
         DebugLog.log("pestaña", "«\(s.title)» reconectar")
         notices[s.id] = nil
         refreshProfile(s)
@@ -1163,46 +1047,14 @@ final class AppModel {
     private func handle(_ e: PasswordAutomation.Event, in s: TerminalSession) {
         if let text = e.status(in: s.title) { status = text }
         notices[s.id] = e.notice
-        if case .failed = e { core.refreshBlocked() }
-    }
-
-    func typePassword(_ ref: CredentialRef, in s: TerminalSession) {
-        Task {
-            switch await s.passwords.typeManually(ref, into: s) {
-            case .typed: notices[s.id] = nil
-            case .notAsked: status = L("🔑 Ahí no piden contraseña ahora")
-            case .missing: status = L("🔑 «\(ref)» no está en el Llavero")
-            case .busy: status = L("🔑 Ya se está escribiendo una contraseña en «\(s.title)»; espera a que conteste")
-            case .pending: break
-            }
-        }
-    }
-
-    func choosePassword(_ ref: CredentialRef, offer: PasswordAutomation.Offer, in s: TerminalSession) {
-        Task {
-            guard tabs.contains(where: { $0 === s }), !s.exited else { return }
-            // (ocupada mientras se lee el Llavero: no se pasa a otra ventana a medias y el aviso sale en la suya)
-            let sw = s.gate.begin()
-            defer { s.gate.end(sw) }
-            let result = await s.passwords.choose(ref, offer: offer.id, into: s)
-            if result == .typed { notices[s.id] = nil }
-            if let text = result.chosenStatus(ref) { status = text }
-        }
+        if case .failed = e { core.credentials.refreshBlocked() }
     }
 
     /// Has escrito tú la contraseña y ha entrado: «¿guardarla?», como aviso de la pestaña (sin quitarte el teclado).
     /// Nunca en una captura.
     func offerToSave(_ c: TypedPassword.Candidate, from s: TerminalSession) {
-        guard settings.offerSaveTyped, ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil, typedSave == nil else { return }
-        // Sólo el login de la propia sesión: un ssh/telnet que lanzas desde ella (ssh admin@… a otro equipo) no es una
-        // sesión y no se ofrece guardar (sus contraseñas van por la regla de usuario de Ajustes → Contraseñas).
-        guard !s.route.isLocal, c.isLogin(of: s.route.target) else {
-            DebugLog.log("contraseña", "«\(s.title)»: escrita en un salto, no se ofrece guardarla")
-            return
-        }
-        guard typedOffered.insert(s.id).inserted else { return }
-        let offer = TypedOffer(account: c.account ?? s.title,
-                               save: TypedSave(name: c.user ?? s.title, secret: c.secret, session: s.route.sessionName))
+        guard settings.offerSaveTyped, ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil, typedSave == nil,
+              let offer = TypedOffer(c, in: s) else { return }
         showTypedOffer(offer, in: s)
     }
 
@@ -1220,7 +1072,7 @@ final class AppModel {
     func acceptTypedOffer(in s: TerminalSession) {
         guard let o = typedOffers[s.id] else { return }
         guard sheet == nil, typedSave == nil else { status = L("✗ Cierra la ventana abierta antes de guardar la contraseña"); return }
-        typedSave = o.save
+        typedSave = o
         typedOffers[s.id] = nil
     }
 
@@ -1229,29 +1081,19 @@ final class AppModel {
     /// Guardada: si su sesión no tenía contraseña (ni la del grupo), se le asigna. Si el ssh_config no se puede leer,
     /// no se toca.
     func assignSaved(_ name: String, to session: String?) async -> String? {
-        guard let session, let file = try? SessionFile(contentsOf: SessionFile.defaultURL),
-              let i = file.sessions.firstIndex(where: { $0.name == session }),
-              file.sessions[i].credential.isEmpty, file.namedCredential(of: file.sessions[i]) == nil else { return nil }
-        // (si ya entra con la suya de usuario@equipo, no se cambia)
-        let se = file.sessions[i]
-        guard !hasCredential(.device(se.user.isEmpty ? AppPaths.userName : se.user, se.host.isEmpty ? se.name : se.host)) else { return nil }
-        var f = file
-        f.sessions[i].credential = name
+        guard let session, let f = (try? SessionFile(contentsOf: SessionFile.defaultURL))?
+            .assigning(name, to: session, known: hasCredential) else { return nil }
         if let err = await saveSessions(f) { return "✗ \(err)" }
         return L("asignada a la sesión «\(session)»")
     }
 
     /// «Desbloquear» (barra de estado, Ajustes → Contraseñas): vuelve a escribirse sola; los avisos de su bloqueo, fuera.
     func unlockCredential(_ ref: CredentialRef) {
-        // (el botón puede ir hasta 5 s por detrás: si ya caducó y otra pestaña la está probando, no se le quita la reserva)
-        if ledger.isBlocked(ref) { ledger.reset(ref) }
-        core.blockedCredentials.removeAll { $0 == ref }
-        core.refreshBlocked()
-        keychainRevision += 1
+        let said = core.credentials.unlock(ref)
         for w in core.windows {
             w.notices = w.notices.filter { $0.value != .failed(ref) && $0.value != .manual(.recentlyFailed(ref)) }
         }
-        status = L("🔑 «\(ref.account)» desbloqueada: vuelve a escribirse sola")
+        status = said
     }
 
     func dismissPasswordNotice(in s: TerminalSession) {
@@ -1259,117 +1101,9 @@ final class AppModel {
         notices[s.id] = nil
     }
 
-    /// Pestañas en las que ya se ha confirmado «escribir sin esperar a que la pida» (se pregunta una vez por pestaña).
-    @ObservationIgnored private var anywayConfirmed: Set<TerminalSession.ID> = []
-
-    /// La manda al terminal aunque ahí no se reconozca «Password:» (prompts raros). Se confirma la primera vez en cada
-    /// pestaña (el bloqueo de la por defecto no cuenta: la eliges tú). Nunca se registra.
-    func typePasswordAnyway(_ ref: CredentialRef, in s: TerminalSession, pressReturn: Bool) {
-        Task {
-            if !anywayConfirmed.contains(s.id) {
-                guard await ThemedAlert.confirm(L("¿Escribir «\(ref.account)» en «\(s.title)»?"), message: L("Va como texto al terminal aunque no pidan contraseña: si no es un prompt de contraseña, se verá en pantalla (y puede quedar en el historial del equipo)."), ok: L("Escribir")) else { return }
-                anywayConfirmed.insert(s.id)
-            }
-            // (tras el aviso la pestaña puede haberse cerrado: nada se escribe en una que ya no está)
-            guard tabs.contains(where: { $0.id == s.id }), !s.exited else { return }
-            switch await s.passwords.typeAnyway(ref, into: s, pressReturn: pressReturn) {
-            case .typed: notices[s.id] = nil; status = L("🔑 «\(ref)» escrita en \(s.title)")
-            case .notAsked, .busy, .pending: break
-            case .missing: status = L("🔑 «\(ref)» no está en el Llavero")
-            }
-        }
-    }
-
     /// Todas las del Llavero de NetDeck (para elegir a mano).
-    var keychainAccounts: [CredentialRef] { core.keychainAccounts }
-    func hasCredential(_ ref: CredentialRef) -> Bool { keychainAccounts.contains(ref) }
-
-    // MARK: - pegado seguro y listas
-
-    func paste(_ text: String, allowDangerous: Bool, toAll: Bool) async {
-        let paster = SafePaster(allowDangerous: allowDangerous)
-        if toAll {
-            let sw = sharedGate.begin()
-            let ids = Set(multiExec.terminals.filter(multiExec.accepts).compactMap { ($0 as? TerminalSession)?.id })
-            guard let ticket = automationReservation.reserve(ids) else { sharedGate.end(sw); status = L("⏳ La pestaña ya tiene una secuencia en marcha; pulsa Esc para cortarla"); return }
-            defer { sharedGate.end(sw); automationReservation.release(ticket) }
-            let reports = await multiExec.paste(text, paster: paster, abort: sw)
-            let failed = reports.contains { if case .completed = $0.outcome { false } else { true } }
-            status = (failed ? "✗ " : "") + L("Pegado en \(reports.count): ") + reports.map { describe($0) }.joined(separator: " · ")
-        } else if let s = current {
-            guard s.route.acceptsMultiExec, macroAccepts(s) else { status = L("✗ El pegado seguro requiere una pestaña SSH/Telnet autenticada"); return }
-            guard let ticket = automationReservation.reserve([s.id]) else { status = L("⏳ La pestaña ya tiene una secuencia en marcha; pulsa Esc para cortarla"); return }
-            let sw = s.gate.begin()
-            defer { s.gate.end(sw); automationReservation.release(ticket) }
-            status = describe(await paster.paste(text, into: s, abort: sw))
-        }
-    }
-
-    func run(_ list: JumpList) async {
-        let sw = sharedGate.begin()
-        defer { sharedGate.end(sw) }
-        var byDevice: [Endpoint: TerminalSession] = [:]
-        let runner = JumpBatchRunner(list: list, store: store, policy: policy, ledger: ledger, abort: sw) { [weak self] d in
-            guard let self else { return nil }
-            do {
-                var r = try self.sessions.route(to: self.sessions.profile(named: list.jump) ?? SessionProfile(name: list.jump))
-                r.title = d.host
-                let s = self.open(r)
-                byDevice[d] = s
-                return s
-            } catch {
-                return nil
-            }
-        }
-        runner.onChange = { [weak self] d, st in
-            // ya en el salto: la del equipo la escribe la lista (un solo intento, nunca dos)
-            if st == .connecting { byDevice[d]?.passwords.mode = .off }
-            if st == .connected { self?.restorePasswordMode(byDevice[d]) }    // (ya dentro: lo siguiente es tuyo)
-            self?.status = "\(list.name) · \(d.host): \(st.texto)"
-        }
-        await runner.run()
-        // (sólo las que se quedaron en el salto sin probar contraseña; nunca una denegada)
-        for _ in 0..<runner.settings.maxRetries where !sw.isTripped { await runner.retryFailed() }
-        byDevice.values.forEach(restorePasswordMode)                         // (la lista ha terminado)
-        let ok = runner.status.values.filter { $0 == .connected }.count
-        status = L("\(list.name): \(ok)/\(list.devices.count) dentro")
-        // juntas en una vista; las que se han quedado en el salto, fuera de MultiExec (nada se ejecuta en el salto)
-        let opened = list.devices.compactMap { byDevice[$0] }
-        if opened.count > 1 {
-            excluded.formUnion(list.devices.filter { runner.status[$0] != .connected }.compactMap { byDevice[$0]?.id })
-            split = Split(layout: .grid, panes: opened.map(\.id))
-            showSplit = true
-        }
-    }
-
-    /// Una pestaña de una lista vuelve al modo de Ajustes → Contraseñas (la lista lo apaga mientras escribe ella la del
-    /// equipo). Sin el contexto que armó el ssh de la lista: lo que haya en pantalla no se escribe solo después.
-    private func restorePasswordMode(_ s: TerminalSession?) {
-        guard let s, s.route.usesPasswords, s.passwords.mode != settings.devicePasswordMode else { return }
-        s.cancelPasswordContext()
-        s.passwords.mode = settings.devicePasswordMode
-    }
-
-    /// Las pestañas en las que está pegando el pegado a todas.
-    @ObservationIgnored private let automationReservation = AutomationReservation()
-
-    func abortAll() {
-        sharedGate.abortAll()
-        tabs.forEach { $0.gate.abortAll(); $0.cancelPasswordContext() }
-    }
-
-    private func describe(_ r: PasteReport) -> String {
-        switch r.outcome {
-        case .completed: L("✓ \(r.sent)/\(r.total) líneas")
-        case .aborted: L("⎋ parado en \(r.sent)/\(r.total)")
-        case .deviceError(let l, let out): L("✗ error en la línea \(l): \(out)")
-        case .pager(let l): L("✗ paginador en la línea \(l) (falta «terminal length 0»)")
-        case .timeout(let l): L("✗ sin prompt tras la línea \(l)")
-        case .dangerousNotConfirmed(let l, let c): L("✗ línea \(l) peligrosa sin confirmar: \(SecretMask.masked(PasteRules.visible(c)))")
-        case .passwordPrompt(0): L("🔑 piden contraseña: no pego nada ahí")
-        case .passwordPrompt(let l): L("🔑 piden contraseña tras la línea \(l): paro (la siguiente iría como contraseña)")
-        }
-    }
+    var keychainAccounts: [CredentialRef] { core.credentials.accounts }
+    func hasCredential(_ ref: CredentialRef) -> Bool { core.credentials.contains(ref) }
 
     // MARK: - teclado: Esc/Ctrl+C cortan lo automático; MultiExec reparte lo que escribes
 
@@ -1384,114 +1118,26 @@ final class AppModel {
         // (mientras se revisa un pegado o se pregunta por una orden peligrosa, lo tecleado en la pestaña no va al equipo
         // ni a MultiExec: la hoja o el aviso tardan un instante en quitarle el teclado. Sólo lo que llega por teclado,
         // con su ventana delante; las respuestas automáticas del terminal, como con Ajustes, siguen)
-        if pendingPaste != nil || confirmingEnter == s.id, let w = s.view.window, w.isKeyWindow, w.firstResponder === s.view {
+        if pendingPaste != nil || automation.confirmingEnter == s.id, let w = s.view.window, w.isKeyWindow, w.firstResponder === s.view {
             return true
         }
-        if AbortKey.isAbort(bytes) { s.cancelPasswordContext() }
-        if s.passwords.offer != nil, SecretPrompt.asks(s.cursorLine) { s.cancelPasswordContext() }
-        // (si el usuario empieza a contestar durante la lectura automática, ésta ya no puede mezclar su secreto)
-        if s.gate.isBusy, SecretPrompt.asks(s.cursorLine) { s.cancelPasswordContext() }
-        if AbortKey.isAbort(bytes), s.gate.isBusy || sharedGate.isBusy {
-            s.gate.abortAll()
-            sharedGate.abortAll()
-            status = L("⎋ Cancelado: no se envía nada más")
-            if !bytes.contains(AbortKey.ctrlC) { return true }        // (Ctrl+C sí llega al equipo)
-        }
-        // Mientras se pega, lo tecleado no se mezcla con las líneas que se envían (sólo en el pegado: esperando un
-        // salto puede tocar escribir una contraseña a mano).
-        if automationReservation.contains(s.id) {
-            status = L("⏳ Enviando… Esc para cortar (lo que tecleas no se envía)")
-            return true
-        }
-        if let k = FunctionKey.name(bytes), let b = buttons.button(forKey: k) {      // F5, Mayús+F6…
-            DebugLog.log("botones", "\(k) → «\(b.name)»")
-            if selection != s.id, tabs.contains(where: { $0 === s }) { selection = s.id }   // (el panel donde se pulsa)
-            runButton(b)
-            return true
-        }
-        // (un bloque que acaba en Intro también, salvo el de un pegado: ése lo mira su revisión, o el usuario la ha
-        // apagado y es su criterio)
-        if multiExecOn, bytes.count == 1 || bytes == [13, 10] || !s.view.pasting, let d = multiExec.dangerousEnter(bytes, from: s) {
-            confirmDangerousEnter(d.command, tabs: d.tabs, bytes: bytes, from: s)
-            return true                                               // (el Intro, sólo si se confirma)
-        }
-        if recording == s.id { recorder?.feed(bytes, from: s) }      // (sólo lo tecleado; nunca lo que escribe la app)
-        guard multiExecOn else { return false }
-        let sent = multiExec.broadcast(bytes, from: s)
-        if sent, bytes.contains(13) {
-            DebugLog.log("multiexec", "Intro desde «\(s.title)» → \(multiExecTargets.map(\.title).joined(separator: ", "))")
-        }
-        return sent
-    }
-
-    /// La pestaña desde la que se está preguntando por un Intro de MultiExec con una orden peligrosa.
-    @ObservationIgnored private var confirmingEnter: TerminalSession.ID?
-
-    /// MultiExec: Intro en una orden peligrosa que iría a varias pestañas (`MultiExecGroup.dangerousEnter`). Se pregunta
-    /// con la orden (sin sus secretos, `SecretMask`) y a cuántas va (Intro no confirma: el botón es destructivo); si se
-    /// cancela, el Intro no sale y la línea sigue escrita (un bloque que acababa en Intro, entero fuera).
-    private func confirmDangerousEnter(_ command: String, tabs n: Int, bytes: [UInt8], from s: TerminalSession) {
-        confirmingEnter = s.id
-        let cmd = SecretMask.masked(command)
-        let enter = bytes == [13] || bytes == [10] || bytes == [13, 10]      // (si no, un bloque: no se queda escrito)
-        DebugLog.log("multiexec", "Intro con una orden peligrosa desde «\(s.title)» a \(n) pestañas: se pregunta")
-        Task {
-            let ok = await ThemedAlert.confirm(L("¿Enviar «\(cmd)» a \(n) pestañas a la vez?"),
-                                               message: L("Es una orden peligrosa y MultiExec la escribe en todas las pestañas en las que estás tecleando."),
-                                               ok: L("Enviar a todas"), destructive: true, over: window)
-            confirmingEnter = nil
-            if s.view.window === window { window?.makeFirstResponder(s.view) }
-            guard ok else {
-                status = enter ? L("⎋ «\(cmd)» no se ha enviado: sigue escrita (bórrala, o vuelve a pulsar Intro para confirmarla)")
-                               : L("⎋ «\(cmd)» no se ha enviado")
-                return
-            }
-            // (puede haber cambiado mientras: sin MultiExec o con la pestaña cerrada no se envía a nadie)
-            guard multiExecOn, tabs.contains(where: { $0 === s }), !s.exited else { return }
-            if recording == s.id { recorder?.feed(bytes, from: s) }
-            if multiExec.broadcast(bytes, from: s) {
-                DebugLog.log("multiexec", "Intro confirmado desde «\(s.title)» → \(n) pestañas")
-            }
-        }
+        return automation.typed(bytes, in: s, pasting: s.view.pasting)
     }
 
     // MARK: - revisar antes de pegar (⌘V, «Pegar», clic derecho)
 
-    struct PendingPaste: Equatable {
-        let text: String
-        /// Sus líneas y las peligrosas, miradas antes de enseñar la hoja (no se puede aceptar antes de ver el ⚠).
-        let review: PasteReview
-        let tab: TerminalSession.ID
-        let tabTitle: String
-        /// El del portapapeles al revisarlo (si cambia, se pega lo revisado, no lo nuevo).
-        let changeCount: Int
-        /// A cuántas pestañas va (1 = ésta; más, con MultiExec).
-        var tabs: Int
-        /// Ha cambiado a cuántas pestañas va desde que se abrió: «Pegar» no pegó y la hoja lo avisa.
-        var moved = false
-    }
-
-    /// A cuántas pestañas iría ahora lo pegado en `s`.
-    private func pasteReach(_ s: TerminalSession) -> Int { multiExecOn ? multiExec.reach(from: s) : 1 }
-
-    /// Antes de pegar en `s` (`NetDeckTerminalView.paste`): true = sale la ventana de revisión (`PasteReview`); false,
-    /// se pega como siempre. Si la pestaña pide un secreto, no: lo pegado es la contraseña y no se enseña.
+    /// Antes de pegar en `s` (`NetDeckTerminalView.paste`): true = sale la ventana de revisión (`TabAutomation.review`);
+    /// false, se pega como siempre.
     func reviewPaste(_ text: String, in s: TerminalSession) -> Bool {
-        // (con una secuencia en marcha, lo descarta `userInput` como siempre)
-        guard !automationReservation.contains(s.id), !s.exited else { return false }
-        let secret = SecretPrompt.asks(s.cursorLine) || (multiExecOn && multiExec.awaitingAuth(s))
-        guard let r = PasteReview.review(text, enabled: settings.pasteReview, threshold: settings.pasteReviewLines,
-                                         secretPrompt: secret) else { return false }
+        guard let p = automation.review(text, in: s, enabled: settings.pasteReview, threshold: settings.pasteReviewLines) else { return false }
         // Con algo abierto (también el renombrado de una credencial en otra ventana) no cabe la hoja: no se pega sin
         // revisar, se avisa.
         if modalOpen {
             status = L("⎋ Cierra lo que está abierto para revisar y pegar ese texto")
             return true
         }
-        let n = pasteReach(s)
-        pendingPaste = PendingPaste(text: text, review: r, tab: s.id, tabTitle: s.tabTitle,
-                                    changeCount: NSPasteboard.general.changeCount, tabs: n)
-        DebugLog.log("pegar", "revisión antes de pegar en «\(s.title)» (\(n) pestañas)")      // (nunca el texto)
+        pendingPaste = p
+        pasteChangeCount = NSPasteboard.general.changeCount
         // (hasta que la hoja tome el teclado, nada tecleado llega al equipo: se lo quita ya al terminal)
         if let w = s.view.window, w.firstResponder === s.view { w.makeFirstResponder(nil) }
         sheet = .pasteReview
@@ -1503,19 +1149,12 @@ final class AppModel {
     func acceptPaste() {
         guard var p = pendingPaste else { return }
         guard let s = tab(p.tab), !s.exited else { closePasteReview(); return }
-        let n = pasteReach(s)
-        guard n == p.tabs else {
-            p.tabs = n
-            p.moved = true
-            pendingPaste = p
-            DebugLog.log("pegar", "revisión: ahora va a \(n) pestañas; se vuelve a preguntar")
-            return
-        }
+        guard automation.accepts(&p, in: s) else { pendingPaste = p; return }
         pendingPaste = nil
         sheet = nil
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [pasteChangeCount] in
             s.view.window?.makeFirstResponder(s.view)
-            s.view.pasteReviewed(p.text, changeCount: p.changeCount)
+            s.view.pasteReviewed(p.text, changeCount: pasteChangeCount)
         }
     }
 
@@ -1566,7 +1205,7 @@ final class AppModel {
 
     // MARK: - macros
 
-    /// Las macros guardadas (macros.json). Cargarlas no ejecuta nada: sólo `runMacro`, desde un clic del usuario.
+    /// Las macros guardadas (macros.json). Cargarlas no ejecuta nada: sólo `TabAutomation.run`, desde un clic del usuario.
     var macros: MacroLibrary {
         get { core.macros }
         set { core.macros = newValue }
@@ -1580,14 +1219,6 @@ final class AppModel {
         get { core.macroWarnings }
         set { core.macroWarnings = newValue }
     }
-    /// Pestaña en la que se graba.
-    var recording: TerminalSession.ID?
-    @ObservationIgnored private var recorder: MacroRecorder?
-    /// Lo recién grabado, para el editor.
-    var macroDraft: Macro?
-    /// Hay una macro reproduciéndose (el botón ■ la para).
-    var macroRunning = false
-
     func reloadMacros() {
         let r = MacroLibrary.load()
         macros = r.library
@@ -1611,96 +1242,6 @@ final class AppModel {
         } catch {
             ErrorLog.error("macros", "no se han podido guardar: \(error.localizedDescription)")
             return error.localizedDescription
-        }
-    }
-
-    /// Grabar en la pestaña activa (o parar y abrir el editor con lo grabado).
-    func toggleRecording() {
-        if recording != nil { stopRecording(); return }
-        guard let s = current, !s.exited, s.browser == nil || s.showConsole else {
-            status = L("✗ Para grabar una macro, abre antes una pestaña de terminal")
-            return
-        }
-        let r = MacroRecorder()
-        r.awaitingAuth = multiExec.awaitingAuth
-        recorder = r
-        recording = s.id
-        DebugLog.log("macros", "grabando en «\(s.title)»")
-        status = L("● Grabando una macro en «\(s.title)»: escribe las órdenes (las contraseñas no se graban)")
-        s.view.window?.makeFirstResponder(s.view)
-    }
-
-    func stopRecording() {
-        guard let r = recorder else { return }
-        recorder = nil
-        recording = nil
-        DebugLog.log("macros", "grabación parada: \(r.lines.count) líneas, \(r.skipped) sin grabar")
-        guard !r.lines.isEmpty else {
-            status = L("Grabación parada: no hay órdenes que guardar")
-            return
-        }
-        macroDraft = macros.recordedMacro(r.lines)
-        status = L("■ Grabadas \(r.lines.count) órdenes") + (r.skipped > 0 ? L(" · \(r.skipped) sin grabar (secretos)") : "")
-        if !modalOpen { present(.macros) }
-    }
-
-    /// Reproduce una macro en la pestaña activa o en las de MultiExec que aceptan lo repartido. Sólo desde un clic.
-    func runMacro(_ m: Macro, toAll: Bool) async {
-        if let p = m.problem { status = L("✗ Macro «\(m.name)»: \(p)"); return }
-        guard !macroRunning else { status = L("⏳ Ya hay una macro en marcha (■ para pararla)"); return }
-        let targets: [TerminalSession] = toAll ? multiExecTargets.filter(multiExec.accepts)
-                                               : (current.map { [$0] } ?? []).filter(macroAccepts)
-        guard !targets.isEmpty else { status = L("✗ No hay ninguna pestaña donde reproducir «\(m.name)»"); return }
-        if recording != nil, targets.contains(where: { $0.id == recording }) {
-            status = L("✗ Para la grabación antes de reproducir una macro en esa pestaña")
-            return
-        }
-        let names = targets.map(\.title).joined(separator: ", ")
-        if m.confirm, !(await ThemedAlert.confirm(L("¿Reproducir «\(m.name)»?"),
-                                                 message: L("\(m.lines.count) órdenes en \(names)"), ok: L("Reproducir"))) { return }
-        let dangerous = m.dangerousLines
-        if !dangerous.isEmpty, !(await ThemedAlert.confirm(L("«\(m.name)» lleva órdenes peligrosas"),
-                                                          message: dangerous.prefix(5).map { SecretMask.masked(PasteRules.visible($0)) }.joined(separator: "\n") + L("\n\nEn: \(names)"),
-                                                          ok: L("Reproducir igualmente"), destructive: true)) {
-            status = L("⎋ «\(m.name)» no se ha reproducido")
-            return
-        }
-        // (tras el aviso pueden haberse cerrado o haber empezado a autenticarse: se vuelve a mirar)
-        let live = targets.filter { t in tabs.contains { $0 === t } && !t.exited && (toAll ? multiExec.accepts(t) : macroAccepts(t)) }
-        guard !live.isEmpty else { return }
-        guard let ticket = automationReservation.reserve(Set(live.map(\.id))) else {
-            status = L("⏳ La pestaña ya tiene una secuencia en marcha; pulsa Esc para cortarla"); return
-        }
-        let player = MacroPlayer(allowDangerous: !dangerous.isEmpty)
-        macroRunning = true
-        DebugLog.log("macros", "«\(m.name)» en \(live.map(\.title))")
-        status = L("▶ «\(m.name)»") + (live.count > 1 ? " ×\(live.count)" : "") + L(" · Esc para cortar")
-        defer { macroRunning = false; automationReservation.release(ticket) }
-        if toAll {
-            let sw = sharedGate.begin()
-            defer { sharedGate.end(sw) }
-            let tasks = live.map { s in Task { @MainActor in await player.run(m, on: s, abort: sw) } }
-            var reports: [MacroReport] = []
-            for t in tasks { reports.append(await t.value) }
-            let failed = reports.contains { $0.outcome != .completed }
-            status = (failed ? "✗ " : "") + L("«\(m.name)» en \(reports.count): ") + reports.map(describe).joined(separator: " · ")
-        } else if let s = live.first {
-            let sw = s.gate.begin()
-            defer { s.gate.end(sw) }
-            status = "\(describe(await player.run(m, on: s, abort: sw))) · «\(m.name)»"
-        }
-    }
-
-    private func describe(_ r: MacroReport) -> String {
-        switch r.outcome {
-        case .completed: L("✓ \(r.sent)/\(r.total) órdenes")
-        case .aborted: L("⎋ parada en \(r.sent)/\(r.total)")
-        case .deviceError(let n, let out): L("✗ error en el paso \(n): \(out)")
-        case .pager(let n): L("✗ paginador en el paso \(n) (falta «terminal length 0»)")
-        case .timeout(let n): L("✗ sin respuesta a tiempo en el paso \(n)")
-        case .dangerousNotConfirmed(let n, let c): L("✗ paso \(n) peligroso sin confirmar: \(SecretMask.masked(PasteRules.visible(c)))")
-        case .secretPrompt(let n): L("🔑 piden contraseña en el paso \(n): paro (no escribo nada ahí)")
-        case .invalid(let p): L("✗ macro no válida: \(p)")
         }
     }
 
@@ -1750,141 +1291,6 @@ final class AppModel {
         saveButtonOrder()
     }
 
-    /// Clic en un botón (o su tecla): en la pestaña activa, o en todas las de MultiExec.
-    func runButton(_ b: CommandButton, values: [String: String]? = nil) {
-        if values == nil, !b.holes.isEmpty, b.mode == .run || b.mode == .type {
-            pendingButton = b
-            sheet = .fill
-            return
-        }
-        let cmd = values.map(b.filled) ?? b.command
-        let targets = buttonTargets()
-        if b.mode != .session, targets.contains(where: { automationReservation.contains($0.id) }) {
-            status = L("⏳ La pestaña ya tiene una secuencia en marcha; pulsa Esc para cortarla"); return
-        }
-        DebugLog.log("botones", "«\(b.name)» (\(b.mode.rawValue)) en \(targets.map(\.title))")
-        // (nunca una orden en una petición de contraseña: iría como contraseña; se dice por qué en vez de «▶»)
-        if targets.isEmpty, b.mode == .type || b.mode == .run {
-            if let s = current, !multiExecOn, SecretPrompt.asks(s.cursorLine) {
-                status = L("✗ Botón «\(b.name)»: «\(s.title)» pide una contraseña; no escribo órdenes ahí (usa un botón de contraseña)")
-            } else if let s = current, !multiExecOn, s.route.usesPasswords, !s.loggedIn, !s.exited {
-                status = L("✗ Botón «\(b.name)»: «\(s.title)» aún no ha entrado en el equipo")
-            } else {
-                status = L("✗ Botón «\(b.name)»: ninguna pestaña puede recibirlo ahora")
-            }
-            return
-        }
-        switch b.mode {
-        case .session:
-            quickConnect(cmd)
-        case .type:
-            targets.forEach { $0.send(cmd) }
-        case .run:
-            let lines = cmd.components(separatedBy: " ;; ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            let dangerous = lines.filter(PasteRules.dangerous.matches)
-            guard dangerous.isEmpty else {
-                // (cada pulsación pregunta; también en las pestañas locales, donde los botones funcionan a propósito)
-                Task {
-                    let names = targets.map(\.title).joined(separator: ", ")
-                    guard await ThemedAlert.confirm(L("«\(b.name)» lleva órdenes peligrosas"),
-                                                    message: dangerous.prefix(5).map { SecretMask.masked(PasteRules.visible($0)) }.joined(separator: "\n") + L("\n\nEn: \(names)"),
-                                                    ok: L("Enviar igualmente"), destructive: true, over: window) else {
-                        status = L("⎋ Botón «\(b.name)»: no se ha enviado")
-                        current?.view.window?.makeFirstResponder(current?.view)
-                        return
-                    }
-                    // (tras el aviso pueden haberse cerrado o haber empezado a autenticarse: se vuelve a mirar)
-                    let live = buttonTargets()
-                    guard !live.isEmpty, !live.contains(where: { automationReservation.contains($0.id) }) else {
-                        status = L("✗ Botón «\(b.name)»: ninguna pestaña puede recibirlo ahora")
-                        current?.view.window?.makeFirstResponder(current?.view)
-                        return
-                    }
-                    run(lines, in: live)
-                    status = "▶ \(b.name)" + (live.count > 1 ? " ×\(live.count)" : "")
-                    current?.view.window?.makeFirstResponder(current?.view)
-                }
-                return
-            }
-            run(lines, in: targets)
-        case .pass:
-            guard let s = current else { return }
-            // (lo que no es una del Llavero no se enseña ni se registra: puede ser la contraseña escrita a la vista)
-            guard knownCredential(cmd) else { return missingButtonCredential(b) }
-            typePassword(.named(cmd), in: s)
-        case .clave:
-            guard let s = current else { return }
-            Task {
-                switch await s.passwords.typeLiteral(cmd, button: b.name, into: s) {
-                case .typed: notices[s.id] = nil
-                case .notAsked: status = L("🔑 Ahí no piden contraseña ahora")
-                case .missing: status = L("🔑 Botón «\(b.name)»: no tiene contraseña; escríbela en Ajustes → Botones")
-                case .busy: status = L("🔑 Ya se está escribiendo una contraseña en «\(s.title)»; espera a que conteste")
-                case .pending: break
-                }
-            }
-        case .login:
-            guard let s = current else { return }
-            guard let parts = CommandButton.loginParts(cmd), !parts.user.isEmpty, !parts.credential.isEmpty else {
-                status = L("✗ Botón «\(b.name)»: el login es «usuario / nombre-de-la-contraseña»")
-                return
-            }
-            guard knownCredential(parts.credential) else { return missingButtonCredential(b) }
-            // (ya piden la contraseña: sólo si es de su usuario, y con bloqueos y seguimiento como la del menú 🔑)
-            if PasswordPrompt.acceptsManual(s.cursorLine) {
-                if let other = PasswordPrompt.otherUser(than: parts.user, cursorLine: s.cursorLine, above: s.linesAbove(3)) {
-                    status = L("✗ Botón «\(b.name)»: piden la contraseña de «\(other)», no la de «\(parts.user)»")
-                    return
-                }
-                typePassword(.named(parts.credential), in: s)
-                return
-            }
-            // (dos pulsaciones seguidas: la segunda no lanza otra secuencia en la misma pestaña)
-            guard loginsRunning.insert(s.id).inserted else {
-                status = L("⏳ La pestaña ya tiene una secuencia en marcha; pulsa Esc para cortarla")
-                return
-            }
-            Task {
-                let sw = s.gate.begin()
-                defer { s.gate.end(sw); loginsRunning.remove(s.id) }
-                s.cancelPasswordContext()
-                s.passwords.commandUser = parts.user
-                s.passwords.commandJumpUsers = []
-                let r = await InputScript.login(user: parts.user, credential: .named(parts.credential)).run(on: s, store: store, abort: sw)
-                status = L("🔑 Login «\(b.name)»: \(r)")
-            }
-        }
-        if b.mode != .session { status = "▶ \(b.name)" + (targets.count > 1 ? " ×\(targets.count)" : "") }
-        current?.view.window?.makeFirstResponder(current?.view)
-    }
-
-    /// A quién va un botón: la pestaña activa o, con MultiExec, las que aceptan lo repartido (no las que se están
-    /// autenticando: lo escrito iría como contraseña).
-    private func buttonTargets() -> [TerminalSession] {
-        multiExecOn ? multiExecTargets.filter(multiExec.accepts) : (current.map { [$0] } ?? []).filter(macroAccepts)
-    }
-
-    /// Las órdenes de un botón `.run`: una sola, tal cual; varias, con el pegado seguro (ya confirmadas).
-    private func run(_ lines: [String], in targets: [TerminalSession]) {
-        if lines.count == 1 {
-            targets.forEach { $0.sendLine(lines[0]) }
-        } else {
-            Task { await paste(lines.joined(separator: "\n"), allowDangerous: true, toAll: multiExecOn) }
-        }
-    }
-
-    /// Pestañas con un botón de login en marcha.
-    @ObservationIgnored private var loginsRunning: Set<TerminalSession.ID> = []
-
-    /// Con el Llavero aún sin listar se intenta igual (y si falta, lo dice `typePassword`).
-    private func knownCredential(_ name: String) -> Bool {
-        core.keychainLoading || core.keychainError != nil || hasCredential(.named(name))
-    }
-
-    private func missingButtonCredential(_ b: CommandButton) {
-        status = L("🔑 Botón «\(b.name)»: su contraseña no está en el Llavero; edítalo en Ajustes → Botones")
-    }
-
     // MARK: - pantalla dividida y MultiExec
 
     /// Dónde escribe MultiExec: los paneles de la vista dividida (si se ve) o todas las pestañas; sin las excluidas.
@@ -1895,14 +1301,6 @@ final class AppModel {
     }
 
     func tab(_ id: TerminalSession.ID) -> TerminalSession? { tabs.first { $0.id == id } }
-
-    private func syncMultiExec() {
-        multiExec.isActive = multiExecOn
-        let targets = Set(multiExecTargets.map(\.id))
-        for t in tabs {
-            if targets.contains(t.id) { multiExec.join(t) } else { multiExec.leave(t) }
-        }
-    }
 
     func toggleExcluded(_ s: TerminalSession) {
         if excluded.contains(s.id) { excluded.remove(s.id) } else { excluded.insert(s.id) }
@@ -2018,7 +1416,7 @@ final class AppModel {
     /// Se ha cerrado esta ventana (no la última): se cortan sus pestañas y se quitan sus vigilantes.
     func windowClosed() {
         DebugLog.log("ventana", "cerrada con \(tabs.count) pestañas")
-        abortAll()
+        automation.abortAll()
         for s in tabs { close(s) }
         if let m = stillWatch { NSEvent.removeMonitor(m) }
         stillWatch = nil
@@ -2213,4 +1611,48 @@ struct Split: Equatable {
     var layout: Layout
     var panes: [TerminalSession.ID]
     var fractions: [String: [Double]] = [:]
+}
+
+// MARK: - lo que la app escribe en las pestañas (`TabAutomation`)
+
+extension AppModel: AutomationWindow {
+    var openTabs: [any ConnectionHost] { tabs }
+    var activeTab: (any ConnectionHost)? { current }
+    var multiExecTabs: [any ConnectionHost] { multiExecTargets }
+    var devicePasswordMode: PasswordAutomation.Mode { settings.devicePasswordMode }
+
+    func mayHaveCredential(_ name: String) -> Bool { core.credentials.mayContain(.named(name)) }
+
+    func isOpen(_ tab: any ConnectionHost) -> Bool { tabs.contains { $0 === tab } }
+
+    func confirm(_ title: String, _ message: String, ok: String, dangerous: Bool) async -> Bool {
+        await ThemedAlert.confirm(title, message: message, ok: ok, destructive: dangerous, over: window)
+    }
+
+    func setNotice(_ event: PasswordAutomation.Event?, in tab: any ConnectionHost) { notices[tab.id] = event }
+
+    func activate(_ tab: any ConnectionHost) { if selection != tab.id { selection = tab.id } }
+
+    func focus(_ tab: (any ConnectionHost)?) {
+        let v = ((tab as? TerminalSession) ?? current)?.view
+        v?.window?.makeFirstResponder(v)
+    }
+
+    func openTab(_ route: ConnectionRoute) -> (any ConnectionHost)? { open(route) }
+
+    func connect(to text: String) { quickConnect(text) }
+
+    /// (`only` es de Windows: aquí cada ventana lleva sus pestañas y todas pasan por su propio modelo)
+    func fill(_ button: CommandButton, only: (any ConnectionHost)?) {
+        pendingButton = button
+        sheet = .fill
+    }
+
+    func showMacroDraft() { if !modalOpen { present(.macros) } }
+
+    func showTogether(_ tabs: [any ConnectionHost], stuck: [any ConnectionHost]) {
+        excluded.formUnion(stuck.map(\.id))
+        split = Split(layout: .grid, panes: tabs.map(\.id))
+        showSplit = true
+    }
 }

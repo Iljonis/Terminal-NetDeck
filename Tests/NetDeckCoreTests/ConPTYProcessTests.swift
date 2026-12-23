@@ -79,10 +79,19 @@ import SwiftTerm
 
     /// Sin llamar a `terminate()`: la pestaña sólo se entera del fin del proceso cuando se acaba `output`.
     @Test func alSalirElProcesoSeAcabaLaSalida() async throws {
-        let proceso = try ConPTYProcess(executable: cmd, arguments: ["/c", "exit"], environment: entorno)
+        let proceso = try ConPTYProcess(executable: cmd, arguments: ["/c", "exit", "3"], environment: entorno)
         defer { proceso.terminate() }
         let fin = await hastaElFinal(proceso)
         #expect(fin.sola, "`output` no se ha acabado solo al salir el proceso")
+        #expect(proceso.exitCode == 3)          // (ssh: 255, no ha conectado)
+    }
+
+    /// Lo que se corta no tiene código: «Sesión cerrada», sin más.
+    @Test func cortarloNoDaCodigo() async throws {
+        let proceso = try ConPTYProcess(executable: cmd, arguments: [], environment: entorno)
+        proceso.terminate()
+        _ = await hastaElFinal(proceso)
+        #expect(proceso.exitCode == nil)
     }
 
     /// Lo mismo escribiendo «exit» en un cmd interactivo, como en una pestaña.

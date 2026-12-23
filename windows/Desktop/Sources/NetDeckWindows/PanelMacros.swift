@@ -2,384 +2,370 @@ import Foundation
 import NetDeckCore
 import WinUI
 
-/// Editor de macros, como la hoja del Mac (`Macros.swift`): la lista a la izquierda (+, Duplicar, Borrar…, ● Grabar) y
-/// los pasos de la elegida a la derecha, uno por fila (tipo, orden o regex, segundos, ↑ ↓ −), con la ayuda corta y el
-/// problema en vivo. Lo que no es pintar (paso nuevo, segundos, duplicar, validar, guardar) es de `MacroLibrary` y
-/// `MacroStep` en el núcleo; guardar, borrar, grabar y reproducir los hace la ventana. El borrador se conserva al cerrar
-/// y volver a abrir (p. ej. tras reproducirlo sin guardar). // no verificado en Windows
+/// Editor de macros, como la hoja `MacroSheet` del Mac: la lista a la izquierda y los pasos de la elegida a la derecha. Lo
+/// que no es pintar (paso nuevo, segundos, duplicar, validar) es de `MacroLibrary` y `MacroStep` en el núcleo; leer y
+/// escribir macros.json, grabar y reproducir los hace la ventana. // no verificado en Windows
 final class PanelMacros {
-    let view = ScrollViewer()
+    /// (la biblioteca y, si no se ha leído bien, el motivo)
+    var onLoad: () -> (library: MacroLibrary, problem: String?) = { (MacroLibrary(), nil) }
+    /// El motivo, si no se ha podido guardar.
+    var onStore: (MacroLibrary) -> String? = { _ in nil }
+    /// Lo recién grabado, o lo que se reprodujo sin guardar: se recoge una vez.
+    var takeDraft: () -> Macro? = { nil }
+    var keepDraft: (Macro) -> Void = { _ in }
     /// (la macro tal como está, aunque no esté guardada; true = en MultiExec)
     var onPlay: ((Macro, Bool) -> Void)?
-    var onSave: ((Macro) -> Void)?
+    /// Empieza o para la grabación.
     var onRecord: (() -> Void)?
-    var onDelete: ((Macro) -> Void)?
+    var isRecording: () -> Bool = { false }
     var onClose: (() -> Void)?
-    /// Con cambios sin guardar, antes de cambiar de macro o grabar: la ventana pregunta y, si se descartan, sigue.
-    var onDiscard: ((String, @escaping () -> Void) -> Void)?
-    /// La pestaña de «Reproducir aquí» (nil: ninguna ssh/telnet) y si MultiExec está encendido.
+    /// La pestaña de «Reproducir aquí» (nil: ninguna) y si MultiExec está encendido.
     var activeTab: () -> String? = { nil }
     var multiExecOn: () -> Bool = { false }
 
+    private let hoja = HojaConLista()
     private var library = MacroLibrary()
     private var draft = Macro(name: "macro")
     /// Lo guardado de la elegida (nil: nueva, sin guardar).
     private var baseline: Macro?
-    /// El usuario la ha cambiado (o viene de grabar o duplicar): se conserva al volver a abrir el panel.
-    private var tocado = false
-    private var cargado = false
-    private var filas: [FilaPasoMacro] = []
+    /// La nueva recién hecha: sin tocar, no se pregunta por ella.
+    private var blank: Macro?
+    private var message = ""
 
-    private let lateral = Border()
-    private let cabecera = StackPanel()
-    private let lista = StackPanel()
-    private let accionesLista = StackPanel()
-    private let name = TextBox()
-    private let confirmar = CheckBox()
-    private let pasos = StackPanel()
-    private let anadir = StackPanel()
-    private let ayuda = StackPanel()
-    private let problema = TextBlock()
-    private let nota = TextBlock()
-    private let destino = TextBlock()
-    private let guardar = Button()
-    private let reproducir = Button()
-    private let enMulti = Button()
-    private var borrar: Button?
-    private let cerrar = Button()
+    private var name = TextBox()
+    private var confirm = ToggleSwitch()
+    private var steps = StackPanel()
+    private var warning = TextBlock()
+    private var deleteButton = Button()
+    /// El fondo de cada paso: rojo si no vale.
+    private var stepBoxes: [(id: UUID, box: Border)] = []
+    /// Los de «Añadir:» y los de abajo (hay que guardarlos: sus eventos los miran como `weak`).
+    private var addButtons: [BotonNeon] = []
+    private var footer: [BotonNeon] = []
 
+    var view: ScrollViewer { hoja.view }
     private var dirty: Bool { baseline != draft }
-
-    init() {
-        let columnas = Grid()
-        for (ancho, unidad) in [(220.0, GridUnitType.pixel), (1, .star)] {
-            let c = ColumnDefinition()
-            c.width = GridLength(value: ancho, gridUnitType: unidad)
-            columnas.columnDefinitions.append(c)
-        }
-        let izquierda = StackPanel()
-        izquierda.orientation = .vertical
-        izquierda.spacing = 6
-        cabecera.orientation = .horizontal
-        cabecera.spacing = 8
-        cabecera.margin = Thickness(left: 12, top: 14, right: 12, bottom: 4)
-        lista.orientation = .vertical
-        lista.spacing = 1
-        lista.margin = Thickness(left: 8, top: 0, right: 8, bottom: 0)
-        accionesLista.orientation = .horizontal
-        accionesLista.spacing = 6
-        accionesLista.margin = Thickness(left: 8, top: 6, right: 8, bottom: 8)
-        for parte in [cabecera, lista, accionesLista] { izquierda.children.append(parte) }
-        lateral.child = izquierda
-        lateral.cornerRadius = EstiloMac.radio(8)
-        Grid.setColumn(lateral, Int32(0))
-        columnas.children.append(lateral)
-
-        let editor = StackPanel()
-        editor.orientation = .vertical
-        editor.spacing = 10
-        editor.padding = Thickness(left: 14, top: 10, right: 6, bottom: 10)
-        name.header = L("Nombre")
-        name.minWidth = 260
-        name.textChanged.addHandler { [weak self] origen, _ in
-            guard let self, let campo = origen as? TextBox, campo.text != self.draft.name else { return }
-            self.draft.name = campo.text
-            self.tocar()
-        }
-        confirmar.content = L("Confirmar antes de reproducir")
-        confirmar.verticalAlignment = .bottom
-        confirmar.checked.addHandler { [weak self] _, _ in self?.marcarConfirmar(true) }
-        confirmar.unchecked.addHandler { [weak self] _, _ in self?.marcarConfirmar(false) }
-        AutomationProperties.setAutomationId(name, "Macros_Nombre")
-        AutomationProperties.setAutomationId(confirmar, "Macros_Confirmar")
-        let arriba = StackPanel()
-        arriba.orientation = .horizontal
-        arriba.spacing = 12
-        arriba.children.append(name)
-        arriba.children.append(confirmar)
-
-        pasos.orientation = .vertical
-        pasos.spacing = 4
-        anadir.orientation = .horizontal
-        anadir.spacing = 8
-        ayuda.orientation = .vertical
-        ayuda.spacing = 2
-        problema.textWrapping = .wrap
-        problema.fontSize = 11
-        nota.text = L("Se para si el equipo da error, pagina o pide una contraseña (nunca la escribe). Esc, Ctrl+C o ■ la cortan.")
-        nota.textWrapping = .wrap
-        nota.fontSize = 10.5
-        AutomationProperties.setAutomationId(problema, "Macros_Problema")
-        for parte in [arriba as FrameworkElement, pasos, anadir, ayuda, problema, nota] { editor.children.append(parte) }
-        Grid.setColumn(editor, Int32(1))
-        columnas.children.append(editor)
-
-        let raiz = StackPanel()
-        raiz.orientation = .vertical
-        raiz.children.append(columnas)
-        raiz.children.append(construirPie())
-        view.content = raiz
-        view.verticalScrollBarVisibility = .auto
-        view.horizontalScrollBarVisibility = .disabled
-        view.visibility = .collapsed
-    }
-
-    /// Cerrar, Guardar, la pestaña de «Reproducir aquí», Reproducir aquí y En MultiExec (como el pie del Mac).
-    private func construirPie() -> StackPanel {
-        cerrar.click.addHandler { [weak self] _, _ in self?.onClose?() }
-        guardar.content = L("Guardar")
-        guardar.click.addHandler { [weak self] _, _ in
-            guard let self else { return }
-            self.onSave?(self.draft)
-        }
-        reproducir.content = L("Reproducir aquí")
-        reproducir.click.addHandler { [weak self] _, _ in
-            guard let self else { return }
-            self.onPlay?(self.draft, false)
-        }
-        enMulti.content = L("En MultiExec")
-        ToolTipService.setToolTip(enMulti, L("En todas las pestañas de MultiExec que no se están autenticando"))
-        enMulti.click.addHandler { [weak self] _, _ in
-            guard let self else { return }
-            self.onPlay?(self.draft, true)
-        }
-        destino.fontSize = 10.5
-        destino.maxWidth = 180
-        destino.textTrimming = .characterEllipsis
-        destino.verticalAlignment = .center
-        AutomationProperties.setAutomationId(cerrar, "Macros_Cerrar")
-        AutomationProperties.setAutomationId(guardar, "Macros_Guardar")
-        AutomationProperties.setAutomationId(reproducir, "Macros_Reproducir")
-        AutomationProperties.setAutomationId(enMulti, "Macros_MultiExec")
-        let pie = StackPanel()
-        pie.orientation = .horizontal
-        pie.spacing = 10
-        pie.horizontalAlignment = .right
-        pie.margin = Thickness(left: 8, top: 10, right: 8, bottom: 4)
-        for parte in [cerrar as FrameworkElement, guardar, destino, reproducir, enMulti] { pie.children.append(parte) }
-        return pie
-    }
 
     // MARK: - lo que llama la ventana
 
-    /// Al abrir el panel: lo que quedó a medias (sin guardar) sigue ahí; si no, la que estaba elegida o la primera.
-    func show(_ library: MacroLibrary) {
-        self.library = library
-        if cargado, tocado {
-            pintar()
-        } else {
-            elegir(library.macro(baseline?.id)?.id ?? library.macros.first?.id)
+    func show() {
+        let loaded = onLoad()
+        library = loaded.library
+        message = loaded.problem.map { "✗ " + $0 } ?? ""
+        if let recorded = takeDraft() { edit(recorded) } else { pick(library.macros.first?.id) }
+        build()
+    }
+
+    func close() { leave { [weak self] in self?.onClose?() } }
+    func saveDraft() { if dirty { save() } }
+
+    // MARK: - armazón
+
+    private func build() {
+        let e = EstiloMac.actual
+        deleteButton = e.botonIcono(Glifo.papelera, ayuda: L("Borrar…"), id: "Macros_Borrar") { [weak self] in self?.remove() }
+        let record = Button(), recording = isRecording()
+        e.vestirIcono(record, "", figura: recording ? .parar : .grabar,
+                      ayuda: recording ? L("Parar la grabación") : L("Grabar una macro en la pestaña activa"), id: "Macros_Grabar")
+            .marcar(activo: recording)
+        record.click.addHandler { [weak self] _, _ in self?.record() }
+        let tools = PiezasExplorador.enFila([(.star, [e.enLinea([
+            e.botonIcono(Glifo.mas, ayuda: L("Nueva"), id: "Macros_Nueva") { [weak self] in
+                self?.leave { [weak self] in self?.choose(nil) }
+            },
+            e.botonIcono(Glifo.duplicar, ayuda: L("Duplicar"), id: "Macros_Duplicar") { [weak self] in self?.duplicate() },
+            deleteButton,
+        ], separacion: 6)]), (.auto, [record])])
+
+        func neon(_ title: String, _ glyph: String, _ tint: RGB, _ id: String, _ action: @escaping (PanelMacros) -> Void) -> BotonNeon {
+            BotonNeon(title, glifo: glyph, tinte: tint, estilo: e, id: id) { [weak self] in self.map(action) }
         }
-    }
-
-    /// Tras guardar o borrar: la biblioteca nueva con `id` elegida (nil: una nueva).
-    func show(_ library: MacroLibrary, selected id: Macro.ID?) {
-        self.library = library
-        elegir(id)
-    }
-
-    /// Lo recién grabado, como borrador nuevo (sin guardar) con un nombre libre.
-    func recorded(_ lines: [String]) {
-        baseline = nil
-        draft = library.recordedMacro(lines)
-        tocado = true
-        pintar()
-    }
-
-    // MARK: - borrador
-
-    private func elegir(_ id: Macro.ID?) {
-        cargado = true
-        tocado = false
-        if let m = library.macro(id) {
-            draft = m
-            baseline = m
-        } else {
-            draft = library.blankMacro()
-            baseline = nil
+        footer = [
+            neon(L("Cerrar"), Glifo.cerrar, e.tema.accent, "Macros_Cerrar") { $0.close() },
+            neon(L("Guardar"), Glifo.hecho, e.tema.accent, "Macros_Guardar") { $0.save() },
+            neon(L("Reproducir aquí"), Glifo.reproducir, e.tema.good, "Macros_Reproducir") { $0.play(toAll: false) },
+            neon(L("En MultiExec"), Glifo.multiExec, e.tema.warning, "Macros_MultiExec") { $0.play(toAll: true) },
+        ]
+        ToolTipService.setToolTip(footer[3].boton, L("En todas las pestañas de MultiExec que no se están autenticando"))
+        var pie = footer.map { $0.vista as FrameworkElement }
+        if let tab = activeTab() {
+            let target = EstiloMac.letra(L("En «\(tab)»"), tamano: 10.5, color: e.apagado)
+            target.maxWidth = 140
+            ToolTipService.setToolTip(footer[2].boton, L("En «\(tab)»"))
+            pie.insert(target, at: 2)
         }
-        pintar()
+        hoja.montar(e, titulo: L("MACROS"), ancho: 220, barra: tools, detalle: buildEditor(e), pie: pie,
+                    ruta: AppPaths.shown(MacroLibrary.defaultURL.path), id: "Macros_Estado")
+        drawSteps()
+        refresh()
     }
 
-    /// Con cambios sin guardar, se pregunta antes (la ventana) de seguir.
-    private func dejar(_ seguir: @escaping () -> Void) {
-        // (una nueva que no se ha tocado no pregunta)
-        if dirty, tocado, let onDiscard { onDiscard(draft.name, seguir) } else { seguir() }
+    private func buildEditor(_ e: EstiloMac) -> Grid {
+        name = e.campo(draft.name, indicacion: L("Nombre"), id: "Macros_Nombre", ancho: 300) { [weak self] text in
+            self?.change { $0.name = text }
+        }
+        confirm = e.interruptor(draft.confirm) { [weak self] on in self?.change { $0.confirm = on } }
+        AutomationProperties.setAutomationId(confirm, "Macros_Confirmar")
+        AutomationProperties.setName(confirm, L("Confirmar antes de reproducir"))
+        steps = StackPanel()
+        steps.spacing = 4
+        addButtons = MacroStep.Kind.allCases.map { kind in
+            let b = BotonNeon(kind.title, glifo: Self.glyph(kind), tinte: e.tema.accent, estilo: e,
+                              id: "Macros_Anadir_\(kind.rawValue)") { [weak self] in
+                self?.changeSteps { $0.append(.blank(kind)) }
+            }
+            ToolTipService.setToolTip(b.boton, kind.help)
+            return b
+        }
+        warning = e.parrafo("", tamano: 11)
+        warning.maxLines = 2
+        AutomationProperties.setAutomationId(warning, "Macros_Problema")
+        let editor = HojaConLista.enColumna([
+            (e.enLinea([name, e.parrafo(L("Confirmar antes de reproducir")), confirm], separacion: 12), false),
+            (HojaConLista.conScroll(steps), true),
+            (e.enLinea([e.parrafo(L("Añadir:"), tamano: 11, apagado: true)] + addButtons.map(\.vista)), false),
+            (e.parrafo(Macro.editorHelp.joined(separator: "\n"), tamano: 10.5, apagado: true), false),
+            (warning, false),
+            (e.parrafo(L("Se para si el equipo da error, pagina o pide una contraseña (nunca la escribe). Esc, Ctrl+C o ■ la cortan."),
+                       tamano: 10.5, apagado: true), false),
+        ], separacion: 10)
+        editor.margin = Thickness(left: 14, top: 14, right: 14, bottom: 14)
+        return editor
     }
 
-    private func marcarConfirmar(_ valor: Bool) {
-        guard draft.confirm != valor else { return }
-        draft.confirm = valor
-        tocar()
-    }
-
-    private func tocar() {
-        tocado = true
-        refrescar()
-    }
-
-    /// Cambia el paso `id` (si sigue ahí); `estructura`: se vuelven a pintar las filas (añadir, quitar, mover).
-    private func cambiarPaso(_ id: UUID, estructura: Bool = false, _ cambio: (inout Macro, Int) -> Void) {
-        guard let i = draft.steps.firstIndex(where: { $0.id == id }) else { return }
-        let antes = draft
-        cambio(&draft, i)
-        guard draft != antes || estructura else { return }
-        if estructura { pintarPasos() }
-        tocar()
+    private static func glyph(_ kind: MacroStep.Kind) -> String {
+        switch kind {
+        case .send: Glifo.intro
+        case .prompt: Glifo.terminal
+        case .text: Glifo.buscar
+        case .pause: Glifo.pausa
+        }
     }
 
     // MARK: - pintar
 
-    private func pintar() {
-        name.text = draft.name
-        confirmar.isChecked = draft.confirm
-        pintarAcciones()
-        pintarPasos()
-        refrescar()
-    }
-
-    /// Lo que cambia con cada tecla: la lista, «● sin guardar», el fondo de los pasos, el problema y los botones.
-    private func refrescar() {
+    /// Lo que cambia con cada tecla: la lista, el fondo de los pasos, el problema y los botones.
+    private func refresh() {
         let e = EstiloMac.actual
-        pintarLista(e)
-        for f in filas { f.marcar(malo: draft.steps.first { $0.id == f.id }?.problem != nil, e) }
-        let p = library.problem(saving: draft)
-        if let p {
-            problema.text = "✗ " + p
-            problema.foreground = e.mal
-            problema.visibility = .visible
-        } else if !draft.dangerousLines.isEmpty {
-            problema.text = L("⚠ Lleva órdenes peligrosas: se confirman antes de reproducirla (\(draft.dangerousLines.prefix(3).joined(separator: " · ")))")
-            problema.foreground = e.aviso
-            problema.visibility = .visible
-        } else {
-            problema.visibility = .collapsed
-        }
-        nota.foreground = e.apagado
-        let pestaña = activeTab()
-        destino.text = pestaña.map { L("En «\($0)»") } ?? ""
-        destino.foreground = e.apagado
-        e.rotular(cerrar, L("Cerrar"), glifo: Glifo.cerrar)
-        e.rotular(guardar, L("Guardar"), glifo: Glifo.hecho, papel: dirty ? .principal : .normal)
-        e.rotular(reproducir, L("Reproducir aquí"), glifo: Glifo.reproducir)
-        e.rotular(enMulti, L("En MultiExec"), glifo: Glifo.multiExec)
-        guardar.isEnabled = dirty
-        reproducir.isEnabled = p == nil && pestaña != nil
-        enMulti.isEnabled = p == nil && multiExecOn()
-        borrar?.isEnabled = baseline != nil
-    }
-
-    private func pintarLista(_ e: EstiloMac) {
-        lateral.background = e.barra
-        cabecera.children.clear()
-        cabecera.children.append(EstiloMac.letra(L("MACROS"), tamano: 13, peso: 800, color: e.acento))
-        cabecera.children.append(EstiloMac.letra("\(library.macros.count)", tamano: 10, color: e.apagado))
-        if dirty { cabecera.children.append(EstiloMac.letra(L("● sin guardar"), tamano: 10, peso: 700, color: e.aviso)) }
-        lista.children.clear()
-        for m in library.macros {
-            let fila = filaLista(m.name, detalle: L("\(m.lines.count) órdenes"), elegida: baseline?.id == m.id, e) { [weak self] in
-                guard let self, self.baseline?.id != m.id else { return }
-                self.dejar { [weak self] in self?.elegir(m.id) }
+        hoja.contar(library.macros.count, sinGuardar: dirty)
+        var parts: [HojaConLista.Parte] = library.macros.map { m in
+            .fila(clave: "\(m.id)·\(m.name)", m.name, L("\(m.lines.count) órdenes"), elegida: baseline?.id == m.id) {
+                .init(Glifo.grabar, id: "Macro_\(m.name)") { [weak self] in
+                    guard let self, self.baseline?.id != m.id else { return }
+                    self.leave { [weak self] in self?.choose(m.id) }
+                }
             }
-            lista.children.append(fila)
         }
         if baseline == nil {
-            lista.children.append(filaLista(draft.name, detalle: L("(nueva, sin guardar)"), elegida: true, e) {})
+            parts.append(.fila(clave: "", draft.name, L("(nueva, sin guardar)"), elegida: true) { .init(Glifo.grabar, id: "Macro_nueva") {} })
         }
+        hoja.listar(parts)
+        for (id, box) in stepBoxes {
+            let bad = draft.steps.first { $0.id == id }?.problem != nil
+            box.background = EstiloMac.pincel(bad ? e.tema.bad : e.tema.panel, alfa: 0.25)
+        }
+        let problem = library.problem(saving: draft)
+        if let problem {
+            warning.text = "✗ " + problem
+        } else if !draft.dangerousLines.isEmpty {
+            warning.text = L("⚠ Lleva órdenes peligrosas: se confirman antes de reproducirla (\(draft.dangerousLines.prefix(3).joined(separator: " · ")))")
+        }
+        warning.foreground = problem == nil ? e.aviso : e.mal
+        warning.visibility = problem == nil && draft.dangerousLines.isEmpty ? .collapsed : .visible
+        EstiloMac.activar(deleteButton, baseline != nil)
+        footer[1].activo = dirty
+        footer[1].encendido = dirty
+        footer[2].encendido = problem == nil && activeTab() != nil
+        footer[3].encendido = problem == nil && multiExecOn()
+        hoja.decir(message)
     }
 
-    private func filaLista(_ titulo: String, detalle: String, elegida: Bool, _ e: EstiloMac,
-                           accion: @escaping () -> Void) -> Button {
-        let fila = StackPanel()
-        fila.orientation = .horizontal
-        fila.spacing = 8
-        let icono = EstiloMac.icono(Glifo.grabar, tamano: 10, color: elegida ? e.sobrePestana : e.acento2)
-        icono.width = 16
-        let textos = StackPanel()
-        textos.orientation = .vertical
-        textos.children.append(EstiloMac.letra(titulo, tamano: 12, peso: 600, color: elegida ? e.sobrePestana : e.texto))
-        textos.children.append(EstiloMac.letra(detalle, tamano: 9.5, color: elegida ? e.sobrePestana : e.apagado))
-        fila.children.append(icono)
-        fila.children.append(textos)
-        let b = Button()
-        e.plano(b, fijo: elegida ? e.pestana : nil)
-        b.content = fila
-        b.padding = Thickness(left: 7, top: 5, right: 7, bottom: 5)
-        AutomationProperties.setName(b, titulo)
-        AutomationProperties.setAutomationId(b, "Macro_\(titulo)")
-        b.click.addHandler { _, _ in accion() }
-        return b
-    }
-
-    /// +, Duplicar, Borrar… y ● Grabar (con el tema de ahora).
-    private func pintarAcciones() {
+    private func drawSteps() {
         let e = EstiloMac.actual
-        accionesLista.children.clear()
-        let nueva = e.botonIcono(Glifo.mas, ayuda: L("Nueva"), id: "Macros_Nueva") { [weak self] in
-            self?.dejar { [weak self] in self?.elegir(nil) }
-        }
-        let duplicar = e.botonIcono(Glifo.duplicar, ayuda: L("Duplicar"), id: "Macros_Duplicar") { [weak self] in
-            self?.dejar { [weak self] in
-                guard let self else { return }
-                self.draft = self.library.duplicate(self.draft)
-                self.baseline = nil
-                self.tocado = true
-                self.pintar()
-            }
-        }
-        let borrar = e.botonIcono(Glifo.papelera, ayuda: L("Borrar…"), id: "Macros_Borrar") { [weak self] in
-            guard let self, let m = self.baseline else { return }
-            self.onDelete?(m)
-        }
-        self.borrar = borrar
-        let grabar = e.botonIcono(Glifo.grabar, ayuda: L("Grabar una macro en la pestaña activa"), id: "Macros_Grabar",
-                                  tinte: e.mal) { [weak self] in
-            self?.dejar { [weak self] in self?.onRecord?() }
-        }
-        for b in [nueva, duplicar, borrar, grabar] { accionesLista.children.append(b) }
-
-        anadir.children.clear()
-        anadir.children.append(EstiloMac.letra(L("Añadir:"), tamano: 11, color: e.apagado))
-        for k in MacroStep.Kind.allCases {
-            let b = Button()
-            e.rotular(b, k.title)
-            ToolTipService.setToolTip(b, k.help)
-            AutomationProperties.setAutomationId(b, "Macros_Anadir_\(k.rawValue)")
-            b.click.addHandler { [weak self] _, _ in
-                guard let self else { return }
-                self.draft.steps.append(.blank(k))
-                self.pintarPasos()
-                self.tocar()
-            }
-            anadir.children.append(b)
-        }
-        ayuda.children.clear()
-        for linea in Macro.editorHelp {
-            let t = TextBlock()
-            t.text = linea
-            t.fontSize = 10.5
-            t.textWrapping = .wrap
-            t.foreground = e.apagado
-            ayuda.children.append(t)
-        }
-    }
-
-    private func pintarPasos() {
-        let e = EstiloMac.actual
-        pasos.children.clear()
-        filas = []
-        if draft.steps.isEmpty {
-            let vacio = EstiloMac.letra(L("Sin pasos: añade uno abajo o graba una macro (●)"), tamano: 11, color: e.apagado)
-            vacio.margin = Thickness(left: 8, top: 8, right: 8, bottom: 8)
-            pasos.children.append(vacio)
+        steps.children.clear()
+        stepBoxes = []
+        guard !draft.steps.isEmpty else {
+            let empty = EstiloMac.letra(L("Sin pasos: añade uno abajo o graba una macro (●)"), tamano: 11, color: e.apagado)
+            empty.margin = Thickness(left: 8, top: 8, right: 8, bottom: 8)
+            empty.horizontalAlignment = .center
+            steps.children.append(empty)
             return
         }
-        for (i, paso) in draft.steps.enumerated() {
-            let f = FilaPasoMacro(i, paso, de: draft.steps.count, e) { [weak self] id, estructura, cambio in
-                self?.cambiarPaso(id, estructura: estructura, cambio)
-            }
-            filas.append(f)
-            pasos.children.append(f.borde)
+        for (i, step) in draft.steps.enumerated() {
+            let box = Border()
+            box.child = stepRow(i, step, e)
+            box.cornerRadius = EstiloMac.radio(6)
+            box.padding = Thickness(left: 6, top: 3, right: 6, bottom: 3)
+            steps.children.append(box)
+            stepBoxes.append((step.id, box))
         }
+    }
+
+    /// Número, tipo, la orden o la expresión regular, los segundos y ↑ ↓ −. Los identificadores llevan la posición.
+    private func stepRow(_ i: Int, _ step: MacroStep, _ e: EstiloMac) -> Grid {
+        let id = "Macros_Paso\(i + 1)_", kind = step.kind
+        let number = EstiloMac.letra("\(i + 1)", tamano: 10, peso: 700, color: e.apagado)
+        number.width = 22
+        number.textAlignment = .right
+        let icon = EstiloMac.icono(Self.glyph(kind), tamano: 11, color: e.acento2)
+        icon.width = 16
+        icon.textAlignment = .center
+        let title = EstiloMac.letra(kind.title, tamano: 11, peso: 600, color: e.texto)
+        title.width = 104
+        var middle: [FrameworkElement] = []
+        if kind == .send || kind == .text {
+            let field = e.campo(step.text, indicacion: kind == .send ? L("orden, p. ej. show ip interface brief") : L("regex, p. ej. ^\\[OK\\]"),
+                                id: id + "Texto") { [weak self] text in self?.changeStep(step.id) { $0.text = text } }
+            field.fontFamily = EstiloMac.fuenteMono
+            middle.append(field)
+        }
+        var tail: [FrameworkElement] = []
+        if kind != .send {
+            // (con coma o punto; lo que no es un número queda fuera de rango y el paso muestra su problema)
+            let seconds = e.campo(step.secondsText, id: id + "Segundos", ancho: 52) { [weak self] text in
+                self?.changeStep(step.id) { $0.seconds = MacroStep.parseSeconds(text) ?? -1 }
+            }
+            tail = [EstiloMac.letra(kind == .pause ? L("dura") : L("máx."), tamano: 10, color: e.apagado), seconds,
+                    EstiloMac.letra("s", tamano: 10, color: e.apagado)]
+        }
+        let up = e.botonIcono(Glifo.flechaArriba, ayuda: L("Subir"), id: id + "Subir") { [weak self] in
+            self?.moveStep(step.id, by: -1)
+        }
+        let down = e.botonIcono(Glifo.flechaAbajo, ayuda: L("Bajar"), id: id + "Bajar") { [weak self] in
+            self?.moveStep(step.id, by: 1)
+        }
+        let remove = e.botonIcono(Glifo.quitar, ayuda: L("Quitar"), id: id + "Quitar") { [weak self] in
+            self?.changeSteps { $0.removeAll { $0.id == step.id } }
+        }
+        EstiloMac.activar(up, i > 0)
+        EstiloMac.activar(down, i < draft.steps.count - 1)
+        let g = PiezasExplorador.enFila([(.auto, [e.enLinea([number, icon, title])]), (.star, middle),
+                                         (.auto, [e.enLinea(tail + [up, down, remove])])])
+        g.columnSpacing = 8
+        return g
+    }
+
+    // MARK: - borrador
+
+    private func pick(_ id: Macro.ID?) {
+        baseline = library.macro(id)
+        draft = baseline ?? library.blankMacro()
+        blank = baseline == nil ? draft : nil
+    }
+
+    /// Una sin guardar: grabada, duplicada o reproducida antes de guardarla.
+    private func edit(_ macro: Macro) { (draft, baseline, blank) = (macro, nil, nil) }
+
+    private func choose(_ id: Macro.ID?) {
+        pick(id)
+        message = ""
+        redraw()
+    }
+
+    private func redraw() {
+        name.text = draft.name
+        confirm.isOn = draft.confirm
+        drawSteps()
+        refresh()
+    }
+
+    private func change(_ edit: (inout Macro) -> Void) {
+        let before = draft
+        edit(&draft)
+        guard draft != before else { return }
+        message = ""
+        refresh()
+    }
+
+    private func changeStep(_ id: UUID, _ edit: (inout MacroStep) -> Void) {
+        change { m in
+            if let i = m.steps.firstIndex(where: { $0.id == id }) { edit(&m.steps[i]) }
+        }
+    }
+
+    /// (añadir, quitar o mover: las filas se hacen de nuevo)
+    private func changeSteps(_ edit: (inout [MacroStep]) -> Void) {
+        edit(&draft.steps)
+        message = ""
+        drawSteps()
+        refresh()
+    }
+
+    private func moveStep(_ id: UUID, by offset: Int) {
+        guard let i = draft.steps.firstIndex(where: { $0.id == id }) else { return }
+        draft.moveStep(i, by: offset)
+        changeSteps { _ in }
+    }
+
+    // MARK: - acciones
+
+    /// Con cambios sin guardar, pregunta antes de seguir.
+    private func leave(_ go: @escaping () -> Void) {
+        guard dirty, draft != blank else { return go() }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let title = L("La macro «\(self.draft.name)» tiene cambios sin guardar")
+            if await Pregunta.principal.dejar(title, id: "Macros_Pregunta", guardar: { self.save() }) { go() }
+        }
+    }
+
+    @discardableResult private func save() -> Bool {
+        if let p = library.problem(saving: draft) { return fail(p) }
+        let updated = library.saving(draft)
+        guard let saved = updated.macro(draft.id) else { return false }
+        if let error = onStore(updated) { return fail(error) }
+        library = updated
+        (draft, baseline, blank) = (saved, saved, nil)
+        message = L("✓ Macro «\(saved.name)» guardada")
+        refresh()
+        return true
+    }
+
+    private func fail(_ why: String) -> Bool {
+        message = "✗ " + why
+        hoja.decir(message)
+        return false
+    }
+
+    private func duplicate() {
+        leave { [weak self] in
+            guard let self else { return }
+            self.edit(self.library.duplicate(self.draft))
+            self.redraw()
+        }
+    }
+
+    private func remove() {
+        guard let macro = baseline else { return }
+        Task { @MainActor [weak self] in
+            guard await Pregunta.principal.confirmar(L("¿Borrar la macro «\(macro.name)»?"), L("Queda una copia en macros.json.anterior."),
+                                                     ok: L("Borrar"), destructivo: true, id: "Macros_Pregunta"), let self else { return }
+            var updated = self.library
+            updated.macros.removeAll { $0.id == macro.id }
+            if let error = self.onStore(updated) { return _ = self.fail(error) }
+            self.library = updated
+            self.choose(updated.macros.first?.id)
+            self.message = L("✓ Borrada")
+            self.hoja.decir(self.message)
+        }
+    }
+
+    private func record() {
+        guard !isRecording() else {
+            onRecord?()
+            if let recorded = takeDraft() { edit(recorded) }
+            return build()
+        }
+        leave { [weak self] in
+            guard let self else { return }
+            self.onRecord?()
+            if self.isRecording() { self.onClose?() }
+        }
+    }
+
+    /// Se reproduce tal como está (aunque no esté guardada): el borrador sigue disponible si se cancela la confirmación.
+    private func play(toAll: Bool) {
+        if dirty { keepDraft(draft) }
+        onPlay?(draft, toAll)
     }
 }

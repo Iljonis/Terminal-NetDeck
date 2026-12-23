@@ -16,25 +16,16 @@ enum MenuTerminal {
     }
 
     static func mostrar(en elemento: UIElement, punto: Point, haySeleccion: Bool, _ acciones: Acciones) {
-        let menu = MenuFlyout()
-        func entrada(_ titulo: String, tecla: String? = nil, activa: Bool = true, id: String, _ accion: @escaping () -> Void) {
-            let item = MenuFlyoutItem()
-            item.text = titulo
-            item.isEnabled = activa
-            if let tecla { item.keyboardAcceleratorTextOverride = tecla }
-            AutomationProperties.setAutomationId(item, id)
-            item.click.addHandler { _, _ in accion() }
-            menu.items.append(item)
-        }
-        entrada(L("Copiar"), tecla: L("Ctrl+Mayús+C"), activa: haySeleccion, id: "Terminal_Copiar", acciones.copiar)
+        var entradas: [MenuTema.Entrada] = [
+            .orden(L("Copiar"), tecla: "Ctrl+Mayús+C", activa: haySeleccion, id: "Terminal_Copiar", acciones.copiar),
+        ]
         if let pegar = acciones.pegar {
-            entrada(L("Pegar"), tecla: L("Ctrl+Mayús+V"), activa: acciones.hayTexto, id: "Terminal_Pegar", pegar)
+            entradas.append(.orden(L("Pegar"), tecla: "Ctrl+Mayús+V", activa: acciones.hayTexto, id: "Terminal_Pegar", pegar))
         }
-        menu.items.append(MenuFlyoutSeparator())
-        entrada(L("Seleccionar todo"), id: "Terminal_SeleccionarTodo", acciones.seleccionarTodo)
+        entradas += [.separador, .orden(L("Seleccionar todo"), id: "Terminal_SeleccionarTodo", acciones.seleccionarTodo)]
         if let buscar = acciones.buscar {
-            entrada(L("Buscar en la salida…"), tecla: L("Ctrl+Mayús+F"), id: "Terminal_Buscar", buscar)
+            entradas.append(.orden(L("Buscar en la salida…"), tecla: "Ctrl+Mayús+F", id: "Terminal_Buscar", buscar))
         }
-        try? menu.showAt(elemento, punto)
+        MenuTema.mostrar(entradas, en: elemento, punto)
     }
 }

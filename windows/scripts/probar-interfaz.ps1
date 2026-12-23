@@ -16,14 +16,22 @@ New-Item -ItemType Directory -Force $Salida | Out-Null
 $env:NETDECK_HOME = Join-Path $env:TEMP ('netdeck-interfaz-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $env:NETDECK_HOME | Out-Null
 
-# El engranaje de la barra abre un menu; la primera opcion es «Ajustes…»
+# El engranaje de la barra abre Ajustes, como en el Mac
 function Abrir-Ajustes {
     Pulsar 'Ajustes'
-    $boton = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
-    $opcion = @(Todos $boton | Where-Object { $_.Current.Name -match '^(Ajustes|Settings)\W$' }) | Select-Object -First 1
-    if (!$opcion) { Guardar-Paso 'no-esta-la-opcion-Ajustes'; throw 'El menu del engranaje no tiene Ajustes' }
-    $opcion.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     Start-Sleep -Seconds 1
+}
+
+# El control a la vista de ese tipo que se llama exactamente asi (o nada)
+function Por-Nombre([System.Windows.Automation.ControlType]$tipo, [string]$nombre, [int]$segundos = 5) {
+    $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $tipo)
+    $limite = (Get-Date).AddSeconds($segundos)
+    do {
+        $e = Todos $c | Where-Object { $_.Current.Name -ceq $nombre -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+        if ($e) { return $e }
+        Start-Sleep -Milliseconds 300
+    } while ((Get-Date) -lt $limite)
+    return $null
 }
 
 # Escribe como una persona: foco y teclado (asi salta textChanged / passwordChanged, que es lo que activa «Guardar»).
@@ -63,10 +71,11 @@ function Credencial-Guardada([string]$nombre) {
 }
 
 # Pulsa un control, saca la captura de lo que abre y lo cierra; si no esta, se apunta y se sigue
-function Visitar([string]$id, [string]$nombre) {
+function Visitar([string]$id, [string]$nombre, [scriptblock]$mirar = $null) {
     try {
         Pulsar $id
         Guardar-Paso "ver-$nombre"
+        if ($mirar) { & $mirar }
     } catch { Comprobar $false "recorrido: $nombre ($($_.Exception.Message))" }
     Cerrar-Paneles
 }
@@ -79,23 +88,27 @@ function Recorrer-App {
     # (sin pestanas sale la portada, como en el Mac: el resto del recorrido necesita una terminal)
     Pulsar 'NuevaLocal'
     Start-Sleep -Seconds 2
-    # El aviso de pegado ensena TODAS las lineas, tambien la primera vez que sale
+    # «Pegado seguro» ensena TODAS las lineas, tambien la primera vez que sale
     try {
         Set-Clipboard "show version`r`nreload"
         Pulsar 'PegarSeguro'
         Guardar-Paso 'ver-PegarSeguro'
-        $caja = Buscar 'PegarSeguro_Texto'
+        $caja = Buscar 'PegarSeguro_Editar'
         $valor = if ($caja) { $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { '' }
-        Comprobar ($valor.Contains('show version') -and $valor.Contains('reload')) 'el aviso de pegado ensena todas las lineas'
+        Comprobar ($valor.Contains('show version') -and $valor.Contains('reload')) '«Pegado seguro» ensena todas las lineas'
     } catch { Comprobar $false "recorrido: PegarSeguro ($($_.Exception.Message))" }
     Cerrar-Paneles
-    foreach ($b in 'Nuevo', 'NuevaLocal', 'Macros', 'Tuneles', 'DividirTerminal', 'Llavero', 'BuscarTerminal', 'Espacios') {
+    foreach ($b in 'Nuevo', 'NuevaLocal', 'Tuneles', 'DividirTerminal', 'BuscarTerminal', 'Espacios') {
         Visitar $b $b
+    }
+    foreach ($b in 'Macros', 'Llavero') {
+        Visitar $b $b { Comprobar ((Elementos-Menu).Count -ge 1) "«$b» abre un menu" }
     }
     foreach ($b in 'MultiExec', 'MostrarSesiones') {
         try { Pulsar $b; Guardar-Paso "ver-$b"; Pulsar $b } catch { Comprobar $false "recorrido: $b ($($_.Exception.Message))" }
     }
-    foreach ($b in 'Botones', 'GestionarSesiones', 'ImportarSesiones', 'ListasEquipos') { Visitar $b $b }
+    Visitar 'Botones' 'Botones' { Comprobar ([bool](Buscar 'Botones_Nuevo' 5)) '«Botones» abre Ajustes en los botones' }
+    foreach ($b in 'GestionarSesiones', 'ImportarSesiones', 'ListasEquipos') { Visitar $b $b }
     try {
         Pulsar 'NuevaSesion'
         Guardar-Paso 'ver-editor'
@@ -105,7 +118,7 @@ function Recorrer-App {
         Guardar-Paso 'ver-editor-mas-opciones'
     } catch { Comprobar $false "recorrido: editor de sesion ($($_.Exception.Message))" }
     Cerrar-Paneles
-    Visitar 'Ajustes' 'menu-ajustes'
+    Visitar 'Ajustes' 'ajustes'
     foreach ($seccion in 'contrasenas', 'sesiones', 'listas', 'temas', 'fuentes', 'resaltado', 'botones', 'registro', 'terminal', 'general') {
         try {
             if (!(Buscar "Ajustes_Seccion_$seccion" 1)) { Abrir-Ajustes }
@@ -231,22 +244,33 @@ try {
     [void][NetDeck.Escritorio]::SetForegroundWindow($script:app.MainWindowHandle)
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
     Comprobar ([bool](Buscar 'Asistente_Paso' 2)) 'Esc no cierra el asistente'
+    Comprobar ([bool](Buscar 'Asistente_OmitirTodo' 2)) 'el primer paso ofrece omitirlo todo'
+    # Los 8 pasos del Mac: 7 veces «Siguiente», «Instalar» (guarda los ajustes) y «Empezar»
     for ($i = 2; $i -le 8 -and (Buscar 'Asistente_Siguiente' 3); $i++) {
         Pulsar 'Asistente_Siguiente'
         Guardar-Paso "asistente-$i"
     }
-    $equipo = Buscar 'Asistente_Equipo' 3
-    Comprobar ([bool]$equipo) 'se llega al paso de la primera sesion'
-    if ($equipo) {
-        Escribir (Buscar 'Asistente_Nombre') 'core-01'
-        Escribir $equipo '192.0.2.10'
-        Pulsar 'Asistente_Crear'
+    Comprobar ([bool](Buscar 'Asistente_Instalar' 3)) 'se llega al paso de instalar'
+    if (Buscar 'Asistente_Instalar' 1) {
+        Pulsar 'Asistente_Instalar'
         Guardar-Paso 'asistente-listo'
-        Comprobar ([bool](Buscar 'Asistente_Empezar' 5)) 'tras crear la sesion sale «Todo listo»'
+        Comprobar ([bool](Buscar 'Asistente_Empezar' 10)) 'tras instalar sale «Empezar»'
         Pulsar 'Asistente_Empezar'
-    } elseif (Buscar 'Asistente_OmitirTodo' 3) { Pulsar 'Asistente_OmitirTodo' }
+    } elseif (Buscar 'Asistente_OmitirTodo' 1) { Pulsar 'Asistente_OmitirTodo' }
     Guardar-Paso 'ventana-principal'
     Comprobar ([bool](Buscar 'Ajustes' 5)) 'al terminar aparece la ventana normal'
+
+    # La primera sesion (ya no la crea el asistente): con el editor, y sale en la lista
+    Pulsar 'NuevaSesion'
+    foreach ($campo in @('Editor_Nombre', 'core-01'), @('Editor_Equipo', '192.0.2.10')) {
+        $caja = Buscar $campo[0]
+        if ($caja) { $caja.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($campo[1]) }
+        Start-Sleep -Milliseconds 600
+    }
+    Pulsar 'Editor_Guardar'
+    Guardar-Paso 'primera-sesion'
+    Comprobar ([bool](Buscar 'Sesion_core-01' 5)) 'la sesion nueva sale en la lista'
+    Cerrar-Paneles
 
     Abrir-Ajustes
     Pulsar 'Ajustes_Seccion_contrasenas'
@@ -289,15 +313,8 @@ try {
     Abrir-Ajustes
     Pulsar 'Ajustes_Seccion_contrasenas'
     Guardar-Paso 'al-volver-a-abrir'
-    Pulsar 'Contrasenas_Nueva'
-    $lista = Buscar 'Llavero_Lista'
-    if ($lista) {
-        $abrir = $null
-        if ($lista.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$abrir)) { $abrir.Expand() }
-        Guardar-Paso 'lista-de-credenciales'
-        $enLista = Todos (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $nombrePrueba)) | Select-Object -First 1
-        Comprobar ([bool]$enLista) 'la credencial sale en la lista al volver a abrir la app'
-    } else { Comprobar $false 'se ve la lista de credenciales' }
+    # (su fila lleva el nombre tal cual; el desplegable de la predeterminada lo lleva con la llave delante)
+    Comprobar ([bool](Por-Nombre ([System.Windows.Automation.ControlType]::Text) $nombrePrueba)) 'la credencial sale en la lista al volver a abrir la app'
     Cerrar-App
     Recorrer-App
     Ver-Portable

@@ -6,6 +6,8 @@ struct TabChipTests {
         #expect("core-01".truncatedMiddle { $0.count <= 10 } == "core-01")
         #expect("pe-madrid-agregacion-02".truncatedMiddle { $0.count <= 9 } == "pe-m…n-02")
         #expect("core-01".truncatedMiddle { _ in false } == "…")
+        #expect("~/datos/botones.txt".truncatedHead { $0.count <= 12 } == "…botones.txt")
+        #expect("~/datos".truncatedHead { $0.count <= 12 } == "~/datos" && "~/datos".truncatedHead { _ in false } == "…")
     }
 
     @Test func soloLosAvisosQueEsperanDejanLlave() {

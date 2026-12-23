@@ -10,6 +10,8 @@ import WinUI
 final class ArrastreOrden {
     /// Lo que se puede arrastrar ahora, con su clave (sólo lo que está en pantalla: lo oculto mide 0 y no se toca).
     var elementos: () -> [(vista: FrameworkElement, clave: AnyHashable)] = { [] }
+    /// Dónde se ven, si se desplazan: lo que ha quedado fuera, debajo de otra cosa, no se toca.
+    var zona: () -> FrameworkElement? = { nil }
     /// `desde` se ha soltado sobre `sobre` (dos claves distintas).
     var alSoltar: ((_ desde: AnyHashable, _ sobre: AnyHashable) -> Void)?
     /// Si el arrastre sigue al ratón en horizontal (la barra) o en vertical (la lista del editor).
@@ -68,14 +70,15 @@ final class ArrastreOrden {
     /// El elemento bajo el punto; en la barra basta con estar cerca de su altura (el ratón se sale un poco al arrastrar).
     private func elemento(en p: (x: Double, y: Double), sin excluida: AnyHashable? = nil)
         -> (vista: FrameworkElement, clave: AnyHashable)? {
-        let margen = horizontal ? 8.0 : 0
-        for e in elementos() where e.clave != excluida {
-            let ancho = e.vista.actualWidth, alto = e.vista.actualHeight
-            guard ancho > 0, alto > 0,
-                  let o = try? e.vista.transformToVisual(nil)?.transformPoint(Point(x: 0, y: 0)) else { continue }
-            let x = Double(o.x), y = Double(o.y)
-            if p.x >= x, p.x < x + ancho, p.y >= y - margen, p.y < y + alto + margen { return e }
-        }
-        return nil
+        if let zona = zona(), !dentro(p, de: zona) { return nil }
+        return elementos().first { $0.clave != excluida && dentro(p, de: $0.vista, margen: horizontal ? 8 : 0) }
+    }
+
+    private func dentro(_ p: (x: Double, y: Double), de vista: FrameworkElement, margen: Double = 0) -> Bool {
+        let ancho = vista.actualWidth, alto = vista.actualHeight
+        guard ancho > 0, alto > 0,
+              let o = try? vista.transformToVisual(nil)?.transformPoint(Point(x: 0, y: 0)) else { return false }
+        let x = Double(o.x), y = Double(o.y)
+        return p.x >= x && p.x < x + ancho && p.y >= y - margen && p.y < y + alto + margen
     }
 }

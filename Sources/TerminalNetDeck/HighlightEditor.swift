@@ -8,7 +8,7 @@ struct HighlightRuleList: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
     @Stored private var editing: Target?
-    @Stored private var message = ""
+    @Stored private var actions = HighlightRuleActions()
 
     /// Qué se edita: una regla que ya está (su posición) o una nueva.
     struct Target: Identifiable {
@@ -18,7 +18,7 @@ struct HighlightRuleList: View {
     }
 
     var body: some View {
-        let rules = model.highlightConfig.rules
+        let rules = model.highlightConfig.rules, host = host
         Section {
             ForEach(Array(rules.enumerated()), id: \.offset) { i, r in
                 HStack(spacing: 8) {
@@ -32,11 +32,11 @@ struct HighlightRuleList: View {
                     Button { editing = Target(index: i, rule: r) } label: { Image(systemName: "pencil") }
                         .buttonStyle(.borderless).help(L("Editar la regla"))
                     ThemedMenu {
-                        Button(L("Duplicar")) { duplicate(i) }
-                        Button(L("Subir")) { move(i, -1) }.disabled(i == 0)
-                        Button(L("Bajar")) { move(i, 1) }.disabled(i == rules.count - 1)
+                        Button(L("Duplicar")) { actions.duplicate(i, host) }
+                        Button(L("Subir")) { actions.move(i, by: -1, host) }.disabled(i == 0)
+                        Button(L("Bajar")) { actions.move(i, by: 1, host) }.disabled(i == rules.count - 1)
                         MenuDivider()
-                        Button(L("Borrar…")) { delete(i) }
+                        Button(L("Borrar…")) { actions.delete(i, host) }
                     } label: { Image(systemName: "ellipsis.circle") }.fixedSize()
                 }
             }
@@ -46,27 +46,24 @@ struct HighlightRuleList: View {
                 Spacer()
                 let missing = model.missingBundledRules
                 if !missing.isEmpty {
-                    Button(L("Añadir las nuevas de serie (\(missing.count))")) {
-                        if let err = model.addMissingBundledRules() { message = "✗ \(err)" } else {
-                            message = L("✓ Añadidas: \(missing.map(\.description).joined(separator: " · "))")
-                        }
-                    }
+                    Button(L("Añadir las nuevas de serie (\(missing.count))")) { actions.addMissing(host) }
                     .help(L("Reglas que trae la app y no están en las tuyas; las tuyas no cambian"))
                 }
                 Button(L("Nueva regla…")) { editing = Target(index: nil, rule: nil) }
-                Button(L("Restaurar las de serie…"), action: restore)
+                Button(L("Restaurar las de serie…")) { actions.restore(host) }
             }
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                if !message.isEmpty { Text(message).font(t.ui(11)).foregroundStyle(message.hasPrefix("✗") ? .red : .secondary) }
+                if !actions.message.isEmpty {
+                    Text(actions.message).font(t.ui(11)).foregroundStyle(actions.failed ? .red : .secondary)
+                }
                 Text(L("Van por orden: la primera que encaja colorea. Al cambiar algo se guardan en tu archivo personalizado."))
                     .font(t.ui(11)).foregroundStyle(.secondary)
             }
         }
         .sheet(item: $editing) { target in
             HighlightRuleEditor(rule: target.rule, taken: rules.takenDescriptions(except: target.rule)) { new in
-                let (list, renamed) = rules.replacing(at: target.index, with: new)
-                save(list, renamed: renamed, ok: L("✓ Regla «\(new.description)» guardada"))
+                actions.store(new, at: target.index, host)
             }
             .environment(model)
             .environment(\.theme, t)
@@ -81,36 +78,10 @@ struct HighlightRuleList: View {
                 })
     }
 
-    private func save(_ rules: [HighlightRule], renamed: [String: String] = [:], ok: String) {
-        if let err = model.saveHighlightRules(rules, renamed: renamed) { message = "✗ \(err)" } else { message = ok }
-    }
-
-    private func duplicate(_ i: Int) {
-        guard let (list, copy) = model.highlightConfig.rules.duplicating(at: i) else { return }
-        save(list, ok: L("✓ Duplicada: «\(copy.description)»"))
-    }
-
-    private func move(_ i: Int, _ step: Int) {
-        guard let list = model.highlightConfig.rules.moving(at: i, by: step) else { return }
-        save(list, ok: "")
-    }
-
-    private func delete(_ i: Int) {
-        let list = model.highlightConfig.rules
-        guard list.indices.contains(i) else { return }
-        Task {
-            guard await ThemedAlert.confirm(L("¿Borrar la regla «\(list[i].description)»?"), message: L("Queda una copia del archivo anterior (resaltado.yml.anterior)."), ok: L("Borrar"), destructive: true) else { return }
-            // (con lo que haya ahora: si mientras se preguntaba cambió la lista, no se borra otra)
-            guard let (rest, gone) = model.highlightConfig.rules.removing(at: i, named: list[i].description) else { return }
-            save(rest, ok: L("✓ Borrada «\(gone.description)»"))
-        }
-    }
-
-    private func restore() {
-        Task {
-            guard await ThemedAlert.confirm(L("¿Volver a las reglas de serie?"), message: L("Tus reglas personalizadas se sustituyen (queda copia en resaltado.yml.anterior) y se encienden todas."), ok: L("Restaurar"), destructive: true) else { return }
-            if let err = model.restoreBundledHighlight() { message = "✗ \(err)" } else { message = L("✓ Reglas de serie restauradas") }
-        }
+    private var host: HighlightRuleActions.Host {
+        .init(rules: { model.highlightConfig.rules }, missing: { model.missingBundledRules },
+              save: { model.saveHighlightRules($0, renamed: $1) }, addMissing: { model.addMissingBundledRules() },
+              restore: { model.restoreBundledHighlight() }, ask: .alert)
     }
 }
 
@@ -119,67 +90,55 @@ struct HighlightRuleList: View {
 struct HighlightRuleEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let rule: HighlightRule?
-    /// Descripciones de las otras reglas (no se pueden repetir: el encendido/apagado va por descripción).
-    let taken: Set<String>
+    let isNew: Bool
     let onSave: (HighlightRule) -> Void
+    @Stored private var draft: HighlightRuleDraft
 
-    struct StyleRow: Identifiable {
-        let id = UUID()
-        var group: Int
-        var style: HighlightStyle
+    /// `taken`: las descripciones de las otras reglas.
+    init(rule: HighlightRule?, taken: Set<String>, onSave: @escaping (HighlightRule) -> Void) {
+        isNew = rule == nil
+        self.onSave = onSave
+        _draft = Stored(initialValue: HighlightRuleDraft(rule, taken: taken))
     }
-
-    @Stored private var name = ""
-    @Stored private var regex = ""
-    @Stored private var exclusive = false
-    @Stored private var rows: [StyleRow] = []
-    @Stored private var sample = HighlightSample.text
-    @Stored private var loaded = false
 
     var body: some View {
         let th = model.themes.current
-        let problem = HighlightRule.problem(regex: regex)
-        let draft = problem == nil ? try? HighlightRule(description: name, regex: regex, styles: styles, exclusive: exclusive) : nil
-        let nameProblem = HighlightRule.problem(description: name, taken: taken)
+        let problem = draft.regexProblem, now = draft.rule, ready = draft.saveable
         VStack(spacing: 0) {
             Form {
                 Section {
-                    LabeledContent(L("Descripción")) { TextField("", text: $name, prompt: Text(L("p. ej. VLAN"))).frame(maxWidth: 380) }
-                    if let nameProblem { Text(nameProblem).font(.caption).foregroundStyle(.red) }
-                    LabeledContent(L("Expresión regular")) { TextField("", text: $regex, prompt: Text(#"\bvlan\s?\d+\b"#)).frame(maxWidth: 380) }
+                    LabeledContent(L("Descripción")) { TextField("", text: $draft.name, prompt: Text(L("p. ej. VLAN"))).frame(maxWidth: 380) }
+                    if let nameProblem = draft.nameProblem { Text(nameProblem).font(.caption).foregroundStyle(.red) }
+                    LabeledContent(L("Expresión regular")) { TextField("", text: $draft.regex, prompt: Text(#"\bvlan\s?\d+\b"#)).frame(maxWidth: 380) }
                         .font(.body.monospaced())
                     if let problem {
                         Text("✗ " + problem).font(.caption).foregroundStyle(.red)
-                    } else if let d = draft {
-                        Text(L("✓ Válida · \(d.groupCount) grupos")).font(.caption).foregroundStyle(.green)
+                    } else if let now {
+                        Text(L("✓ Válida · \(now.groupCount) grupos")).font(.caption).foregroundStyle(.green)
                     }
-                    Toggle(L("Exclusiva: lo que colorea ya no lo colorea ninguna regla de después"), isOn: $exclusive)
-                } header: { Text(rule == nil ? L("Nueva regla") : L("Editar la regla")) } footer: {
+                    Toggle(L("Exclusiva: lo que colorea ya no lo colorea ninguna regla de después"), isOn: $draft.exclusive)
+                } header: { Text(isNew ? L("Nueva regla") : L("Editar la regla")) } footer: {
                     Text(L("Sintaxis de ChromaTerm/Python: (?i) sin distinguir mayúsculas, \\b borde de palabra, (…) grupos."))
                         .font(.caption)
                 }
                 Section {
-                    ForEach($rows) { $row in styleRow($row, groups: draft?.groupCount ?? 0, palette: palette(th)) }
-                    Button(L("Añadir color para un grupo")) {
-                        let next = HighlightRule.nextFreeGroup(used: Set(rows.map(\.group)), groupCount: draft?.groupCount ?? 0)
-                        rows.append(StyleRow(group: next, style: HighlightRule.newGroupStyle))
-                    }
+                    ForEach($draft.rows) { $row in styleRow($row, groups: now?.groupCount ?? 0, palette: palette(th)) }
+                    Button(L("Añadir color para un grupo")) { draft.addRow() }
                 } header: { Text(L("Colores")) } footer: {
                     Text(L("Grupo 0 = todo el acierto. Los colores con nombre siguen al tema (si está activado «Con los colores del tema»)."))
                         .font(.caption)
                 }
                 Section(L("Vista previa (sólo esta regla)")) {
-                    TextEditor(text: $sample).themedEditor().font(.callout.monospaced()).frame(height: 90)
-                    let h = draft.map { Highlighter(rules: [$0], palette: palette(th)) }
-                    Text(HighlightPreview.render(sample, with: h, palette: palette(th), theme: th))
+                    TextEditor(text: $draft.sample).themedEditor().font(.callout.monospaced()).frame(height: 90)
+                    let h = now.map { Highlighter(rules: [$0], palette: palette(th)) }
+                    Text(HighlightPreview.render(draft.sample, with: h, palette: palette(th), theme: th))
                         .font(SwiftUI.Font(model.terminalFont))
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(SwiftUI.Color(th.background))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                     if let h {
-                        let n = HighlightSample.coloredLines(sample, with: h)
+                        let n = HighlightSample.coloredLines(draft.sample, with: h)
                         Text(L("Colorea \(n) líneas de la muestra")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -189,40 +148,23 @@ struct HighlightRuleEditor: View {
                 Spacer()
                 Button(L("Cancelar")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(L("Guardar")) {
-                    if let d = try? HighlightRule(description: name.trimmingCharacters(in: .whitespaces), regex: regex, styles: styles, exclusive: exclusive) {
-                        onSave(d)
+                    if let ready {
+                        onSave(ready)
                         dismiss()
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(draft == nil || nameProblem != nil || rows.isEmpty)
+                .disabled(ready == nil)
             }
             .padding(12)
         }
         .frame(width: 620, height: 680)
-        .onAppear(perform: load)
     }
-
-    private var styles: [Int: HighlightStyle] { HighlightRule.styles(rows.map { ($0.group, $0.style) }) }
 
     private func palette(_ th: Theme) -> [String: RGB] { model.highlightPalette(for: th) }
 
-    private func load() {
-        guard !loaded else { return }
-        loaded = true
-        guard let rule else {
-            rows = [StyleRow(group: 0, style: HighlightRule.newRuleStyle)]
-            return
-        }
-        name = rule.description
-        regex = rule.source
-        exclusive = rule.exclusive
-        rows = rule.styleRows.map { StyleRow(group: $0.group, style: $0.style) }
-        sample = HighlightSample.ordered(for: rule)            // (primero las líneas que ya colorea, para verla al momento)
-    }
-
     @ViewBuilder
-    private func styleRow(_ row: Binding<StyleRow>, groups: Int, palette: [String: RGB]) -> some View {
+    private func styleRow(_ row: Binding<HighlightRuleDraft.Row>, groups: Int, palette: [String: RGB]) -> some View {
         HStack(spacing: 10) {
             ThemedPicker(L("Grupo"), selection: row.group) { o in
                 for g in HighlightRule.groupChoices(groupCount: groups, current: row.wrappedValue.group) { o.append((g.group, g.label)) }
@@ -234,7 +176,7 @@ struct HighlightRuleEditor: View {
             Toggle("I", isOn: row.style.italic).toggleStyle(.themedCheckbox).help(L("Cursiva"))
             Toggle("U", isOn: row.style.underline).toggleStyle(.themedCheckbox).help(L("Subrayado"))
             Spacer()
-            Button { rows.removeAll { $0.id == row.wrappedValue.id } } label: { Image(systemName: "minus.circle") }
+            Button { draft.rows.removeAll { $0.id == row.wrappedValue.id } } label: { Image(systemName: "minus.circle") }
                 .buttonStyle(.borderless).help(L("Quitar este color"))
         }
     }

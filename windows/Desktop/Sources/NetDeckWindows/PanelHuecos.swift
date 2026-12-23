@@ -1,131 +1,85 @@
-import Foundation
 import NetDeckCore
-import struct UWP.FontWeight
 import WinUI
 
-/// Rellenar los huecos de un botón ({{interfaz}}, {{peer=192.0.2.1}}), como `ButtonFillSheet` del Mac: la orden tal como
-/// quedará, un campo por hueco con lo que propone `ButtonHoles` (lo copiado, lo de la pantalla, lo usado otras veces) y
-/// «Cancelar» / «Enviar». Esc o «Cancelar»: no se envía nada.
+/// Rellenar los huecos de un botón ({{interfaz}}, {{peer=192.0.2.1}}), la hoja `ButtonFillSheet` del Mac (520 de ancho): la
+/// orden tal como quedará, un campo por hueco con lo que propone `ButtonHoles` y «Cancelar» / «Enviar».
+/// // no verificado en Windows
 final class PanelHuecos {
     let view = ScrollViewer()
     var onEnviar: ((CommandButton, [String: String]) -> Void)?
     var onCancelar: (() -> Void)?
 
-    private let form = StackPanel()
-    private let titulo = TextBlock()
-    private let vista = TextBlock()
-    private let campos = StackPanel()
-    private let enviar = Button()
-    private let cancelar = Button()
+    // (se hacen de nuevo cada vez que se abre, con el tema de entonces)
+    private var vista = TextBlock()
     private var boton: CommandButton?
-    private var cajas: [(nombre: String, defecto: String, caja: TextBox)] = []
+    private var valores: [String: String] = [:]
 
     init() {
-        form.spacing = 14
-        form.margin = Thickness(left: 20, top: 14, right: 20, bottom: 16)
-        form.width = 520
-        titulo.fontSize = 15
-        titulo.fontWeight = FontWeight(weight: 700)
-        titulo.margin = Thickness(left: 0, top: 0, right: 28, bottom: 0)   // (sitio para la ✕ de la tarjeta)
-        vista.fontFamily = EstiloMac.fuenteMono
-        vista.fontSize = 13
-        vista.textWrapping = .wrap
-        vista.isTextSelectionEnabled = true
-        campos.spacing = 8
-        cancelar.click.addHandler { [weak self] _, _ in self?.onCancelar?() }
-        enviar.click.addHandler { [weak self] _, _ in self?.mandar() }
-        AutomationProperties.setAutomationId(enviar, "Huecos_Enviar")
-        AutomationProperties.setAutomationId(cancelar, "Huecos_Cancelar")
-        for b in [cancelar, enviar] {
-            b.minWidth = 92
-            b.minHeight = 28
-            b.cornerRadius = EstiloMac.radio(6)
-        }
-        let acciones = StackPanel()
-        acciones.orientation = .horizontal
-        acciones.spacing = 8
-        acciones.horizontalAlignment = .right
-        acciones.children.append(cancelar)
-        acciones.children.append(enviar)
-        for v in [titulo as FrameworkElement, vista, campos, acciones] { form.children.append(v) }
-        view.content = form
         view.verticalScrollBarVisibility = .auto
-        view.visibility = .collapsed
+        view.horizontalScrollBarVisibility = .disabled
     }
 
-    /// `sugerencias`: lo que se propone para un hueco (por su nombre). Cada campo empieza con el valor por defecto del
-    /// hueco o, si no tiene, con la primera sugerencia.
+    /// `sugerencias`: lo que se propone para un hueco (por su nombre).
     func show(_ boton: CommandButton, multiExec: Bool, sugerencias: (String) -> [String]) {
         let e = EstiloMac.actual
+        let propuestas = Dictionary(boton.holes.map { ($0.name, sugerencias($0.name)) }, uniquingKeysWith: { a, _ in a })
         self.boton = boton
-        titulo.text = boton.name
-        titulo.foreground = e.texto
-        vista.foreground = EstiloMac.pincel(e.tema.accent2)
-        campos.children.clear()
-        cajas = []
+        valores = ButtonHoles.initialValues(boton.holes) { propuestas[$0] ?? [] }
+        vista = e.parrafo("", tamano: 12)
+        vista.fontFamily = EstiloMac.fuenteMono
+        vista.foreground = e.acento2
+        vista.isTextSelectionEnabled = true
+
+        let form = StackPanel()
+        form.spacing = 14
+        form.padding = Thickness(left: 20, top: 20, right: 20, bottom: 20)
+        form.children.append(EstiloMac.letra(boton.name, tamano: 15, peso: 700, color: e.texto))
+        form.children.append(vista)
         for hueco in boton.holes {
-            let propuestas = sugerencias(hueco.name)
-            let fila = Grid()
-            fila.columnSpacing = 8
-            for (ancho, tipo) in [(110.0, GridUnitType.pixel), (1, .star), (1, .auto)] {
-                let c = ColumnDefinition()
-                c.width = GridLength(value: ancho, gridUnitType: tipo)
-                fila.columnDefinitions.append(c)
+            let campo = e.campo(valores[hueco.name] ?? "", indicacion: hueco.value, id: "Huecos_" + hueco.name) { [weak self] texto in
+                self?.valores[hueco.name] = texto
+                self?.pintarVista()
             }
-            let etiqueta = EstiloMac.letra(hueco.name, tamano: 13, color: e.texto)
-            etiqueta.horizontalAlignment = .right
-            let caja = TextBox()
-            caja.placeholderText = hueco.value
-            caja.text = hueco.value.isEmpty ? (propuestas.first ?? "") : hueco.value
-            AutomationProperties.setName(caja, hueco.name)
-            caja.textChanged.addHandler { [weak self] _, _ in self?.pintarVista() }
-            caja.keyDown.addHandler { [weak self] _, args in
-                guard let args, args.key == .enter else { return }
-                args.handled = true
-                self?.mandar()
-            }
-            let lista = Button()       // (con su menú: este WinUI no trae DropDownButton)
-            lista.content = EstiloMac.icono(Glifo.lista, tamano: 12, color: e.texto)
-            ToolTipService.setToolTip(lista, L("Sugerencias"))
-            AutomationProperties.setName(lista, L("Sugerencias"))
-            let menu = MenuFlyout()
-            for p in propuestas {
-                let item = MenuFlyoutItem()
-                item.text = p
-                item.click.addHandler { [weak caja] _, _ in caja?.text = p }
-                menu.items.append(item)
-            }
-            lista.flyout = menu
-            lista.isEnabled = !propuestas.isEmpty
-            Grid.setColumn(etiqueta, 0)
-            Grid.setColumn(caja, 1)
-            Grid.setColumn(lista, 2)
-            for v in [etiqueta as FrameworkElement, caja, lista] { fila.children.append(v) }
-            campos.children.append(fila)
-            cajas.append((hueco.name, hueco.value, caja))
+            form.children.append(fila(e, hueco.name, campo, propuestas[hueco.name] ?? []))
         }
-        e.rotular(cancelar, L("Cancelar"))
-        e.rotular(enviar, multiExec ? L("Enviar a todas (MultiExec)") : L("Enviar"), papel: .principal)
-        for b in [cancelar, enviar] { b.minWidth = 92; b.minHeight = 28 }
+        let cancelar = e.boton(L("Cancelar"), id: "Huecos_Cancelar") { [weak self] in self?.onCancelar?() }
+        let enviar = e.boton(multiExec ? L("Enviar a todas (MultiExec)") : L("Enviar"), id: "Huecos_Enviar") { [weak self] in self?.mandar() }
+        form.children.append(e.pie([], [cancelar, enviar]))
+        view.content = form
         pintarVista()
-        if let primera = cajas.first?.caja { _ = try? primera.focus(.programmatic) }
     }
 
-    private func valores() -> [String: String] {
-        var v: [String: String] = [:]
-        for c in cajas {
-            let t = c.caja.text.trimmingCharacters(in: .whitespaces)
-            v[c.nombre] = t.isEmpty ? c.defecto : t
+    private func fila(_ e: EstiloMac, _ nombre: String, _ campo: TextBox, _ propuestas: [String]) -> Grid {
+        let etiqueta = EstiloMac.letra(nombre, tamano: 13, color: e.texto), lista = Button()
+        etiqueta.width = 110
+        etiqueta.textAlignment = .right
+        etiqueta.textTrimming = .characterEllipsis
+        etiqueta.verticalAlignment = .center
+        AutomationProperties.setName(campo, nombre)
+        campo.keyDown.addHandler { [weak self] _, args in
+            guard let args, args.key.rawValue == 13 else { return }
+            args.handled = true
+            self?.mandar()
         }
-        return v
+        e.vestir(lista)
+        lista.content = EstiloMac.icono(Glifo.lista, tamano: 12)
+        lista.isEnabled = !propuestas.isEmpty
+        lista.flyout = MenuTema.alAbrir { [weak campo] in propuestas.map { p in .orden(p) { campo?.text = p } } }
+        ToolTipService.setToolTip(lista, L("Sugerencias"))
+        AutomationProperties.setName(lista, L("Sugerencias"))
+        let g = PiezasExplorador.enFila([(.auto, [etiqueta]), (.star, [campo]), (.auto, [lista])])
+        g.columnSpacing = 8
+        return g
     }
 
-    private func pintarVista() { vista.text = boton?.filled(valores()) ?? "" }
+    private func pintarVista() {
+        if let boton { vista.text = boton.filled(ButtonHoles.finalValues(boton.holes, valores)) }
+    }
 
     private func mandar() {
         guard let boton else { return }
-        let v = valores()
-        for c in cajas { ButtonHoles.remember(c.nombre, v[c.nombre] ?? "") }
-        onEnviar?(boton, v)
+        let finales = ButtonHoles.finalValues(boton.holes, valores)
+        for hueco in boton.holes { ButtonHoles.remember(hueco.name, finales[hueco.name] ?? "") }
+        onEnviar?(boton, finales)
     }
 }

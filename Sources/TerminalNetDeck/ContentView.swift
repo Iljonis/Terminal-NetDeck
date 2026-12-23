@@ -42,7 +42,7 @@ struct ContentView: View {
         .background { if t.isTranslucent { BehindWindowBlur(material: t.blurMaterial) } }
         .tint(SwiftUI.Color(t.accent))
         .themedControls()
-        .disabled(model.core.renamingCredential)
+        .disabled(model.core.credentials.renaming)
         .overlay(alignment: .bottomTrailing) {
             StatusToast().padding(.trailing, 14).padding(.bottom, 34)
         }
@@ -54,11 +54,11 @@ struct ContentView: View {
         }
         .onAppear(perform: snapshotAction)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.core.refreshKeychain()
+            model.core.credentials.refresh()
         }
         .sheet(item: $model.typedSave) { save in
-            CredentialEditorSheet(ref: nil, namedOnly: true, name: save.name, password: save.secret,
-                                  usualUser: save.session.flatMap { model.sessions.profile(named: $0)?.effectiveUser } ?? "") { ref, result in
+            CredentialEditorSheet(.init(namedOnly: true, name: save.name, password: save.secret,
+                                        usualUser: save.session.flatMap { model.sessions.profile(named: $0)?.effectiveUser } ?? "")) { ref, result in
                 Task {
                     let assigned = await model.assignSaved(ref.account, to: save.session)
                     model.status = [result, assigned].compactMap { $0 }.joined(separator: " · ")
@@ -126,7 +126,7 @@ extension ContentView {
         }
         if a == "credencial-bloqueada" {             // (en el NETDECK_HOME temporal: el botón de la barra de estado)
             model.ledger.markFailed(.named("AD"))
-            model.core.refreshBlocked()
+            model.core.credentials.refreshBlocked()
         }
         if a.hasPrefix("tab:") { model.quickConnect(String(a.dropFirst(4))) }
         if a.hasPrefix("tab:") || a == "terminal" {
@@ -202,12 +202,12 @@ extension ContentView {
                 guard n.count == 4 else { return }
                 try? await Task.sleep(for: .milliseconds(800))
                 let v = s.view
-                @MainActor func drag(_ a: (Int, Int), _ b: (Int, Int), option: Bool) {   // (las funciones locales de un cierre no heredan su actor)
+                @MainActor func drag(_ a: (Int, Int), _ b: (Int, Int), option: Bool, clicks: Int = 1) {   // (las funciones locales de un cierre no heredan su actor)
                     let flags: NSEvent.ModifierFlags = option ? .option : []
                     @MainActor func ev(_ type: NSEvent.EventType, _ c: (Int, Int)) -> NSEvent? {
                         NSEvent.mouseEvent(with: type, location: v.convert(v.point(ofCell: c.0, c.1), to: nil), modifierFlags: flags,
                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: v.window?.windowNumber ?? 0,
-                                           context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                                           context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)
                     }
                     if let e = ev(.leftMouseDown, a) { v.mouseDown(with: e) }
                     if let e = ev(.leftMouseDragged, b) { v.mouseDragged(with: e) }
@@ -215,6 +215,13 @@ extension ContentView {
                 }
                 drag((n[0], n[1]), (n[0], n[3]), option: false)
                 try? (v.getSelection() ?? "").write(toFile: path + ".linea.txt", atomically: true, encoding: .utf8)
+                // (y un doble clic en una IPv6, «.palabra.txt»: SwiftTerm sólo se quedaría con un trozo)
+                if let line = v.terminalStateSnapshot().visibleRows.first(where: { $0.text.contains("2001:db8") }),
+                   let ipv6 = line.text.range(of: "2001:db8") {
+                    let col = line.text.distance(from: line.text.startIndex, to: ipv6.lowerBound)
+                    drag((line.row, col), (line.row, col), option: false, clicks: 2)
+                    try? (v.getSelection() ?? "").write(toFile: path + ".palabra.txt", atomically: true, encoding: .utf8)
+                }
                 drag((n[0], n[1]), (n[2], n[3]), option: true)
                 try? (v.blockText ?? "").write(toFile: path + ".bloque.txt", atomically: true, encoding: .utf8)
             }
@@ -298,7 +305,7 @@ extension ContentView {
         }
         if a.hasPrefix("buscar-registros") { model.sheet = .logs }     // (la hoja busca sola: ver `LogSearchSheet.onAppear`)
         if a == "macros" {                           // «macros»: el editor con una recién grabada (sin guardar)
-            model.macroDraft = Macro(name: "Revisar interfaces", confirm: true, steps: Macro.recorded(
+            model.automation.macroDraft = Macro(name: "Revisar interfaces", confirm: true, steps: Macro.recorded(
                 ["terminal length 0", "show ip interface brief", "show interfaces GigabitEthernet0/0/1"]) + [.text(#"core-01#"#, timeout: 30), .pause(1)])
             model.sheet = .macros
         }
@@ -370,8 +377,8 @@ struct TopBar: View {
             if bar.isVisible(.macros) {
                 MacroMenu()
                     .help(L("Macros: grabar lo que escribes para repetirlo"))
-            } else if model.recording != nil {      // (sin el botón, la grabación en curso se para desde aquí)
-                IconButton(icon: "record.circle.fill", tint: t.bad, help: L("Parar la grabación")) { model.stopRecording() }
+            } else if model.automation.recording != nil {      // (sin el botón, la grabación en curso se para desde aquí)
+                IconButton(icon: "record.circle.fill", tint: t.bad, help: L("Parar la grabación")) { model.automation.stopRecording() }
             }
             if bar.isVisible(.tuneles) {
                 IconButton(icon: "point.3.connected.trianglepath.dotted", active: model.tunnelRunner.activeCount > 0,
@@ -391,13 +398,13 @@ struct TopBar: View {
                     if let s = model.current {
                         MenuHeader(title: L("Escribir en «\(s.title)»"))
                         ForEach(model.keychainAccounts, id: \.self) { ref in
-                            Button { model.typePassword(ref, in: s) } label: { Label(ref.menuTitle, systemImage: "key") }
+                            Button { model.automation.typePassword(ref, in: s) } label: { Label(ref.menuTitle, systemImage: "key") }
                         }
                         ThemedSubmenu(title: L("Escribir sin esperar a que la pida")) {
                             ForEach(model.keychainAccounts, id: \.self) { ref in
                                 ThemedSubmenu(title: ref.menuTitle) {
-                                    Button(L("Sin Intro")) { model.typePasswordAnyway(ref, in: s, pressReturn: false) }
-                                    Button(L("Con Intro")) { model.typePasswordAnyway(ref, in: s, pressReturn: true) }
+                                    Button(L("Sin Intro")) { model.automation.typePasswordAnyway(ref, in: s, pressReturn: false) }
+                                    Button(L("Con Intro")) { model.automation.typePasswordAnyway(ref, in: s, pressReturn: true) }
                                 }
                             }
                         }
@@ -1185,7 +1192,7 @@ struct TypedOfferNotice: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var t
     let session: TerminalSession
-    let offer: AppModel.TypedOffer
+    let offer: TypedOffer
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -1228,7 +1235,7 @@ struct PasswordNotice: View {
                     Text(L("Contraseña para \(offer.target.host)")).font(t.ui(12, .bold))
                     ForEach(offer.refs, id: \.self) { ref in
                         NeonButton(title: L("Escribir «\(ref.account)»"), icon: "key.fill", tint: t.good) {
-                            model.choosePassword(ref, offer: offer, in: session)
+                            model.automation.choosePassword(ref, offer: offer, in: session)
                         }
                     }
                 }
@@ -1378,7 +1385,7 @@ struct StatusBar: View {
             if model.multiExecOn {
                 Tag(text: L("MULTIEXEC ×\(model.multiExecTargets.count)"), color: t.warning)
             }
-            ForEach(model.core.blockedCredentials, id: \.self) { ref in
+            ForEach(model.core.credentials.blocked, id: \.self) { ref in
                 Button { model.unlockCredential(ref) } label: {
                     Tag(text: L("🔒 «\(ref.account)» · Desbloquear"), color: t.warning)
                 }
@@ -1397,7 +1404,7 @@ struct StatusBar: View {
         // (sólo lo que llega solo: la versión nueva y las credenciales bloqueadas. MULTIEXEC, que enciende el usuario y
         // es peligroso, se ve en el mismo instante)
         .animation(Motion.appear(Motion.enter, reduce: reduce), value: model.availableUpdate?.version)
-        .animation(Motion.appear(Motion.enter, reduce: reduce), value: model.core.blockedCredentials)
+        .animation(Motion.appear(Motion.enter, reduce: reduce), value: model.core.credentials.blocked)
         .padding(.horizontal, 12)
         .frame(height: 26)
         .background(SwiftUI.Color(t.bar))

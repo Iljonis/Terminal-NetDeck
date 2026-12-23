@@ -17,8 +17,9 @@
 #
 # ACTIVACIÓN en tags: sólo si la variable del repositorio WINDOWS_RELEASE vale «true» (un tag de sólo-macOS no lo dispara).
 #
-# SIN FIRMA: no hay certificado todavía. El Setup.exe, el .msi y el .exe salen sin firmar: SmartScreen avisa y el actualizador de la app
-# rechaza un instalador sin firmar (hay que descargar a mano). Cuando exista el certificado, la firma (signtool o Azure Trusted Signing) va
+# SIN FIRMA: no hay certificado todavía. El Setup.exe, el .msi y el .exe salen sin firmar: SmartScreen avisa («Editor desconocido»). Al
+# actualizador de la app le basta el sha256 de la Release (una firma rota sí la rechaza); quien tenga la 1.2.4 o anterior, que la exigía,
+# instala a mano una vez. La firma sigue siendo recomendable: cuando exista el certificado (signtool o Azure Trusted Signing) va
 # entre «Compilar el .msi» y «Guardar los archivos»: el .msi antes de compilar el Setup.exe, y el Setup.exe con `wix burn detach` (firmar
 # el motor) + `wix burn reattach` + firmar el resultado.
 #
@@ -326,6 +327,47 @@ jobs:
           $p = Start-Process -FilePath $setup.FullName -ArgumentList '/uninstall', '/quiet', '/norestart', '/log', "`"$log`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content $log -Tail 80 | Write-Host; throw "La desinstalacion ha fallado ($($p.ExitCode))" }
           if (Test-Path (Join-Path ${env:ProgramFiles} 'Terminal NetDeck\NetDeckWindows.exe')) { throw 'Tras desinstalar sigue NetDeckWindows.exe en Program Files' }
+
+      - name: Actualizar desde la última Release publicada, como lo hace la app
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nuevo = Get-ChildItem archivos -Filter '*-Setup.exe' | Select-Object -First 1
+          $version = [regex]::Match($nuevo.Name, '\d+\.\d+\.\d+').Value
+          # (en un tag, la Release de esta versión ya puede existir y no tener aún lo de Windows: se salta)
+          $anterior = Join-Path $env:RUNNER_TEMP 'anterior'
+          foreach ($tag in @(gh release list --exclude-drafts --exclude-pre-releases --limit 10 --json tagName --jq '.[].tagName')) {
+            if ($tag -eq "v$version") { continue }
+            gh release download $tag --pattern '*-Setup.exe' --pattern '*-Setup.exe.sha256' --dir $anterior
+            if ($LASTEXITCODE -eq 0) { break }
+          }
+          $viejo = Get-ChildItem $anterior -Filter '*-Setup.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $viejo) { throw 'No hay ninguna Release anterior con Setup.exe' }
+          $suma = ((Get-Content -Raw "$($viejo.FullName).sha256").Trim() -split '\s+')[0]
+          if ((Get-FileHash -Algorithm SHA256 $viejo.FullName).Hash -ne $suma) { throw "El sha256 de $($viejo.Name) no cuadra" }
+
+          $log = Join-Path $env:RUNNER_TEMP 'setup-anterior.log'
+          $p = Start-Process -FilePath $viejo.FullName -ArgumentList '/quiet', '/norestart', '/log', "`"$log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content $log -Tail 80 | Write-Host; throw "No se instala $($viejo.Name) ($($p.ExitCode))" }
+          # (las mismas opciones que UpdateChecker.launchInstaller)
+          $log = Join-Path $env:RUNNER_TEMP 'setup-actualizar.log'
+          $p = Start-Process -FilePath $nuevo.FullName -ArgumentList '/passive', '/norestart', '/log', "`"$log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content $log -Tail 80 | Write-Host; throw "La actualizacion ha fallado ($($p.ExitCode))" }
+
+          $claves = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          $visibles = @(Get-ItemProperty $claves -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'Terminal NetDeck' -and $_.SystemComponent -ne 1 })
+          $visibles | Select-Object DisplayName, DisplayVersion, PSChildName | Format-Table -AutoSize | Out-String | Write-Host
+          if ($visibles.Count -ne 1) { throw "Tras actualizar tendria que haber UNA entrada de Terminal NetDeck y hay $($visibles.Count)" }
+          if ($visibles[0].DisplayVersion -notlike "$version*") { throw "La entrada dice $($visibles[0].DisplayVersion) y la nueva es $version" }
+
+          $env:NETDECK_HOME = Join-Path $env:RUNNER_TEMP 'netdeck-home-actualizada'
+          New-Item -ItemType Directory -Force $env:NETDECK_HOME | Out-Null
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/installer/probar-arranque.ps1 -Exe (Join-Path ${env:ProgramFiles} 'Terminal NetDeck\NetDeckWindows.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'La app actualizada no arranca' }
+          exit 0
 
       - name: Registros del Setup.exe
         if: always()

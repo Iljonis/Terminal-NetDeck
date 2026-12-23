@@ -65,6 +65,14 @@ public struct RemoteListing: Sendable, Equatable {
         if sortKey == k { ascending.toggle() } else { sortKey = k; ascending = true }
     }
 
+    /// Un tamaño como lo escribe el Finder: «17 bytes», «524 KB», «3,4 MB».
+    public static func size(_ n: Int64) -> String {
+        #if os(Windows)
+        if n == 0 { return L("Cero KB") }                    // (allí Foundation sólo lo sabe en inglés)
+        #endif
+        return ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
+    }
+
     /// Lo que ocupan los archivos de una lista (el pie: «12 elementos · 3,4 MB»).
     public static func bytes(_ list: [RemoteEntry]) -> Int64 {
         list.filter { !$0.isDirectory }.compactMap(\.size).reduce(0, +)

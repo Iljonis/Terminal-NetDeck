@@ -116,6 +116,8 @@ PY
         || { echo "✗ $nombre: la selección rectangular no es la columna de las IP: «$(tr '\n' '|' < "$png.bloque.txt" 2>/dev/null)»"; ok=0; }
       [[ "$(cat "$png.linea.txt" 2>/dev/null)" == IP-Address* ]] \
         || { echo "✗ $nombre: la celda de la app no es la de SwiftTerm («$(cat "$png.linea.txt" 2>/dev/null)»)"; ok=0; }
+      [ "$(cat "$png.palabra.txt" 2>/dev/null)" = "2001:db8::1/64" ] \
+        || { echo "✗ $nombre: el doble clic no elige la IPv6 entera («$(cat "$png.palabra.txt" 2>/dev/null)»)"; ok=0; }
     fi
   fi
   if [ "$accion" = "espacios:verificar" ]; then

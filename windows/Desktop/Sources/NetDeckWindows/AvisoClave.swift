@@ -1,12 +1,15 @@
 import NetDeckCore
+import struct UWP.FontWeight
 import WinUI
 
-/// El panel flotante del aviso de contraseña (`PasswordNotice` del Mac): arriba a la derecha de su terminal, con la
-/// propuesta de qué escribir o por qué no se ha escrito.
+/// El panel flotante de las contraseñas (`SessionNotices` del Mac): arriba a la derecha de su terminal, con la propuesta de
+/// qué escribir, por qué no se ha escrito o si se guarda la que se acaba de teclear.
 final class AvisoClave {
     let view = Border()
     var alElegir: ((CredentialRef, PasswordAutomation.Offer) -> Void)?
     var alCerrar: (() -> Void)?
+    var alGuardar: (() -> Void)?
+    var alNoGuardar: (() -> Void)?
     private var botones: [BotonNeon] = []
     private var pintado = ""
 
@@ -21,19 +24,19 @@ final class AvisoClave {
         view.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
     }
 
-    /// Sin aviso, o con una propuesta que ya no vale, no se ve.
-    func pintar(_ estilo: EstiloMac, aviso: PasswordAutomation.Event?, oferta: PasswordAutomation.Offer?) {
+    /// Sin aviso, o con una propuesta que ya no vale, no se ve. `tecleada`: si no hay aviso, ofrece guardarla.
+    func pintar(_ estilo: EstiloMac, aviso: PasswordAutomation.Event?, oferta: PasswordAutomation.Offer?, tecleada: TypedOffer?) {
         var propuesta: PasswordAutomation.Offer?
         if case .suggested = aviso { propuesta = oferta }
-        let texto = aviso?.noticeText ?? ""
-        guard !texto.isEmpty || propuesta != nil else {
+        let texto = aviso?.noticeText ?? "", tecleada = aviso == nil ? tecleada : nil
+        guard !texto.isEmpty || propuesta != nil || tecleada != nil else {
             view.visibility = .collapsed
             pintado = ""
             return
         }
         view.visibility = .visible
         // (se llama a menudo: sólo se rehace si cambia, que rehacerlo bajo el ratón parpadea)
-        let firma = "\(estilo.tema.name)|\(texto)|\(propuesta?.id.uuidString ?? "")"
+        let firma = "\(estilo.tema.name)|\(texto)|\((propuesta?.id ?? tecleada?.id)?.uuidString ?? "")"
         guard firma != pintado else { return }
         pintado = firma
         botones = []
@@ -64,6 +67,21 @@ final class AvisoClave {
                 botones.append(b)
                 cuerpo.children.append(b.vista)
             }
+        } else if let tecleada {
+            let titulo = estilo.parrafo(L("¿Guardar en el Llavero la contraseña que has escrito?"))
+            titulo.fontWeight = FontWeight(weight: 700)
+            cuerpo.children.append(titulo)
+            cuerpo.children.append(estilo.parrafo(
+                L("La de «\(tecleada.account)». La próxima vez se escribe sola. Puedes desactivar esta pregunta en Ajustes → Contraseñas.")))
+            botones = [
+                BotonNeon(L("Guardar…"), glifo: Glifo.llave, tinte: estilo.tema.good, estilo: estilo, id: "AvisoClave_Guardar") { [weak self] in
+                    self?.alGuardar?()
+                },
+                BotonNeon(L("Ahora no"), glifo: Glifo.cerrar, tinte: estilo.tema.accent, estilo: estilo, id: "AvisoClave_AhoraNo") { [weak self] in
+                    self?.alNoGuardar?()
+                },
+            ]
+            cuerpo.children.append(estilo.enLinea(botones.map(\.vista)))
         } else {
             let t = EstiloMac.letra(texto, tamano: 12, color: estilo.texto)
             t.textWrapping = .wrap
@@ -72,6 +90,8 @@ final class AvisoClave {
         Grid.setColumn(cuerpo, 1)
         fila.children.append(cuerpo)
 
+        view.child = fila
+        guard tecleada == nil else { return }                   // (ésa se quita con «Ahora no»)
         let cerrar = Button()
         cerrar.content = EstiloMac.icono(Glifo.cerrar, tamano: 13, color: estilo.texto)
         cerrar.width = 24
@@ -88,6 +108,5 @@ final class AvisoClave {
         cerrar.click.addHandler { [weak self] _, _ in self?.alCerrar?() }
         Grid.setColumn(cerrar, 2)
         fila.children.append(cerrar)
-        view.child = fila
     }
 }

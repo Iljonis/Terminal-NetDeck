@@ -70,3 +70,16 @@ public struct InputScript: Sendable {
         }
     }
 }
+
+extension InputScript.Outcome {
+    /// Cómo ha acabado el botón de login, para la barra de estado.
+    public var loginText: String {
+        switch self {
+        case .done: L("✓ usuario y contraseña enviados")
+        case .aborted: L("⎋ Cancelado: no se envía nada más")
+        case .timedOut(let step): step == 0 ? L("✗ no han pedido el usuario") : L("✗ no han pedido la contraseña")
+        case .missingCredential(let ref): L("✗ «\(ref)» no está en el Llavero")
+        case .promptGone: L("✗ ya no piden la contraseña")
+        }
+    }
+}

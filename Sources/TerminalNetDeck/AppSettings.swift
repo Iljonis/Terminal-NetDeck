@@ -135,6 +135,8 @@ final class AppSettings {
     static let pasteOnRightClickKey = "pasteOnRightClick"
     var copyOnSelect: Bool { didSet { d.set(copyOnSelect, forKey: Self.copyOnSelectKey) } }
     var pasteOnRightClick: Bool { didSet { d.set(pasteOnRightClick, forKey: Self.pasteOnRightClickKey) } }
+    /// Dónde acaba la palabra de un doble clic (`WordSelection`).
+    var wordSeparators: String { didSet { d.set(wordSeparators, forKey: WordSelection.key) } }
     /// Revisar antes de pegar (⌘V, «Pegar», clic derecho) si pasa de `pasteReviewLines` líneas o lleva órdenes
     /// peligrosas (`PasteReview`). Encendido de serie, con 3.
     var pasteReview: Bool { didSet { d.set(pasteReview, forKey: "pasteReview") } }
@@ -149,6 +151,7 @@ final class AppSettings {
         shareJump = d.object(forKey: Self.shareJumpKey) as? Bool ?? true
         copyOnSelect = d.bool(forKey: Self.copyOnSelectKey)
         pasteOnRightClick = d.bool(forKey: Self.pasteOnRightClickKey)
+        wordSeparators = d.string(forKey: WordSelection.key) ?? WordSelection.defaultSeparators
         pasteReview = d.object(forKey: "pasteReview") as? Bool ?? true
         pasteReviewLines = max(1, d.object(forKey: "pasteReviewLines") as? Int ?? PasteReview.defaultThreshold)
         autoUpdateCheck = d.object(forKey: "autoUpdateCheck") as? Bool ?? true

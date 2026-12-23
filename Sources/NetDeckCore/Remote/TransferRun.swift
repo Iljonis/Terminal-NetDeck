@@ -16,8 +16,8 @@ public enum TransferState: Equatable, Sendable {
     public var failure: String? { if case .failed(let m) = self { m } else { nil } }
 }
 
-/// Lo que se enseña de una copia: estado, bytes, archivos y velocidad. Sólo cuenta y escribe; cada interfaz lo guarda
-/// en su trabajo (`TransferJob` en el Mac, `TrabajoTransferencia` en Windows) y lo pinta.
+/// Lo que se enseña de una copia: estado, bytes, archivos y velocidad. Lo guarda `TransferJob` y cada
+/// interfaz lo pinta.
 public struct TransferStatus: Equatable, Sendable {
     public var state = TransferState.queued
     public var done: Int64 = 0
@@ -48,8 +48,8 @@ public struct TransferStatus: Equatable, Sendable {
     }
 
     /// El texto de la derecha de la fila: «en cola», «1,2 MB / 3 MB · 800 KB/s», «✓ … archivos · MD5 ✓», «✗ motivo»,
-    /// «cancelada». `bytes`: cómo cuenta los bytes cada interfaz.
-    public func detail(now: Date = Date(), bytes: (Int64) -> String) -> String {
+    /// «cancelada».
+    public func detail(now: Date = Date(), bytes: (Int64) -> String = RemoteListing.size) -> String {
         let copied = bytes(done)
         switch state {
         case .queued: return L("en cola")

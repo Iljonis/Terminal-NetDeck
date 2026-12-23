@@ -18,7 +18,7 @@ extension NetDeckWindows {
         let resto = partes.count > 1 ? partes[1] : ""
         switch partes[0] {
         case "settings": ajustesDeDemo(resto)
-        case "setup": showAsistente(markSeen: false)
+        case "setup": showAsistente(markSeen: false, paso: Int(resto).flatMap(SetupStep.init) ?? .welcome)
         case "terminal": muestraDeDemo(sufijo: "")
         case "pestañas": pestanasDeDemo(Int(resto) ?? 0)
         case "explorador":                                    // (como el Mac: dos SFTP, cada uno en su pestaña)
@@ -47,40 +47,34 @@ extension NetDeckWindows {
                   + " ip address 192.0.2.1 255.255.255.0\n no shutdown\nreload\n", en: tab)
         case "buscar-registros":
             showBuscarRegistros()
-            buscarRegistros.buscarTexto(resto.isEmpty ? "192.0.2.1" : resto)
+            MainActor.assumeIsolated { buscarRegistros.buscarTexto(resto.isEmpty ? "192.0.2.1" : resto) }
         case "credencial-bloqueada":
-            llavero.cuentasDeDemo(["AD", "Red principal"])
             ledgerClaves.markFailed(.named("AD"))
-            showLlavero(cuenta: "AD")
+            credenciales.refreshBlocked()
+            showAjustes("contrasenas")
         default: estado = "demo: acción desconocida \(accion)"
         }
     }
 
     /// El panel de contraseña sin red ni almacén real: el mismo caso que `password-selector` del Mac.
     @MainActor private func selectorDeDemo() {
-        guard let tab = open(rutaDeDemo("bastion", "192.0.2.10", .ssh)) else { return }
-        Task { @MainActor [weak self, weak tab] in
-            try? await Task.sleep(for: .milliseconds(1500))       // (ConPTY limpia la pantalla al arrancar)
-            guard let self, let tab else { return }
+        guard let tab = open(rutaDeDemo("bastion", "192.0.2.10", .ssh), conectar: false) else { return }
+        Task { @MainActor [weak tab] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let tab else { return }
             let ref = CredentialRef.named("AD")
-            let control = ContrasenasTerminal(io: EntradaMacro(tab: tab, promptRule: nil), ledger: CredentialLedger(),
-                                              modo: .suggest, store: MemoryCredentialStore([ref: "ejemplo"]))
-            control.automatizacion.candidates = { _ in [.init(ref: ref, owners: ["tu.usuario"], origin: .defaultCredential)] }
-            clavesTerminal[ObjectIdentifier(tab)] = control
+            tab.passwords = PasswordAutomation(mode: .suggest, store: MemoryCredentialStore([ref: "ejemplo"]), ledger: CredentialLedger())
+            tab.passwords.candidates = { _ in [.init(ref: ref, owners: ["tu.usuario"], origin: .defaultCredential)] }
             _ = tab.mostrarMuestra(Data("bastion# ssh tu.usuario@192.0.2.11\r\n".utf8))
-            control.automatizacion.beginCommand("ssh tu.usuario@192.0.2.11", after: control.io.cursorRow)
-            tab.terminal.feed(byteArray: Array("tu.usuario@192.0.2.11's password: ".utf8))
-            tab.avisoClave = await control.automatizacion.observe(control.io, gate: control.gate)?.notice
-            render()
+            tab.passwords.beginCommand("ssh tu.usuario@192.0.2.11", after: tab.cursorRow)
+            tab.say("tu.usuario@192.0.2.11's password: ")
         }
     }
 
     @MainActor private func ajustesDeDemo(_ parte: String) {
-        if parte == "credencial" { return showLlavero(nueva: true) }
-        let secciones = ["": "contrasenas", "contraseñas": "contrasenas", "terminal:pegar": "terminal"]
-        estado = ""
-        ajustes.show(settings, estilo: estilo, seccion: secciones[parte] ?? parte)
-        showPanel(ajustes.view)
+        let secciones = ["": "contrasenas", "contraseñas": "contrasenas", "credencial": "contrasenas", "terminal:pegar": "terminal"]
+        showAjustes(secciones[parte] ?? parte)
+        if parte == "credencial" { nuevaCredencial(.init(ref: .named("AD"))) { _, _ in } }
     }
 
     private func rutaDeDemo(_ titulo: String, _ equipo: String, _ tipo: SessionProfile.Transport) -> ConnectionRoute {
@@ -128,7 +122,7 @@ extension NetDeckWindows {
                 try? "\(vista.cellWidth) \(vista.cellHeight)".write(to: URL(fileURLWithPath: base + ".celda.txt"),
                                                                atomically: true, encoding: .utf8)
             }
-            let texto = EntradaMacro(tab: tab, promptRule: nil).lines(from: 0).joined(separator: "\n")
+            let texto = tab.lines(from: 0).joined(separator: "\n")
             try? texto.write(to: URL(fileURLWithPath: base + sufijo + ".txt"), atomically: true, encoding: .utf8)
             try? Data(salida).write(to: URL(fileURLWithPath: base + sufijo + ".resaltado.txt"))
         }

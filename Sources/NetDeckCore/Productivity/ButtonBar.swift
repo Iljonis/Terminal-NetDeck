@@ -71,7 +71,8 @@ public struct CommandButton: Hashable, Sendable, Identifiable {
     public func hash(into h: inout Hasher) { h.combine(name); h.combine(command) }
 
     /// Las órdenes de un «run» (« ;; » separa varias).
-    public var lines: [String] {
+    public var lines: [String] { Self.lines(command) }
+    static func lines(_ command: String) -> [String] {
         command.components(separatedBy: " ;; ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
@@ -220,6 +221,13 @@ public struct ButtonFile: Sendable {
         buttons.removeAll { $0.group == g }
         let at = (buttons.lastIndex { $0.group == target }).map { $0 + 1 } ?? buttons.count
         buttons.insert(contentsOf: moved, at: at)
+    }
+
+    /// La categoría, entera, en el puesto de `other` (al soltarla encima).
+    public mutating func moveGroup(_ g: String, onto other: String) {
+        let order = groups
+        guard let from = order.firstIndex(of: g), let to = order.firstIndex(of: other) else { return }
+        for _ in 0..<abs(to - from) { moveGroup(g, by: to > from ? 1 : -1) }
     }
 
     /// Sube (-1) o baja (+1) el bloque entero de la categoría.

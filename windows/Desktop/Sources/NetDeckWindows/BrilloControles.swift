@@ -7,17 +7,17 @@ import struct WindowsFoundation.Rect
 import struct WindowsFoundation.TimeSpan
 import WinUI
 
-/// El brillo de neón de los controles de una hoja, con las sombras del Mac (`ThemedButtonStyle`, `NeonLabel`,
-/// `ThemedSwitchStyle`, `ThemedCheckboxStyle`, `ThemedTextFieldStyle` y `ThemedSegmented`): el botón principal, los
-/// demás con el ratón encima, los interruptores, casillas y segmentos elegidos y el campo con foco. Es una capa encima
-/// de `raiz` que no recibe el ratón: así ningún panel tiene que envolver sus controles. // no verificado en Windows
+/// El brillo de neón de los controles de una hoja, con las sombras del Mac (`ThemedButtonStyle`, `ThemedSwitchStyle`,
+/// `ThemedCheckboxStyle`, `ThemedTextFieldStyle` y `ThemedSegmented`): los botones con el ratón encima, los interruptores,
+/// casillas y segmentos elegidos y el campo con foco. Es una capa encima de `raiz` que no recibe el ratón: así ningún
+/// panel tiene que envolver sus controles. // no verificado en Windows
 ///
 /// shortcut: recorre el árbol visual 10 veces por segundo mientras la hoja está a la vista; si pesa en un panel grande,
 /// pasar a los eventos de foco, ratón y cambio de cada control.
 final class BrilloControles {
-    /// Nombres con los que se marcan los botones que brillan (por el color no vale: en algunos temas la fila elegida de una
-    /// lista va del mismo acento y en el Mac no brilla).
-    static let segmento = "NetDeck.segmento", principal = "NetDeck.principal"
+    /// Nombre con el que se marca el segmento elegido, que brilla (por el color no vale: en algunos temas la fila elegida
+    /// de una lista va del mismo acento y en el Mac no brilla).
+    static let segmento = "NetDeck.segmento"
 
     let capa = Canvas()
     private let raiz: FrameworkElement
@@ -96,19 +96,17 @@ final class BrilloControles {
         }
         if elemento is TextBox || elemento is PasswordBox, let campo = elemento as? Control {
             if campo.focusState != .unfocused {
-                anotar(parte("BorderElement", de: campo) ?? campo, acento, 0.35, 4, esquinas: 5, ventana, &luces)
+                anotar(parte("BorderElement", de: campo) ?? campo, acento, 0.35, 4, esquinas: e.esquinas(), ventana, &luces)
             }
             return
         }
         if let b = elemento as? Button {
-            if !b.isEnabled { return }
+            if !b.isEnabled || b.name == BotonNeon.marca { return }
             if b.name == Self.segmento {
-                anotar(b, acento, 0.5, 4, esquinas: 5, ventana, &luces)
-            } else if b.name == Self.principal {
-                anotar(b, acento, 0.55, 6, esquinas: 5, ventana, &luces)
+                anotar(b, acento, 0.5, 4, esquinas: e.esquinas(4), ventana, &luces)
             } else if b.borderThickness.left > 0, b.isPointerOver {
                 let color = (b.borderBrush as? SolidColorBrush)?.color ?? acento
-                anotar(b, Color(a: 255, r: color.r, g: color.g, b: color.b), 0.45, 5, esquinas: 5, ventana, &luces)
+                anotar(b, Color(a: 255, r: color.r, g: color.g, b: color.b), 0.45, 5, esquinas: e.esquinas(), ventana, &luces)
             }
             return
         }

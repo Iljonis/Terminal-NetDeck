@@ -108,7 +108,7 @@ final class Portada {
 
         let rotulo = StackPanel()
         rotulo.spacing = 14
-        let nombre: FrameworkElement = neon ? banner(L("NETDECK")) : EstiloMac.letra(L("NetDeck"), tamano: 52, peso: 700, color: e.texto)
+        let nombre: FrameworkElement = neon ? e.rotulo(L("NETDECK")) : EstiloMac.letra(L("NetDeck"), tamano: 52, peso: 700, color: e.texto)
         nombre.horizontalAlignment = .center
         rotulo.children.append(nombre)
         let lema = EstiloMac.letra(neon ? L("TERMINAL NATIVO PARA INGENIEROS DE RED") : L("Terminal nativo para ingenieros de red"),
@@ -152,22 +152,17 @@ final class Portada {
         for clave in ["TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused"] {
             _ = destino.resources.insert(clave, e.transparente)
         }
-        let saltos = MenuFlyout()
-        func opcion(_ titulo: String, _ valor: String) {
-            let item = MenuFlyoutItem()
-            item.text = titulo
-            item.click.addHandler { [weak self] _, _ in
-                self?.salto = valor
-                self?.botonSalto?.rotular(self?.rotuloSalto ?? "")
-            }
-            saltos.items.append(item)
-        }
-        opcion(L("Directo"), "")
-        saltos.items.append(MenuFlyoutSeparator())
-        for p in sesiones { opcion("\u{27F5} \(p.displayName)", p.name) }
         let elegir = BotonNeon(rotuloSalto, glifo: Glifo.salto, tinte: e.tema.accent2, estilo: e, id: "Portada_Salto")
-        elegir.boton.flyout = saltos
-        let conectarBoton = BotonNeon(L("CONECTAR"), glifo: "\u{E751}", tinte: e.tema.accent, estilo: e,
+        elegir.boton.flyout = MenuTema.alAbrir { [weak self] in
+            func opcion(_ titulo: String, _ valor: String) -> MenuTema.Entrada {
+                .orden(titulo) {
+                    self?.salto = valor
+                    self?.botonSalto?.rotular(self?.rotuloSalto ?? "")
+                }
+            }
+            return [opcion(L("Directo"), ""), .separador] + (self?.sesiones ?? []).map { opcion("\u{27F5} \($0.displayName)", $0.name) }
+        }
+        let conectarBoton = BotonNeon(L("CONECTAR"), glifo: Glifo.intro, tinte: e.tema.accent, estilo: e,
                                       id: "Portada_Conectar") { [weak self] in self?.conectar() }
         conectarBoton.activo = !destino.text.isEmpty
         (botonSalto, botonConectar) = (elegir, conectarBoton)
@@ -329,43 +324,6 @@ final class Portada {
             }
             fila.children.append(marco)
         }
-    }
-
-    /// El rótulo de píxeles (`Banner.grid`, 5×5), con el leve desfase cromático del Mac.
-    private func banner(_ texto: String) -> Canvas {
-        let celda = 11.0
-        let malla = Banner.grid(texto)
-        let lienzo = Canvas()
-        lienzo.width = Double(malla.first?.count ?? 0) * celda + 3
-        lienzo.height = 5 * celda
-        func pixeles(_ dx: Double) -> WinUI.Path {
-            let grupo = GeometryGroup()
-            grupo.fillRule = .nonzero
-            for (y, fila) in malla.enumerated() {
-                for (x, encendido) in fila.enumerated() where encendido {
-                    grupo.children.append(rect(Double(x) * celda + dx, Double(y) * celda, celda - 2, celda - 2))
-                }
-            }
-            let dibujo = WinUI.Path()
-            dibujo.data = grupo
-            return dibujo
-        }
-        // (el brillo del Mac, sombra de radio 12: cada aro es un trazo redondeado alrededor de todos los píxeles; de 3 en
-        // 3 px, que cada uno repite la malla entera)
-        for aro in NeonGlow.rings(radius: estilo.halo(12), opacity: 0.75, step: 3) {
-            let dibujo = pixeles(0)
-            dibujo.stroke = EstiloMac.pincel(estilo.tema.accent, alfa: aro.alpha)
-            dibujo.strokeThickness = 2 * (aro.inner + aro.width)
-            dibujo.strokeLineJoin = .round
-            lienzo.children.append(dibujo)
-        }
-        for (pincel, dx) in [(EstiloMac.pincel(estilo.tema.accent2, alfa: 0.55), -3.0), (estilo.acento, 0.0)] {
-            let dibujo = pixeles(dx)
-            dibujo.fill = pincel
-            lienzo.children.append(dibujo)
-        }
-        AutomationProperties.setName(lienzo, texto)
-        return lienzo
     }
 
     /// La rejilla en perspectiva y las líneas de barrido (`GridBackground` del Mac).

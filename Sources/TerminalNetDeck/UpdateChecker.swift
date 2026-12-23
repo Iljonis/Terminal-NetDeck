@@ -8,7 +8,6 @@ import NetDeckCore
 @MainActor
 final class UpdateChecker {
     static let lastCheckKey = "ultimaComprobacionActualizaciones"
-    static let interval: TimeInterval = 24 * 60 * 60
 
     private weak var core: AppCore?
     private var timer: Timer?
@@ -28,15 +27,9 @@ final class UpdateChecker {
         }
     }
 
-    /// ¿Ha pasado el día desde la última consulta?
-    static func isDue(last: Date?, now: Date = Date()) -> Bool {
-        guard let last else { return true }
-        return now.timeIntervalSince(last) >= interval || last > now        // (reloj cambiado hacia atrás)
-    }
-
     private func checkIfDue() {
         guard let core, core.settings.autoUpdateCheck, let repo = UpdateCheck.repo,
-              Self.isDue(last: defaults.object(forKey: Self.lastCheckKey) as? Date) else { return }
+              UpdateCheck.isDue(last: defaults.object(forKey: Self.lastCheckKey) as? Date) else { return }
         guard !checking else { return }
         checking = true
         Task { [weak self] in

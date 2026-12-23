@@ -154,10 +154,53 @@ final class NetDeckTerminalView: TerminalView {
         return b.text(of: screen)
     }
 
+    /// Lo elegido con el doble clic (`WordSelection`), para seguir por palabras al arrastrar.
+    private var word: WordSelection.Span?
+    /// Si llega al borde derecho: lo que copia SwiftTerm y la última celda, que enseña como elegida pero no copia.
+    private var cut: (copied: String, last: Character)?
+    private var cutText: String? {
+        guard let cut, selectionActive, getSelection() ?? "" == cut.copied else { return nil }
+        return cut.copied + String(cut.last)
+    }
+
+    /// La palabra bajo el puntero, con los separadores de Ajustes; nil si vale lo que ha elegido SwiftTerm (`chosen`).
+    private func word(under event: NSEvent, chosen: String = "") -> WordSelection.Span? {
+        let snap = terminalStateSnapshot()
+        blockDimensions = (max(1, snap.dimensions.cols), max(1, snap.dimensions.rows))
+        let at = cell(at: convert(event.locationInWindow, from: nil))
+        let line = snap.visibleRows.first { $0.row == at.row }
+        let row = snap.viewportRow + at.row
+        return WordSelection.columns(
+            at: at.col, in: (line?.text ?? "", line?.cellWidths ?? []), cols: blockDimensions.cols,
+            separators: UserDefaults.standard.string(forKey: WordSelection.key) ?? WordSelection.defaultSeparators, chosen: chosen
+        ).map { ((row, $0.lowerBound), (row, $0.upperBound)) }
+    }
+
+    private func select(_ span: WordSelection.Span) {
+        setSelectionRange(start: Position(col: span.from.col, row: span.from.row), end: Position(col: span.to.col, row: span.to.row))
+        let snap = terminalStateSnapshot(), end = span.from < span.to ? span.to : span.from
+        cut = nil
+        guard end.col == snap.dimensions.cols, let line = snap.visibleRows.first(where: { $0.row == end.row - snap.viewportRow }),
+              line.cellWidths.reduce(0, +) == end.col, line.cellWidths.last == 1, let last = line.text.last, !last.isWhitespace else { return }
+        cut = (getSelection() ?? "", last)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        let before = selectionActive ? word : nil
+        (word, cut) = (nil, nil)
         guard wantsBlock(event) else {
             clearBlock()
             super.mouseDown(with: event)
+            // (⇧ + clic tras un doble clic: sigue por palabras)
+            if event.clickCount == 1, event.modifierFlags.contains(.shift), let before, let other = word(under: event) {
+                word = before
+                return select(WordSelection.extend(before, to: other))
+            }
+            // (si el programa del equipo sigue al ratón, el clic es suyo; con ⇧, del terminal)
+            guard event.clickCount == 2,
+                  !allowMouseReporting || currentMouseMode == .off || event.modifierFlags.contains(.shift) else { return }
+            word = word(under: event, chosen: getSelection() ?? "")
+            word.map(select)
             return
         }
         clearBlock()
@@ -170,7 +213,11 @@ final class NetDeckTerminalView: TerminalView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let a = blockAnchor else { super.mouseDragged(with: event); return }
+        guard let a = blockAnchor else {
+            super.mouseDragged(with: event)
+            if let word, let other = self.word(under: event) { select(WordSelection.extend(word, to: other)) }
+            return
+        }
         blockDragged = true
         showBlock(BlockSelection(from: a, to: cell(at: convert(event.locationInWindow, from: nil))))
     }
@@ -192,15 +239,17 @@ final class NetDeckTerminalView: TerminalView {
             return
         }
         super.mouseUp(with: event)
+        // (fuera de la ventana, SwiftTerm sigue desplazando y eligiendo solo, y por letras)
+        if let word, let other = self.word(under: event) { select(WordSelection.extend(word, to: other)) }
         guard UserDefaults.standard.bool(forKey: AppSettings.copyOnSelectKey), selectionActive,
-              let text = getSelection(), !text.isEmpty else { return }
+              let text = cutText ?? getSelection(), !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    /// ⌘C: el rectángulo si lo hay; si no, la selección de siempre.
+    /// ⌘C: el rectángulo si lo hay, las palabras hasta el borde o la selección de siempre.
     override func copy(_ sender: Any) {
-        guard let t = blockText, !t.isEmpty else { super.copy(sender); return }
+        guard let t = blockText ?? cutText, !t.isEmpty else { super.copy(sender); return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(t, forType: .string)
     }
@@ -297,7 +346,7 @@ final class BlockOverlay: NSView {
 
 /// Una pestaña: proceso (ssh/telnet o la shell local) + vista + resaltado + automatización de contraseña. Es el `TerminalIO` del núcleo.
 @MainActor @Observable
-final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalViewDelegate {
+final class TerminalSession: Identifiable, ConnectionHost, TerminalViewDelegate {
     enum State: Equatable { case connecting, connected, exited(Int32?) }
 
     @ObservationIgnored let id = UUID()
@@ -311,33 +360,16 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     var state = State.connecting
     /// Ha salido algo mientras no se veía (•).
     var activity = false
-    /// Equipo en el que estás de verdad (sale del prompt): «core-01».
-    var device: String?
-
-    /// Lo que se ve en la pestaña: el nombre que le has puesto o, si no, sólo el equipo de destino (o en el que se
-    /// está ahora, si se ha saltado a otro).
-    var tabTitle: String { customTitle ?? deviceTitle }
-    private var deviceTitle: String { route.tabTitle(device: device, home: homeDevice) }
-    /// El nombre puesto a mano («Renombrar la pestaña…»): se queda mientras sigas en el mismo equipo; un prompt de
-    /// otro equipo lo quita (`TabRename`).
-    var customTitle: String? { renamed.name }
-    private var renamed = TabRename()
+    /// El equipo en el que se está y el nombre de la pestaña.
+    var place = TabPlace()
+    var device: String? { place.device }
+    var tabTitle: String { place.title(route) }
+    var customTitle: String? { place.customTitle }
+    var pathDescription: String { place.path(route) }
 
     func rename(_ name: String?) {
-        renamed.set(name, on: device)
+        place.rename(name)
         DebugLog.log("pestaña", "«\(title)» renombrada: \(customTitle.map { "«\($0)»" } ?? "nombre del equipo")")
-    }
-    /// El hostname del propio destino (el primer prompt en él; con salto a mano, el primero tras escribir el ssh).
-    @ObservationIgnored private var homeDevice: String?
-    /// Ya se ha escrito el ssh en el salto (lo siguiente que se ve es el destino).
-    @ObservationIgnored private var hopSent = false
-
-    /// El camino entero, para la ayuda de la pestaña: «core-01 ⟵ bastion · en el salto: ssh … · ahora en pe-mad-02».
-    var pathDescription: String {
-        var out = title
-        if let cmd = route.thenCommand { out += L(" · en el salto: \(cmd)") }
-        if deviceTitle != route.tabTitle(device: nil) { out += L(" · ahora en \(deviceTitle)") }
-        return out
     }
     var exited: Bool { if case .exited = state { true } else { false } }
     /// Grabando a un archivo (● REC).
@@ -345,8 +377,7 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     @ObservationIgnored private var logger: SessionLogger?
     /// Se ve ahora (pestaña elegida o panel de la vista).
     @ObservationIgnored var isVisible = false
-    /// Ha llegado a su primer prompt (estado visual; no confirma ninguna contraseña por sí mismo).
-    @ObservationIgnored private(set) var loggedIn = false
+    @ObservationIgnored var loggedIn = false { didSet { if loggedIn { state = .connected } } }
     /// El perfil de su sesión (`TerminalProfile`; lo aplica `AppModel.applyProfile`) y lo que ha quedado de él:
     /// el tema (también para los colores del resaltado) y el prompt propio («# @prompt …»; nil = el genérico).
     @ObservationIgnored var profile = TerminalProfile()
@@ -358,8 +389,6 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     @ObservationIgnored var onEvent: ((TerminalSession, PasswordAutomation.Event) -> Void)?
     /// La que has escrito tú en un «Password:» y ha entrado (para ofrecer guardarla en el Llavero).
     @ObservationIgnored var onTypedPassword: ((TerminalSession, TypedPassword.Candidate) -> Void)?
-    @ObservationIgnored private var typedPassword = TypedPassword()
-    /// Ajustes → Contraseñas → «Ofrecer guardar la que escribo yo»: si no, lo que tecleas ni se mira.
     @ObservationIgnored var offerTypedPassword: () -> Bool = { false }
     /// Lo que teclea el usuario (Esc, MultiExec, Intro…): true = ya está atendido, no se envía aquí.
     @ObservationIgnored var onInput: ((TerminalSession, [UInt8]) -> Bool)?
@@ -368,10 +397,8 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     @ObservationIgnored var onCloseRequest: ((TerminalSession) -> Void)?
     /// «administratively prohibited» con -J: el modelo da otra ruta (ssh escrito en el salto) o nil.
     @ObservationIgnored var onForwardingRefused: ((TerminalSession) -> ConnectionRoute?)?
-    /// ¿Entrar en el salto y escribir allí el ssh? (pregunta al usuario: la contraseña del destino pasará por el salto)
-    @ObservationIgnored var confirmHop: ((TerminalSession, ConnectionRoute) async -> Bool)?
-    /// ssh dice que la clave del equipo ha cambiado: ¿quitar la vieja de known_hosts y reconectar? (pregunta al usuario)
-    @ObservationIgnored var onHostKeyChanged: ((TerminalSession, HostKeyMismatch) async -> Bool)?
+    /// Lo que pregunta su conexión (la clave del equipo ha cambiado, entrar por el salto a mano).
+    @ObservationIgnored var onQuestion: ((TerminalSession, ConnectionQuestion) async -> Bool)?
     /// El registro no se puede crear o ha dejado de escribirse (el aviso, ya escrito).
     @ObservationIgnored var onLogFailed: ((TerminalSession, String) -> Void)?
     /// La consola serie no se abre (ruta, trama o un valor que el puerto no acepta): el aviso «✗ …», ya escrito.
@@ -386,6 +413,9 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     var localBrowser: RemoteBrowser?
     /// Con explorador: se ve la consola en vez de la vista gráfica.
     var showConsole = false
+    var showsTerminal: Bool { browser == nil || showConsole }
+    @ObservationIgnored var anywayConfirmed = false
+    @ObservationIgnored var askedToSave = false
     /// La consola ya ha arrancado (en SFTP espera a que se pida; así no se conecta dos veces).
     @ObservationIgnored private(set) var started = false
     @ObservationIgnored var deferredEnvironment: [String: String] = [:]
@@ -402,17 +432,8 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     @ObservationIgnored private var bufferRows = BufferRows()
     /// La revisión de la salida de la última lectura (sin salida nueva, no se vuelve a leer).
     @ObservationIgnored private var readRevision: Int?
-    @ObservationIgnored private var hopTask: Task<Void, Never>?
-    @ObservationIgnored private var fellBack = false
-    /// ssh ha dicho que el salto rechaza el reenvío; sólo cuenta si además ssh termina con 255 (`processExited`).
-    @ObservationIgnored private var refusalSeen = false
-    /// ssh ha avisado de que la clave del equipo no es la de known_hosts (se pregunta al terminar ssh).
-    @ObservationIgnored private var hostKeyMismatch: HostKeyMismatch?
-    /// Tras quitar la clave vieja con tu permiso: la huella que aceptaste. Si al reconectar ssh pregunta por un equipo
-    /// nuevo con esa misma huella, se contesta «yes» solo; con otra, se deja la pregunta para ti.
-    @ObservationIgnored private var acceptedFingerprint: String?
-    /// Fila del búfer al arrancar el proceso: lo de antes (otra conexión de la misma pestaña) no cuenta.
-    @ObservationIgnored private var launchRow = 0
+    /// Todo lo que pasa en su conexión, igual que en Windows.
+    @ObservationIgnored private lazy var watch = ConnectionWatch(self) { AppSettings.sshConfigFile }
 
     init(route: ConnectionRoute, passwords: PasswordAutomation, ledger: CredentialLedger) {
         self.route = route
@@ -424,12 +445,14 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
         view.changeScrollback(TerminalHistory.current) // (Ajustes → Terminal; SwiftTerm guarda 500)
         view.terminalDelegate = self
         pipe.view = view
-        passwords.onRetry = { [weak self] in self?.scheduleOutputCheck() }
+        passwords.onRetry = { [weak self] in self?.watch.outputArrived() }
         let counter = pipe.counter
         pipe.onOutput = { [weak self] in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 counter.delivered()
-                self?.scheduleOutputCheck()
+                guard let self else { return }
+                if !isVisible, !activity { activity = true }
+                watch.outputArrived()
             }
         }
         pipe.onExit = { [weak self] gen, code in
@@ -450,8 +473,7 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     }
 
     private func launch() {
-        cancelPasswordContext()
-        passwords.reset()
+        watch.launching()
         if let problem = route.launchProblem() { return fail(problem) }  // (el adaptador serie, su trama o el programa)
         if route.transport == .serial { return openSerial() }
         var (exe, args) = route.command(sharing: AppSettings.jumpSharing, configFile: AppSettings.sshConfigFile)
@@ -476,12 +498,7 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
         let p = LocalProcess(delegate: pipe, dispatchQueue: pipe.queue)
         process = p
         state = .connecting
-        loggedIn = false
-        homeDevice = nil
-        hopSent = false
-        hostKeyMismatch = nil
-        launchRow = cursorRow
-        _ = Askpass.takeGiven(session: id)      // (lo de una conexión anterior no se confirma con ésta)
+        watch.launched()
         p.startProcess(executable: exe, args: args, environment: env.map { "\($0.key)=\($0.value)" },
                        // (la local y la consola sftp, en tu carpeta: la de la app es «/» y `get` no puede escribir ahí)
                        currentDirectory: route.isLocal || SFTPPanel.offersConsole(route) ? AppPaths.home.path : nil)
@@ -489,7 +506,6 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
                      + (route.thenCommand.map { " · luego en el salto: «\($0)»" } ?? "")
                      + (p.running ? "" : " · NO ARRANCA"))
         if !p.running { ErrorLog.error("pestaña", "«\(title)» no arranca: \(exe)") }
-        if let cmd = route.thenCommand { typeOnJump(cmd) }
     }
 
     /// No arranca: el motivo en la pestaña (Intro reintenta) y, si es la consola serie, también como aviso.
@@ -497,8 +513,7 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
         _ = pipe.next()
         state = .exited(nil)
         ErrorLog.error("pestaña", "«\(title)» no arranca: \(problem)")
-        pipe.say("\u{1b}[38;5;204m[NetDeck] \(problem)\u{1b}[0m"
-                 + L(" · \u{1b}[1mIntro\u{1b}[0m reconectar · \u{1b}[1mEsc\u{1b}[0m cerrar la pestaña\r\n"))
+        watch.failed(problem)
         if route.transport == .serial { onProblem?(self, L("✗ «\(title)»: \(problem)")) }
     }
 
@@ -520,11 +535,7 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
             return fail(error.localizedDescription)
         }
         state = .connecting
-        loggedIn = false
-        homeDevice = nil
-        hopSent = false
-        hostKeyMismatch = nil
-        launchRow = cursorRow
+        watch.launched()
         DebugLog.log("pestaña", "«\(title)» #\(gen) abre el puerto serie \(line.annotation)")
         pipe.say("\u{1b}[38;5;51m[NetDeck] " + L("\(line.device) a \(String(line.speed)) \(line.frame) · para salir, cierra la pestaña")
                  + "\u{1b}[0m\r\n")
@@ -570,19 +581,17 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     func restart() {
         gate.abortAll()
         guard started else { return startIfNeeded() }
-        hopTask?.cancel()
         retireAuthentication()
         if !exited { process?.terminate() }
         serialPort?.close()
-        pipe.say(L("\r\n\u{1b}[38;5;51m[NetDeck] Reconectando…\u{1b}[0m\r\n"))
-        refusalSeen = false
+        watch.restarting()
         launch()
     }
 
     func terminate() {
         retireAuthentication()
         gate.abortAll()
-        hopTask?.cancel()
+        watch.stop()
         browser?.shutdown()
         localBrowser?.shutdown()
         sidePanel?.close()
@@ -594,8 +603,7 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
     /// No basta con solicitar SIGTERM: una autenticación enviada mantiene su reserva hasta que el proceso muera. Si a
     /// los 3 s sigue vivo, SIGKILL (como los túneles) y, como mucho 2 s después, se suelta igual: la espera no es eterna.
     private func retireAuthentication() {
-        commandInput = MacroRecorder(allowScreenFallback: true, soloConexiones: true)
-        guard let cleanup = passwords.connectionCleanup() else { return }
+        guard let cleanup = watch.retiring() else { return }
         let p = process, pid = p?.shellPid ?? 0, title = title
         guard let p, pid > 0 else { cleanup(); return }
         Task { [weak p] in                                   // (sin la pestaña: al soltarla, SwiftTerm hace lo suyo)
@@ -610,157 +618,34 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
         }
     }
 
-    /// Salto «a mano»: al salir el prompt del salto, «ssh equipo». Esc lo corta.
-    private func typeOnJump(_ cmd: String) {
-        hopTask?.cancel()
-        hopTask = Task { [weak self] in
-            guard let self else { return }
-            let sw = self.gate.begin()
-            defer { self.gate.end(sw) }
-            let clock = ContinuousClock()
-            let end = clock.now + .seconds(90)
-            while clock.now < end, !Task.isCancelled {
-                if sw.isTripped { DebugLog.log("salto", "«\(self.title)»: cancelado con Esc antes de «\(cmd)»"); return }
-                if self.exited { DebugLog.log("salto", "«\(self.title)»: el salto se ha cerrado antes de su prompt"); return }
-                let line = self.cursorLine.trimmingCharacters(in: .whitespaces)
-                if !line.hasPrefix(Askpass.marker), DevicePrompt.generic.matches(line) {
-                    self.passwords.beginCommand(cmd, after: self.cursorRow)
-                    DebugLog.log("salto", "«\(self.title)»: prompt del salto «\(line)» → «\(cmd)»")
-                    self.hopSent = true
-                    self.sendLine(cmd)
-                    return
-                }
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-            if !Task.isCancelled {
-                DebugLog.log("salto", "«\(self.title)»: sin prompt del salto en 90 s (última línea «\(self.cursorLine)»)")
-                self.pipe.say(L("\r\n\u{1b}[38;5;204m[NetDeck] El salto no ha llegado a su prompt: escribe tú «\(cmd)»\u{1b}[0m\r\n"))
-            }
-        }
-    }
-
     private func processExited(generation: Int, code: Int32?) {
         guard generation == pipe.current else { return }      // (un proceso anterior a reconectar)
-        hopTask?.cancel()
-        commandInput = MacroRecorder(allowScreenFallback: true, soloConexiones: true)
-        passwords.connectionEnded()
-        typedPassword.forget()
         state = .exited(code)
-        gate.abortAll()
-        if checksHostKey, !loggedIn, code != 0 {
-            // (el aviso de ssh puede no haberse mirado aún: un momento para que llegue y se decide con la pantalla)
-            Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(150))
-                guard let self, generation == self.pipe.current else { return }
-                if let m = self.hostKeyMismatch ?? HostKeyMismatch.detect(self.lines(from: self.launchRow)) {
-                    self.hostKeyChanged(m, generation: generation, code: code)
-                } else {
-                    self.exitedWithoutHostKey(generation: generation, code: code)
-                }
-            }
-            return
-        }
-        exitedWithoutHostKey(generation: generation, code: code)
+        watch.ended(code: code)
     }
 
-    /// ssh habla con known_hosts de este Mac: ssh y la consola sftp, sin salto «a mano» (ahí el ssh es el del salto).
-    private var checksHostKey: Bool {
-        onHostKeyChanged != nil && !route.isLocal && (route.transport == .ssh || route.transport == .sftp) && route.thenCommand == nil
+    // MARK: - ConnectionHost
+
+    var connection: Int { pipe.current }
+    var resyncs: Int { bufferRows.resyncs }
+    var offersToSave: Bool { onTypedPassword != nil && offerTypedPassword() }
+
+    func say(_ text: String) { pipe.say(text) }
+
+    func stopProcess() { process?.terminate() }
+
+    func enter(_ hop: ConnectionRoute) {
+        route = hop
+        launch()
     }
 
-    /// La clave del equipo ha cambiado: no se ha conectado. Se pregunta (puede ser alguien en medio); si aceptas, se
-    /// quita la vieja de known_hosts (como «ssh-keygen -R») y se reconecta solo.
-    private func hostKeyChanged(_ found: HostKeyMismatch, generation: Int, code: Int32?) {
-        hostKeyMismatch = nil
-        let m = found
-        // (sin «Host key for … has changed», el equipo lo dice «ssh -G» al comprobarlo, no la pestaña)
-        let host = m.host ?? route.target.host
-        guard m.host.map(KnownHosts.isValidHost) ?? true, let ask = onHostKeyChanged else {
-            return exitedWithoutHostKey(generation: generation, code: code)
-        }
-        DebugLog.log("known_hosts", "«\(title)»: la clave de \(host) ha cambiado (\(m.fingerprint ?? "sin huella"))")
-        pipe.say(L("\r\n\u{1b}[38;5;204m[NetDeck] La clave del equipo «\(host)» ha cambiado: no se ha conectado\u{1b}[0m\r\n"))
-        let route = self.route, configFile = AppSettings.sshConfigFile
-        Task { [weak self] in
-            // (antes de preguntar: que el aviso sea de esta conexión y su known_hosts, según «ssh -G»)
-            let context = await KnownHosts.contextInBackground(for: route, configFile: configFile)
-            guard let self, generation == self.pipe.current else { return }
-            let checked = context.map { KnownHosts.verify(m, against: $0) }
-                ?? .failure(KnownHosts.Refused(message: L("«ssh -G» no ha dicho qué known_hosts usa esta conexión")))
-            let target: (host: String, file: URL)
-            switch checked {
-            case .success(let t): target = t
-            case .failure(let why):
-                ErrorLog.warning("known_hosts", "«\(self.title)»: no se limpia la clave de \(host): \(why.message)")
-                self.pipe.say(L("\u{1b}[38;5;204m[NetDeck] No se toca known_hosts: \(why.message)\u{1b}[0m"))
-                self.sayClosed(generation, code)
-                return
-            }
-            var shown = m
-            shown.host = target.host
-            shown.file = target.file.path
-            let ok = await ask(self, shown)
-            guard generation == self.pipe.current else { return }       // (mientras preguntaba, se ha reconectado)
-            guard ok else {
-                DebugLog.log("known_hosts", "«\(self.title)»: clave de \(target.host) no aceptada")
-                self.pipe.say(L("\u{1b}[38;5;204m[NetDeck] known_hosts no se ha tocado\u{1b}[0m"))
-                self.sayClosed(generation, code)
-                return
-            }
-            if let err = await KnownHosts.removeInBackground(host: target.host, from: target.file) {
-                ErrorLog.error("known_hosts", "no se ha podido quitar la clave de \(target.host) de \(AppPaths.tilde(target.file.path)): \(err)")
-                self.pipe.say(L("\u{1b}[38;5;204m[NetDeck] No se ha podido quitar la clave vieja: \(err)\u{1b}[0m"))
-                self.sayClosed(generation, code)
-                return
-            }
-            guard generation == self.pipe.current else { return }
-            self.acceptedFingerprint = m.fingerprint
-            self.pipe.say(L("\u{1b}[38;5;51m[NetDeck] Clave vieja de «\(target.host)» quitada de \(AppPaths.tilde(target.file.path))\u{1b}[0m"))
-            self.restart()
-        }
-    }
+    func typedHop() -> ConnectionRoute? { onForwardingRefused?(self) }
 
-    private func exitedWithoutHostKey(generation: Int, code: Int32?) {
-        if code == 255, !fellBack, !loggedIn, route.thenCommand == nil, !route.jumps.isEmpty {
-            // (ssh sale justo después de escribir «stdio forwarding failed»: esa salida puede no haberse mirado aún;
-            // un momento para que llegue y se decide con la pantalla)
-            Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(150))
-                guard let self, generation == self.pipe.current else { return }
-                if !self.refusalSeen, ConnectionRoute.forwardingRefused(self.lines(from: max(0, self.cursorRow - 8))) {
-                    self.refusalSeen = true
-                }
-                if self.refusalSeen, self.fallBackToHop() { return }
-                self.sayClosed(generation, code)
-            }
-            return
-        }
-        sayClosed(generation, code)
-    }
+    func ask(_ question: ConnectionQuestion) async -> Bool { await onQuestion?(self, question) ?? false }
 
-    private func sayClosed(_ generation: Int, _ code: Int32?) {
-        // (sin las últimas líneas de la pantalla: podrían llevar algo tecleado con eco)
-        DebugLog.log("pestaña", "«\(title)» #\(generation) termina (código \(code.map(String.init) ?? "?"))")
-        // (ssh usa 255 para errores de conexión/autenticación: sólo un rechazo con host atribuible permite acusar
-        // una credencial reciente. Un banner que parezca prompt no demuestra que el login haya terminado, así que no
-        // confirma nada; pero tras llegar al prompt un corte —«Connection reset by …» en los primeros 150 s— no es un
-        // rechazo de la contraseña que acaba de entrar: no se la culpa)
-        if code == 255, !loggedIn {
-            // (sólo lo último de la pantalla, y sólo si hay intentos recientes: un «Permission denied» de una orden o
-            // un corte horas después, en un equipo cuyo prompt no se reconoce, no es de la contraseña)
-            let rejected = Askpass.settleAfterExit(session: id, ledger: ledger) {
-                Askpass.rejection(in: self.lines(from: max(self.launchRow, self.cursorRow - 12))
-                    .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(6))
-            }
-            for r in rejected {
-                pipe.say(L("\r\n\u{1b}[38;5;204m[NetDeck] La contraseña guardada «\(r.account)» no ha valido\u{1b}[0m"))
-            }
-        } else {
-            _ = Askpass.takeAttempts(session: id)
-        }
-        pipe.say(L("\r\n\u{1b}[38;5;204m[NetDeck] Sesión cerrada\(code.map { L(" (código \($0))") } ?? "")\u{1b}[0m")
-                 + L(" · \u{1b}[1mIntro\u{1b}[0m reconectar · \u{1b}[1mEsc\u{1b}[0m cerrar la pestaña\r\n"))
-    }
+    func passwordChanged(_ event: PasswordAutomation.Event) { onEvent?(self, event) }
+
+    func entered(with password: TypedPassword.Candidate) { onTypedPassword?(self, password) }
 
     func apply(theme t: Theme, font: NSFont) {
         theme = t
@@ -795,200 +680,33 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
         pipe.configure(rules: rules, palette: palette, enabled: enabled)
     }
 
-    /// Sólo las órdenes que salen hacia una shell remota arman la detección de equipos; un banner no la arma.
-    @ObservationIgnored private var commandInput = MacroRecorder(allowScreenFallback: true, soloConexiones: true)
-
-    func cancelPasswordContext() {
-        commandInput = MacroRecorder(allowScreenFallback: true, soloConexiones: true)
-        passwords.cancelCommand()
-    }
-
-    /// El búfer se ha recolocado (`BufferRows.resync`): se suelta todo lo anclado a filas de antes.
-    private func noticeRealignment() {
-        guard bufferRows.resyncs != seenResyncs else { return }
-        seenResyncs = bufferRows.resyncs
-        DebugLog.log("autopass", "pestaña \(tabID): búfer recolocado (fila \(bufferRows.resync))")
-        passwords.bufferRealigned()
-        typedPassword.forget()
-        commandInput.bufferRealigned()
-    }
-    @ObservationIgnored private var seenResyncs = 0
-
-    private func trackCommandInput(_ bytes: [UInt8]) {
-        guard route.transport == .ssh || route.transport == .telnet else { return }
-        _ = cursorRow
-        noticeRealignment()
-        // (diagnóstico sin lo tecleado: sólo que un Intro no se ha mirado y por qué)
-        guard loggedIn else {
-            if bytes.contains(13) || bytes.contains(10) { DebugLog.log("autopass", "pestaña \(tabID): Intro sin seguir (aún sin su primer prompt)") }
-            return
-        }
-        let skipped = commandInput.skipped
-        commandInput.feed(bytes, from: self)
-        let commands = commandInput.takeLines()
-        for command in commands {
-            passwords.beginCommand(command, after: cursorRow)
-            DebugLog.log("autopass", "pestaña \(tabID): \(passwords.commandTarget == nil ? "otra orden, contexto cerrado" : "orden de conexión armada")")
-        }
-        if commands.isEmpty, commandInput.skipped > skipped {
-            DebugLog.log("autopass", "pestaña \(tabID): orden descartada (\(commandInput.lastDrop ?? "?"), fila \(cursorRow), revisión \(revision))")
-        }
-        // (con un prompt desconocido tampoco se conserva el login anterior al enviar otra orden)
-        if commands.isEmpty, commandInput.skipped > skipped, !SecretPrompt.asks(cursorLine),
-           !PasswordPrompt.isLoginLine(cursorLine) { passwords.cancelCommand() }
-    }
-
-    /// Para el registro de depuración: el principio del id de la pestaña.
-    private var tabID: Substring { id.uuidString.prefix(8) }
-
-    /// Mirar la pantalla como mucho cada 60 ms: con mucha salida (show tech, tail -f) no se recorre el búfer entero en
-    /// cada trozo que llega.
-    private func scheduleOutputCheck() {
-        guard !checkScheduled else { return }
-        checkScheduled = true
-        let wait = Duration.milliseconds(60) - (ContinuousClock.now - lastCheck)
-        Task { @MainActor [weak self] in
-            if wait > .zero { try? await Task.sleep(for: wait) }
-            guard let self else { return }
-            checkScheduled = false
-            lastCheck = .now
-            await outputChanged()
-        }
-    }
-    private var checkScheduled = false
-    private var lastCheck = ContinuousClock.now - .seconds(1)
+    func cancelPasswordContext() { watch.cancelCommand() }
 
     func sendSerialBreak() {
         guard route.transport == .serial, !exited else { return }
         serialPort?.sendBreak()
     }
 
-    private func outputChanged() async {
-        if !isVisible { activity = true }
-        let line = cursorLine.trimmingCharacters(in: .whitespaces)
-        noticeRealignment()
-        if !loggedIn {
-            if !route.jumps.isEmpty, route.thenCommand == nil, !fellBack, !refusalSeen, ConnectionRoute.forwardingRefused(lines(from: max(0, cursorRow - 6))) {
-                refusalSeen = true                 // (se decide al terminar ssh: el texto solo lo podría poner el salto)
-            }
-            if checksHostKey, hostKeyMismatch?.host == nil, let m = HostKeyMismatch.detect(lines(from: launchRow)) {
-                hostKeyMismatch = m
-                // (sin «StrictHostKeyChecking» ssh seguiría, sin contraseñas: se corta y se pregunta al terminar)
-                if m.host != nil || m.failed || lines(from: launchRow).contains(where: { $0.contains("to avoid man-in-the-middle attacks") }) {
-                    if !exited { process?.terminate() }
-                }
-            }
-            if let fp = acceptedFingerprint, let shown = KnownHosts.newHostPrompt(lines(from: launchRow)) {
-                acceptedFingerprint = nil
-                if shown == fp {
-                    DebugLog.log("known_hosts", "«\(title)»: la clave nueva es la aceptada (\(fp)) → yes")
-                    sendLine("yes")
-                } else {
-                    DebugLog.log("known_hosts", "«\(title)»: la clave al reconectar (\(shown)) no es la aceptada (\(fp))")
-                    pipe.say(L("\r\n\u{1b}[38;5;204m[NetDeck] ¡Ojo! La huella no es la que aceptaste: contesta tú\u{1b}[0m\r\n"))
-                }
-            }
-            // (con «# @prompt», el suyo; una petición de contraseña/OTP nunca cuenta, la acepte o no la regex)
-            if !exited, PromptRule.isPrompt(line, custom: promptRule) {
-                loggedIn = true
-                state = .connected
-                // (el prompt sólo cambia el estado visual: las credenciales iniciales pertenecen a OpenSSH,
-                // no al detector de equipos. Sus rechazos se resuelven por cuenta al terminar o al repreguntar)
-            }
-        }
-        if let d = PromptDevice.name(line, previous: device), d != device {
-            if homeDevice == nil, loggedIn, route.thenCommand == nil || hopSent { homeDevice = d }
-            device = d
-            // (lo que hubiera a medias en la línea, o el último Intro, era del equipo de antes)
-            commandInput.resetLine()
-            if route.thenCommand != nil || d != route.target.host { DebugLog.log("pestaña", "«\(title)» → equipo «\(d)»") }
-            if let c = customTitle, renamed.deviceChanged(to: d) {
-                DebugLog.log("pestaña", "«\(title)»: prompt de otro equipo («\(d)»), deja el nombre «\(c)»")
-            }
-        }
-        if let e = await passwords.observe(self, gate: gate) {
-            DebugLog.log("contraseña", "«\(title)»: \(e)")
-            onEvent?(self, e)
-        }
-        if let c = typedPassword.resolve(lines: { [unowned self] in lines(from: $0) }, cursorLine: cursorLine, row: cursorRow) {
-            onTypedPassword?(self, c)
-        }
-    }
-
-    /// El salto no deja reenviar (-J) y ssh ha terminado con 255: con tu permiso, se abre el salto y se escribe allí el
-    /// ssh. Ahí la contraseña del destino pasa por la shell del salto: sólo se sugiere, no se escribe sola.
-    /// true = se encarga (no se dice «Sesión cerrada»).
-    private func fallBackToHop() -> Bool {
-        guard refusalSeen, !fellBack, !loggedIn, route.thenCommand == nil, !route.jumps.isEmpty else { return false }
-        fellBack = true
-        let given = Askpass.takeGiven(session: id)
-        given.forEach(ledger.confirmDirect)         // (el salto sí ha entrado: el fallo es al abrir el canal)
-        guard let r = onForwardingRefused?(self) else {
-            DebugLog.log("salto", "«\(title)»: -J rechazado y no hay forma de escribirlo en el salto")
-            return false
-        }
-        let generation = pipe.current
-        Task { [weak self] in
-            guard let self else { return }
-            let ok = await self.confirmHop?(self, r) == true
-            guard generation == self.pipe.current else { return }       // (mientras preguntaba, se ha reconectado)
-            guard ok else {
-                DebugLog.log("salto", "«\(self.title)»: -J rechazado; el salto a mano no se ha aceptado")
-                self.pipe.say(L("\r\n\u{1b}[38;5;204m[NetDeck] El salto no deja reenviar (-J) y no se ha entrado por él\u{1b}[0m")
-                              + L(" · \u{1b}[1mIntro\u{1b}[0m reconectar · \u{1b}[1mEsc\u{1b}[0m cerrar la pestaña\r\n"))
-                return
-            }
-            DebugLog.log("salto", "«\(self.title)»: -J rechazado por el salto → abro «\(r.command.arguments.joined(separator: " "))» y escribo «\(r.thenCommand ?? "")»")
-            self.pipe.say(L("\r\n\u{1b}[38;5;221m[NetDeck] El salto no deja reenviar (-J): entro en el salto y escribo «\(r.thenCommand ?? "")» (la contraseña del destino sólo se sugiere)\u{1b}[0m\r\n"))
-            self.passwords.onlySuggestDevices = true
-            self.route = r
-            self.launch()
-        }
-        return true
-    }
-
     // MARK: - TerminalIO (directo al proceso: ni MultiExec ni Esc)
-
-    func registerPendingAuthentication(_ ref: CredentialRef, reservation token: UUID) {
-        if exited { ledger.release(ref, reservation: token) }
-        else { passwords.registerPendingAuthentication(ref, reservation: token) }
-    }
-
-    func retainPendingAuthentication(_ ref: CredentialRef, reservation token: UUID) {
-        passwords.retainPendingAuthentication(ref, reservation: token,
-                                               ended: exited || PromptRule.endsNestedLogin(cursorLine, custom: promptRule))
-    }
 
     func send(bytes: [UInt8]) {
         guard !exited else { return }
-        trackCommandInput(bytes)
+        watch.sending(bytes)
         process?.send(data: bytes[...])
         serialPort?.write(bytes[...])
     }
 
     var revision: Int { pipe.counter.value }
-    /// Absoluta: sigue creciendo aunque el historial esté lleno (`BufferRows`).
-    var cursorRow: Int { let s = snapshot(); return s.base + s.cursor }
+    var cursorRow: Int { rows().cursorRow }
+    var cursorLine: String { rows().cursorLine }
+    func lines(from row: Int) -> [String] { rows().text(from: row) }
 
-    var cursorLine: String {
-        let s = snapshot()
-        return s.lines.indices.contains(s.cursor) ? s.lines[s.cursor] : ""
-    }
-
-    /// Desde una fila absoluta; las ya expulsadas del historial se omiten.
-    func lines(from row: Int) -> [String] {
-        let s = snapshot()
-        let from = bufferRows.first(from: row)
-        guard !s.lines.isEmpty, from <= s.base + s.cursor else { return [] }
-        return Array(s.lines[max(0, from - s.base)...s.cursor])
-    }
-
-    /// Todo el búfer (historial + pantalla) como texto, el índice del cursor y la fila absoluta de la primera.
-    private func snapshot() -> (lines: [String], cursor: Int, base: Int) {
+    /// Las filas del búfer (historial + pantalla), al día.
+    private func rows() -> BufferRows {
         let rev = pipe.counter.value
         // (sólo se da por leída si la lectura ha salido: si no, la siguiente vuelve a intentarlo aunque no llegue salida)
         if readRevision != rev, readBuffer() { readRevision = rev }
-        return (bufferRows.lines, bufferRows.cursor, bufferRows.base)
+        return bufferRows
     }
 
     /// Sólo lo que ha podido cambiar desde la lectura anterior (`BufferRows.refresh`): la pantalla y lo que ha pasado al
@@ -1013,18 +731,13 @@ final class TerminalSession: Identifiable, PendingAuthenticationIO, TerminalView
             if data.contains(13) { onReconnect?(self) } else if Array(data) == [27] { onCloseRequest?(self) }
             return
         }
-        // (la línea del cursor de antes de mandarlo: después, el equipo ya puede haber contestado)
-        // (la línea del cursor de antes de mandarlo, sólo si se va a mirar lo tecleado)
-        let typed = onTypedPassword != nil && offerTypedPassword() && !route.isLocal
-        let before = typed ? (line: cursorLine, row: cursorRow) : nil
         if onInput?(self, Array(data)) == true {
             // (lo atiende la app: reserva de una automatización, MultiExec o una tecla F de un botón)
-            if data.contains(13) { DebugLog.log("autopass", "pestaña \(tabID): Intro atendido por la app (reserva, MultiExec o tecla F)") }
+            if data.contains(13) { DebugLog.log("autopass", "«\(title)»: Intro atendido por la app (reserva, MultiExec o tecla F)") }
             return
         }
         // (sólo lo que llega al equipo: lo tecleado durante «⏳ Enviando…» no es la contraseña que ha entrado)
-        if let b = before { typedPassword.feed(Array(data), cursorLine: b.line, row: b.row, above: linesAbove(3)) }
-        trackCommandInput(Array(data))
+        watch.typing(Array(data))
         process?.send(data: data)
         serialPort?.write(data)
     }

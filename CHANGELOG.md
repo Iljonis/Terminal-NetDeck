@@ -10,10 +10,18 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
-## [1.2.5] - 2026-12-22
+## [1.2.5] - 2026-12-23
+
+> **Windows, installed version: this one has to be installed by hand.** Download the `…-Setup.exe` and run it over the
+> current one; your sessions, passwords and settings are kept. The updater you have now cannot install it. From 1.2.5 on,
+> the app updates itself again. The portable version updates as usual.
 
 ### Added
 
+- Windows: a menu bar inside the window, with the same menus as on the Mac. When a session drops, Enter reconnects and Esc
+  closes the tab, and the app asks what to do if a device's key has changed.
+- Settings → Terminal → Mouse: choose the characters that end a word on double click. By default an IP or IPv6 address, an
+  interface, a MAC address or a path is selected whole, and dragging afterwards goes on word by word.
 - Website in Spanish and English: <https://iljonis.github.io/Terminal-NetDeck/>.
 - Windows: a start page with quick connect, your sessions and “Reopen”; a warning before closing with open connections;
   a right-click menu in the terminal; the mouse in vim, tmux and mc; the state of each tab at a glance; and a password
@@ -31,14 +39,29 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 - Highlighting keeps up with heavy output: a repeated line is only worked out once, and in a very long, fast dump the
   colors pause until the output slows down.
 - Windows: the SFTP/FTP explorer now lives inside the window, in its own tab or next to the terminal, and the panels
-  look like the Mac ones.
+  are the Mac ones, in the same place: Settings, sessions, passwords, lists, buttons, macros, tunnels, workspaces, log
+  search and the setup assistant.
+- macOS: Settings → Buttons asks before losing your changes and does not accept a button without a name, and “Edit…” on
+  the button bar opens that button.
 - Windows: “Paste” sends the whole text after the review, as on the Mac and as Settings said; “Safe Paste…” goes line by
   line.
 - Dependencies: swift-crypto 5.4.0 (Windows; BoringSSL updated) and SwiftTerm 1.99.6 (macOS; fixes a crash when
   looking up a link).
 
+### Removed
+
+- Windows: the “Send to all (MultiExec)” panel and menu, which the Mac does not have. MultiExec itself works as before.
+
 ### Fixed
 
+- Windows: the installed version could not update itself: it said “the installer is not signed”, because it required a
+  paid Windows signature that the project does not have. It now checks the published sha256, as the Mac does, and still
+  rejects an installer whose signature is broken. Windows will keep showing “Unknown publisher”.
+- Renaming over FTP no longer replaces, without warning, another file that already has that name.
+- macOS: with a theme that brings its own interface font, the one chosen in Settings → Fonts was not used.
+- macOS: a new tunnel or macro you have not touched no longer asks whether to save it.
+- Windows: the saved password was not typed when the `ssh` or `telnet` came from a macro, a button, a paste or MultiExec.
+- Windows: the macro recorder lost the lines edited with the arrow keys or completed with Tab.
 - macOS: with the app behind another one, a click on a saved session, a folder, a theme or a switch only brought the
   window forward and had to be repeated. It now works the first time, like the app's buttons and tabs, and the window
   can be dragged by its top bar without clicking on it first.

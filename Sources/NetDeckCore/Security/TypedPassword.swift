@@ -1,5 +1,32 @@
 import Foundation
 
+/// «¿Guardar en el Llavero la contraseña que has escrito?»: el aviso de una pestaña (una vez en cada una). Si no se
+/// contesta caduca solo: el secreto no se queda en memoria.
+public struct TypedOffer: Identifiable, Sendable {
+    public let id = UUID()
+    /// De quién es, como se enseña.
+    public let account: String
+    /// El nombre que se propone para la credencial y la sesión a la que se le asignaría.
+    public let name: String
+    public let session: String?
+    public let secret: String
+    public let expires = Date().addingTimeInterval(20)
+
+    /// nil si no es el login de la propia sesión: un ssh/telnet que lanzas desde ella (ssh admin@… a otro equipo) no es
+    /// una sesión y no se ofrece guardar (sus contraseñas van por la regla de usuario de Ajustes → Contraseñas).
+    @MainActor public init?(_ c: TypedPassword.Candidate, in s: any ConnectionHost) {
+        guard !s.route.isLocal, c.isLogin(of: s.route.target) else {
+            DebugLog.log("contraseña", "«\(s.title)»: escrita en un salto, no se ofrece guardarla")
+            return nil
+        }
+        guard !s.askedToSave else { return nil }
+        s.askedToSave = true
+        account = c.account ?? s.title
+        name = c.user ?? s.title
+        (session, secret) = (s.route.sessionName, c.secret)
+    }
+}
+
 /// La contraseña que escribes tú en un «Password:», para ofrecer guardarla en el Llavero si entra (como SecureCRT o un
 /// navegador). Sólo en memoria y sólo hasta saber si ha valido; nunca se registra ni se escribe en ningún sitio.
 public struct TypedPassword: Sendable {

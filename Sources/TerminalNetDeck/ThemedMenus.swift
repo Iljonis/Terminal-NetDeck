@@ -478,6 +478,15 @@ struct ThemedPicker<Value: Hashable>: View {
 
 // MARK: - avisos (en vez de NSAlert)
 
+extension EditorAsk {
+    /// Lo que preguntan los editores comunes (`ListDraft`, `ButtonDraft`), con el aviso de la app.
+    static let alert = EditorAsk { q in
+        let r = await ThemedAlert.run(q.title, message: q.message, buttons: q.buttons, destructive: q.destructive,
+                                      field: q.field.map { ("", $0, false) })
+        return (r.button, r.text)
+    }
+}
+
 /// Aviso modal con la temática (como `NSAlert.runModal`: devuelve el número del botón pulsado, 0 el primero; Intro = el
 /// primero y Esc = el último, salvo si es el destructivo: `AlertKeys`). `field`: con un campo de texto (su valor queda
 /// en `text`). Siempre con `await`: se abre en la vuelta siguiente del bucle principal (`MainTurn`), nunca dentro de la

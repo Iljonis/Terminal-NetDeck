@@ -1,258 +1,172 @@
-import Foundation
 import NetDeckCore
 import WinUI
-import struct UWP.FontWeight
 
-/// «Calcular / ver MD5», como el `MD5Panel` del Mac: una tarjeta encima del explorador con el MD5 de un archivo, para
-/// copiarlo o compararlo con uno conocido (el de la web del fabricante, el de `verify /md5` en el equipo…). El archivo
-/// se lee entero por su conexión (se puede seguir navegando); cerrar la tarjeta, o desconectar, para la lectura.
-/// `@unchecked Sendable`: los controles sólo se tocan en el hilo de WinUI (`enqueue`).
-/// no verificado en Windows
-final class PanelMD5: @unchecked Sendable {
+/// «Calcular / ver MD5» (`MD5Panel` del Mac): una tarjeta encima del explorador con el MD5 de un archivo, para copiarlo o
+/// compararlo con uno conocido (el de la web del fabricante, el de `verify /md5` en el equipo…). Leerlo y comparar es de
+/// `RemoteBrowser` y `MD5Check` (núcleo). // no verificado en Windows
+@MainActor
+final class PanelMD5 {
     /// El fondo en sombra con la tarjeta en medio (un clic fuera la cierra).
     let view = Border()
-    /// Ejecuta una acción en el hilo de WinUI (lo pone el explorador).
-    var enqueue: (@escaping () -> Void) -> Void = { $0() }
+    private let browser: RemoteBrowser
+    private var pintado: (check: MD5Check, estado: MD5Check.State)?
+    private lazy var pintor = Pintor { [weak self] in self?.pintar() }
+    // (los de la tarjeta que hay en pantalla)
+    private var leido: TextBlock?
+    private var progreso: PiezasExplorador.Progreso?
+    private var conocido: TextBox?
+    private var sello: Border?
+    private var veredicto: TextBlock?
+    private var botones: [BotonNeon] = []
 
-    private enum Estado { case calculando, hecho(String), fallo(String) }
-
-    private let tarjeta = Border()
-    private let glifo = TextBlock()
-    private let titulo = TextBlock()
-    private let detalle = TextBlock()
-    private let resultado = StackPanel()
-    private let comparar = StackPanel()
-    private let conocido = TextBox()
-    private let veredicto = TextBlock()
-    private let cerrar = Button()
-    // la barra de lo leído (dos columnas proporcionales, como la de las copias)
-    private let leido = TextBlock()
-    private let barra = Grid()
-    private let lleno = ColumnDefinition()
-    private let vacio = ColumnDefinition()
-    private let relleno = Border()
-
-    private var entry: RemoteEntry?
-    private var estado = Estado.calculando
-    private var bytes: Int64 = 0
-    private var generacion = 0
-    private var tarea: Task<Void, Never>?
-
-    init() {
-        montar()
+    init(_ browser: RemoteBrowser) {
+        self.browser = browser
         view.visibility = .collapsed
+        view.background = EstiloMac.pincel(RGB.black, alfa: 0.35)
         AutomationProperties.setAutomationId(view, "SFTP_MD5")
-    }
-
-    private func montar() {
-        glifo.fontFamily = EstiloMac.fuenteIconos
-        glifo.fontSize = 20
-        glifo.text = "\u{E8EF}"                                  // (calculadora)
-        glifo.verticalAlignment = .center
-        glifo.margin = Thickness(left: 0, top: 0, right: 10, bottom: 0)
-        titulo.fontSize = 14
-        titulo.fontWeight = FontWeight(weight: 700)
-        titulo.textTrimming = .characterEllipsis
-        detalle.fontSize = 11
-        detalle.textTrimming = .characterEllipsis
-        let textos = StackPanel()
-        textos.spacing = 3
-        textos.children.append(titulo)
-        textos.children.append(detalle)
-
-        leido.fontSize = 11.5
-        barra.height = 4
-        barra.columnDefinitions.append(lleno)
-        barra.columnDefinitions.append(vacio)
-        barra.children.append(relleno)
-        resultado.spacing = 6
-
-        conocido.placeholderText = L("Pega el MD5 (o la línea de md5sum / verify /md5)")
-        conocido.fontFamily = EstiloMac.fuenteMono
-        conocido.fontSize = 13
-        AutomationProperties.setAutomationId(conocido, "SFTP_MD5_Conocido")
-        AutomationProperties.setName(conocido, L("Comparar con MD5 conocido"))
-        conocido.textChanged.addHandler { [weak self] _, _ in self?.pintarVeredicto() }
-        veredicto.fontSize = 11.5
-        veredicto.textWrapping = .wrap
-        AutomationProperties.setAutomationId(veredicto, "SFTP_MD5_Veredicto")
-        comparar.spacing = 6
-
-        cerrar.horizontalAlignment = .right
-        cerrar.click.addHandler { [weak self] _, _ in self?.ocultar() }
-        AutomationProperties.setAutomationId(cerrar, "SFTP_MD5_Cerrar")
-
-        let pila = StackPanel()
-        pila.spacing = 12
-        let piezas: [FrameworkElement] = [PiezasExplorador.enFila([(.auto, [glifo]), (.star, [textos])]), resultado,
-                                          comparar, cerrar]
-        for pieza in piezas { pila.children.append(pieza) }
-        tarjeta.child = pila
-        tarjeta.maxWidth = 480
-        tarjeta.margin = Thickness(left: 12, top: 12, right: 12, bottom: 12)
-        tarjeta.padding = Thickness(left: 20, top: 20, right: 20, bottom: 20)
-        tarjeta.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        tarjeta.verticalAlignment = .center
-        view.child = tarjeta
         view.tapped.addHandler { [weak self] _, args in
             args?.handled = true
-            self?.ocultar()
+            self?.browser.closeMD5()
         }
-        tarjeta.tapped.addHandler { _, args in args?.handled = true }        // (un clic dentro no la cierra)
         view.keyDown.addHandler { [weak self] _, args in
-            guard let args, args.key.rawValue == 27 else { return }          // (Esc)
+            guard let args, args.key == .escape else { return }
             args.handled = true
-            self?.ocultar()
+            self?.browser.closeMD5()
         }
     }
-
-    /// Abre la tarjeta y lee el archivo. Pedirlo otra vez para el mismo no relee nada (salvo que haya fallado); para
-    /// otro, cancela la lectura anterior.
-    func calcular(_ nueva: RemoteEntry, en fs: any RemoteFileSystem) {
-        if view.visibility == .visible, entry?.path == nueva.path, case .calculando = estado { return }
-        if view.visibility == .visible, entry?.path == nueva.path, case .hecho = estado { return }
-        ocultar()
-        entry = nueva
-        estado = .calculando
-        bytes = 0
-        conocido.text = ""
-        view.visibility = .visible
-        pintar()
-        _ = try? cerrar.focus(.programmatic)
-        let gen = generacion
-        let etiqueta = fs.label
-        tarea = Task { [weak self] in
-            do {
-                let hash = try await TransferDigest.of(try await fs.openRead(nueva.path)) { n in
-                    self?.avisar(gen) { me in
-                        me.bytes = max(me.bytes, n)
-                        me.pintarLeido()
-                    }
-                }
-                DebugLog.log("md5", "\(etiqueta):\(nueva.path) = \(hash)")
-                self?.avisar(gen) { me in
-                    me.estado = .hecho(hash)
-                    me.pintar()
-                    _ = try? me.conocido.focus(.programmatic)
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                ErrorLog.error("md5", "\(etiqueta):\(nueva.path): \(error.localizedDescription)")
-                let motivo = error.localizedDescription
-                self?.avisar(gen) { me in
-                    me.estado = .fallo(motivo)
-                    me.pintar()
-                }
-            }
-        }
-    }
-
-    /// Cierra la tarjeta y para la lectura.
-    func ocultar() {
-        generacion += 1
-        tarea?.cancel()
-        tarea = nil
-        entry = nil
-        view.visibility = .collapsed
-    }
-
-    /// Sólo si la tarjeta sigue con la misma lectura.
-    private func avisar(_ gen: Int, _ cuerpo: @escaping (PanelMD5) -> Void) {
-        enqueue { [weak self] in
-            guard let self, generacion == gen else { return }
-            cuerpo(self)
-        }
-    }
-
-    // MARK: - pintar
 
     func aplicarEstilo() {
-        let e = EstiloMac.actual
-        view.background = EstiloMac.pincel(e.tema.background.opaque, alfa: 0.6)
-        tarjeta.background = e.barra
-        tarjeta.borderBrush = e.acento(alfa: 0.4)
-        tarjeta.cornerRadius = EstiloMac.radio(8)
-        glifo.foreground = e.acento
-        titulo.foreground = e.texto
-        detalle.foreground = e.apagado
-        leido.foreground = e.apagado
-        barra.background = e.panel(alfa: 0.7)
-        relleno.background = e.acento
-        if view.visibility == .visible { pintar() }
+        pintado = nil
+        pintor.ya()
     }
 
+    /// La tarjeta se hace de nuevo sólo si cambia de archivo o de estado: ni lo leído ni lo que se pega la tocan.
     private func pintar() {
-        guard let entry else { return }
-        let e = EstiloMac.actual
-        titulo.text = L("MD5 de «\(entry.name)»")
-        detalle.text = entry.path + (entry.size.map { " · " + ArchivosExplorador.human($0) } ?? "")
-        resultado.children.clear()
-        comparar.children.clear()
-        var terminado = false
-        switch estado {
-        case .calculando:
-            resultado.children.append(leido)
-            resultado.children.append(barra)
-            pintarLeido()
-        case .hecho(let hash):
-            terminado = true
-            resultado.children.append(filaHash(hash))
-            comparar.children.append(EstiloMac.letra(L("Comparar con MD5 conocido"), tamano: 11.5, peso: 700, color: e.texto))
-            comparar.children.append(conocido)
-            comparar.children.append(veredicto)
-            pintarVeredicto()
-        case .fallo(let motivo):
-            let texto = EstiloMac.letra("✗ \(motivo)", tamano: 11.5, color: e.mal)
-            texto.textWrapping = .wrap
-            resultado.children.append(texto)
+        view.visibility = browser.md5 == nil ? .collapsed : .visible
+        guard let check = browser.md5 else {
+            (pintado, view.child) = (nil, nil)
+            return
         }
-        comparar.visibility = terminado ? .visible : .collapsed
-        cerrar.content = terminado ? L("Cerrar") : L("Cancelar")
-    }
-
-    private func pintarLeido() {
-        leido.text = L("Leyendo del servidor… \(ArchivosExplorador.human(bytes))")
-        let parte = TransferDigest.fraction(read: bytes, size: entry?.size) ?? 0
-        lleno.width = GridLength(value: parte, gridUnitType: .star)
-        vacio.width = GridLength(value: 1 - parte, gridUnitType: .star)
-    }
-
-    private func filaHash(_ hash: String) -> FrameworkElement {
+        if pintado?.check !== check || pintado?.estado != check.state {
+            pintado = (check, check.state)
+            montar(check)
+        }
         let e = EstiloMac.actual
-        let texto = TextBlock()                       // (sin el recorte de `letra`: el MD5 entero, y se puede seleccionar)
-        texto.text = hash
+        leido?.text = L("Leyendo del servidor… \(RemoteListing.size(check.read))")
+        progreso?.pintar(check.fraction ?? 0, e.acento)
+        pintarVeredicto(check, e)
+    }
+
+    private func montar(_ check: MD5Check) {
+        let e = EstiloMac.actual
+        (leido, progreso, conocido, sello, veredicto, botones) = (nil, nil, nil, nil, nil, [])
+        let titulo = EstiloMac.letra(L("MD5 de «\(check.entry.name)»"), tamano: 14, peso: 700, color: e.texto)
+        let detalle = EstiloMac.letra(check.entry.path + (check.entry.size.map { " · " + RemoteListing.size($0) } ?? ""), tamano: 11, color: e.apagado)
+        var piezas: [FrameworkElement] = []
+        switch check.state {
+        case .computing:
+            let t = EstiloMac.letra("", tamano: 11.5, color: e.apagado), barra = PiezasExplorador.Progreso()
+            (leido, progreso) = (t, barra)
+            piezas.append(pila([t, barra.vista]))
+        case .done(let hash):
+            piezas += [filaHash(hash, e), comparar(check, e)]
+        case .failed(let motivo):
+            let t = e.parrafo("✗ \(motivo)", tamano: 11.5)
+            t.foreground = e.mal
+            piezas.append(t)
+        }
+        let cerrar = BotonNeon(check.hash == nil ? L("Cancelar") : L("Cerrar"), glifo: Glifo.cerrar, tinte: e.tema.accent, estilo: e,
+                               id: "SFTP_MD5_Cerrar") { [weak self] in self?.browser.closeMD5() }
+        cerrar.vista.horizontalAlignment = .right
+        botones.append(cerrar)
+        piezas.append(cerrar.vista)
+        let tarjeta = PiezasExplorador.tarjeta(Glifo.md5, color: e.acento, titulo: titulo, detalle: detalle, piezas, ancho: 480)
+        tarjeta.margin = Thickness(left: 12, top: 12, right: 12, bottom: 12)
+        tarjeta.tapped.addHandler { _, args in args?.handled = true }        // (un clic dentro no la cierra)
+        view.child = tarjeta
+        _ = try? (conocido ?? cerrar.boton as Control).focus(.programmatic)
+    }
+
+    private func pila(_ piezas: [FrameworkElement]) -> StackPanel {
+        let s = StackPanel()
+        s.spacing = 6
+        for pieza in piezas { s.children.append(pieza) }
+        return s
+    }
+
+    private func filaHash(_ hash: String, _ e: EstiloMac) -> FrameworkElement {
+        let texto = e.parrafo(hash, tamano: 14)            // (entero y se puede seleccionar)
         texto.fontFamily = EstiloMac.fuenteMono
-        texto.fontSize = 14
-        texto.foreground = e.texto
         texto.isTextSelectionEnabled = true
-        texto.textWrapping = .wrap
         texto.verticalAlignment = .center
         AutomationProperties.setAutomationId(texto, "SFTP_MD5_Hash")
-        let copiar = Button()
-        copiar.content = L("Copiar MD5")
-        copiar.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
-        AutomationProperties.setAutomationId(copiar, "SFTP_MD5_Copiar")
-        copiar.click.addHandler { [weak copiar] _, _ in
-            VistaTerminal.escribirPortapapeles(hash)
-            copiar?.content = L("Copiado")
+        let caja = Border()
+        caja.child = texto
+        caja.padding = Thickness(left: 8, top: 0, right: 8, bottom: 0)
+        caja.minHeight = 30
+        caja.horizontalAlignment = .left
+        caja.background = EstiloMac.pincel(e.tema.background.opaque)
+        caja.cornerRadius = EstiloMac.radio(e.esquinas(5))
+        // (dos botones, uno a la vista: el icono de un `BotonNeon` no cambia)
+        let copiado = BotonNeon(L("Copiado"), glifo: Glifo.hecho, tinte: e.tema.accent, estilo: e, id: "SFTP_MD5_Copiado") {
+            _ = VistaTerminal.escribirPortapapeles(hash)
         }
-        return PiezasExplorador.enFila([(.star, [texto]), (.auto, [copiar])])
+        copiado.activo = true
+        copiado.vista.visibility = .collapsed
+        let hecho = copiado.vista
+        let copiar = BotonNeon(L("Copiar MD5"), glifo: Glifo.copiar, tinte: e.tema.accent, estilo: e, id: "SFTP_MD5_Copiar")
+        let vista = copiar.vista
+        copiar.boton.click.addHandler { [weak vista] _, _ in
+            _ = VistaTerminal.escribirPortapapeles(hash)
+            vista?.visibility = .collapsed
+            hecho.visibility = .visible
+        }
+        botones += [copiar, copiado]
+        for boton in [copiar, copiado] {
+            boton.vista.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
+            boton.vista.verticalAlignment = .center
+        }
+        return PiezasExplorador.enFila([(.star, [caja]), (.auto, [copiar.vista, copiado.vista])])
     }
 
-    private func pintarVeredicto() {
-        guard case .hecho(let hash) = estado else { return }
-        let e = EstiloMac.actual
-        switch TransferDigest.verdict(conocido.text, hash: hash) {
-        case true?:
-            veredicto.text = L("✓ Coincide: el archivo es idéntico")
-            veredicto.foreground = e.bien
-        case false?:
-            veredicto.text = L("✗ No coincide: el archivo no es el esperado")
-            veredicto.foreground = e.mal
-        case nil:
-            veredicto.text = conocido.text.isEmpty ? L("Pega un MD5 para comprobar el archivo")
-                : L("No hay un MD5 (32 caracteres hexadecimales) en lo pegado")
-            veredicto.foreground = e.apagado
+    private func comparar(_ check: MD5Check, _ e: EstiloMac) -> FrameworkElement {
+        let titulo = EstiloMac.letra(L("Comparar con MD5 conocido"), tamano: 11.5, peso: 700, color: e.texto)
+        let caja = e.campo(check.expected, indicacion: L("Pega el MD5 (o la línea de md5sum / verify /md5)"), id: "SFTP_MD5_Conocido") { [weak check] in
+            if check?.expected != $0 { check?.expected = $0 }
+        }
+        caja.fontFamily = EstiloMac.fuenteMono
+        caja.fontSize = 13
+        caja.height = 30
+        caja.padding = Thickness(left: 8, top: 5, right: 8, bottom: 4)
+        AutomationProperties.setName(caja, L("Comparar con MD5 conocido"))
+        let hueco = Border()
+        let t = e.parrafo("", tamano: 11.5)
+        AutomationProperties.setAutomationId(t, "SFTP_MD5_Veredicto")
+        (conocido, sello, veredicto) = (caja, hueco, t)
+        return pila([titulo, PiezasExplorador.enFila([(.star, [caja]), (.auto, [hueco])]), t])
+    }
+
+    private func pintarVeredicto(_ check: MD5Check, _ e: EstiloMac) {
+        guard let conocido, let sello, let veredicto else { return }
+        let vale = check.matches
+        let color = vale.map { $0 ? e.tema.good : e.tema.bad } ?? e.tema.accent
+        let borde = vale == nil ? 1.0 : 2
+        e.vestirCampo(conocido, fondo: EstiloMac.pincel(e.tema.background.opaque), borde: 0.3)
+        conocido.borderThickness = Thickness(left: borde, top: borde, right: borde, bottom: borde)
+        if vale != nil {
+            let pincel = EstiloMac.pincel(color, alfa: 0.9)
+            conocido.borderBrush = pincel
+            for estado in ["PointerOver", "Focused"] { _ = conocido.resources?.insert("TextControlBorderBrush" + estado, pincel) }
+        }
+        sello.child = vale.map { EstiloMac.icono($0 ? Glifo.completo : Glifo.error, tamano: 20, color: EstiloMac.pincel(color)) }
+        sello.margin = Thickness(left: vale == nil ? 0 : 8, top: 0, right: 0, bottom: 0)
+        veredicto.fontWeight.weight = vale == nil ? 400 : 700
+        veredicto.foreground = vale == nil ? e.apagado : EstiloMac.pincel(color)
+        veredicto.text = switch vale {
+        case true?: L("✓ Coincide: el archivo es idéntico")
+        case false?: L("✗ No coincide: el archivo no es el esperado")
+        case nil: check.expected.isEmpty ? L("Pega un MD5 para comprobar el archivo")
+            : L("No hay un MD5 (32 caracteres hexadecimales) en lo pegado")
         }
     }
 }

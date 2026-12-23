@@ -1,12 +1,10 @@
-import AppKit
-import NetDeckCore
-import UniformTypeIdentifiers
+import Foundation
 
 /// «Editar» en un explorador: el archivo se baja a la carpeta de edición (`RemoteEdit`), se abre en tu editor de texto
 /// y cada vez que lo guardas se sube (si el remoto sigue como se bajó; si no, se pregunta). Al cerrar el explorador o
 /// la pestaña se conservan las copias abiertas (el editor puede seguir guardándolas) y se dice dónde.
 @MainActor
-final class RemoteEdits {
+public final class RemoteEdits {
     private struct Item {
         var file: RemoteEditFile
         /// Fecha y tamaño de la copia local la última vez que se miró (para no calcular el MD5 cada segundo).
@@ -27,29 +25,33 @@ final class RemoteEdits {
     private var items: [String: Item] = [:]
     private let downloads = RemoteEditDownloads()
     private var uploads: [UUID: Task<Void, Never>] = [:]
-    private var timer: Timer?
+    private var watch: Task<Void, Never>?
     private let folder: URL
     private weak var browser: RemoteBrowser?
-    /// El de la ventana en la que está ahora su pestaña (puede pasar a otra).
-    private var model: AppModel? { browser?.model }
+    /// La ventana en la que está ahora su pestaña (puede pasar a otra).
+    private var host: (any RemoteBrowserHost)? { browser?.host }
 
     init(browser: RemoteBrowser) {
         self.browser = browser
         folder = RemoteEdit.workspace.appendingPathComponent(browser.id.uuidString.prefix(8).lowercased(), isDirectory: true)
     }
 
-    static func canEdit(_ e: RemoteEntry) -> Bool { e.kind == .file && (e.size ?? 0) <= RemoteEdit.maxSize }
+    /// Un archivo de hasta `maxSize` cuyo nombre valga aquí (en Windows, los del servidor pueden no valer).
+    public static func canEdit(_ e: RemoteEntry) -> Bool {
+        e.kind == .file && (e.size ?? 0) <= RemoteEdit.maxSize && LocalFileSystem.isValidName(e.name)
+    }
 
     /// Baja y abre (o vuelve a abrir, si ya se estaba editando).
-    func edit(_ e: RemoteEntry) {
+    public func edit(_ e: RemoteEntry) {
         guard !downloads.finished, let browser, let fs = browser.fs, browser.state == .connected else { return }
         if let it = items[e.path] {
-            if FileManager.default.fileExists(atPath: it.file.local.path) { open(it.file) }
-            else { fail("✗ " + L("No se puede leer la copia local de «\(it.file.name)»"), e.path) }
+            if FileManager.default.fileExists(atPath: it.file.local.path) { open(it.file) } else {
+                fail("✗ " + L("No se puede leer la copia local de «\(it.file.name)»"), e.path)
+            }
             return
         }
         if let n = e.size, n > RemoteEdit.maxSize {
-            model?.status = L("✗ «\(e.name)» es demasiado grande para editarlo (máximo \(ByteCountFormatter.string(fromByteCount: RemoteEdit.maxSize, countStyle: .file)))")
+            host?.status = L("✗ «\(e.name)» es demasiado grande para editarlo (máximo \(RemoteListing.size(RemoteEdit.maxSize)))")
             return
         }
         let folder = folder, label = browser.label
@@ -69,27 +71,25 @@ final class RemoteEdits {
         if started { browser.message = L("Bajando «\(e.name)» para editarlo…") }
     }
 
-    /// En tu editor de texto por defecto (nunca la app «por defecto» de esa extensión: un .sh o un .command se
-    /// ejecutarían en Terminal).
     private func open(_ f: RemoteEditFile) {
         guard !downloads.finished else { return }
-        let editor = NSWorkspace.shared.urlForApplication(toOpen: UTType.plainText)
-            ?? URL(fileURLWithPath: "/System/Applications/TextEdit.app")
         let name = f.name
-        NSWorkspace.shared.open([f.local], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration()) { [weak self] _, error in
-            guard let error else { return }
-            Task { @MainActor in
-                guard let self, !self.downloads.finished else { return }
-                self.fail(L("✗ No se puede abrir «\(name)» en el editor: \(error.localizedDescription)"), nil)
-            }
+        host?.status = L("✎ «\(name)» abierto en el editor: al guardarlo se sube al servidor")
+        host?.openInEditor(f.local) { [weak self] why in
+            guard let self, !self.downloads.finished else { return }
+            self.fail(L("✗ No se puede abrir «\(name)» en el editor: \(why)"), nil)
         }
-        model?.status = L("✎ «\(name)» abierto en el editor: al guardarlo se sube al servidor")
     }
 
+    /// (una tarea y no un `Timer`: en Windows nadie mueve el bucle de Foundation)
     private func startWatching() {
-        guard !downloads.finished, timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.poll() }
+        guard !downloads.finished, watch == nil else { return }
+        watch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                self.poll()
+            }
         }
     }
 
@@ -123,13 +123,17 @@ final class RemoteEdits {
         guard let browser, let fs = browser.fs, browser.state == .connected else {
             it.retry.failed(.upload)                       // (pendiente hasta reconectar, con espera entre intentos)
             items[path] = it
+            #if os(Windows)
+            fail(L("✗ «\(it.file.name)» guardado en este equipo pero sin conexión: se subirá al reconectar el explorador"), path)
+            #else
             fail(L("✗ «\(it.file.name)» guardado en el Mac pero sin conexión: se subirá al reconectar el explorador"), path)
+            #endif
             return
         }
         it.busy = true
         items[path] = it
         let file = it.file, name = file.name
-        model?.status = L("Subiendo «\(name)»…")
+        host?.status = L("Subiendo «\(name)»…")
         let id = UUID()
         uploads[id] = Task {
             defer { uploads[id] = nil }
@@ -140,7 +144,7 @@ final class RemoteEdits {
                 switch r {
                 case .unchanged:
                     items[path]?.retry.reset()
-                    model?.status = ""
+                    host?.status = ""
                 case .uploaded(let f):
                     done(path, f, L("✓ «\(name)» guardado en el servidor (MD5 comprobado)"))
                 case .conflict(let c):
@@ -161,7 +165,7 @@ final class RemoteEdits {
         items[path]?.problem = nil
         items[path]?.declined = nil
         items[path]?.retry.reset()
-        model?.status = note
+        host?.status = note
         DebugLog.log("edición", "\(browser?.label ?? ""):\(path) subido (\(f.syncedMD5))")
         browser?.refresh()
     }
@@ -180,10 +184,10 @@ final class RemoteEdits {
             why = L("Este servidor no permite guardar una copia sin riesgo de sobrescribir otro archivo. Tu copia local se conserva.")
         }
         let title = c == .requiresOverwrite ? L("⚠️ Confirmar guardado de «\(name)»") : L("⚠️ «\(name)» ha cambiado en el servidor")
-        let r = await ThemedAlert.run(title,
-                                      message: why + "\n\n" + L("No se ha sobrescrito nada. Tu copia sigue en \(AppPaths.tilde(it.file.local.path))."),
-                                      buttons: canCopy ? [L("Sobrescribir"), L("Guardar como copia"), L("Cancelar")]
-                                                       : [L("Sobrescribir"), L("Cancelar")], destructive: 0)
+        guard let browser, let host else { items[path]?.busy = false; return }
+        let r = await host.ask(RemoteQuestion(title, why + "\n\n" + L("No se ha sobrescrito nada. Tu copia sigue en \(AppPaths.tilde(it.file.local.path))."),
+                                              buttons: canCopy ? [L("Sobrescribir"), L("Guardar como copia"), L("Cancelar")]
+                                                               : [L("Sobrescribir"), L("Cancelar")], destructive: 0), from: browser)
         guard !downloads.finished, let it = items[path] else { return }
         items[path]?.busy = false
         switch r.button {
@@ -194,7 +198,7 @@ final class RemoteEdits {
         default:
             items[path]?.retry.reset()
             items[path]?.declined = try? RemoteEdit.localDigest(it.file)
-            model?.status = L("«\(name)» no se ha subido: el servidor y tu copia siguen como estaban")
+            host.status = L("«\(name)» no se ha subido: el servidor y tu copia siguen como estaban")
         }
     }
 
@@ -235,25 +239,25 @@ final class RemoteEdits {
             guard items[path]?.problem != message else { return }
             items[path]?.problem = message
         }
-        model?.status = message
+        host?.status = message
         ErrorLog.error("edición", "\(browser?.label ?? ""): \(message)")
     }
 
     /// Al cerrar: cancelar operaciones pendientes y conservar todo lo que pudo abrirse en el editor. Ni siquiera un
     /// MD5 sincronizado permite borrarlo: el editor puede guardar atómicamente justo después de comprobarlo.
-    func finish() {
+    public func finish() {
         guard !downloads.finished else { return }
         downloads.finish()
         uploads.values.forEach { $0.cancel() }
         uploads = [:]
-        timer?.invalidate()
-        timer = nil
+        watch?.cancel()
+        watch = nil
         let kept = items.values.map(\.file)
         items = [:]
         if !kept.isEmpty {
             let sitios = kept.map { AppPaths.tilde($0.local.path) }.joined(separator: ", ")
             ErrorLog.warning("edición", "se conservan las copias abiertas en el editor: \(sitios)")
-            model?.status = L("✗ Copias de edición conservadas en \(sitios). Puedes seguir guardándolas en el editor; ya no se subirán al servidor.")
+            host?.status = L("✗ Copias de edición conservadas en \(sitios). Puedes seguir guardándolas en el editor; ya no se subirán al servidor.")
         }
     }
 }

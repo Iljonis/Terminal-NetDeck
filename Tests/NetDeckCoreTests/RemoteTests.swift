@@ -451,6 +451,34 @@ final class EndlessReader: RemoteReader, @unchecked Sendable {
         #expect(fs.files["/b/.oculto"] == Data("ya estaba".utf8) && fs.files["/a/.oculto"] != nil)
     }
 
+    /// Renombrar tampoco pisa: lo que hay con ese nombre se queda como estaba.
+    @Test func renombrarNoPisa() async throws {
+        let fs = MemoryFileSystem()
+        fs.files = ["/a/uno": Data("1".utf8), "/a/dos": Data("2".utf8), "/a/TRES": Data("3".utf8), "/a/tres": Data("tres".utf8)]
+        let uno = RemoteEntry(name: "uno", path: "/a/uno", kind: .file), tres = RemoteEntry(name: "tres", path: "/a/tres", kind: .file)
+        await #expect(throws: RemoteError.self) { try await RemoteOps.rename(fs, uno, to: "dos") }
+        await #expect(throws: RemoteError.self) { try await RemoteOps.rename(fs, uno, to: "../dos") }
+        #expect(fs.files["/a/uno"] == Data("1".utf8) && fs.files["/a/dos"] == Data("2".utf8))
+        // (sólo mayúsculas: manda la lista)
+        let otro = MemoryFileSystem(listing: ["/a": [tres, RemoteEntry(name: "TRES", path: "/a/TRES", kind: .file)]])
+        otro.files = fs.files
+        await #expect(throws: RemoteError.self) { try await RemoteOps.rename(otro, tres, to: "TRES") }
+        #expect(otro.files["/a/TRES"] == Data("3".utf8))
+        let solo = MemoryFileSystem(listing: ["/a": [tres]])
+        solo.files = ["/a/tres": Data("tres".utf8)]
+        try await RemoteOps.rename(solo, tres, to: "TRES")
+        #expect(solo.files["/a/TRES"] == Data("tres".utf8) && solo.files["/a/tres"] == nil)
+        try await RemoteOps.rename(fs, uno, to: "nuevo")
+        #expect(fs.files["/a/nuevo"] == Data("1".utf8) && fs.files["/a/uno"] == nil)
+        // (un servidor que no aclara si hay algo: sólo si su rename no pisa, que decida él)
+        let raro = SFTPLikeFileSystem()
+        raro.files = ["/a/uno": Data("1".utf8)]
+        raro.lookupError = RemoteError("respuesta rara")
+        await #expect(throws: RemoteError.self) { try await RemoteOps.rename(raro, uno, to: "nuevo") }
+        try await RemoteOps.rename(EdicionFallosFS(raro, path: "/", failure: .reject, noReplace: true), uno, to: "nuevo")
+        #expect(raro.files["/a/nuevo"] == Data("1".utf8) && raro.files["/a/uno"] == nil)
+    }
+
     @Test func queNoSePuedeMover() {
         let dir = RemoteEntry(name: "conf", path: "/srv/conf", kind: .directory)
         let file = RemoteEntry(name: "a.cfg", path: "/srv/a.cfg", kind: .file)

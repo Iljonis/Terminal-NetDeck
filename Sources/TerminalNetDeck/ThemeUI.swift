@@ -60,7 +60,7 @@ enum Fonts {
     /// La del terminal que se pide (la elegida o, en «Automática», la oficial del tema) y la que sale de verdad (nil =
     /// la monoespaciada del sistema). Si no coinciden, falta instalar `wanted`.
     static func terminalFamily(_ family: String, theme t: Theme) -> (wanted: String?, used: String?) {
-        family.isEmpty ? (t.fonts.first, firstInstalled(t.fonts)) : (family, isInstalled(family) ? family : nil)
+        t.terminalFamily(family, isInstalled: isInstalled)
     }
 
     /// Sin ligaduras (`TerminalFont.strict`): cada carácter en su celda, sin montarse en el de al lado.
@@ -109,31 +109,22 @@ enum Fonts {
 }
 
 extension Theme {
-    /// Letra de la interfaz: la del tema («fuente_interfaz», o si no la del terminal) si está instalada; «sistema» = la
-    /// del Mac (SF Pro); si no, la monoespaciada del sistema.
+    /// Letra de la interfaz (`interfaceFont`, en el núcleo: la misma regla que en Windows).
     func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        for f in uiFonts {
-            if f.lowercased() == "sistema" || f == "SF Pro" { return .system(size: size, weight: weight) }
-            if Fonts.isInstalled(f) { return .custom(f, size: size).weight(weight) }
+        switch interfaceFont(isInstalled: Fonts.isInstalled) {
+        case .system: .system(size: size, weight: weight)
+        case .monospaced: .system(size: size, weight: weight, design: .monospaced)
+        case .family(let f): .custom(f, size: size).weight(weight)
         }
-        if !uiFonts.isEmpty { return .system(size: size, weight: weight) }
-        if let f = Fonts.firstInstalled(fonts) { return .custom(f, size: size).weight(weight) }
-        return .system(size: size, weight: weight, design: .monospaced)
     }
 
     var neon: Bool { style == .neon }
     /// Brillo de neón (`glows`, del núcleo: el estilo de NetDeck o «brillo = sí»).
     func glow(_ r: CGFloat) -> CGFloat { glows ? r : 0 }
     /// Esquinas: chaflán cyberpunk o redondeadas (cristal: más; fluent: 6).
-    var corner: CGFloat? {
-        switch style {
-        case .neon: nil
-        case .glass: 10
-        case .fluent: 6
-        }
-    }
+    var corner: CGFloat? { cornerRadius.map { CGFloat($0) } }
     /// Seguimiento de las mayúsculas de los títulos (el neón las espacia).
-    var tracking: CGFloat { neon ? 2.5 : 0.6 }
+    var tracking: CGFloat { titleTracking }
 }
 
 // MARK: - temas

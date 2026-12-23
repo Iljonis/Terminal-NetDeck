@@ -68,24 +68,25 @@ Cada función, con detalle y más capturas, en la **[guía](docs/guia.md)**.
 
 ## Novedades de 1.2.5
 
+- **En Windows, esta vez hay que instalarla a mano:** si usas la versión instalada, descarga el `…-Setup.exe` y ábrelo
+  encima; no pierdes nada. El actualizador pedía una firma de pago que la app no tiene y no dejaba pasar ninguna versión.
+  Ya está arreglado: desde la 1.2.5 se actualiza sola. La portable, como siempre.
+- **La app de Windows, como la del Mac:** barra de menús, Ajustes, sesiones, contraseñas, túneles, macros, temas y
+  asistente tienen las mismas pantallas, en el mismo sitio. Se abre con una portada para conectar o reabrir lo último.
+- **SFTP y FTP dentro de la ventana de Windows:** en su pestaña o junto al terminal, con «Enviar a…», arrastrar y soltar y
+  una tarjeta para comparar el MD5.
+- **Conexiones más claras en Windows:** si se corta la sesión, Intro reconecta y Esc cierra. Cada pestaña enseña su
+  estado, y la app avisa antes de cerrar con conexiones abiertas o si ha cambiado la clave de un equipo.
+- **El terminal de Windows:** menú del clic derecho, ratón en vim, tmux y mc, y «Pegar» envía el texto entero después de
+  revisarlo. Para ir línea a línea, «Pegado seguro…».
 - **Un clic conecta:** las sesiones de la lista se abren con un solo clic, no con dos. En el Mac funciona a la primera
-  aunque la app esté detrás de otra ventana, y lo mismo las carpetas, los temas y los interruptores.
-- **Cada contraseña guardada lleva su usuario habitual:** al elegirla en un equipo sin usuario, lo rellena. Ya no hay
-  una casilla aparte de «usuario exacto», y lo que tenías configurado se conserva.
-- **La app de Windows, mucho más cerca de la del Mac:**
-  - El explorador SFTP y FTP va dentro de la ventana, en su pestaña o junto al terminal, con «Enviar a…», arrastrar y
-    soltar y una tarjeta para comparar el MD5.
-  - Se abre con una portada: conexión rápida, tus sesiones y «Reabrir las de la última vez». Si prefieres la terminal
-    local de antes, está en Ajustes.
-  - Pregunta antes de cerrar con conexiones abiertas, y cada pestaña enseña si está conectando, abierta, cortada o
-    esperando una contraseña.
-  - «Pegar» envía el texto entero después de revisarlo. Para ir línea a línea, «Pegado seguro…».
-  - Menú del clic derecho en el terminal (con Ctrl, si lo usas para pegar), y el ratón funciona en vim, tmux y mc.
-  - Los grupos de sesiones se renombran, se exportan y pueden llevar su contraseña.
-  - Los túneles usan la contraseña guardada y, si falta, la pide la app en una ventana, igual que en el explorador SFTP.
-    Un túnel en marcha ya no deja abierta la consola negra de ssh.
-- **Arreglos:** Ajustes → Resaltado ya no se cuelga con «Añadir las nuevas de serie», la palabra «los» no sale en rojo,
-  los túneles se enteran siempre de que su ssh ha terminado y, en la consola SFTP, `get` guarda en tu carpeta.
+  aunque la app esté detrás de otra ventana.
+- **Cada contraseña guardada lleva su usuario habitual:** al elegirla en un equipo sin usuario, lo rellena. Lo que tenías
+  configurado se conserva.
+- **El doble clic elige lo que esperas:** una IP, una interfaz, una MAC o una ruta enteras. Los separadores se cambian en
+  Ajustes → Terminal.
+- **Arreglos:** «Añadir las nuevas de serie» ya no cuelga Ajustes en el Mac, los túneles se enteran de que su ssh ha
+  terminado, y renombrar por FTP ya no sustituye otro archivo sin avisar.
 - **Seguridad en Windows:** al copiar una carpeta al panel local o editar un archivo, un servidor malicioso ya no puede
   escribir fuera de la carpeta que has elegido.
 - **Página web** en castellano e inglés: [iljonis.github.io/Terminal-NetDeck](https://iljonis.github.io/Terminal-NetDeck/).

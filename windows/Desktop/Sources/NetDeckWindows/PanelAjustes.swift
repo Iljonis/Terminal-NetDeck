@@ -15,7 +15,8 @@ struct AjustesTerminal: Equatable {
     /// Resaltado encendido: la misma clave que el Mac.
     static let claveResaltado = "highlightEnabled"
 
-    var fuente = "Consolas"
+    /// La del terminal; vacía, «Automática»: la del tema (`fuenteTerminal`, la que se dibuja).
+    var fuente = ""
     /// El tamaño con el que se dibuja; con `tamanoAuto`, el del tema (lo pone `conTamanoDelTema`).
     var tamano = 13
     var tamanoAuto = true
@@ -38,11 +39,12 @@ struct AjustesTerminal: Equatable {
     }
 
     func fuenteInterfazActual(tema: Theme) -> String {
-        if fuenteInterfaz == "system" { return "Cascadia Mono, Consolas" }
-        if !fuenteInterfaz.isEmpty { return fuenteInterfaz }
-        return (tema.uiFonts + ["Segoe UI Variable", "Segoe UI"]).joined(separator: ", ")
+        switch tema.interface(font: fuenteInterfaz).interfaceFont(isInstalled: Arranque.fuentesInstaladas.contains) {
+        case .system: "Segoe UI Variable, Segoe UI"
+        case .monospaced: "Cascadia Mono, Consolas"
+        case .family(let familia): familia
+        }
     }
-    var divisionApilada = false
     var interlineado = 1.0
     var filtroActivo = true
     /// Rejilla y líneas de barrido en la portada (`crtEffect` del Mac).
@@ -59,6 +61,8 @@ struct AjustesTerminal: Equatable {
     var pegarClicDerecho = true
     var scrollback = TerminalHistory.defaultLines
     var copiarAlSeleccionar = true
+    /// Dónde acaba la palabra de un doble clic.
+    var separadores = WordSelection.defaultSeparators
     var contrasenaAutomatica = true
     var ofrecerGuardar = true
     var modoClaveEquipo = PasswordAutomation.Mode.suggest
@@ -94,6 +98,14 @@ struct AjustesTerminal: Equatable {
         return a
     }
 
+    /// Lo que hereda de aquí una sesión con ese tema propio (vacío: ninguno); del tema sale el tamaño automático.
+    func heredado(tema: String) -> TerminalProfile.Inherited {
+        let base = temaPersonalizado() ?? EstiloMac(tema: nil).tema
+        let suyo = tema.isEmpty ? base : temaPersonalizado(tema) ?? base
+        return .init(theme: base.name, font: fuenteTerminal(suyo), size: TerminalFont.size(tamanoAuto ? 0 : Double(tamano), themeSize: suyo.size),
+                     lineSpacing: interlineado, scrollback: scrollback)
+    }
+
     /// Los de serie, para la demo (nunca los tuyos), con el tema, el filtro y los iconos ocultos que pida cada caso.
     static func demo() -> AjustesTerminal {
         var a = AjustesTerminal()
@@ -109,7 +121,7 @@ struct AjustesTerminal: Equatable {
     static func cargar(_ defaults: UserDefaults = AppDefaults.shared) -> AjustesTerminal {
         var a = AjustesTerminal()
         func bool(_ clave: String, _ porDefecto: Bool) -> Bool { defaults.object(forKey: clave) as? Bool ?? porDefecto }
-        if let f = defaults.string(forKey: "ndFuente"), fuentes.contains(f) { a.fuente = f }
+        a.fuente = defaults.string(forKey: "ndFuente") ?? ""
         let t = defaults.integer(forKey: "ndTamano")
         if tamanos.contains(t) { a.tamano = t }
         a.tamanoAuto = bool("ndTamanoAuto", !tamanos.contains(t))
@@ -119,7 +131,6 @@ struct AjustesTerminal: Equatable {
         a.temaOscuro = defaults.string(forKey: "themeDark") ?? a.temaOscuro
         a.coloresTema = (defaults.dictionary(forKey: "themeOverrides") as? [String: [String: String]]) ?? [:]
         a.fuenteInterfaz = defaults.string(forKey: "uiFontFamily") ?? ""
-        a.divisionApilada = defaults.bool(forKey: "ndDivisionApilada")
         let interlineado = defaults.double(forKey: "ndInterlineado")
         if TerminalFont.lineSpacings.contains(interlineado) { a.interlineado = interlineado }
         a.filtroActivo = bool("ndFiltroActivo", true)
@@ -138,6 +149,7 @@ struct AjustesTerminal: Equatable {
         a.pegarClicDerecho = bool("ndPegarClicDerecho", true)
         a.scrollback = TerminalHistory.lines(defaults.object(forKey: TerminalHistory.key))
         a.copiarAlSeleccionar = bool("copyOnSelect", true)
+        a.separadores = defaults.string(forKey: WordSelection.key) ?? a.separadores
         a.contrasenaAutomatica = bool("sessionAutoPassword", true)
         a.ofrecerGuardar = bool("offerSaveTyped", true)
         a.modoClaveEquipo = defaults.string(forKey: "devicePasswordMode").flatMap(PasswordAutomation.Mode.init(rawValue:)) ?? .suggest
@@ -173,7 +185,6 @@ struct AjustesTerminal: Equatable {
         defaults.set(temaOscuro, forKey: "themeDark")
         defaults.set(coloresTema, forKey: "themeOverrides")
         defaults.set(fuenteInterfaz, forKey: "uiFontFamily")
-        defaults.set(divisionApilada, forKey: "ndDivisionApilada")
         defaults.set(interlineado, forKey: "ndInterlineado")
         defaults.set(filtroActivo, forKey: "ndFiltroActivo")
         defaults.set(efectoCRT, forKey: "crtEffect")
@@ -189,6 +200,7 @@ struct AjustesTerminal: Equatable {
         defaults.set(pegarClicDerecho, forKey: "ndPegarClicDerecho")
         defaults.set(scrollback, forKey: TerminalHistory.key)
         defaults.set(copiarAlSeleccionar, forKey: "copyOnSelect")
+        defaults.set(separadores, forKey: WordSelection.key)
         defaults.set(contrasenaAutomatica, forKey: "sessionAutoPassword")
         defaults.set(ofrecerGuardar, forKey: "offerSaveTyped")
         defaults.set(modoClaveEquipo.rawValue, forKey: "devicePasswordMode")
@@ -211,1148 +223,157 @@ struct AjustesTerminal: Equatable {
     }
 }
 
-/// Ajustes como los del Mac (`SettingsOverlay`): a la izquierda las secciones (200 de ancho, la elegida con el color
-/// de la pestaña y «Cerrar» abajo); a la derecha su formulario con tarjetas del tema (`ThemedFormStyle`: título en
-/// acento2, filas separadas por una raya y el pie en pequeño). Todo se aplica al momento (`onChange`).
+/// Ajustes (`SettingsOverlay` del Mac): a la izquierda, las secciones; a la derecha, la elegida. Cada una es una
+/// `SeccionAjustes` que habla con la ventana; aquí sólo se elige cuál se ve. // no verificado en Windows
+@MainActor
 final class PanelAjustes {
     let view = ScrollViewer()
-    var onChange: ((AjustesTerminal) -> Void)?
-    var onClose: (() -> Void)?
-    var onReloadHighlight: (() -> Void)?
-    var onCustomizeHighlight: (() -> Void)?
-    var rutaResaltado: (() -> String)?
-    var reglasDeVistaPrevia: (() -> HighlightConfig)?
-    /// «Buscar ahora»: la ventana hace la consulta y avisa con `setUpdateStatus`.
-    var onCheckUpdates: (() -> Void)?
-    var onManagePasswords: (() -> Void)?
-    var onEditButtons: (() -> Void)?
-    var onReloadSessions: (() -> Void)?
-    var onRevealSessions: (() -> Void)?
-    // Sesiones
-    var grupos: (() -> [(String, [SessionProfile])])?
-    var rutaSesiones: (() -> String)?
-    var onNewSession: (() -> Void)?
-    var onImportSessions: (() -> Void)?
-    var onEditSession: ((SessionProfile) -> Void)?
-    var onDuplicateSession: ((SessionProfile) -> Void)?
-    var onDeleteSession: ((SessionProfile) -> Void)?
-    var editorListas: (() -> FrameworkElement?)?
-    private weak var formularioAnterior: StackPanel?
-    var credencialesConNombre: (() -> [String])?
-    var onEditarCredencial: ((String?) -> Void)?
-    /// «Importar tema…»: los archivos elegidos (varios a la vez, como en el Mac).
-    var onElegirTemas: (() throws -> [URL])?
-    /// «Exportar .tema…»: dónde guardarlo, con el nombre propuesto (nil = cancelado).
-    var onElegirDestino: ((String) -> URL?)?
-    var onTemaElegirColor: ((RGB, @escaping (RGB?) -> Void) -> Void)?
-    /// Una confirmación como `ThemedAlert.confirm` del Mac: título, explicación, botón (en rojo) y lo que hace.
-    var onConfirmar: ((String, String, String, @escaping () -> Void) -> Void)?
-    /// Pide un texto de una línea: título, explicación, valor inicial, botón y lo que hace con él.
-    var onPedirTexto: ((String, String, String, String, @escaping (String) -> Void) -> Void)?
-    /// Las reglas del resaltado (todas, también las apagadas), las de serie y lo que guarda Ajustes de ellas.
-    var libroResaltado: (() -> HighlightRuleBook?)?
-    /// Escribe un cambio de las reglas; nil = bien, si no, el error.
-    var onGuardarReglas: ((HighlightRuleEdit) -> String?)?
-    var onRestaurarReglas: (() -> String?)?
-    /// El editor de una regla: su puesto en la lista y la regla (nil, nil = una nueva).
-    var onEditarRegla: ((Int?, HighlightRule?) -> Void)?
-    private var personalizarTema = false
-    private var mensajeTema = ""
-    /// Lo último que ha pasado con las reglas del resaltado («✓ …» o «✗ …»).
-    var mensajeResaltado = ""
-    var onElegirCarpetaRegistro: (() -> URL?)?
-    var onAbrirRegistro: ((URL) -> Void)?
-    var registrosActivos: (() -> [(String, URL, () -> Void)])?
 
     private static var secciones: [(id: String, titulo: String, glifo: String)] { [
-        ("contrasenas", L("Contrase\u{00F1}as"), Glifo.llave), ("sesiones", L("Sesiones"), "\u{E977}"),
-        ("listas", L("Listas"), Glifo.lista),
-        ("temas", L("Temas"), "\u{E790}"), ("fuentes", L("Fuentes"), "\u{E8D2}"),
-        ("resaltado", L("Resaltado"), "\u{E7E6}"), ("botones", L("Botones"), "\u{E8A9}"),
-        ("registro", L("Registro"), Glifo.grabar),
+        ("contrasenas", L("Contraseñas"), Glifo.llave), ("sesiones", L("Sesiones"), "\u{E977}"), ("listas", L("Listas"), Glifo.lista),
+        ("temas", L("Temas"), "\u{E790}"), ("fuentes", L("Fuentes"), "\u{E8D2}"), ("resaltado", L("Resaltado"), "\u{E7E6}"),
+        ("botones", L("Botones"), "\u{E8A9}"), ("registro", L("Registro"), Glifo.grabar),
         ("terminal", L("Terminal"), Glifo.terminal), ("general", L("General"), Glifo.ajustes),
     ] }
+    private lazy var paginas: [String: SeccionAjustes] = [
+        "contrasenas": PaginaContrasenas(app), "sesiones": app.gestorAjustes, "listas": app.listasAjustes,
+        "temas": PaginaTemas(app), "fuentes": PaginaFuentes(app), "resaltado": PaginaResaltado(app),
+        "botones": app.editorBotones, "registro": PaginaRegistro(app), "terminal": PaginaTerminal(app), "general": PaginaGeneral(app),
+    ]
 
-    private(set) var settings = AjustesTerminal()
-    private(set) var estilo = EstiloMac(tema: nil)
+    private unowned let app: NetDeckWindows
+    private let columna = Border()
+    private let hueco = Grid()
+    private var cerrar: BotonNeon?
     private var seccion = "contrasenas"
-    private let raiz = Grid()
-    private let nav = Grid()
-    private let menu = StackPanel()
-    private let contenido = ScrollViewer()
-    private let cerrar = Button()
-    /// (se crea con cada página: un elemento de WinUI no puede estar en dos a la vez, y la anterior aún lo tendría)
-    private weak var updateText: TextBlock?
-    private var estadoActualizacion = ""
-    private var cargando = false
-    private var vista: Border?
+    private var puesta: (pagina: SeccionAjustes, vista: FrameworkElement)?
+    private var saliendo = false
 
-    init() {
-        let colMenu = ColumnDefinition()
-        colMenu.width = GridLength(value: 200, gridUnitType: .pixel)
-        let colContenido = ColumnDefinition()
-        colContenido.width = GridLength(value: 1, gridUnitType: .star)
-        raiz.columnDefinitions.append(colMenu)
-        raiz.columnDefinitions.append(colContenido)
+    /// Lo que obliga a hacerlo todo de nuevo; con lo demás basta con ponerlo al día.
+    private struct Aspecto: Equatable {
+        var tema = EstiloMac.actual.tema
+        var letra: String
+        var idioma = Idioma.actual
+    }
+    private var aspecto: Aspecto?
 
-        for alto in [GridUnitType.star, .auto] {
-            let fila = RowDefinition()
-            fila.height = GridLength(value: 1, gridUnitType: alto)
-            nav.rowDefinitions.append(fila)
-        }
-        menu.orientation = .vertical
-        menu.spacing = 3
-        menu.margin = Thickness(left: 8, top: 0, right: 8, bottom: 0)
-        cerrar.margin = Thickness(left: 18, top: 10, right: 18, bottom: 18)
-        cerrar.horizontalAlignment = .stretch
-        cerrar.click.addHandler { [weak self] _, _ in self?.onClose?() }
-        AutomationProperties.setAutomationId(cerrar, "Ajustes_Cerrar")
-        Grid.setRow(menu, Int32(0))
-        Grid.setRow(cerrar, Int32(1))
-        nav.children.append(menu)
-        nav.children.append(cerrar)
-        Grid.setColumn(nav, Int32(0))
-        contenido.verticalScrollBarVisibility = .auto
-        contenido.horizontalScrollBarVisibility = .disabled
-        Grid.setColumn(contenido, Int32(1))
-        raiz.children.append(nav)
-        raiz.children.append(contenido)
-
-        view.content = raiz
+    init(_ app: NetDeckWindows) {
+        self.app = app
         view.verticalScrollBarVisibility = .disabled
+        view.verticalScrollMode = .disabled
         view.horizontalScrollBarVisibility = .disabled
-        view.visibility = .collapsed
+        view.content = PiezasExplorador.enFila([(.auto, [columna]), (.star, [hueco])])
     }
 
-    /// Alto de la tarjeta: hasta 720, como el Mac, o lo que deje la ventana.
-    func ajustarAlto(_ disponible: Double) { raiz.height = max(320, min(720, disponible)) }
-
-    func show(_ settings: AjustesTerminal, estilo: EstiloMac, seccion: String? = nil) {
-        self.settings = settings
-        self.estilo = estilo
-        if let seccion { self.seccion = seccion }
-        construirMenu()
-        construirSeccion()
+    /// Al abrirse: la sección que se pide o, sin ella, la última. Si no se puede leer (ya se ha dicho), las contraseñas.
+    func mostrar(_ id: String? = nil) {
+        if puesta != nil { return ir(a: id ?? seccion) }
+        if !abrir(id ?? seccion) { _ = abrir("contrasenas") }
     }
 
-    /// Tras aplicar un cambio que cambia los colores (el tema): se redibuja la sección abierta donde estaba.
-    func refrescar(_ settings: AjustesTerminal, estilo: EstiloMac) {
-        guard view.visibility == .visible else { return }
-        let desplazamiento = contenido.verticalOffset
-        show(settings, estilo: estilo)
-        _ = try? contenido.changeView(nil, desplazamiento, nil, true)
+    /// Otra sección o, con nil, cerrar. Si la de ahora tiene cambios sin guardar, antes se pregunta.
+    func ir(a id: String?) {
+        guard !saliendo, id != seccion || puesta == nil else { return }
+        saliendo = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { saliendo = false }
+            guard await puesta?.pagina.salir() != false else { return }
+            if let id { _ = abrir(id) } else { app.showPanel(nil) }
+        }
     }
 
-    func setUpdateStatus(_ text: String) {
-        estadoActualizacion = text
-        updateText?.text = text
+    /// Ctrl+S.
+    func guardar() { puesta?.pagina.guardar() }
+
+    /// Tras cada cambio de los ajustes.
+    func refrescar() {
+        guard let puesta else { return }
+        if aspecto == Aspecto(letra: app.settings.fuenteInterfaz) { return puesta.pagina.pintar() }
+        puesta.pagina.vestir()
+        vestir()
     }
 
-    func cambiar(_ cambio: (inout AjustesTerminal) -> Void) {
-        guard !cargando else { return }
-        cambio(&settings)
-        settings = settings.conTamanoDelTema()
-        onChange?(settings)
+    /// Al cerrarse la hoja: la sección ya no está (ni se arrastra en ella).
+    func vaciar() {
+        puesta?.vista.visibility = .collapsed
+        hueco.children.clear()
+        puesta = nil
     }
 
-    // MARK: - navegación
+    private func abrir(_ id: String) -> Bool {
+        guard let pagina = paginas[id], let vista = pagina.abrir() else { return false }
+        vaciar()
+        (seccion, puesta) = (id, (pagina, vista))
+        vista.visibility = .visible
+        hueco.children.append(vista)
+        vestir()
+        return true
+    }
 
-    private func construirMenu() {
-        let e = estilo
+    /// La columna de las secciones, con el tema de ahora y la elegida.
+    private func vestir() {
+        let e = EstiloMac.actual, neon = e.tema.style == .neon
+        aspecto = Aspecto(letra: app.settings.fuenteInterfaz)
+        let titulo = EstiloMac.letra(neon ? L("AJUSTES") : L("Ajustes"), tamano: neon ? 15 : 18, peso: 800, color: neon ? e.acento : e.texto)
+        if neon { titulo.characterSpacing = e.espaciado(15, 3) }
+        titulo.margin = Thickness(left: 10, top: 18, right: 10, bottom: 14)
+        let lista = StackPanel()
+        lista.spacing = 3
+        for (id, nombre, glifo) in Self.secciones { lista.children.append(fila(e, id, nombre, glifo, neon)) }
+        let cerrar = BotonNeon(L("Cerrar"), glifo: Glifo.cerrar, tinte: e.tema.accent, estilo: e, id: "Ajustes_Cerrar") { [weak self] in
+            self?.ir(a: nil)
+        }
+        cerrar.vista.margin = Thickness(left: 10, top: 10, right: 10, bottom: 10)
+        cerrar.vista.horizontalAlignment = .left
+        self.cerrar = cerrar
+        let nav = HojaConLista.enColumna([(titulo, false), (HojaConLista.conScroll(lista), true), (cerrar.vista, false)])
+        nav.width = 200
+        nav.padding = Thickness(left: 8, top: 0, right: 8, bottom: 0)
         nav.background = e.barra
-        menu.children.clear()
-        let titulo = EstiloMac.letra(L("Ajustes"), tamano: 18, peso: 800, color: e.texto)
-        titulo.margin = Thickness(left: 10, top: 18, right: 0, bottom: 14)
-        menu.children.append(titulo)
-        for (id, texto, glifo) in Self.secciones {
-            let elegida = id == seccion
-            let fila = StackPanel()
-            fila.orientation = .horizontal
-            fila.spacing = 10
-            let icono = EstiloMac.icono(glifo, tamano: 13, color: elegida ? e.sobrePestana : e.acento2)
-            icono.width = 18
-            fila.children.append(icono)
-            fila.children.append(EstiloMac.letra(texto, tamano: 12.5, peso: elegida ? 700 : 400,
-                                                 color: elegida ? e.sobrePestana : e.texto))
-            let b = Button()
-            e.plano(b, fijo: elegida ? e.pestana : nil)
-            b.content = fila
-            b.padding = Thickness(left: 10, top: 7, right: 10, bottom: 7)
-            b.cornerRadius = EstiloMac.radio(8)
-            AutomationProperties.setAutomationId(b, "Ajustes_Seccion_\(id)")
-            AutomationProperties.setName(b, texto)
-            b.click.addHandler { [weak self] _, _ in
-                guard let self, self.seccion != id else { return }
-                self.seccion = id
-                self.construirMenu()
-                self.construirSeccion()
-                _ = try? self.contenido.changeView(nil, 0, nil, true)
-            }
-            menu.children.append(b)
-        }
-        let cierre = StackPanel()
-        cierre.orientation = .horizontal
-        cierre.spacing = 6
-        cierre.horizontalAlignment = .center
-        cierre.children.append(EstiloMac.icono(Glifo.cerrar, tamano: 10, color: e.texto))
-        cierre.children.append(EstiloMac.letra(L("Cerrar"), tamano: 12, peso: 500, color: e.texto))
-        cerrar.content = cierre
-        vestir(cerrar)
+        columna.child = PiezasExplorador.enFila([(.auto, [nav]), (.auto, [e.raya(vertical: true)])])
     }
 
-    func construirSeccion() {
-        cargando = true
-        defer { cargando = false }
-        formularioAnterior?.children.clear()
-        let formulario = StackPanel()
-        formularioAnterior = formulario
-        formulario.orientation = .vertical
-        formulario.spacing = 18
-        formulario.padding = Thickness(left: 18, top: 18, right: 18, bottom: 18)
-        vista = nil
-        switch seccion {
-        case "sesiones": seccionSesiones(formulario)
-        case "listas":
-            if let gestor = editorListas?() { formulario.children.append(gestor) }
-        case "temas": seccionTemas(formulario)
-        case "fuentes": seccionFuentes(formulario)
-        case "resaltado": seccionResaltado(formulario)
-        case "botones": seccionBotones(formulario)
-        case "registro": seccionRegistro(formulario)
-        case "terminal": seccionTerminal(formulario)
-        case "general": seccionGeneral(formulario)
-        default: seccionContrasenas(formulario)
-        }
-        contenido.content = formulario
-    }
-
-    // MARK: - formulario con el tema (ThemedFormStyle del Mac)
-
-    // (las piezas están en `EstiloMac+Controles`: las usan todos los paneles)
-    func apartado(_ titulo: String?, _ filas: [FrameworkElement], pie: String? = nil, en formulario: StackPanel) {
-        estilo.apartado(titulo, filas, pie: pie, en: formulario)
-    }
-
-    /// Etiqueta a la izquierda y el control a la derecha (`ThemedLabeledStyle`).
-    func fila(_ etiqueta: String, _ control: FrameworkElement, id: String? = nil) -> Grid {
-        estilo.fila(etiqueta, control, id: id)
-    }
-
-    func texto(_ s: String, tamano: Double = 12, apagado: Bool = false) -> TextBlock {
-        estilo.parrafo(s, tamano: tamano, apagado: apagado)
-    }
-
-    func nota(_ s: String) -> TextBlock { texto(s, tamano: 11, apagado: true) }
-
-    /// Interruptor del tema (`ThemedSwitchStyle`): la etiqueta y el interruptor a la derecha.
-    private func interruptor(_ etiqueta: String, _ valor: Bool, id: String,
-                             _ alCambiar: @escaping (inout AjustesTerminal, Bool) -> Void) -> Grid {
-        let s = ToggleSwitch()
-        s.isOn = valor
-        s.onContent = ""
-        s.offContent = ""
-        s.minWidth = 0
-        s.toggled.addHandler { [weak self] origen, _ in
-            guard let s = origen as? ToggleSwitch else { return }
-            let on = s.isOn
-            self?.cambiar { alCambiar(&$0, on) }
-        }
-        return fila(etiqueta, s, id: id)
-    }
-
-    func selector(_ opciones: [(valor: String, texto: String)], _ actual: String, ancho: Double = 240,
-                          _ alCambiar: @escaping (inout AjustesTerminal, String) -> Void) -> ComboBox {
-        let c = ComboBox()
-        c.minWidth = ancho
-        for o in opciones { c.items.append(o.texto) }
-        c.selectedIndex = Int32(opciones.firstIndex { $0.valor == actual } ?? 0)
-        c.selectionChanged.addHandler { [weak self] origen, _ in
-            guard let c = origen as? ComboBox, opciones.indices.contains(Int(c.selectedIndex)) else { return }
-            let valor = opciones[Int(c.selectedIndex)].valor
-            self?.cambiar { alCambiar(&$0, valor) }
-        }
-        return c
-    }
-
-    /// Botones de una sola elección, juntos (`ThemedSegmented`).
-    private func segmentos(_ opciones: [(valor: String, texto: String)], _ actual: String, id: String,
-                           _ elegir: @escaping (String) -> Void) -> StackPanel {
-        estilo.segmentos(opciones, actual, id: id) { [weak self] valor in
-            guard let self, !self.cargando else { return }
-            elegir(valor)
-            self.construirSeccion()
-        }
-    }
-
-    func vestir(_ b: Button) { estilo.vestir(b) }
-
-    func boton(_ titulo: String, id: String, _ accion: @escaping () -> Void) -> Button {
-        let b = Button()
-        b.content = EstiloMac.letra(titulo, tamano: 12, peso: 500, color: estilo.texto)
-        vestir(b)
-        AutomationProperties.setAutomationId(b, id)
-        AutomationProperties.setName(b, titulo)
-        b.click.addHandler { _, _ in accion() }
+    private func fila(_ e: EstiloMac, _ id: String, _ nombre: String, _ glifo: String, _ neon: Bool) -> Button {
+        let elegida = id == seccion, b = Button()
+        e.plano(b, fijo: elegida ? e.pestana : nil)
+        let icono = EstiloMac.icono(glifo, tamano: 13, color: elegida ? e.sobrePestana : e.acento2)
+        icono.width = 18
+        let texto = EstiloMac.letra(nombre, tamano: 12.5, peso: elegida ? 700 : 400, color: elegida ? e.sobrePestana : e.texto)
+        b.content = e.enLinea([icono, texto], separacion: 10)
+        b.horizontalContentAlignment = .left
+        b.cornerRadius = EstiloMac.radio(neon ? 4 : 8)
+        b.padding = Thickness(left: 10, top: 7, right: 10, bottom: 7)
+        AutomationProperties.setName(b, nombre)
+        AutomationProperties.setItemStatus(b, elegida ? L("elegido") : "")
+        AutomationProperties.setAutomationId(b, "Ajustes_Seccion_\(id)")
+        b.click.addHandler { [weak self] _, _ in self?.ir(a: id) }
         return b
     }
+}
 
-    func enLinea(_ elementos: [FrameworkElement], separacion: Double = 8) -> StackPanel {
-        estilo.enLinea(elementos, separacion: separacion)
+// Las secciones que son un editor con su propia hoja: las mismas, sin «Cerrar».
+
+extension GestorSesiones: SeccionAjustes {
+    func abrir() -> FrameworkElement? { mostrar() ? view : nil }
+    func vestir() { montar() }
+    func pintar() { repintar() }
+    func guardar() { atajoGuardar() }
+}
+
+extension HojaListas: SeccionAjustes {
+    func abrir() -> FrameworkElement? {
+        mostrar()
+        return view
     }
+    func vestir() { montar() }
+    func guardar() { atajoGuardar() }
+}
 
-    /// Etiqueta, deslizador que ocupa lo que quede y el valor a la derecha (50 de ancho).
-    private func deslizador(_ etiqueta: String, rango: ClosedRange<Double>, paso: Double, valor: Double, id: String,
-                            formato: @escaping (Double) -> String,
-                            _ alCambiar: @escaping (inout AjustesTerminal, Double) -> Void) -> Grid {
-        let g = Grid()
-        for tipo in [GridUnitType.auto, .star, .auto] {
-            let c = ColumnDefinition()
-            c.width = GridLength(value: 1, gridUnitType: tipo)
-            g.columnDefinitions.append(c)
-        }
-        let t = texto(etiqueta)
-        t.verticalAlignment = .center
-        t.margin = Thickness(left: 0, top: 0, right: 12, bottom: 0)
-        let s = Slider()
-        s.minimum = rango.lowerBound
-        s.maximum = rango.upperBound
-        s.stepFrequency = paso
-        s.value = valor
-        s.verticalAlignment = .center
-        AutomationProperties.setAutomationId(s, id)
-        AutomationProperties.setName(s, etiqueta)
-        let v = texto(formato(valor))
-        v.width = 50
-        v.textAlignment = .right
-        v.verticalAlignment = .center
-        s.valueChanged.addHandler { [weak self] _, args in
-            guard let x = args?.newValue else { return }
-            v.text = formato(x)
-            self?.cambiar { alCambiar(&$0, x) }
-        }
-        Grid.setColumn(t, Int32(0))
-        Grid.setColumn(s, Int32(1))
-        Grid.setColumn(v, Int32(2))
-        g.children.append(t)
-        g.children.append(s)
-        g.children.append(v)
-        return g
+extension EditorBotones: SeccionAjustes {
+    func abrir() -> FrameworkElement? {
+        mostrar()
+        return vista
     }
-
-    // MARK: - Contraseñas
-
-    private func seccionContrasenas(_ f: StackPanel) {
-        apartado(L("Contrase\u{00F1}as"), [
-            fila(L("Las del Administrador de credenciales"),
-                 boton(L("Gestionar contrase\u{00F1}as\u{2026}"), id: "Ajustes_GestionarContrasenas") { [weak self] in
-                     self?.onManagePasswords?()
-                 }),
-        ], pie: L("Guarda aquí cada usuario con su contraseña y elígelo en los equipos que lo usen. Si la contraseña cambia, la cambias sólo aquí."),
-           en: f)
-        let modos: [(PasswordAutomation.Mode, String)] = [(.autoType, L("Ponerla sola")), (.suggest, L("Preguntarme antes (sale un botón)")),
-                                                         (.off, L("No hacer nada"))]
-        apartado(L("Al conectar"), [
-            interruptor(L("Poner mi contraseña guardada al conectar"), settings.contrasenaAutomatica,
-                        id: "Contrasenas_Automatica") { $0.contrasenaAutomatica = $1 },
-            interruptor(L("Ofrecer guardar la que escribo yo"), settings.ofrecerGuardar,
-                        id: "Contrasenas_OfrecerGuardar") { $0.ofrecerGuardar = $1 },
-            fila(L("Cuando un equipo pide contraseña"), selector(modos.map { ($0.0.rawValue, $0.1) }, settings.modoClaveEquipo.rawValue) {
-                $0.modoClaveEquipo = PasswordAutomation.Mode(rawValue: $1) ?? .suggest
-            }),
-        ], pie: L("Sólo la del mismo usuario que piden. Los códigos de un solo uso, siempre a mano."), en: f)
-        let disponibles = credencialesConNombre?() ?? []
-        var opciones = [("", L("Ninguna (preguntarme)"))] + disponibles.map { ($0, "🔑 \($0)") }
-        let actual = settings.clavePorDefecto
-        if !actual.isEmpty, !disponibles.contains(actual) {
-            opciones.append((actual, L("\(actual) (no está en el Llavero)")))
-        }
-        var filas: [FrameworkElement] = [
-            fila(L("Contraseña para los equipos que no tengan una propia"), selector(opciones, actual) { [weak self] ajustes, valor in
-                ajustes.clavePorDefecto = valor
-                self?.reconstruirContrasenas()
-            }),
-            boton(L("Nueva…"), id: "Contrasenas_Nueva") { [weak self] in self?.onEditarCredencial?(nil) },
-        ]
-        if !actual.isEmpty {
-            // (el usuario ya no se escribe aquí: es el habitual de la contraseña, que se cambia en «Editar credencial…»)
-            if let predeterminada = settings.credencialPorDefecto {
-                filas.append(texto(L("Se pone sola en los equipos que pidan el usuario «\(predeterminada.user)»."), tamano: 11))
-            } else {
-                let falta = texto(L("Para que se ponga sola, escribe su usuario en «Editar credencial…»."), tamano: 11)
-                falta.foreground = estilo.aviso
-                filas.append(falta)
-            }
-            let editar = boton(L("Editar credencial…"), id: "Contrasenas_Editar") { [weak self] in self?.onEditarCredencial?(actual) }
-            editar.isEnabled = disponibles.contains(actual)
-            filas.append(editar)
-        }
-        apartado(L("Por defecto"), filas,
-                 pie: L("Sólo se usa cuando el equipo pide ese mismo usuario. Si has elegido otra en una sesión, manda la de la sesión."), en: f)
-    }
-
-    private func reconstruirContrasenas() {
-        _ = try? raiz.dispatcherQueue?.tryEnqueue { [weak self] in
-            guard let self, seccion == "contrasenas" else { return }
-            construirSeccion()
-        }
-    }
-
-    // MARK: - Sesiones (el gestor de la lista)
-
-    private func seccionSesiones(_ f: StackPanel) {
-        let grupos = self.grupos?() ?? []
-        let total = grupos.reduce(0) { $0 + $1.1.count }
-        apartado(L("Sesiones"), [
-            enLinea([
-                boton(L("Nueva sesi\u{00F3}n"), id: "Ajustes_NuevaSesion") { [weak self] in self?.onNewSession?() },
-                boton(L("Importar\u{2026}"), id: "Ajustes_ImportarSesiones") { [weak self] in self?.onImportSessions?() },
-                boton(L("Recargar"), id: "Ajustes_RecargarLista") { [weak self] in self?.onReloadSessions?() },
-            ]),
-        ], pie: L("\(total) sesiones \u{00B7} anotaciones: # @grupo, # @clave, # @clave-grupo, # @desc, # @telnet"), en: f)
-        for (grupo, perfiles) in grupos {
-            let filas: [FrameworkElement] = perfiles.map { perfil in
-                let g = Grid()
-                for tipo in [GridUnitType.auto, .star, .auto] {
-                    let c = ColumnDefinition()
-                    c.width = GridLength(value: 1, gridUnitType: tipo)
-                    g.columnDefinitions.append(c)
-                }
-                let nombre = EstiloMac.letra(perfil.name, tamano: 12, peso: 600, color: estilo.texto)
-                nombre.margin = Thickness(left: 0, top: 0, right: 8, bottom: 0)
-                let detalle = EstiloMac.letra("\(perfil.transport.label) \u{00B7} \(perfil.endpoint.description)",
-                                              tamano: 11, color: estilo.apagado)
-                let acciones = enLinea([
-                    boton(L("Editar\u{2026}"), id: "Ajustes_Editar_\(perfil.name)") { [weak self] in self?.onEditSession?(perfil) },
-                    boton(L("Duplicar"), id: "Ajustes_Duplicar_\(perfil.name)") { [weak self] in self?.onDuplicateSession?(perfil) },
-                    boton(L("Borrar\u{2026}"), id: "Ajustes_Borrar_\(perfil.name)") { [weak self] in self?.onDeleteSession?(perfil) },
-                ], separacion: 6)
-                Grid.setColumn(nombre, Int32(0))
-                Grid.setColumn(detalle, Int32(1))
-                Grid.setColumn(acciones, Int32(2))
-                detalle.verticalAlignment = .center
-                nombre.verticalAlignment = .center
-                g.children.append(nombre)
-                g.children.append(detalle)
-                g.children.append(acciones)
-                return g
-            }
-            apartado(grupo, filas, en: f)
-        }
-        if let ruta = rutaSesiones?() {
-            apartado(nil, [nota(L("Archivo: \(ruta)"))], en: f)
-        }
-    }
-
-    // MARK: - Temas
-
-    private func seccionTemas(_ f: StackPanel) {
-        let temas = TemasTerminal.disponibles()
-        let actual = settings.temaPersonalizado() ?? estilo.tema
-        let vista = Border()
-        vista.height = 190
-        self.vista = vista
-        pintarVista(actual)
-        f.children.append(vista)
-        var controles: [FrameworkElement] = [
-            interruptor(L("Seguir a Windows (claro / oscuro)"), settings.temaAuto, id: "Temas_SeguirSistema") {
-                $0.temaAuto = $1
-            },
-        ]
-        if settings.temaAuto {
-            let opciones = temas.map { ($0.id, $0.name) }
-            controles.append(fila(L("Claro"), selector(opciones, settings.temaClaro) { $0.temaClaro = $1 }))
-            controles.append(fila(L("Oscuro"), selector(opciones, settings.temaOscuro) { $0.temaOscuro = $1 }))
-        }
-        controles.append(enLinea([
-            boton(L("Personalizar colores…"), id: "Temas_Personalizar") { [weak self] in
-                guard let self else { return }
-                personalizarTema.toggle()
-                construirSeccion()
-            },
-            boton(L("Importar tema…"), id: "Temas_Importar") { [weak self] in self?.importarTema() },
-        ]))
-        if !mensajeTema.isEmpty { controles.append(nota(mensajeTema)) }
-        apartado(nil, controles, en: f)
-        if personalizarTema { colores(actual, en: f) }
-        f.children.append(nota(L("Pasa el rat\u{00F3}n por un tema para verlo arriba; p\u{00FA}lsalo y se aplica al momento a toda la app.")))
-
-        // (como `ThemeGallery`: por grupos del núcleo, cada tarjeta con sus colores a medida y su etiqueta)
-        for (grupo, lista) in ThemeLibrary.grouped(TemasTerminal.biblioteca().all(), group: { $0.theme.group }) {
-            let cabecera = Grid()
-            for tipo in [GridUnitType.auto, .star, .auto] {
-                let c = ColumnDefinition()
-                c.width = GridLength(value: 1, gridUnitType: tipo)
-                cabecera.columnDefinitions.append(c)
-            }
-            let nombre = EstiloMac.letra(ThemeLibrary.groupTitle(grupo), tamano: 11, peso: 700, color: estilo.acento2)
-            nombre.characterSpacing = 100
-            let raya = Border()
-            raya.height = 1
-            raya.background = estilo.panel
-            raya.margin = Thickness(left: 10, top: 0, right: 10, bottom: 0)
-            raya.verticalAlignment = .center
-            let cuenta = EstiloMac.letra("\(lista.count)", tamano: 11, color: estilo.apagado)
-            Grid.setColumn(nombre, Int32(0))
-            Grid.setColumn(raya, Int32(1))
-            Grid.setColumn(cuenta, Int32(2))
-            cabecera.children.append(nombre)
-            cabecera.children.append(raya)
-            cabecera.children.append(cuenta)
-            cabecera.margin = Thickness(left: 0, top: 6, right: 0, bottom: -6)
-            f.children.append(cabecera)
-            var filaActual: StackPanel?
-            for (i, item) in lista.enumerated() {
-                if i % 3 == 0 {
-                    let nueva = StackPanel()
-                    nueva.orientation = .horizontal
-                    nueva.spacing = 12
-                    nueva.margin = Thickness(left: 0, top: 0, right: 0, bottom: -6)
-                    f.children.append(nueva)
-                    filaActual = nueva
-                }
-                filaActual?.children.append(tarjetaTema(item.theme, origen: item.source))
-            }
-        }
-    }
-
-    /// Como el Mac: varios .tema a la vez, sin cambiar de tema; lo que pasa con cada uno, en la nota.
-    private func importarTema() {
-        do {
-            let archivos = try onElegirTemas?() ?? []
-            guard !archivos.isEmpty else { return }
-            let biblioteca = TemasTerminal.biblioteca()
-            mensajeTema = archivos.map(biblioteca.importReport).joined(separator: " · ")
-        } catch {
-            mensajeTema = "✗ " + error.localizedDescription
-        }
-        construirSeccion()
-    }
-
-    /// Quita un tema importado y sus colores a medida; si era el elegido, se vuelve al original (como el Mac).
-    private func quitarTema(_ id: String) {
-        do {
-            try TemasTerminal.biblioteca().remove(id)
-        } catch {
-            ErrorLog.warning("temas", "quitar \(id): \(error.localizedDescription)")
-            mensajeTema = "✗ " + error.localizedDescription
-            construirSeccion()
-            return
-        }
-        cambiar {
-            $0.coloresTema[id] = nil
-            if $0.temaTerminal == id { $0.temaTerminal = Theme.builtIn.id }
-        }
-        construirSeccion()
-    }
-
-    /// «Personalizar colores» (`ThemeColorsEditor` del Mac): cada color con su nombre real, en negrita si es a medida,
-    /// su aviso de contraste y «Volver al color del tema»; los 16 ANSI; restablecer, guardar como tema y exportar.
-    // no verificado en Windows
-    private func colores(_ tema: Theme, en f: StackPanel) {
-        let capa = ThemeOverrides(settings.coloresTema[tema.id] ?? [:])
-        let avisos = ThemeOverrides.warningsByKey(tema)
-        var filas: [FrameworkElement] = []
-        var linea: [FrameworkElement] = []
-        for clave in ThemeOverrides.colorKeys {
-            let titulo = ThemeOverrides.labels[clave] ?? clave
-            let color = ThemeOverrides.color(clave, in: tema)
-            let nombres = StackPanel()
-            nombres.orientation = .vertical
-            nombres.children.append(EstiloMac.letra(titulo, tamano: 12, peso: capa[clave] != nil ? 700 : 400, color: estilo.texto))
-            let uso = EstiloMac.letra(ThemeOverrides.uses[clave] ?? "", tamano: 10.5, color: estilo.apagado)
-            uso.textWrapping = .wrap
-            uso.maxWidth = 130
-            nombres.children.append(uso)
-            nombres.children.append(EstiloMac.letra(color.nombre, tamano: 10.5, color: estilo.apagado))
-            var partes: [FrameworkElement] = [elegirColor(clave, L("Elegir el color de «\(titulo)»"), color, tema: tema.id), nombres]
-            if let aviso = avisos[clave] { partes.append(iconoAviso(aviso)) }
-            if capa[clave] != nil { partes.append(volverAlColor(clave, tema: tema.id)) }
-            let celda = enLinea(partes, separacion: 6)
-            celda.width = 210
-            linea.append(celda)
-            if linea.count == 3 { filas.append(enLinea(linea, separacion: 6)); linea = [] }
-        }
-        if !linea.isEmpty { filas.append(enLinea(linea, separacion: 6)) }
-        filas.append(nota(ThemeOverrides.usesNote))
-        filas.append(EstiloMac.letra(L("Colores ANSI del terminal"), tamano: 11.5, peso: 700, color: estilo.acento2))
-        filas.append(nota(ThemeOverrides.ansiNote))
-        for inicio in [0, 8] {
-            filas.append(enLinea((inicio..<inicio + 8).map { i in
-                let clave = "ansi\(i)"
-                let color = tema.ansi[i]
-                let celda = StackPanel()
-                celda.orientation = .vertical
-                celda.spacing = 2
-                celda.width = 56
-                celda.children.append(elegirColor(clave, L("ANSI \(String(i)) (\(ThemeOverrides.ansiName(i))): \(color.nombre)"), color, tema: tema.id))
-                celda.children.append(EstiloMac.letra(ThemeOverrides.ansiName(i % 8), tamano: 10.5, color: estilo.apagado))
-                var pie: [FrameworkElement] = [EstiloMac.letra("\(i)", tamano: 10.5, peso: capa[clave] != nil ? 700 : 400,
-                                                               color: estilo.apagado)]
-                if let aviso = avisos[clave] { pie.append(iconoAviso(aviso)) }
-                if capa[clave] != nil { pie.append(volverAlColor(clave, tema: tema.id)) }
-                celda.children.append(enLinea(pie, separacion: 2))
-                return celda
-            }, separacion: 6))
-        }
-        if !avisos.isEmpty {
-            let aviso = EstiloMac.letra(L("Algunos colores se leen mal sobre el fondo (⚠). Puedes dejarlos así."), tamano: 11,
-                                        color: estilo.aviso)
-            aviso.textWrapping = .wrap
-            filas.append(aviso)
-        }
-        let restaurar = boton(L("Restablecer todo"), id: "Temas_Restablecer") { [weak self] in
-            self?.onConfirmar?(L("¿Volver a los colores del tema «\(tema.name)»?"), L("Se quitan todos sus colores a medida."),
-                               L("Restablecer todo")) { [weak self] in self?.cambiar { $0.coloresTema[tema.id] = nil } }
-        }
-        restaurar.isEnabled = !capa.isEmpty
-        filas.append(enLinea([
-            restaurar,
-            boton(L("Guardar como tema nuevo…"), id: "Temas_GuardarNuevo") { [weak self] in self?.guardarTemaNuevo(tema) },
-            boton(L("Exportar .tema…"), id: "Temas_Exportar") { [weak self] in self?.exportarTema(tema) },
-        ]))
-        let titulo = L("Personalizar colores (tema «\(tema.name)»)") + (capa.isEmpty ? "" : " · " + L("personalizado"))
-        apartado(titulo, filas, pie: L("Sólo cambian este tema y no tocan su archivo .tema: los demás temas siguen igual."), en: f)
-    }
-
-    /// ⚠ con el contraste en la ayuda (como el Mac).
-    private func iconoAviso(_ aviso: ThemeOverrides.ContrastWarning) -> TextBlock {
-        let texto = L("Se lee mal: contraste \(String(format: "%.1f", aviso.ratio)):1 (mínimo \(String(format: "%.1f", aviso.minimum)):1)")
-        let icono = EstiloMac.icono(Glifo.aviso, tamano: 11, color: estilo.aviso)
-        ToolTipService.setToolTip(icono, texto)
-        AutomationProperties.setName(icono, texto)
-        return icono
-    }
-
-    /// ↶ «Volver al color del tema» de un color a medida.
-    private func volverAlColor(_ clave: String, tema: String) -> Button {
-        botonDeshacer { [weak self] in
-            self?.cambiar {
-                var capa = ThemeOverrides($0.coloresTema[tema] ?? [:])
-                capa[clave] = nil
-                $0.coloresTema[tema] = capa.stored
-            }
-        }
-    }
-
-    /// (Segoe: «Deshacer»; aquí y no en `Glifo`, que tocan otros cambios)
-    static let glifoDeshacer = "\u{E7A7}"
-
-    /// El tema con sus colores a medida, como uno nuevo entre los importados; y se pasa a él (como el Mac).
-    private func guardarTemaNuevo(_ tema: Theme) {
-        let biblioteca = TemasTerminal.biblioteca()
-        let carpeta = AppPaths.shown(biblioteca.importDirectory.path)
-        onPedirTexto?(L("Guardar como tema nuevo"), L("Con los colores de ahora. Se guarda en \(carpeta)."),
-                      L("\(tema.name) a medida"), L("Guardar")) { [weak self] nombre in
-            guard let self else { return }
-            do {
-                let nuevo = try biblioteca.saveNew(tema, name: nombre)
-                mensajeTema = L("✓ Tema «\(nuevo.name)» guardado en \(carpeta)")
-                cambiar { $0.temaAuto = false; $0.temaTerminal = nuevo.id }
-            } catch {
-                ErrorLog.warning("temas", "guardar como tema nuevo: \(error.localizedDescription)")
-                mensajeTema = "✗ " + error.localizedDescription
-            }
-        }
-    }
-
-    /// El tema con sus colores a medida, a un .tema donde digas (con otro id: al importarlo no sustituye al de la app).
-    private func exportarTema(_ tema: Theme) {
-        guard let destino = onElegirDestino?("\(tema.id)-a-medida.tema") else { return }
-        do {
-            try SafeFile.write(tema.temaText, to: destino)
-            mensajeTema = L("✓ Tema exportado a \(AppPaths.tilde(destino.path))")
-        } catch {
-            ErrorLog.error("temas", "exportar \(destino.lastPathComponent): \(error.localizedDescription)")
-            mensajeTema = "✗ " + error.localizedDescription
-        }
-        construirSeccion()
-    }
-
-    /// La muestra del color, que abre el selector (`ayuda`: lo que dice al pasar el ratón y al lector de pantalla).
-    private func elegirColor(_ clave: String, _ ayuda: String, _ actual: RGB, tema: String) -> Button {
-        let muestra = Button()
-        vestir(muestra)
-        muestra.background = EstiloMac.pincel(actual.opaque)
-        muestra.width = clave.hasPrefix("ansi") ? 40 : 30
-        muestra.height = 22
-        AutomationProperties.setName(muestra, ayuda)
-        ToolTipService.setToolTip(muestra, ayuda)
-        muestra.click.addHandler { [weak self] _, _ in
-            guard let self else { return }
-            onTemaElegirColor?(actual) { nuevo in
-                guard let nuevo else { return }
-                self.cambiar {
-                    var capa = ThemeOverrides($0.coloresTema[tema] ?? [:])
-                    capa[clave] = nuevo
-                    $0.coloresTema[tema] = capa.stored
-                }
-            }
-        }
-        return muestra
-    }
-
-    /// La vista previa de arriba (`ThemePreview`): una app en pequeño con los colores del tema.
-    private func pintarVista(_ original: Theme) {
-        guard let vista else { return }
-        let t = original.solid
-        func p(_ c: RGB, _ a: Double = 1) -> SolidColorBrush { EstiloMac.pincel(c, alfa: a) }
-        let pila = StackPanel()
-        pila.orientation = .vertical
-        let barra = Grid()
-        barra.background = p(t.bar)
-        barra.height = 34
-        for tipo in [GridUnitType.auto, .auto, .star, .auto] {
-            let c = ColumnDefinition()
-            c.width = GridLength(value: 1, gridUnitType: tipo)
-            barra.columnDefinitions.append(c)
-        }
-        func pestana(_ texto: String, _ activa: Bool) -> Border {
-            let b = Border()
-            b.background = activa ? p(t.tab) : p(t.panel, 0.6)
-            b.cornerRadius = EstiloMac.radio(8)
-            b.padding = Thickness(left: 10, top: 3, right: 10, bottom: 3)
-            b.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
-            b.verticalAlignment = .center
-            b.child = EstiloMac.letra("\u{25CF} " + texto, tamano: 11, peso: 600, color: activa ? p(t.onTab) : p(t.accent2))
-            return b
-        }
-        let p1 = pestana("core-01", true)
-        let p2 = pestana("bastion", false)
-        let nombre = EstiloMac.letra(original.name.uppercased(), tamano: 10, peso: 600, color: p(t.dim))
-        nombre.characterSpacing = 150
-        nombre.margin = Thickness(left: 0, top: 0, right: 12, bottom: 0)
-        let hora = EstiloMac.letra("23:18", tamano: 10, peso: 600, color: p(t.accent))
-        hora.margin = Thickness(left: 0, top: 0, right: 12, bottom: 0)
-        let derecha = enLinea([nombre, hora], separacion: 0)
-        Grid.setColumn(p1, Int32(0))
-        Grid.setColumn(p2, Int32(1))
-        Grid.setColumn(derecha, Int32(3))
-        barra.children.append(p1)
-        barra.children.append(p2)
-        barra.children.append(derecha)
-        let linea = Border()
-        linea.height = 2
-        linea.background = p(t.tab)
-        let salida = TextBlock()
-        salida.fontFamily = FontFamily("Consolas")
-        salida.fontSize = 12
-        salida.lineHeight = 18
-        salida.margin = Thickness(left: 12, top: 8, right: 12, bottom: 8)
-        let trozos: [(String, RGB)] = [
-            ("core-01", t.accent), ("#show ip interface brief\n", t.text),
-            ("GigabitEthernet0/0/0   ", t.accent2), ("192.0.2.11    ", t.special), ("up          ", t.good), ("up\n", t.good),
-            ("TenGigabitEthernet0/1  ", t.accent2), ("203.0.113.5   ", t.special), ("down        ", t.bad), ("down\n", t.bad),
-            ("%LINK-3-UPDOWN", t.bad), (": Interface Gi0/0/1, changed state to ", t.text), ("up", t.good),
-        ]
-        for (texto, color) in trozos {
-            let r = Run()
-            r.text = texto
-            r.foreground = p(color)
-            salida.inlines.append(r)
-        }
-        pila.children.append(barra)
-        pila.children.append(linea)
-        pila.children.append(salida)
-        vista.child = pila
-        vista.background = p(t.background)
-        vista.cornerRadius = EstiloMac.radio(10)
-        vista.borderBrush = p(t.accent, 0.4)
-        vista.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-    }
-
-    /// Una tarjeta de la galería (`ThemeGallery`): muestra con sus colores (a medida, si los tiene) arriba y el pie del
-    /// color de la pestaña con su etiqueta («importado», «local», «personalizado»); clic derecho: usar o quitar.
-    private func tarjetaTema(_ original: Theme, origen: ThemeLibrary.Source) -> Button {
-        let capa = settings.coloresTema[original.id].map { ThemeOverrides($0) }
-        let t = ThemeOverrides.effective(original, capa, solid: true)
-        let activo = original.id == settings.idTemaActual
-        func p(_ c: RGB, _ a: Double = 1) -> SolidColorBrush { EstiloMac.pincel(c, alfa: a) }
-
-        let muestra = TextBlock()
-        muestra.fontFamily = FontFamily("Consolas")
-        muestra.fontSize = 10
-        muestra.lineHeight = 15
-        for (texto, color) in [("admin@core-01", t.accent), ("> show int\n", t.text), ("xe-0/0/1 ", t.text), ("up ", t.good),
-                               ("192.0.2.1 ", t.accent2), ("down", t.bad)] {
-            let r = Run()
-            r.text = texto
-            r.foreground = p(color)
-            muestra.inlines.append(r)
-        }
-        let arriba = Border()
-        arriba.background = p(t.background)
-        arriba.padding = Thickness(left: 10, top: 10, right: 10, bottom: 10)
-        arriba.child = muestra
-
-        let pie = Grid()
-        let c0 = ColumnDefinition()
-        c0.width = GridLength(value: 1, gridUnitType: .star)
-        let c1 = ColumnDefinition()
-        c1.width = GridLength(value: 1, gridUnitType: .auto)
-        pie.columnDefinitions.append(c0)
-        pie.columnDefinitions.append(c1)
-        let textos = StackPanel()
-        textos.orientation = .vertical
-        textos.children.append(EstiloMac.letra(original.name, tamano: 12, peso: 700, color: p(t.onTab)))
-        let etiqueta = origen.badge(custom: capa?.isEmpty == false) ?? original.fonts.first ?? original.group
-        textos.children.append(EstiloMac.letra(etiqueta, tamano: 10, color: p(t.onTab, 0.75)))
-        Grid.setColumn(textos, Int32(0))
-        pie.children.append(textos)
-        if activo {
-            let marca = EstiloMac.icono("\u{E73E}", tamano: 14, color: p(t.onTab))
-            Grid.setColumn(marca, Int32(1))
-            pie.children.append(marca)
-        }
-        let abajo = Border()
-        abajo.background = p(t.tab)
-        abajo.padding = Thickness(left: 10, top: 6, right: 10, bottom: 7)
-        abajo.child = pie
-
-        let pila = StackPanel()
-        pila.orientation = .vertical
-        pila.children.append(arriba)
-        pila.children.append(abajo)
-        let marco = Border()
-        marco.child = pila
-        marco.cornerRadius = EstiloMac.radio(10)
-        marco.borderBrush = p(t.accent, activo ? 1 : 0.5)
-        marco.borderThickness = activo ? Thickness(left: 2, top: 2, right: 2, bottom: 2)
-                                       : Thickness(left: 1, top: 1, right: 1, bottom: 1)
-
-        let b = Button()
-        b.content = marco
-        b.width = 196
-        b.padding = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-        b.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-        b.background = estilo.transparente
-        b.cornerRadius = EstiloMac.radio(10)
-        b.horizontalContentAlignment = .stretch
-        if !original.summary.isEmpty { ToolTipService.setToolTip(b, original.summary) }
-        AutomationProperties.setAutomationId(b, "Tema_\(original.id)")
-        AutomationProperties.setName(b, original.name)
-        b.pointerEntered.addHandler { [weak self] _, _ in self?.pintarVista(t) }
-        b.pointerExited.addHandler { [weak self] _, _ in
-            guard let self else { return }
-            self.pintarVista(self.settings.temaPersonalizado() ?? self.estilo.tema)
-        }
-        b.click.addHandler { [weak self] _, _ in
-            self?.cambiar { $0.temaAuto = false; $0.temaTerminal = original.id }
-        }
-        // no verificado en Windows
-        let menu = MenuFlyout()
-        let usar = MenuFlyoutItem()
-        usar.text = L("Usar «\(original.name)»")
-        usar.click.addHandler { [weak self] _, _ in self?.cambiar { $0.temaAuto = false; $0.temaTerminal = original.id } }
-        menu.items.append(usar)
-        if origen == .imported {
-            let quitar = MenuFlyoutItem()
-            quitar.text = L("Quitar (importado)")
-            quitar.click.addHandler { [weak self] _, _ in self?.quitarTema(original.id) }
-            menu.items.append(quitar)
-        }
-        b.contextFlyout = menu
-        return b
-    }
-
-    // MARK: - Fuentes
-
-    /// Las fuentes de este Windows (registro y carpeta Fonts de la app), leídas una vez por sesión.
-    private static let fuentesInstaladas = InstalledFonts.windows(appFonts: Arranque.carpetaFuentes)
-
-    private func seccionFuentes(_ f: StackPanel) {
-        let tema = settings.temaPersonalizado() ?? estilo.tema
-        // (como el Mac: las que no están, marcadas, y si falta la elegida, el aviso de la que se usa en su lugar)
-        let instaladas = Self.fuentesInstaladas
-        let falta = { (fuente: String) in instaladas.readSystem && !instaladas.contains(fuente) }
-        let automatico = min(AjustesTerminal.tamanos.upperBound, max(AjustesTerminal.tamanos.lowerBound, tema.size - 1))
-        let muestra = TextBlock()
-        muestra.text = "core-01(config)# interface xe-0/0/1\nadmin@core-01> show bgp summary | match Estab"
-        muestra.fontFamily = Arranque.familia(settings.fuente)
-        muestra.fontSize = Double(settings.tamano)
-        muestra.foreground = EstiloMac.pincel(tema.solid.text)
-        let caja = Border()
-        caja.child = muestra
-        caja.background = EstiloMac.pincel(tema.solid.background)
-        caja.padding = Thickness(left: 10, top: 10, right: 10, bottom: 10)
-        let suplente = "Cascadia Mono"                         // (la que pone VistaTerminal si falta la elegida)
-        let aviso = nota("⚠ " + L("«\(settings.fuente)» no está instalada: se usa \(suplente)"))
-        aviso.visibility = falta(settings.fuente) ? .visible : .collapsed
-        apartado(L("Terminal"), [
-            fila(L("Fuente"), selector(AjustesTerminal.fuentes.map { ($0, falta($0) ? L("\($0) (no instalada)") : $0) },
-                                       settings.fuente) { $0.fuente = $1 },
-                 id: "Ajustes_Fuente"),
-            aviso,
-            deslizador(L("Tama\u{00F1}o"), rango: Double(AjustesTerminal.tamanos.lowerBound)...Double(AjustesTerminal.tamanos.upperBound),
-                       paso: 1, valor: Double(settings.tamano), id: "Ajustes_Tamano",
-                       formato: { L("\(Int($0.rounded())) pt") }) {
-                $0.tamano = Int($1.rounded())
-                $0.tamanoAuto = false
-            },
-            interruptor(L("Autom\u{00E1}tico: el del tema (\(automatico) pt)"), settings.tamanoAuto, id: "Ajustes_TamanoAuto") {
-                $0.tamanoAuto = $1
-            },
-            deslizador(L("Interlineado"), rango: TerminalFont.lineSpacings, paso: 0.05, valor: settings.interlineado,
-                       id: "Ajustes_Interlineado", formato: { String(format: "%.2f", $0) }) {
-                $0.interlineado = TerminalFont.lineSpacing($1)
-            },
-            caja,
-        ], en: f)
-        let fuentes = ["Segoe UI Variable", "Segoe UI", "Arial", "Tahoma", "Verdana"] + AjustesTerminal.fuentes
-        let opciones = [("", L("La del tema (\(tema.uiFonts.first ?? "Segoe UI"))")), ("system", L("Monoespaciada del sistema"))]
-            + fuentes.map { ($0, $0) }
-        apartado(L("Interfaz"), [
-            fila(L("Fuente"), selector(opciones, settings.fuenteInterfaz) { $0.fuenteInterfaz = $1 },
-                 id: "Ajustes_FuenteInterfaz"),
-        ], en: f)
-        // (como el Mac: las que recomiendan los temas, cada una con su letra, para el terminal o la interfaz)
-        // no verificado en Windows
-        let catalogo: [FrameworkElement] = Theme.fontCatalog(TemasTerminal.disponibles()).map { fuente in
-            let nombre = texto(fuente, tamano: 13)
-            nombre.fontFamily = Arranque.familia(fuente)
-            nombre.width = 220
-            var partes: [FrameworkElement] = [nombre]
-            if fuente == tema.fonts.first { partes.append(nota(L("oficial de \(tema.name)"))) }
-            let terminal = boton(L("Terminal"), id: "Fuentes_Terminal_\(fuente)") { [weak self] in
-                self?.cambiar { $0.fuente = fuente }
-                self?.construirSeccion()
-            }
-            terminal.isEnabled = settings.fuente != fuente
-            let interfaz = boton(L("Interfaz"), id: "Fuentes_Interfaz_\(fuente)") { [weak self] in
-                self?.cambiar { $0.fuenteInterfaz = fuente }
-                self?.construirSeccion()
-            }
-            interfaz.isEnabled = settings.fuenteInterfaz != fuente
-            return enLinea(partes + [terminal, interfaz], separacion: 6)
-        }
-        apartado(L("Fuentes de los temas"), catalogo, pie: L("Si una no está instalada, Windows usa otra parecida."), en: f)
-    }
-
-    // MARK: - Resaltado
-
-    /// Como `HighlightSettings` del Mac: encendido, de dónde salen las reglas, la vista previa, los colores con nombre y
-    /// la lista de reglas (las tres últimas, en PanelReglasResaltado.swift).
-    private func seccionResaltado(_ f: StackPanel) {
-        let ruta = rutaResaltado?() ?? "—"
-        let cfg = reglasDeVistaPrevia?() ?? HighlightConfig()
-        let abrirEnEditor = boton(L("Abrir en el editor…"), id: "Ajustes_ReglasEnEditor") { [weak self] in
-            self?.onCustomizeHighlight?()
-        }
-        ToolTipService.setToolTip(abrirEnEditor, L("Crea una copia personalizada (si no la hay) y la abre en tu editor de texto"))
-        var opciones: [FrameworkElement] = [
-            interruptor(L("Resaltar la salida de los equipos"), settings.resaltado, id: "Ajustes_Resaltado") {
-                $0.resaltado = $1
-            },
-            fila(L("Reglas"), selector(HighlightSource.allCases.map { ($0.rawValue, $0.label) }, settings.origenResaltado) {
-                $0.origenResaltado = $1
-            }),
-            // (qué hace la opción elegida: antes sólo había cuatro nombres y no se sabía cuál era cuál)
-            nota((HighlightSource(rawValue: settings.origenResaltado) ?? .auto).explanation),
-            interruptor(L("Con los colores del tema"), settings.coloresResaltadoDelTema,
-                        id: "Resaltado_ColoresDelTema") { $0.coloresResaltadoDelTema = $1 },
-            fila(ruta, enLinea([
-                abrirEnEditor,
-                boton(L("Recargar"), id: "Ajustes_RecargarResaltado") { [weak self] in self?.onReloadHighlight?() },
-            ], separacion: 6)),
-        ]
-        if !cfg.problems.isEmpty { opciones.append(nota(L("No se han podido leer: ") + cfg.problems.joined(separator: " · "))) }
-        apartado(L("Resaltado tipo ChromaTerm"), opciones,
-                 pie: L("Mismo formato que ChromaTerm (description, regex, color «f.cyan bold», exclusive). ")
-                    + L("No toca los colores que ya pone el equipo ni las pantallas completas (vi, less, top)."), en: f)
-
-        let tema = settings.temaPersonalizado() ?? estilo.tema
-        let muestra = TextBlock()
-        muestra.fontFamily = Arranque.familia(settings.fuente)
-        muestra.fontSize = Double(settings.tamano)
-        muestra.isTextSelectionEnabled = true
-        muestra.textWrapping = .wrap
-        muestra.foreground = EstiloMac.pincel(tema.text)
-        MuestraResaltado.pintar(muestra, HighlightSample.text,
-                                con: settings.resaltado ? Highlighter(rules: cfg.rules, palette: cfg.palette) : nil, paleta: cfg.palette)
-        let fondo = Border()
-        fondo.background = EstiloMac.pincel(tema.solid.background)
-        fondo.padding = Thickness(left: 12, top: 12, right: 12, bottom: 12)
-        fondo.child = muestra
-        apartado(L("Vista previa"), [fondo], en: f)
-
-        apartadoColoresResaltado(f, tema: tema, paleta: cfg.palette)
-        apartadoReglas(f)
-    }
-
-    // MARK: - Botones
-
-    private func seccionBotones(_ f: StackPanel) {
-        apartado(L("Barra"), [
-            fila(L("Barra"), segmentos([("arriba", L("Arriba")), ("abajo", L("Abajo")), ("oculta", L("Oculta"))],
-                                        settings.posicionBotones, id: "Ajustes_PosicionBotones") { [weak self] valor in
-                self?.cambiar { $0.posicionBotones = valor }
-            }),
-            interruptor(L("Por grupos (\u{2630})"), settings.botonesPorGrupos, id: "Ajustes_BotonesPorGrupos") {
-                $0.botonesPorGrupos = $1
-            },
-        ], pie: L("Con \u{00AB}Por grupos\u{00BB}, un desplegable elige el grupo y s\u{00F3}lo salen sus botones; si no, todos seguidos."), en: f)
-        apartado(L("Botones"), [
-            fila(L("botones.txt: grupo, modo, nombre, tecla y orden de cada bot\u{00F3}n"),
-                 boton(L("Editar los botones\u{2026}"), id: "Ajustes_EditarBotones") { [weak self] in self?.onEditButtons?() }),
-        ], en: f)
-    }
-
-    // MARK: - Registro
-
-    private func seccionRegistro(_ f: StackPanel) {
-        let carpeta = settings.urlRegistro
-        let porDefecto = SessionLogger.defaultDirectory.path
-        let restaurar = boton(L("Volver a la predeterminada (~/Documents/netdeck-logs)"), id: "Registro_Restaurar") { [weak self] in
-            guard let self else { return }
-            cambiar { $0.carpetaRegistros = porDefecto }
-            construirSeccion()
-        }
-        restaurar.isEnabled = settings.carpetaRegistros != porDefecto
-        apartado(L("Registro de las sesiones"), [
-            interruptor(L("Grabar todas las sesiones a un archivo"), settings.grabarSesiones, id: "Registro_Auto") { $0.grabarSesiones = $1 },
-            fila(AppPaths.shown(carpeta.path), enLinea([
-                boton(L("Elegir carpeta…"), id: "Registro_Elegir") { [weak self] in
-                    guard let self, let carpeta = onElegirCarpetaRegistro?() else { return }
-                    cambiar { $0.carpetaRegistros = carpeta.path }
-                    construirSeccion()
-                },
-                boton(L("Abrir"), id: "Registro_AbrirCarpeta") { [weak self] in
-                    AppPaths.ensure(carpeta)
-                    self?.onAbrirRegistro?(carpeta)
-                },
-            ])),
-            restaurar,
-        ], pie: L("Texto limpio: sin colores y con los paginadores borrados, en CARPETA/AAAA-MM-DD/sesión_HH-MM-SS.log. ")
-            + L("Mientras graba sale ● REC en la esquina; clic derecho en una pestaña para grabar o parar sólo esa."), en: f)
-        let activos = registrosActivos?() ?? []
-        var filas: [FrameworkElement] = []
-        if activos.isEmpty { filas.append(nota(L("Ninguna pestaña grabando"))) }
-        for (titulo, archivo, parar) in activos {
-            filas.append(fila("● \(titulo)", enLinea([
-                boton(L("Abrir"), id: "Registro_Abrir") { [weak self] in self?.onAbrirRegistro?(archivo) },
-                boton(L("Parar"), id: "Registro_Parar") { [weak self] in
-                    parar()
-                    self?.construirSeccion()
-                },
-            ])))
-        }
-        apartado(L("Ahora"), filas, en: f)
-        apartado(L("Depuración"), [
-            interruptor(L("Registro de depuración"), settings.depuracion, id: "Registro_Depuracion") { $0.depuracion = $1 },
-            fila(AppPaths.tilde(DebugLog.file.path), boton(L("Abrir"), id: "Registro_AbrirDepuracion") { [weak self] in
-                DebugLog.flush()
-                self?.onAbrirRegistro?(DebugLog.file)
-            }),
-        ], pie: L("Qué hace la app (pestañas, saltos, MultiExec, decisiones de contraseña…), nunca contraseñas."), en: f)
-    }
-
-    // MARK: - Terminal
-
-    private func seccionTerminal(_ f: StackPanel) {
-        let cantidades = TerminalHistory.options.contains(settings.scrollback)
-            ? TerminalHistory.options : [settings.scrollback] + TerminalHistory.options
-        apartado(L("Historial"), [
-            fila(L("Líneas guardadas por pestaña"),
-                 selector(cantidades.map { (String($0), TerminalHistory.label($0)) }, String(settings.scrollback)) {
-                     $0.scrollback = TerminalHistory.lines($1)
-                 }, id: "Ajustes_Historial"),
-        ] + (TerminalHistory.mayBeSlow(settings.scrollback) ? [nota("\u{26A0} " + TerminalHistory.warning(settings.scrollback))] : []),
-           pie: L("Las que puedes volver a ver subiendo con la rueda o la barra. Se aplica también a las pestañas abiertas: si bajas el número, se pierden las más antiguas que no quepan."), en: f)
-        apartado(L("Ratón"), [
-            interruptor(L("Copiar al seleccionar"), settings.copiarAlSeleccionar, id: "Ajustes_CopiarSeleccion") {
-                $0.copiarAlSeleccionar = $1
-            },
-            interruptor(L("Pegar con clic derecho"), settings.pegarClicDerecho, id: "Ajustes_PegarClicDerecho") {
-                $0.pegarClicDerecho = $1
-            },
-            nota(L("Como en PuTTY o SecureCRT. El clic derecho pega igual que Ctrl+May\u{00FA}s+V.")),
-        ], en: f)
-        apartado(L("Pantalla dividida"), [
-            fila(L("Con dos paneles, ponerlos"), selector([("lado", L("Uno al lado del otro")), ("apilada", L("Uno encima del otro"))],
-                                                         settings.divisionApilada ? "apilada" : "lado") { $0.divisionApilada = $1 == "apilada" },
-                 id: "Ajustes_Orientacion"),
-        ], pie: L("El botón «Pantalla dividida» de la barra de arriba enseña dos o más pestañas a la vez en la misma ventana, por ejemplo para comparar dos equipos. Aquí eliges cómo se colocan cuando son dos."), en: f)
-        let tema = settings.temaPersonalizado() ?? estilo.tema
-        var opciones: [(valor: String, texto: String)] = [
-            (ScreenFilter.automatic, L("Autom\u{00E1}tico: el del tema (\((tema.screenFilter ?? .none).name))")),
-        ]
-        opciones += ScreenFilter.allCases.map { ($0.rawValue, $0.name) }
-        apartado(L("Filtro de pantalla"), [
-            interruptor(L("Filtro encima del terminal"), settings.filtroActivo, id: "Ajustes_FiltroActivo") { $0.filtroActivo = $1 },
-            fila(L("Filtro"), selector(opciones, settings.filtro) { $0.filtro = $1 }, id: "Ajustes_Filtro"),
-            deslizador(L("Intensidad"), rango: ScreenFilter.intensityRange, paso: 0.05, valor: settings.intensidad,
-                       id: "Ajustes_Intensidad", formato: { L("\(Int(($0 * 100).rounded())) %") }) { $0.intensidad = $1 },
-            nota(L("L\u{00ED}neas de barrido, rejilla de p\u{00ED}xeles o resplandor encima del texto, como en una pantalla antigua. \u{00AB}Autom\u{00E1}tico\u{00BB} usa el del tema.")),
-        ], en: f)
-        let umbrales: [(valor: String, texto: String)] = PasteReview.thresholds.map {
-            (String($0), $0 == 1 ? L("1 l\u{00ED}nea") : L("\(String($0)) l\u{00ED}neas"))
-        }
-        apartado(L("Pegar"), [
-            interruptor(L("Revisar antes de pegar"), settings.revisarPegado, id: "Ajustes_RevisarPegado") { $0.revisarPegado = $1 },
-            fila(L("Si tiene m\u{00E1}s de"), selector(umbrales, String(settings.umbralPegado), ancho: 140) {
-                $0.umbralPegado = Int($1) ?? PasteReview.defaultThreshold
-            }, id: "Ajustes_UmbralPegado"),
-            nota(L("Con Ctrl+May\u{00FA}s+V, \u{00AB}Pegar\u{00BB} o el clic derecho, sale una ventana con el texto si pasa de ese n\u{00FA}mero de l\u{00ED}neas o lleva \u{00F3}rdenes peligrosas (reload, clear ip bgp\u{2026}). S\u{00F3}lo pregunta: al aceptar se pega entero y de golpe. Apagado, nunca sale, ni con \u{00F3}rdenes peligrosas.")),
-        ], en: f)
-    }
-
-    // MARK: - General
-
-    private func seccionGeneral(_ f: StackPanel) {
-        // no verificado en Windows: el catálogo (ids, orden y títulos) es el del núcleo, el mismo que pinta el Mac
-        apartado(L("Barra superior"), ToolbarLayout.catalog.map { boton in
-            interruptor(boton.title, settings.barra.isVisible(boton), id: "Barra_\(boton.rawValue)") { ajustes, mostrar in
-                ajustes.barra.setVisible(boton, mostrar)
-            }
-        } + [nota(L("El botón «+», Ajustes y los controles de acciones activas siempre permanecen visibles."))], en: f)
-        apartado(L("Idioma"), [
-            fila(L("Idioma de la interfaz"), segmentos(Idioma.allCases.map { ($0.rawValue, $0.nombre) }, Idioma.actual.rawValue,
-                                                        id: "Ajustes_Idioma") { valor in
-                guard let elegido = Idioma(rawValue: valor) else { return }
-                Idioma.actual = elegido
-                AppDefaults.shared.set(elegido.rawValue, forKey: Idioma.clave)
-                AppDefaults.shared.synchronize()
-            }),
-            nota(L("El idioma se aplica del todo al volver a abrir la app.")),
-        ], en: f)
-        let perfiles = (grupos?() ?? []).flatMap { $0.1 }
-        let ruta = rutaSesiones?() ?? ""
-        apartado(L("Sesiones"), [
-            fila(L("ssh_config: \(ruta)"), enLinea([
-                boton(L("Mostrar en el Explorador"), id: "Ajustes_MostrarSesiones") { [weak self] in self?.onRevealSessions?() },
-                boton(L("Recargar"), id: "Ajustes_RecargarSesiones") { [weak self] in self?.onReloadSessions?() },
-            ])),
-            nota(L("\(perfiles.count) sesiones \u{00B7} anotaciones: # @grupo, # @clave, # @clave-grupo, # @desc, # @telnet")),
-        ], en: f)
-        var inicio: [(valor: String, texto: String)] = [("", L("(ninguna)"))]
-        if !settings.sesionInicio.isEmpty, !perfiles.contains(where: { $0.name == settings.sesionInicio }) {
-            inicio.append((settings.sesionInicio, L("\(settings.sesionInicio) (ya no existe)")))
-        }
-        inicio += perfiles.map { ($0.name, $0.name) }
-        apartado(L("Al arrancar"), [
-            fila(L("Sesi\u{00F3}n de inicio"), selector(inicio, settings.sesionInicio) { $0.sesionInicio = $1 }, id: "Ajustes_SesionInicio"),
-            interruptor(L("Abrir una terminal local al arrancar si no hay otras pesta\u{00F1}as"), settings.terminalLocalInicio,
-                        id: "Ajustes_TerminalLocalInicio") { $0.terminalLocalInicio = $1 },
-            nota(L("La terminal local también se abre con Ctrl+Mayús+T o con el botón de terminal de la barra.")),
-        ], en: f)
-        let estado = nota(estadoActualizacion)
-        AutomationProperties.setAutomationId(estado, "Ajustes_EstadoActualizacion")
-        updateText = estado
-        apartado(L("Actualizaciones"), [
-            interruptor(L("Buscar versiones nuevas autom\u{00E1}ticamente (una vez al d\u{00ED}a)"), settings.buscarActualizaciones,
-                        id: "Ajustes_BuscarActualizaciones") { $0.buscarActualizaciones = $1 },
-            fila(L("Versi\u{00F3}n \(UpdateChecker.currentVersion)"),
-                 boton(L("Buscar ahora"), id: "Ajustes_Actualizaciones") { [weak self] in self?.onCheckUpdates?() }),
-            estado,
-        ], en: f)
-        apartado(L("Conexiones"), [
-            interruptor(L("Enviar el idioma de Windows a los servidores (LANG, LC_*)"), settings.enviarIdioma,
-                        id: "Ajustes_EnviarIdioma") { $0.enviarIdioma = $1 },
-            nota(L("Desactivado, los servidores usan su propio idioma y no salen avisos como \u{00AB}setlocale: LC_CTYPE\u{00BB}. Se aplica a las conexiones nuevas.")),
-        ], en: f)
-        apartado(L("Ventana"), [
-            interruptor(L("Mostrar la lista de sesiones"), settings.listaSesiones, id: "Ajustes_ListaSesiones") { $0.listaSesiones = $1 },
-            interruptor(L("Efecto CRT en la portada (rejilla y líneas de barrido)"), settings.efectoCRT,
-                        id: "Ajustes_EfectoCRT") { $0.efectoCRT = $1 },
-        ], en: f)
-    }
+    func vestir() { montar() }
 }

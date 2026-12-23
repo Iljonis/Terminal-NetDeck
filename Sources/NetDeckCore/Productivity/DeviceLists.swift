@@ -23,6 +23,19 @@ public struct SavedList: Codable, Hashable, Sendable, Identifiable {
 
     /// Los equipos válidos (los demás se ignoran).
     public var endpoints: [Endpoint] { DeviceListText.parse(devices.joined(separator: "\n")).devices }
+
+    /// Lo que se abre: con su contraseña del Llavero y los dueños de ésta (la misma regla de usuario que en las sesiones).
+    @MainActor
+    public func jumpList(credentials: [CredentialRef], sessions: SessionManager) -> JumpList {
+        let u = user.isEmpty ? nil : user
+        let ref = credentials.first { $0.account == credential }
+        let owners: Set<String> = ref.map {
+            $0.service == .device ? [String($0.account.split(separator: "@").first ?? "")]
+                                  : sessions.owners(ofNamed: $0.account).union(u.map { [$0] } ?? [])
+        } ?? []
+        return JumpList(name: name, jump: jump, user: u, devices: endpoints,
+                        credential: ref.map { CredentialCandidate(ref: $0, owners: owners, origin: .sessionNamed) })
+    }
 }
 
 /// Texto de equipos: uno por línea (o separados por espacios, «,» o «;»); «#» comenta. Sólo los que valen para

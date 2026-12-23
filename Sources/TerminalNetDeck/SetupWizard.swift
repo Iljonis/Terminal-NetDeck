@@ -7,36 +7,7 @@ import SwiftUI
 /// fuentes, contraseñas y resaltado. También desde el menú, para volver a elegir.
 @MainActor @Observable
 final class SetupWizard {
-    enum Step: Int, CaseIterable, Identifiable {
-        case welcome, howto, place, themes, fonts, passwords, highlight, install
-        var id: Int { rawValue }
-        var title: String {
-            switch self {
-            case .welcome: L("Bienvenida")
-            case .howto: L("Cómo funciona")
-            case .place: L("Ubicación")
-            case .themes: L("Temas")
-            case .fonts: L("Fuentes")
-            case .passwords: L("Contraseñas")
-            case .highlight: L("Resaltado")
-            case .install: L("Instalar")
-            }
-        }
-        var icon: String {
-            switch self {
-            case .welcome: "sparkles"
-            case .howto: "questionmark.circle.fill"
-            case .place: "folder.fill"
-            case .themes: "paintpalette.fill"
-            case .fonts: "textformat"
-            case .passwords: "key.fill"
-            case .highlight: "highlighter"
-            case .install: "arrow.down.app.fill"
-            }
-        }
-    }
-
-    var step = Step.welcome
+    var step = SetupStep.welcome
     var destination: URL
     /// El tema que se usará (todos vienen con la app: sólo se elige).
     var active: String
@@ -94,14 +65,6 @@ final class SetupWizard {
     /// El tema con el que se ve el asistente (cambia en vivo al elegir).
     func previewTheme(_ model: AppModel) -> Theme { model.themes.theme(id: active) ?? .builtIn }
 
-    /// Fuentes que recomienda el tema elegido (y las de su grupo).
-    func recommendedFonts(_ model: AppModel) -> [String] {
-        let th = previewTheme(model)
-        let group = model.themes.all.map(\.theme).filter { $0.group == th.group && $0.id != th.id }
-        var seen = Set<String>()
-        return ([th] + group).flatMap { $0.fonts.prefix(1) }.filter { seen.insert($0).inserted }.prefix(8).map { $0 }
-    }
-
     func run(_ model: AppModel) async {
         running = true
         log = []
@@ -156,6 +119,21 @@ final class SetupWizard {
 
 // MARK: - vista
 
+extension SetupStep {
+    var icon: String {
+        switch self {
+        case .welcome: "sparkles"
+        case .howto: "questionmark.circle.fill"
+        case .place: "folder.fill"
+        case .themes: "paintpalette.fill"
+        case .fonts: "textformat"
+        case .passwords: "key.fill"
+        case .highlight: "highlighter"
+        case .install: "arrow.down.app.fill"
+        }
+    }
+}
+
 struct SetupView: View {
     @Environment(AppModel.self) private var model
     @Stored private var wizard: SetupWizard?
@@ -175,7 +153,7 @@ struct SetupView: View {
             let w = SetupWizard(model: model)
             // (desarrollo: NETDECK_SNAPSHOT_ACTION=setup:3 abre ese paso)
             if let a = ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT_ACTION"], a.hasPrefix("setup:"),
-               let n = Int(a.dropFirst(6)), let st = SetupWizard.Step(rawValue: n) { w.step = st }
+               let n = Int(a.dropFirst(6)), let st = SetupStep(rawValue: n) { w.step = st }
             wizard = w
         }
     }
@@ -201,7 +179,7 @@ struct SetupContent: View {
                     Text(wizard.step.title.uppercased()).font(t.ui(20, .heavy)).tracking(3)
                         .foregroundStyle(SwiftUI.Color(t.accent))
                         .shadow(color: SwiftUI.Color(t.accent).opacity(0.6), radius: t.glow(6))
-                    Text(subtitle).font(t.ui(11.5)).foregroundStyle(SwiftUI.Color(t.dim))
+                    Text(wizard.step.subtitle(finished: wizard.finished)).font(t.ui(11.5)).foregroundStyle(SwiftUI.Color(t.dim))
                 }
                 .padding(.horizontal, 28)
                 .padding(.top, 36)
@@ -226,7 +204,7 @@ struct SetupContent: View {
     private var rail: some View {
         VStack(alignment: .leading, spacing: 4) {
             Brand().padding(.bottom, 22).padding(.top, 44)
-            ForEach(SetupWizard.Step.allCases) { s in
+            ForEach(SetupStep.allCases) { s in
                 let current = s == wizard.step, done = s.rawValue < wizard.step.rawValue
                 Button { if !wizard.running { wizard.step = s } } label: {
                     HStack(spacing: 10) {
@@ -285,20 +263,7 @@ struct SetupContent: View {
     }
 
     private func go(_ d: Int) {
-        if let s = SetupWizard.Step(rawValue: wizard.step.rawValue + d) { wizard.step = s }
-    }
-
-    private var subtitle: String {
-        switch wizard.step {
-        case .welcome: L("Terminal nativo para ingenieros de red")
-        case .howto: L("Tres cosas, y ya está")
-        case .place: L("Dónde se instala la app")
-        case .themes: L("Todos vienen con la app: pasa por encima para verlo, clic para usarlo (se cambia cuando quieras)")
-        case .fonts: L("Aparte de los temas: se pueden cambiar cuando quieras en Ajustes → Fuentes")
-        case .passwords: L("Las contraseñas se guardan cifradas en este Mac, en el Llavero, no en un archivo de la app.")
-        case .highlight: L("Colores en la salida de los equipos, como ChromaTerm")
-        case .install: wizard.finished ? L("Listo") : L("Revisa y pulsa «Instalar»")
-        }
+        if let s = SetupStep(rawValue: wizard.step.rawValue + d) { wizard.step = s }
     }
 
     // MARK: páginas
@@ -320,27 +285,21 @@ struct SetupContent: View {
         VStack(alignment: .leading, spacing: 22) {
             PixelBanner(text: L("NETDECK"), cell: 13).padding(.top, 10)
             VStack(alignment: .leading, spacing: 9) {
-                Text(L("Esta app sirve para entrar en tus equipos de red y servidores. Los guardas una vez y después entras con un clic, sin escribir la IP ni el usuario."))
-                Text(L("Ahora eliges cómo se ve y cómo se guardan las contraseñas. Si no sabes qué poner, pulsa «Siguiente»: lo que viene marcado funciona."))
+                ForEach(SetupStep.intro, id: \.self) { Text($0) }
             }
             .font(t.ui(13))
-            if FileManager.default.fileExists(atPath: AppPaths.netdeck.path) {
-                card(L("Configuración existente encontrada"), L("Se respetan el Llavero, el ssh_config, los temas y los ajustes que ya tenías ")
-                     + L("(\(model.sessions.profiles.count) sesiones · tema «\(model.themes.current.name)»)."), t.good)
-            }
-            if !model.sessions.profiles.isEmpty {
-                card(L("Sesiones de este Mac"), L("\(model.sessions.profiles.count) sesiones leídas de \(AppPaths.tilde(model.settings.sshConfigURL.path)) ")
-                     + L("(y lo que incluye): son las tuyas, la app no trae ninguna."), t.good)
-            }
+            ForEach(SetupStep.found(configured: FileManager.default.fileExists(atPath: AppPaths.netdeck.path),
+                                    sessions: model.sessions.profiles.count, theme: model.themes.current.name,
+                                    source: AppPaths.tilde(model.settings.sshConfigURL.path)), id: \.title) { card($0.title, $0.detail, t.good) }
         }
     }
 
     /// Las tres cosas del primer día, antes de elegir nada.
     private var howto: some View {
         VStack(alignment: .leading, spacing: 18) {
-            howtoStep("plus.circle.fill", L("1. Añade un equipo"), L("Pulsa «+» y escribe su IP y tu usuario."))
-            howtoStep("cursorarrow.click", L("2. Conecta"), L("Haz clic en su nombre, a la izquierda."))
-            howtoStep("key.fill", L("3. Guarda la contraseña"), L("La primera vez la escribes; si la guardas, la app la pone por ti."))
+            ForEach(Array(zip(["plus.circle.fill", "cursorarrow.click", "key.fill"], SetupStep.basics)), id: \.0) { icon, note in
+                howtoStep(icon, note.title, note.detail)
+            }
         }
     }
 
@@ -406,7 +365,7 @@ struct SetupContent: View {
 
     private var fonts: some View {
         let families = Fonts.monospacedFamilies()
-        let rec = wizard.recommendedFonts(model)
+        let rec = wizard.previewTheme(model).recommendedFonts(in: model.themes.all.map(\.theme))
         let family = Fonts.terminalFamily(wizard.terminalFont, theme: wizard.previewTheme(model))
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
@@ -450,9 +409,7 @@ struct SetupContent: View {
 
     private var passwords: some View {
         VStack(alignment: .leading, spacing: 14) {
-            toggleCard(L("Poner mi contraseña guardada al conectar"),
-                       L("Al abrir SSH o SFTP, usa sólo la contraseña asignada a esa sesión y a cada salto. Si falta, te la pide; Telnet se inicia a mano. ")
-                       + L("No espera a otras pestañas. Si no vale, te la pide a ti (no se bloquea)."), $wizard.sessionAuto)
+            toggleCard(SetupStep.autoPassword, $wizard.sessionAuto)
             VStack(alignment: .leading, spacing: 8) {
                 Text(L("Cuando ya estás en un equipo y saltas a otro escribiendo «ssh» o «telnet»")).font(t.ui(11.5, .bold)).foregroundStyle(SwiftUI.Color(t.accent2))
                 ThemedSegmented("", selection: $wizard.deviceMode) { o in
@@ -470,8 +427,7 @@ struct SetupContent: View {
 
     private var highlightPage: some View {
         VStack(alignment: .leading, spacing: 14) {
-            toggleCard(L("Resaltar la salida"), L("Reglas incluidas (o las tuyas): interfaces, IPs, estados, dBm, errores, prompts…"),
-                       $wizard.highlight)
+            toggleCard(SetupStep.highlightOutput, $wizard.highlight)
             HighlightPreview(enabled: wizard.highlight)
         }
     }
@@ -479,12 +435,10 @@ struct SetupContent: View {
     private var install: some View {
         VStack(alignment: .leading, spacing: 10) {
             if wizard.log.isEmpty {
-                summary(L("Ubicación"), wizard.needsCopy ? AppPaths.tilde(wizard.installedApp.path)
-                                                      : L("sin copiar"))
-                summary(L("Tema"), wizard.previewTheme(model).name)
-                summary(L("Fuentes"), wizard.fontsToInstall.isEmpty ? L("ninguna nueva") : wizard.fontsToInstall.sorted().joined(separator: ", "))
-                summary(L("Contraseñas"), L("sesión \(wizard.sessionAuto ? L("automática") : L("a mano")) · equipos: \(modeName)"))
-                summary(L("Resaltado"), wizard.highlight ? "sí" : "no")
+                ForEach(SetupStep.summary(place: wizard.needsCopy ? AppPaths.tilde(wizard.installedApp.path) : nil,
+                                          theme: wizard.previewTheme(model).name, newFonts: wizard.fontsToInstall,
+                                          sessionAuto: wizard.sessionAuto, deviceMode: wizard.deviceMode,
+                                          highlight: wizard.highlight), id: \.title) { summary($0.title, $0.detail) }
             } else {
                 ForEach(Array(wizard.log.enumerated()), id: \.offset) { _, l in
                     Text(l).font(t.ui(12))
@@ -493,10 +447,6 @@ struct SetupContent: View {
                 if wizard.running { ProgressView().controlSize(.small).padding(.top, 6) }
             }
         }
-    }
-
-    private var modeName: String {
-        switch wizard.deviceMode { case .autoType: L("ponerla sola"); case .suggest: L("preguntarme antes"); case .off: L("no hacer nada") }
     }
 
     // MARK: piezas
@@ -537,11 +487,11 @@ struct SetupContent: View {
         .onTapGesture { if enabled { wizard.destination = url } }
     }
 
-    private func toggleCard(_ title: String, _ sub: String, _ value: Binding<Bool>) -> some View {
+    private func toggleCard(_ note: SetupStep.Note, _ value: Binding<Bool>) -> some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(t.ui(13.5, .bold))
-                Text(sub).font(t.ui(11)).foregroundStyle(SwiftUI.Color(t.dim))
+                Text(note.title).font(t.ui(13.5, .bold))
+                Text(note.detail).font(t.ui(11)).foregroundStyle(SwiftUI.Color(t.dim))
             }
             Spacer()
             Toggle("", isOn: value).toggleStyle(.switch).labelsHidden()

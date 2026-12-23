@@ -124,4 +124,15 @@ public struct BufferRows: Sendable {
 
     /// La primera fila absoluta que se puede leer desde `row` (lo de antes del último `resync`, no).
     public func first(from row: Int) -> Int { max(row, resync) }
+
+    /// La del cursor, absoluta: sigue creciendo aunque el historial esté lleno.
+    public var cursorRow: Int { base + cursor }
+    public var cursorLine: String { lines.indices.contains(cursor) ? lines[cursor] : "" }
+
+    /// Desde una fila absoluta hasta la del cursor; las ya expulsadas del historial se omiten.
+    public func text(from row: Int) -> [String] {
+        let from = first(from: row)
+        guard !lines.isEmpty, from <= cursorRow else { return [] }
+        return Array(lines[max(0, from - base)...cursor])
+    }
 }

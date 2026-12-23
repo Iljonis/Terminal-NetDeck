@@ -53,6 +53,10 @@ final class VistaTerminal {
         get { seleccion.copiarAlSeleccionar }
         set { seleccion.copiarAlSeleccionar = newValue }
     }
+    var separadores: String {
+        get { seleccion.separadores }
+        set { seleccion.separadores = newValue }
+    }
     var tieneSeleccion: Bool { seleccion.tieneSeleccion }
     private(set) var cellWidth = 8.25
     private(set) var cellHeight = 19.0
@@ -100,7 +104,7 @@ final class VistaTerminal {
             ruedaPendiente %= 120
             guard destino == .arrows else { return desplazar(tab.historialFila - pasos * 3) }
             let flechas = WheelRoute.keys(up: pasos > 0, applicationCursor: tab.terminal.applicationCursor, lines: abs(pasos) * 3)
-            if let alTeclear { alTeclear(flechas) } else { tab.write(flechas) }
+            if let alTeclear { alTeclear(flechas) } else { tab.teclear(Array(flechas.utf8)) }
         }
         seleccion.alPulsar = { [weak self] in self?.alActivar?() }
         seleccion.alAutodesplazar = { [weak self] paso in
@@ -175,6 +179,7 @@ final class VistaTerminal {
             seleccion.tab = tab
             ruedaPendiente = 0
             seleccion.limpiar()
+            ponerBarra(tab?.barraBuscar)
             invalidate()
         }
         actualizarBarra()
@@ -321,6 +326,39 @@ final class VistaTerminal {
     func copiarSeleccion() -> Bool { seleccion.copiar() }
 
     func seleccionarTodo() { seleccion.seleccionarTodo() }
+
+    // MARK: - la barra de buscar
+
+    var elegido: WordSelection.Span? { seleccion.elegido }
+
+    /// Lo encontrado: elegido y, si no se ve, en mitad de la pantalla.
+    func elegir(_ donde: WordSelection.Span?) {
+        seleccion.elegido = donde
+        guard let donde, let tab else { return }
+        let fila = donde.from.row - tab.primeraFilaAbsoluta
+        if !(0..<tab.terminal.rows).contains(fila) {
+            desplazar(donde.from.row - tab.terminal.buffer.totalLinesTrimmed - tab.terminal.rows / 2)
+        }
+    }
+
+    private weak var barraPuesta: BarraBuscarTerminal?
+
+    /// Encima del terminal pero fuera de `surface`, que se queda con las teclas y el ratón de lo que lleva dentro.
+    func ponerBarra(_ barra: BarraBuscarTerminal?) {
+        if let barraPuesta, barraPuesta !== barra { Self.soltar(barraPuesta.view, de: surface.parent as? Grid) }
+        barraPuesta = barra
+        guard let barra, let panel = surface.parent as? Grid else { return }
+        barra.colocada(en: self)
+        guard barra.view.parent as? Grid !== panel else { return }
+        Self.soltar(barra.view, de: barra.view.parent as? Grid)
+        Grid.setRow(barra.view, Grid.getRow(surface))
+        panel.children.append(barra.view)
+    }
+
+    private static func soltar(_ pieza: Border, de panel: Grid?) {
+        var donde: UInt32 = 0
+        if let panel, panel.children.indexOf(pieza, &donde) { panel.children.removeAt(donde) }
+    }
 
     @discardableResult
     static func escribirPortapapeles(_ texto: String) -> Bool {

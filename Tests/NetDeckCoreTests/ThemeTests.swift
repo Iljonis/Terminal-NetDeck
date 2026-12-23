@@ -218,6 +218,21 @@ import Testing
         apagado = #666666
         """
 
+    /// La letra de la interfaz: la elegida manda; si no, «fuente_interfaz» y, sin ella, la del terminal.
+    @Test func letraDeLaInterfaz() throws {
+        var t = try Theme(id: "x", text: Self.sample + "\nfuentes = Fira Code, Consolas")
+        let hay: (String) -> Bool = { ["Consolas", "Inter"].contains($0) }
+        #expect(t.interfaceFont(isInstalled: hay) == .family("Consolas"))
+        #expect(t.interfaceFont(isInstalled: { _ in false }) == .monospaced)
+        #expect(t.interface(font: "system").interfaceFont(isInstalled: hay) == .monospaced)
+        t.uiFonts = ["Rara", "sistema"]
+        #expect(t.interfaceFont(isInstalled: hay) == .system)
+        #expect(t.interface(font: "Inter").interfaceFont(isInstalled: hay) == .family("Inter"))
+        #expect(t.interface(font: "").interfaceFont(isInstalled: hay) == .system)
+        t.uiFonts = ["Rara"]
+        #expect(t.interfaceFont(isInstalled: hay) == .system)
+    }
+
     @Test func rotulo() {
         let g = Banner.grid("NE")
         #expect(g.count == 5)

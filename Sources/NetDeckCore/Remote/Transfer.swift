@@ -805,6 +805,22 @@ public enum RemoteOps {
         return moved
     }
 
+    /// Renombrar en su misma carpeta sin pisar nada: RNTO de FTP sustituye lo que haya con ese nombre, y SFTP dice sólo
+    /// «Failure». Se mira antes; si sólo cambian las mayúsculas, en la lista (donde no se distinguen, por su nombre se
+    /// encontraría a sí mismo).
+    public static func rename(_ fs: any RemoteFileSystem, _ entry: RemoteEntry, to name: String,
+                              timeout: Int = callTimeout) async throws {
+        guard RemotePath.isValidName(name) else { throw RemoteError(L("Nombre no válido")) }
+        let dir = RemotePath.parent(entry.path), to = RemotePath.join(dir, name)
+        let taken = try await withTimeout(timeout) {
+            if name.lowercased() == entry.name.lowercased() { return try await fs.list(dir).contains { $0.name == name } }
+            // (si el servidor no lo aclara y al renombrar no pisa, decide él)
+            do { return try await fs.lookup(to) != nil } catch _ where fs.renameDoesNotOverwrite { return false }
+        }
+        guard !taken else { throw RemoteError(L("Ya hay «\(name)» en \(dir): no se renombra")) }
+        try await withTimeout(timeout) { try await fs.rename(entry.path, to: to) }
+    }
+
     /// Lo más que se espera cada petición de la interfaz (borrar, renombrar, crear carpeta) a un servidor que no
     /// contesta.
     public static let callTimeout = 30

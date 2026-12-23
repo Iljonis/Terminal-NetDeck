@@ -12,6 +12,8 @@ struct MacroSheet: View {
     @Stored private var draft = Macro(name: "macro")
     /// Lo guardado de la elegida (nil: nueva, sin guardar).
     @Stored private var baseline: Macro?
+    /// La nueva recién hecha: sin tocar, no se pregunta por ella.
+    @Stored private var blank: Macro?
     @Stored private var message = ""
     @Stored private var loaded = false
     @Stored private var busy = false
@@ -61,15 +63,15 @@ struct MacroSheet: View {
                 IconButton(icon: "plus.square.on.square", help: L("Duplicar")) { duplicate() }.disabled(busy)
                 IconButton(icon: "trash", help: L("Borrar…")) { act { await remove() } }.disabled(busy || baseline == nil)
                 Spacer()
-                IconButton(icon: model.recording == nil ? "record.circle" : "stop.circle.fill", active: model.recording != nil,
-                           help: model.recording == nil ? L("Grabar una macro en la pestaña activa") : L("Parar la grabación")) {
+                IconButton(icon: model.automation.recording == nil ? "record.circle" : "stop.circle.fill", active: model.automation.recording != nil,
+                           help: model.automation.recording == nil ? L("Grabar una macro en la pestaña activa") : L("Parar la grabación")) {
                     act {
-                        if model.recording != nil {
-                            model.stopRecording()
-                            if let d = model.macroDraft { model.macroDraft = nil; selected = nil; draft = d; baseline = nil }
+                        if model.automation.recording != nil {
+                            model.automation.stopRecording()
+                            if let d = model.automation.macroDraft { model.automation.macroDraft = nil; selected = nil; draft = d; baseline = nil }
                         } else if await confirmLeave() {
-                            model.toggleRecording()
-                            if model.recording != nil { dismiss() }
+                            model.automation.toggleRecording()
+                            if model.automation.recording != nil { dismiss() }
                         }
                     }
                 }
@@ -200,8 +202,8 @@ struct MacroSheet: View {
         } else if !model.macroWarnings.isEmpty {
             message = "✗ " + L("\(model.macroWarnings.count) ignoradas: ") + model.macroWarnings.prefix(2).joined(separator: " · ")
         }
-        if let d = model.macroDraft {                 // (lo recién grabado)
-            model.macroDraft = nil
+        if let d = model.automation.macroDraft {                 // (lo recién grabado)
+            model.automation.macroDraft = nil
             selected = nil
             draft = d
             baseline = nil
@@ -217,6 +219,7 @@ struct MacroSheet: View {
             baseline = m
         } else {
             draft = library.blankMacro()
+            blank = draft
             baseline = nil
         }
     }
@@ -237,7 +240,7 @@ struct MacroSheet: View {
 
     /// Con cambios sin guardar: guardar, descartar o quedarse (`false`).
     private func confirmLeave() async -> Bool {
-        guard dirty else { return true }
+        guard dirty, draft != blank else { return true }
         switch await ThemedAlert.run(L("La macro «\(draft.name)» tiene cambios sin guardar"),
                                      buttons: [L("Guardar"), L("Descartar"), L("Cancelar")]).button {
         case 0: return save()
@@ -284,9 +287,9 @@ struct MacroSheet: View {
     private func play(toAll: Bool) {
         let m = draft
         // (el borrador sigue disponible si se cancela la confirmación de la reproducción)
-        if dirty { model.macroDraft = m }
+        if dirty { model.automation.macroDraft = m }
         dismiss()
-        Task { await model.runMacro(m, toAll: toAll) }
+        Task { await model.automation.run(m, toAll: toAll) }
     }
 }
 
@@ -306,26 +309,26 @@ struct MacroMenu: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        IconMenu(icon: model.recording == nil ? "record.circle" : "record.circle.fill", active: model.recording != nil || model.macroRunning,
+        IconMenu(icon: model.automation.recording == nil ? "record.circle" : "record.circle.fill", active: model.automation.recording != nil || model.automation.macroRunning,
                  label: L("Macros")) {
-            if model.recording != nil {
-                Button(L("■ Parar la grabación")) { model.stopRecording() }
+            if model.automation.recording != nil {
+                Button(L("■ Parar la grabación")) { model.automation.stopRecording() }
             } else {
-                Button(model.current.map { L("● Grabar macro en «\($0.title)»") } ?? L("● Grabar macro")) { model.toggleRecording() }
+                Button(model.current.map { L("● Grabar macro en «\($0.title)»") } ?? L("● Grabar macro")) { model.automation.toggleRecording() }
                     .disabled(model.current == nil)
             }
-            if model.macroRunning {
-                Button(L("■ Parar la macro (Esc)")) { model.abortAll() }
+            if model.automation.macroRunning {
+                Button(L("■ Parar la macro (Esc)")) { model.automation.abortAll() }
             }
             if !model.macros.macros.isEmpty {
                 MenuDivider()
                 MenuHeader(title: model.multiExecOn ? L("Reproducir en MultiExec (\(model.multiExecTargets.count))")
                                                     : L("Reproducir en «\(model.current?.title ?? "—")»"))
                 ForEach(model.macros.macros) { m in
-                    Button { Task { await model.runMacro(m, toAll: model.multiExecOn) } } label: {
+                    Button { Task { await model.automation.run(m, toAll: model.multiExecOn) } } label: {
                         Label(m.name, systemImage: "play.fill")
                     }
-                    .disabled(model.macroRunning || (model.multiExecOn ? model.multiExecTargets.isEmpty : model.current == nil))
+                    .disabled(model.automation.macroRunning || (model.multiExecOn ? model.multiExecTargets.isEmpty : model.current == nil))
                 }
             }
             MenuDivider()

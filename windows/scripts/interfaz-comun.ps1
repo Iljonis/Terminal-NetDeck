@@ -145,6 +145,12 @@ function Pulsar([string]$id) {
     Start-Sleep -Seconds 1
 }
 
+# Las opciones del menu abierto. (Los titulos de la barra de menus tambien son MenuItem: no cuentan)
+function Elementos-Menu {
+    $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::MenuItem)
+    return @(Todos $c | Where-Object { -not $_.Current.IsOffscreen -and $_.Current.AutomationId -notlike 'Menu_*' })
+}
+
 function Comprobar([bool]$bien, [string]$que) {
     if ($bien) { Write-Host "BIEN  $que" } else { Write-Host "FALLA $que"; $script:fallos += $que }
 }

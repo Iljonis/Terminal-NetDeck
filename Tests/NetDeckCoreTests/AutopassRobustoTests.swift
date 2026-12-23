@@ -427,13 +427,9 @@ private final class TerminalAcotado: TerminalIO {
     }
 
     func send(bytes: [UInt8]) { sent.append(String(decoding: bytes, as: UTF8.self)) }
-    var cursorRow: Int { filas.base + filas.cursor }
-    var cursorLine: String { filas.lines.isEmpty ? "" : filas.lines[filas.cursor] }
-    func lines(from row: Int) -> [String] {
-        let from = filas.first(from: row)
-        guard from <= cursorRow, !filas.lines.isEmpty else { return [] }
-        return Array(filas.lines[max(0, from - filas.base)...filas.cursor])
-    }
+    var cursorRow: Int { filas.cursorRow }
+    var cursorLine: String { filas.cursorLine }
+    func lines(from row: Int) -> [String] { filas.text(from: row) }
 }
 
 /// Un Llavero que no contesta: comprobar falla (o dice que está, con `existe`) y leer, siempre falla.

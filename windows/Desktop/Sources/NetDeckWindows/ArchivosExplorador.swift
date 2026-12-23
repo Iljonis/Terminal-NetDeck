@@ -1,20 +1,8 @@
 import Foundation
 import WinSDK
 
-/// Lo local del explorador SFTP/FTP en Windows: dónde y con qué nombre se guarda lo que se baja, y cómo se cuentan los
-/// bytes en pantalla. (El Mac elige la carpeta con su panel y usa `ByteCountFormatter`.)
+/// Lo local del explorador SFTP/FTP en Windows: dónde y con qué nombre se guarda lo que se baja, y el Explorador de archivos.
 enum ArchivosExplorador {
-    static func human(_ bytes: Int64) -> String {
-        var value = Double(bytes)
-        for unit in ["B", "KB", "MB", "GB"] {
-            if value < 1024 || unit == "GB" {
-                return unit == "B" ? "\(Int(value)) B" : String(format: "%.1f %@", value, unit)
-            }
-            value /= 1024
-        }
-        return "\(bytes) B"
-    }
-
     /// Descargas del usuario (si Foundation no la sabe en Windows, `~/Downloads`).
     static var downloads: URL {
         FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
@@ -35,8 +23,11 @@ enum ArchivosExplorador {
     }
 
     /// «Mostrar en Finder» del Mac: el Explorador de archivos con ese archivo o carpeta elegido.
-    static func mostrarEnExplorador(_ url: URL) {
-        let parametros = Array("/select,\"\(ruta(url))\"".utf16) + [0]
+    static func mostrarEnExplorador(_ url: URL) { abrirEnExplorador("/select,\"\(ruta(url))\"") }
+
+    /// El Explorador de archivos con esos parámetros: una carpeta entre comillas o la dirección de un FTP.
+    static func abrirEnExplorador(_ parametros: String) {
+        let parametros = Array(parametros.utf16) + [0]
         let explorador = Array("explorer.exe".utf16) + [0]
         _ = parametros.withUnsafeBufferPointer { parametros in
             explorador.withUnsafeBufferPointer { explorador in

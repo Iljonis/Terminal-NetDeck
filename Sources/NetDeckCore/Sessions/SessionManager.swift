@@ -323,6 +323,17 @@ public final class SessionManager {
         return out
     }
 
+    /// Las de una pestaña, por la última orden «ssh/telnet …» enviada («Password:» escueto: el equipo sólo se sabe por
+    /// ella; el usuario, por ella o por el login).
+    public func credentialCandidates(for request: PasswordRequest, commandOf pw: PasswordAutomation,
+                                     defaultCredential: DefaultCredential?) -> [CredentialCandidate] {
+        guard let target = pw.commandTarget else { return [] }
+        var request = request
+        if request.account == nil, let user = request.user ?? pw.commandUser { request.account = "\(user)@\(target.host)" }
+        return credentialCandidates(for: request, route: nil, defaultCredential: defaultCredential,
+                                    typedHosts: pw.commandHosts, typedTarget: target)
+    }
+
     /// Candidatas en orden para una petición de contraseña (como NetDeck): la con nombre de ese usuario@equipo y la
     /// guardada para él, la de la sesión de la pestaña, la del salto y la por defecto. Cada una con sus dueños:
     /// `CredentialPolicy` descarta las que no son del usuario pedido.

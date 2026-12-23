@@ -18,6 +18,9 @@ public struct CredentialRef: Hashable, Sendable, CustomStringConvertible {
     public static func named(_ name: String) -> Self { .init(service: .named, account: name) }
 
     public var description: String { account }
+
+    /// En los menús: la cuenta y de qué clase es.
+    public var menuTitle: String { service == .named ? L("\(account) (con nombre)") : L("\(account) (equipo)") }
 }
 
 /// La contraseña «por defecto» y el usuario al que pertenece (sólo se escribe sola para ese usuario).

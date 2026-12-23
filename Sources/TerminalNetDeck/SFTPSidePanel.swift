@@ -2,85 +2,12 @@ import AppKit
 import NetDeckCore
 import SwiftUI
 
-/// El explorador SFTP al lado del terminal de una pestaña ssh: su propia conexión (ssh -s sftp con la misma ruta, «-F»,
-/// saltos y askpass que el terminal: `SFTPPanel.route`), aparte del proceso del terminal. Si falla, se desconecta o se
-/// cancela, sólo lo nota el panel; ocultarlo no cierra nada y cerrar la pestaña lo cierra todo (`close`).
-@MainActor @Observable
-final class SFTPSidePanel {
-    let key: String
-    var visible: Bool
-    var width: Double
-    private(set) var browser: RemoteBrowser?
-    /// Por qué no hay explorador (la pestaña llega por un salto «a mano»…).
-    private(set) var unavailable: String?
-    /// Conectar cuando entre el terminal (no a la vez que pide su contraseña).
-    var waitingForLogin = false
-    @ObservationIgnored private weak var model: AppModel?
-    @ObservationIgnored private let fixedRoute: ConnectionRoute?
-
-    /// `route`: la del explorador ya hecha (sólo las capturas); si no, sale de la del terminal al abrirse.
-    init(key: String, layout: SFTPPanelLayout, model: AppModel, route: ConnectionRoute? = nil) {
-        self.key = key
-        visible = layout.visible
-        width = layout.width
-        self.model = model
-        fixedRoute = route
+extension SFTPSidePanel {
+    convenience init(key: String, layout: SFTPPanelLayout, model: AppModel, route: ConnectionRoute? = nil) {
+        self.init(key: key, layout: layout, host: model, route: route)
     }
 
-    var layout: SFTPPanelLayout { SFTPPanelLayout(visible: visible, width: width) }
-
-    /// Su pestaña ha pasado a otra ventana: el explorador, con ella (la conexión sigue).
-    func retarget(_ m: AppModel) {
-        model = m
-        browser?.retarget(m)
-    }
-
-    /// El explorador de la ruta del terminal de ahora (si la pestaña ha cambiado de ruta, uno nuevo).
-    func prepare(for s: TerminalSession) {
-        guard let model else { return }
-        do {
-            let r = try fixedRoute ?? SFTPPanel.route(for: s.route)
-            unavailable = nil
-            if let b = browser, b.route == r { return }
-            browser?.shutdown()
-            browser = RemoteBrowser(route: r, model: model)
-        } catch {
-            browser?.shutdown()
-            browser = nil
-            unavailable = error.localizedDescription
-        }
-    }
-
-    /// Mostrar: conecta ya si el terminal ha entrado (o si se pide con `now`); si no, en cuanto entre.
-    func show(in s: TerminalSession, now: Bool = false) {
-        visible = true
-        prepare(for: s)
-        guard let b = browser else { return }
-        if now || s.state == .connected || fixedRoute != nil {
-            waitingForLogin = false
-            if b.state == .idle { b.connect() }
-        } else if b.state == .idle {
-            waitingForLogin = true
-        }
-    }
-
-    /// El terminal ha entrado: si se estaba esperando, se conecta.
-    func terminalLoggedIn(_ s: TerminalSession) {
-        guard visible, waitingForLogin else { return }
-        show(in: s, now: true)
-    }
-
-    func retry(in s: TerminalSession) {
-        browser?.disconnect()
-        show(in: s, now: true)
-    }
-
-    /// Al cerrar la pestaña: su ssh, sus lecturas y las copias de edición sin nada pendiente.
-    func close() {
-        browser?.shutdown()
-        browser = nil
-        waitingForLogin = false
-    }
+    func show(in s: TerminalSession, now: Bool = false) { show(for: s.route, now: now || s.state == .connected) }
 }
 
 /// El panel: el separador que se arrastra (con mínimo y máximo) y el explorador en su versión estrecha.
@@ -100,8 +27,8 @@ struct SFTPSidePanelView: View {
             content
                 .frame(width: CGFloat(SFTPPanelLayout.clamp(panel.width, available: Double(available))))
         }
-        .onAppear { if session.state == .connected { panel.terminalLoggedIn(session) } }
-        .onChange(of: session.state) { if session.state == .connected { panel.terminalLoggedIn(session) } }
+        .onAppear { if session.state == .connected { panel.terminalLoggedIn(session.route) } }
+        .onChange(of: session.state) { if session.state == .connected { panel.terminalLoggedIn(session.route) } }
     }
 
     private var handle: some View {
@@ -144,7 +71,7 @@ struct SFTPSidePanelView: View {
                 }
             } else {
                 RemoteBrowserView(session: session, browser: b, compact: true,
-                                  onRetry: { panel.retry(in: session) }, onClose: { model.toggleSidePanel(session) })
+                                  onRetry: { panel.retry(for: session.route) }, onClose: { model.toggleSidePanel(session) })
             }
         }
     }
