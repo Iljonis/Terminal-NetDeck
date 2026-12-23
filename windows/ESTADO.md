@@ -1,6 +1,6 @@
 ## 2026-12-23 · 1.2.5: las pantallas de Windows, como las del Mac (desde el Mac, rama `claude/release-1.2.5`)
-- **Aún no se ha visto en un Windows real.** Escrito y comprobado desde el Mac (tipos y tests del núcleo); el aspecto, el foco y
-  las medidas están por ver en `demo-windows` y en un PC.
+- **Aún no se ha visto en un Windows real.** Escrito desde el Mac y comprobado en las máquinas de GitHub: el resultado de las dos
+  demos y la revisión de sus capturas, en el PR #29.
 - **Hecho · pantallas:** barra de menús dentro de la ventana; Ajustes, gestor de sesiones con importador, contraseñas, listas,
   botones, macros, túneles, temas, fuentes, resaltado, espacios, registros, buscar en el terminal, conexión rápida, asistente de
   8 pasos y explorador SFTP/FTP, con la forma y las medidas del Mac. Las preguntas salen dentro de la ventana.
@@ -26,9 +26,9 @@
   - El panel de este equipo enseñaba y copiaba las rutas como `/C:/…`.
 - **Quitado, porque el Mac no lo tiene:** el panel y el menú «Enviar a todas (MultiExec)» (MultiExec sigue igual), «Reabrir las N
   de la última vez» del menú «+» (está en la portada) y el ajuste «Con dos paneles, ponerlos».
-- **Falta:** pasar las dos demos y mirar sus capturas. Lo primero que hay que probar en un PC: que la barra de buscar conserve
-  el foco al abrirla desde un menú, arrastrar el separador de «Buscar en los registros» y soltar archivos desde el
-  Explorador de Windows. Las diferencias que quedan, en `docs/agentes/paridad.md`; lo pendiente, en `windows/PENDIENTE.md`.
+- **Falta:** probarla en un PC. Lo primero: que la barra de buscar conserve el foco al abrirla desde un menú, arrastrar el
+  separador de «Buscar en los registros» y soltar archivos desde el Explorador de Windows. Las diferencias que quedan, en
+  `docs/agentes/paridad.md`; lo pendiente, en `windows/PENDIENTE.md`.
 
 ## 2026-12-22 · 1.2.5 preparada (desde el Mac, rama `mac/1.2.5`, PR #29)
 - **Juntado:** `windows/fin-de-proceso`, `windows/paridad-paneles`, `windows/paridad-sftp` y `windows/paridad-ventana`, con los
