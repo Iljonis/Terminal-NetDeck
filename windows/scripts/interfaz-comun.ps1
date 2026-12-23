@@ -139,6 +139,10 @@ function Guardar-Paso([string]$nombre) {
 function Pulsar([string]$id) {
     $e = Buscar $id
     if (!$e) { Guardar-Paso "no-esta-$id"; throw "No esta el control $id" }
+    # (un boton que depende de lo que se acaba de escribir se enciende un instante despues: se espera, como una persona)
+    $limite = (Get-Date).AddSeconds(5)
+    while (-not $e.Current.IsEnabled -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 50 }
+    if (-not $e.Current.IsEnabled) { Guardar-Paso "apagado-$id"; throw "El control $id sigue apagado a los 5 s" }
     $patron = $null
     if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$patron)) { $patron.Invoke() }
     else { $e.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait(' ') }
