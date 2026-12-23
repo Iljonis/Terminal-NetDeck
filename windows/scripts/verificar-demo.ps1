@@ -565,7 +565,12 @@ Caso 'pegar-revision' 'es' 'neo-tokyo' 'pegar' -esperar 'PegarSeguro_Texto' -pas
 Caso 'pegar-revision-en' 'en' 'papel' 'pegar' -esperar 'PegarSeguro_Texto' -pasos $pegado
 Caso 'ajustes-temas' 'es' 'neo-tokyo' 'settings:temas' -esperar 'Tema_neo-tokyo'
 Caso 'ajustes-resaltado' 'es' 'neo-tokyo' 'settings:resaltado' -esperar 'Ajustes_Resaltado'
-Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Botones_Nuevo' -pasos { Comprobar-Elegida 'Ajustes_Seccion_botones' }
+Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Botones_Nuevo' -pasos {
+    Comprobar-Elegida 'Ajustes_Seccion_botones'
+    Pulsar 'Ajustes_PosicionBotones_abajo'
+    $marcadas = @('arriba', 'abajo', 'oculta' | Where-Object { (Buscar "Ajustes_PosicionBotones_$_").Current.ItemStatus }) -join ' '
+    Comprobar ($marcadas -eq 'abajo') "$($script:caso): la opción pulsada queda marcada («$marcadas»)"
+}
 Caso 'asistente' 'es' 'neo-tokyo' 'setup:0' -esperar 'Asistente_Paso', 'Asistente_OmitirTodo'
 Caso 'buscar-registros' 'es' 'neo-tokyo' 'buscar-registros' -esperar 'BuscarRegistros_Consulta', '*core-01*' -pasos {
     Set-Clipboard ' '

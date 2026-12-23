@@ -177,10 +177,10 @@ extension NetDeckWindows {
         pegarYa(p.text, en: tab)
     }
 
-    /// Una ventana suelta no tiene tarjeta: se pregunta encima de su terminal, con las primeras líneas y las peligrosas.
+    /// Una ventana suelta no tiene tarjeta: se pregunta encima de su terminal, con las primeras líneas y TODAS las peligrosas.
     private func preguntarPegado(_ p: PendingPaste, en suelta: VentanaPestana) {
         let peligrosas = Set(p.review.dangerous)
-        let vistas = p.review.rows.indices.filter { $0 < 8 || peligrosas.contains($0) }.prefix(14)
+        let vistas = p.review.rows.indices.filter { $0 < 8 || peligrosas.contains($0) }
         var lineas = vistas.map { (peligrosas.contains($0) ? "⚠ " : "") + PasteRules.visible(p.review.rows[$0]) }
         if vistas.count < p.review.rows.count { lineas.append("…") }
         Task { @MainActor [weak self] in

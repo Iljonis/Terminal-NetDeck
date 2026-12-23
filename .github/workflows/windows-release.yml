@@ -346,6 +346,7 @@ jobs:
           }
           $viejo = Get-ChildItem $anterior -Filter '*-Setup.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $viejo) { throw 'No hay ninguna Release anterior con Setup.exe' }
+          Remove-Item Env:GH_TOKEN          # (los instaladores y la app que se abren aquí no lo necesitan)
           $suma = ((Get-Content -Raw "$($viejo.FullName).sha256").Trim() -split '\s+')[0]
           if ((Get-FileHash -Algorithm SHA256 $viejo.FullName).Hash -ne $suma) { throw "El sha256 de $($viejo.Name) no cuadra" }
 

@@ -98,8 +98,18 @@ function Recorrer-App {
         Comprobar ($valor.Contains('show version') -and $valor.Contains('reload')) '«Pegado seguro» ensena todas las lineas'
     } catch { Comprobar $false "recorrido: PegarSeguro ($($_.Exception.Message))" }
     Cerrar-Paneles
-    foreach ($b in 'Nuevo', 'NuevaLocal', 'Tuneles', 'DividirTerminal', 'BuscarTerminal', 'Espacios') {
+    foreach ($b in 'Nuevo', 'NuevaLocal', 'Tuneles', 'DividirTerminal', 'Espacios') {
         Visitar $b $b
+    }
+    # (con el teclado de verdad: si el foco vuelve al terminal, lo que se busca se le escribe al equipo)
+    Visitar 'BuscarTerminal' 'BuscarTerminal' {
+        $opcion = Elementos-Menu | Where-Object { $_.Current.Name -like 'Buscar en la salida*' } | Select-Object -First 1
+        $opcion.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Seconds 1
+        [System.Windows.Forms.SendKeys]::SendWait('hostname')
+        Start-Sleep -Milliseconds 600
+        $escrito = (Buscar 'BuscarTerminal_Consulta').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        Comprobar ($escrito -eq 'hostname') "lo que se escribe al buscar va a su campo («$escrito»)"
     }
     foreach ($b in 'Macros', 'Llavero') {
         Visitar $b $b { Comprobar ((Elementos-Menu).Count -ge 1) "«$b» abre un menu" }
