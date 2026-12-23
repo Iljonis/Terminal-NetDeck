@@ -10,6 +10,104 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-23
+
+> **Windows, installed version: this one has to be installed by hand.** Download the `…-Setup.exe` and run it over the
+> current one; your sessions, passwords and settings are kept. The updater you have now cannot install it. From 1.2.5 on,
+> the app updates itself again. The portable version updates as usual.
+
+### Added
+
+- Windows: a menu bar inside the window, with the same menus as on the Mac. When a session drops, Enter reconnects and Esc
+  closes the tab, and the app asks what to do if a device's key has changed.
+- Settings → Terminal → Mouse: choose the characters that end a word on double click. By default an IP or IPv6 address, an
+  interface, a MAC address or a path is selected whole, and dragging afterwards goes on word by word.
+- Website in Spanish and English: <https://iljonis.github.io/Terminal-NetDeck/>.
+- Windows: a start page with quick connect, your sessions and “Reopen”; a warning before closing with open connections;
+  a right-click menu in the terminal; the mouse in vim, tmux and mc; the state of each tab at a glance; and a password
+  panel over the terminal.
+- Windows: session groups can be renamed, removed and exported, and can have their own password.
+- Windows: “Send to…”, drag and drop and an MD5 card in the SFTP/FTP explorer. The full list is in the
+  [Windows changelog](windows/CHANGELOG.md).
+
+### Changed
+
+- A single click on a saved session now connects (it used to take a double click).
+- macOS: saved passwords now keep their usual username. The default one is configured on the password itself (the
+  separate “exact username” box is gone, your setting is kept), and picking a password on a device without a username
+  fills it in. A password picked on a device with another username still works for that user.
+- Highlighting keeps up with heavy output: a repeated line is only worked out once, and in a very long, fast dump the
+  colors pause until the output slows down.
+- Windows: the SFTP/FTP explorer now lives inside the window, in its own tab or next to the terminal, and the panels
+  are the Mac ones, in the same place: Settings, sessions, passwords, lists, buttons, macros, tunnels, workspaces, log
+  search and the setup assistant.
+- macOS: Settings → Buttons asks before losing your changes and does not accept a button without a name, and “Edit…” on
+  the button bar opens that button.
+- Windows: “Paste” sends the whole text after the review, as on the Mac and as Settings said; “Safe Paste…” goes line by
+  line.
+- Dependencies: swift-crypto 5.4.0 (Windows; BoringSSL updated) and SwiftTerm 1.99.6 (macOS; fixes a crash when
+  looking up a link).
+
+### Removed
+
+- Windows: the “Send to all (MultiExec)” panel and menu, which the Mac does not have. MultiExec itself works as before.
+
+### Fixed
+
+- Windows: the installed version could not update itself: it said “the installer is not signed”, because it required a
+  paid Windows signature that the project does not have. It now checks the published sha256, as the Mac does, and still
+  rejects an installer whose signature is broken. Windows will keep showing “Unknown publisher”.
+- Renaming over FTP no longer replaces, without warning, another file that already has that name.
+- Uploading, or copying from one explorer to another, now asks before replacing a file that appeared after the folder was
+  read. It only checked the list on screen.
+- SFTP/FTP explorer: while something is being copied, it no longer takes you back to the previous folder or selection, and
+  a dropped connection shows as dropped.
+- Windows: deleting from a network or USB drive, which has no Recycle Bin, now warns that the file is gone for good.
+- macOS: with a theme that brings its own interface font, the one chosen in Settings → Fonts was not used.
+- macOS: a new tunnel or macro you have not touched no longer asks whether to save it.
+- Windows: the saved password was not typed when the `ssh` or `telnet` came from a macro, a button, a paste or MultiExec.
+- Windows: the macro recorder lost the lines edited with the arrow keys or completed with Tab.
+- macOS: with the app behind another one, a click on a saved session, a folder, a theme or a switch only brought the
+  window forward and had to be repeated. It now works the first time, like the app's buttons and tabs, and the window
+  can be dragged by its top bar without clicking on it first.
+- macOS: under load, the app could miss that an ssh tunnel process had ended, leaving the tunnel starting or active,
+  or failing with “ssh -G did not respond within 10 s”.
+- macOS: in the console of an SFTP tab, `get` saves to your home folder. It used to start in `/`, where the download
+  could not be written.
+- Highlighting no longer paints the Spanish word “los” red: `LOS` and `LOF` (loss of signal and of frame) only count in
+  capitals.
+- macOS: Settings → Highlighting could freeze the app after “Add the new built-in ones”. The color preview is no longer
+  selectable text, which is where it got stuck redrawing.
+- Windows: a tab did not notice that its process had ended (typing `exit`, or ssh dropping). A tunnel whose ssh had
+  died could stay as running while its ProxyCommand was still alive; stopping a tunnel now also ends the ProxyCommand.
+- Windows: recent sessions and favorites were not saved if your sessions were only in `~/.ssh/config` and you had never
+  saved one in the app.
+- Windows: opening the same session twice within the same second (from a workspace, for example) left the second one
+  without a log.
+- macOS: when the password window had something to tell you, such as a rejected password, it showed raw color codes
+  (`[38;5;204m`) around the text.
+- A tunnel now tells you whether the password you typed for it was saved, like the SFTP explorer does.
+- Windows: a running tunnel kept the black console window of ssh open on top of the app, and asked for the password
+  there. As on the Mac, nothing opens now: saved passwords go in on their own, and if one is missing the app asks for it
+  in its own window.
+- Windows: the SFTP explorer stayed connecting forever if it needed a password that was not saved, because ssh asked for
+  it in a console nobody could see. It now asks in a window.
+- Windows: the password questions were always in the language of Windows, even if you had chosen the other one in
+  Settings.
+- Windows: in many themes the selected row of a panel (Settings, tunnels, lists, macros…) could not be read while the
+  mouse was over it: dark text on a dark background.
+- Windows: the spell checker no longer underlines in red the usernames, hosts and commands you type.
+- Windows: a click on a tab, a session, a pane header or a tunnel was lost if another connection ended while the mouse
+  button was down.
+- Windows: “Copy line” and “Copy path” never showed up in the log search.
+
+### Security
+
+- Windows: a malicious server could write outside the folder you chose, by using names such as `..\..\x`, when you copied
+  a folder to the local panel or edited a file. The copy now stops and says which name is not valid.
+- Windows: with the graphic view of an SFTP tab in front, “Paste” no longer reaches the sftp console behind it.
+- Exported CSV files no longer have cells that Excel would run as formulas.
+
 ## [1.2.4] - 2026-12-21
 
 ### Added
@@ -360,7 +458,8 @@ Paths shown with `~`, private permissions (0700/0600) for the app's data, and do
 First public release: background update checks (never installs without a click), standard `.dmg` install and
 rejection of names, hosts and users starting with `-`.
 
-[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.5...HEAD
+[1.2.5]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.1...v1.2.2

@@ -58,7 +58,8 @@ public enum RemoteEdit {
                                 maxSize: Int64 = RemoteEdit.maxSize) async throws -> RemoteEditFile {
         try Task.checkCancellation()
         let name = RemotePath.name(path)
-        guard RemotePath.isValidName(name) else { throw RemoteError(L("✗ Nombre no válido")) }
+        // (la copia de este equipo lleva el nombre del servidor)
+        guard LocalFileSystem.isValidName(name) else { throw RemoteError(L("✗ Nombre no válido")) }
         guard try await fs.lookup(path) == .file else {
             throw RemoteError(L("«\(name)» no es un archivo normal: no se edita"))
         }
@@ -168,7 +169,7 @@ public enum RemoteEdit {
     // MARK: por dentro
 
     private static func tooBig(_ name: String, _ max: Int64) -> RemoteError {
-        RemoteError(L("«\(name)» es demasiado grande para editarlo (máximo \(ByteCountFormatter.string(fromByteCount: max, countStyle: .file)))"))
+        RemoteError(L("«\(name)» es demasiado grande para editarlo (máximo \(RemoteListing.size(max)))"))
     }
 
     private static func readLocal(_ file: RemoteEditFile) throws -> Data {

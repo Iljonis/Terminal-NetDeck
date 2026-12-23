@@ -63,11 +63,6 @@ import Testing
         #expect(r.first { $0.kind == .sameName } == ButtonFile.Repeat(kind: .sameName, first: ids[0], others: [ids[2], ids[4]]))
         #expect(f.repeatedIDs == [ids[1], ids[2], ids[4]])
         #expect(f.repeatsSummary?.contains("«Versión» (Cisco)") == true)
-        // al editar o crear desde la interfaz
-        #expect(f.repeatKind(of: CommandButton(group: "Cisco", mode: .run, name: "Interfaces", command: "show ip int brief")) == .identical)
-        #expect(f.repeatKind(of: f.buttons[5], editing: ids[5]) == nil)                  // él mismo no cuenta
-        #expect(f.repeatKind(of: CommandButton(group: "Cisco", mode: .run, name: "INTERFACES", command: "x")) == .sameName)
-        #expect(f.repeatKind(of: CommandButton(group: "Huawei", mode: .run, name: "Interfaces", command: "x")) == nil)
         // quitar sólo quita los iguales y deja el primero
         #expect(f.removeIdenticalRepeats() == 1)
         #expect(f.buttons.map(\.id) == [ids[0], ids[2], ids[3], ids[4], ids[5]])
@@ -235,5 +230,8 @@ import Testing
         defer { defaults.removePersistentDomain(forName: suite) }
         for v in ["a", "b", "a"] { ButtonHoles.remember("Peer", v, defaults: defaults) }
         #expect(ButtonHoles.remembered("peer", defaults: defaults) == ["a", "b"])
+        let huecos = [(name: "peer", value: "192.0.2.1"), (name: "interfaz", value: "")]
+        #expect(ButtonHoles.initialValues(huecos) { ["\($0)-1"] } == ["peer": "192.0.2.1", "interfaz": "interfaz-1"])
+        #expect(ButtonHoles.finalValues(huecos, ["peer": " ", "interfaz": " Gi0/0/1 "]) == ["peer": "192.0.2.1", "interfaz": "Gi0/0/1"])
     }
 }

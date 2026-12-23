@@ -13,8 +13,14 @@ final class AppSettings {
     var offerSaveTyped: Bool { didSet { d.set(offerSaveTyped, forKey: "offerSaveTyped") } }
     /// Las de los EQUIPOS a los que saltas desde una sesión («ssh equipo»): escribir sola, sugerir o nada.
     var devicePasswordMode: PasswordAutomation.Mode { didSet { d.set(devicePasswordMode.rawValue, forKey: "devicePasswordMode") } }
-    var defaultCredentialName: String { didSet { d.set(defaultCredentialName, forKey: "defaultCredentialName") } }
-    var defaultCredentialUser: String { didSet { d.set(defaultCredentialUser, forKey: "defaultCredentialUser") } }
+    var defaultCredentialName: String {
+        didSet {
+            d.set(defaultCredentialName, forKey: "defaultCredentialName")
+            credentialUsers.adopt(defaultCredentialName)
+        }
+    }
+    /// El usuario habitual de cada contraseña con nombre.
+    var credentialUsers: CredentialUsers { didSet { d.set(credentialUsers.byName, forKey: CredentialUsers.storageKey) } }
     var themeID: String { didSet { d.set(themeID, forKey: "themeID") } }
     /// Como «tema auto» de NetDeck: uno de día y otro de noche, siguiendo al Mac.
     var themeAuto: Bool { didSet { d.set(themeAuto, forKey: "themeAuto") } }
@@ -129,6 +135,8 @@ final class AppSettings {
     static let pasteOnRightClickKey = "pasteOnRightClick"
     var copyOnSelect: Bool { didSet { d.set(copyOnSelect, forKey: Self.copyOnSelectKey) } }
     var pasteOnRightClick: Bool { didSet { d.set(pasteOnRightClick, forKey: Self.pasteOnRightClickKey) } }
+    /// Dónde acaba la palabra de un doble clic (`WordSelection`).
+    var wordSeparators: String { didSet { d.set(wordSeparators, forKey: WordSelection.key) } }
     /// Revisar antes de pegar (⌘V, «Pegar», clic derecho) si pasa de `pasteReviewLines` líneas o lleva órdenes
     /// peligrosas (`PasteReview`). Encendido de serie, con 3.
     var pasteReview: Bool { didSet { d.set(pasteReview, forKey: "pasteReview") } }
@@ -143,6 +151,7 @@ final class AppSettings {
         shareJump = d.object(forKey: Self.shareJumpKey) as? Bool ?? true
         copyOnSelect = d.bool(forKey: Self.copyOnSelectKey)
         pasteOnRightClick = d.bool(forKey: Self.pasteOnRightClickKey)
+        wordSeparators = d.string(forKey: WordSelection.key) ?? WordSelection.defaultSeparators
         pasteReview = d.object(forKey: "pasteReview") as? Bool ?? true
         pasteReviewLines = max(1, d.object(forKey: "pasteReviewLines") as? Int ?? PasteReview.defaultThreshold)
         autoUpdateCheck = d.object(forKey: "autoUpdateCheck") as? Bool ?? true
@@ -157,7 +166,7 @@ final class AppSettings {
         offerSaveTyped = d.object(forKey: "offerSaveTyped") as? Bool ?? true
         devicePasswordMode = PasswordAutomation.Mode(rawValue: d.string(forKey: "devicePasswordMode") ?? "") ?? .suggest
         defaultCredentialName = d.string(forKey: "defaultCredentialName") ?? ""
-        defaultCredentialUser = d.string(forKey: "defaultCredentialUser") ?? AppPaths.userName
+        credentialUsers = CredentialUsers.load(from: d)
         let starting = Theme.startingIDs(previousUser: previousUser)
         let themes = (fixed: d.string(forKey: "themeID") ?? starting.fixed,
                       light: d.string(forKey: "themeLight") ?? starting.light,
@@ -199,11 +208,7 @@ final class AppSettings {
         logPath = d.string(forKey: "logPath") ?? SessionLogger.defaultDirectory.path
     }
 
-    var defaultCredential: DefaultCredential? {
-        let user = defaultCredentialUser.trimmingCharacters(in: .whitespacesAndNewlines)
-        return defaultCredentialName.isEmpty || user.isEmpty ? nil
-            : DefaultCredential(name: defaultCredentialName, user: user)
-    }
+    var defaultCredential: DefaultCredential? { credentialUsers.defaultCredential(name: defaultCredentialName) }
 
     var sshConfigURL: URL { URL(fileURLWithPath: AppPaths.expand(sshConfigPath)) }
 

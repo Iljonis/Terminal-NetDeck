@@ -1,5 +1,6 @@
 // Textos en inglés de la interfaz. Clave: el texto en castellano tal como está en `L("…")`, con %@ en lugar de
-// cada valor interpolado (y %% por cada %). Lo comprueba IdiomaTests: toda clave del código tiene que estar aquí.
+// cada valor interpolado (y %% por cada %). Lo comprueba IdiomaTests: toda clave del código tiene que estar aquí, y
+// aquí no queda ninguna que ya no use nadie.
 enum Ingles {
     static let textos: [String: String] = [
         "No está %@ en este PC": "%@ not found on this PC",
@@ -11,7 +12,6 @@ enum Ingles {
         "%@ (equipo)": "%@ (device)",
         "; revisa estos archivos antes de borrar ninguna: %@": "; review these files before deleting either entry: %@",
         "; se han restaurado los archivos modificados": "; modified files have been restored",
-        "Al renombrarla se actualizan sus asignaciones en sesiones, grupos, botones, listas y la predeterminada.": "Renaming updates its assignments in sessions, groups, buttons, lists and the default credential.",
         "Contraseña nueva (opcional)": "New password (optional)",
         "Credencial renombrada: %@": "Credential renamed: %@",
         "Deja ambos campos vacíos para conservar la contraseña. Renombrar conserva también su bloqueo por fallo.": "Leave both fields empty to keep the password. Renaming also preserves its failure block.",
@@ -23,15 +23,14 @@ enum Ingles {
         "Guarda y cierra los otros editores antes de renombrar una credencial": "Save and close the other editors before renaming a credential",
         "Guardada como «%@». Se conserva «%@» porque todavía la usa una sesión o configuración externa.": "Saved as “%@”. “%@” is kept because a session or external configuration still uses it.",
         "Guardada como «%@»; no se pudo borrar la entrada anterior: %@": "Saved as “%@”; could not delete the previous entry: %@",
-        "Indica el usuario para activar la credencial predeterminada.": "Enter the user to enable the default credential.",
         "La credencial que quieres renombrar ya no está en el Llavero": "The credential you want to rename is no longer in Keychain",
         "La cuenta propia corresponde a ese usuario y equipo. Para contraseñas distintas según el servicio, usa credenciales con nombre.": "A device account belongs to that user and device. Use named credentials for different passwords on different services.",
         "Las asignaciones que la usen quedarán sin contraseña guardada.": "Assignments using it will have no stored password.",
         "No se ha completado el renombrado: %@. Se conservan las dos entradas del Llavero": "Renaming was not completed: %@. Both Keychain entries are kept",
         "No se puede cambiar el tipo de una credencial al renombrarla": "A credential’s type cannot change when renaming it",
         "Nueva credencial": "New credential",
-        "Por ejemplo: Red principal": "For example: Main network",
         "Se guarda únicamente en el Llavero de macOS.": "Stored only in macOS Keychain.",
+        "Se guarda únicamente en el Administrador de credenciales de Windows.": "Stored only in Windows Credential Manager.",
         "Sin coincidencias": "No matches",
         "Una lista usa una cuenta compartida por dos tipos de credencial: revísala antes de renombrar": "A list uses an account shared by two credential types: review it before renaming",
         "Ya existe una contraseña con ese nombre o cuenta": "A password with that name or account already exists",
@@ -238,6 +237,7 @@ enum Ingles {
             "code %@",
         "SecureCRT de este Mac":
             "SecureCRT on this Mac",
+        "SecureCRT de este equipo": "SecureCRT on this PC",
         "no reconozco el formato":
             "unrecognized format",
         "tipo %@":
@@ -270,8 +270,6 @@ enum Ingles {
             "Find in Output…",
         "Buscar en todos los registros…":
             "Find in All Logs…",
-        "Buscando…":
-            "Searching…",
         "Abrir el registro de depuración":
             "Open Debug Log",
         "Carpeta de registros":
@@ -484,12 +482,6 @@ enum Ingles {
             "Command (several with “ ;; ”)",
         "Texto a escribir":
             "Text to type",
-        "Nombre de la contraseña del Llavero":
-            "Keychain password name",
-        "usuario / nombre-de-la-contraseña":
-            "user / password-name",
-        "Sesión del ssh_config":
-            "ssh_config session",
         "Escribe la orden y pulsa Intro. Varias: una a una esperando al equipo (se para si da error). Huecos: {{interfaz}}, {{vlan=100}}.":
             "Types the command and presses Return. Several: one by one, waiting for the device (stops on error). Placeholders: {{interface}}, {{vlan=100}}.",
         "Sólo la escribe, para que la completes tú. También admite huecos {{…}}.":
@@ -646,10 +638,6 @@ enum Ingles {
             "SESSION",
         "Protocolo":
             "Protocol",
-        "SSH":
-            "SSH",
-        "Telnet":
-            "Telnet",
         "Usuario":
             "User",
         "Directo":
@@ -801,14 +789,6 @@ enum Ingles {
             "Highlight device output",
         "Reglas":
             "Rules",
-        "Automático":
-            "Automatic",
-        "Reglas incluidas (chromaterm.yml)":
-            "Built-in rules (chromaterm.yml)",
-        "Las de la app":
-            "The app's",
-        "Personalizadas":
-            "Custom",
         "Con los colores del tema":
             "With the theme's colors",
         "No se han podido leer: ":
@@ -1094,6 +1074,7 @@ enum Ingles {
             "NATIVE TERMINAL FOR NETWORK ENGINEERS",
         "Reabrir las %@ de la última vez: ":
             "Reopen the %@ from last time: ",
+        "Reabrir las %@ de la última vez": "Reopen the %@ from last time",
         "sesión · usuario@equipo[:puerto]":
             "session · user@device[:port]",
         "CONECTAR":
@@ -1144,8 +1125,8 @@ enum Ingles {
             "A new version of Terminal NetDeck is available: click to see it",
         "No se puede leer %@: no lo sobrescribo (¿no es UTF-8?). Revísalo o muévelo y vuelve a probar.":
             "Can't read %@: not overwriting it (is it not UTF-8?). Check or move it and try again.",
-        "sesiones: %@%@":
-            "sessions: %@%@",
+        "sesiones: %@":
+            "sessions: %@",
         "grupos: %@":
             "groups: %@",
         "por defecto":
@@ -1544,6 +1525,8 @@ enum Ingles {
             "✗ Invalid name",
         "⇅ TRANSFERENCIAS %@/%@":
             "⇅ TRANSFERS %@/%@",
+        "1 elegido": "1 selected",
+        "1 elemento · %@": "1 item · %@",
         "%@ elegidos":
             "%@ selected",
         "%@ elementos":
@@ -1702,8 +1685,6 @@ enum Ingles {
             "FTP not available on this system",
         "Se suben a %@":
             "They're uploaded to %@",
-        "Se sustituirá lo que haya en el servidor de destino.":
-            "Whatever is on the destination server will be replaced.",
         "Se sustituirá lo que haya en el servidor.":
             "Whatever is on the server will be replaced.",
         "servidor ↔ servidor en memoria · sin pasar por el disco del Mac":
@@ -1864,6 +1845,8 @@ enum Ingles {
             "“%@” can't be moved into itself",
         "Ya hay «%@» en %@: no se mueve":
             "“%@” already exists in %@: not moved",
+        "Ya hay «%@» en %@: no se renombra":
+            "“%@” already exists in %@: not renamed",
         "Mover a…":
             "Move to…",
         "Mover «%@» a…":
@@ -1882,6 +1865,7 @@ enum Ingles {
             "Moving %@ items…",
         "Suelta para mover a %@":
             "Drop to move to %@",
+        "No se puede leer lo que has soltado": "What you dropped can’t be read",
         "✗ Carpeta de destino no válida":
             "✗ Invalid destination folder",
         "Elegir el color de «f.%@»":
@@ -1927,6 +1911,14 @@ enum Ingles {
         "Líneas guardadas por pestaña": "Lines kept per tab",
         "Las que puedes volver a ver subiendo con la rueda o la barra. Se aplica también a las pestañas abiertas: si bajas el número, se pierden las más antiguas que no quepan.":
             "The lines you can scroll back to with the wheel or the scroll bar. Also applies to open tabs: lowering it drops the oldest lines that no longer fit.",
+        "Separadores de palabra":
+            "Word separators",
+        "sólo los espacios":
+            "spaces only",
+        "Volver a los de serie":
+            "Back to the defaults",
+        "Un doble clic elige hasta un espacio o uno de estos signos. Con los de serie, una IP, una interfaz, una MAC o una ruta salen enteras; añade el punto o la barra si las quieres por partes.":
+            "A double-click selects up to a space or one of these characters. With the defaults, an IP, an interface, a MAC or a path is selected whole; add the dot or the slash if you want them in parts.",
         "Selección rectangular: mantén ⌥ y arrastra para elegir sólo unas columnas (p. ej. las IP de un «show ip interface brief»); ⌘C la copia.":
             "Rectangular selection: hold ⌥ and drag to pick just some columns (e.g. the IPs of a “show ip interface brief”); ⌘C copies it.",
         "no se puede ejecutar %@": "can't run %@",
@@ -2193,6 +2185,11 @@ enum Ingles {
         "-L: lo que llega a la escucha de este Mac sale desde el servidor hacia el destino.": "-L: what reaches the listen address on this Mac goes out from the server to the destination.",
         "-R: lo que llega a la escucha del servidor viene a este Mac y sale hacia el destino.": "-R: what reaches the listen address on the server comes to this Mac and goes out to the destination.",
         "-D: proxy SOCKS en este Mac; las conexiones salen desde el servidor.": "-D: SOCKS proxy on this Mac; connections go out from the server.",
+        "-L: lo que llega a la escucha de este equipo sale desde el servidor hacia el destino.": "-L: what reaches the listener on this computer leaves from the server to the destination.",
+        "-R: lo que llega a la escucha del servidor viene a este equipo y sale hacia el destino.": "-R: what reaches the listener on the server comes to this computer and leaves to the destination.",
+        "-D: proxy SOCKS en este equipo; las conexiones salen desde el servidor.": "-D: SOCKS proxy on this computer; connections leave from the server.",
+        "Escucha en este equipo": "Listen on this computer",
+        "Destino (desde este equipo)": "Destination (from this computer)",
         "Guarda los cambios y lo inicia": "Saves the changes and starts it",
         "Inicia el túnel": "Starts the tunnel",
         "ya hay un túnel con ese nombre": "there's already a tunnel with that name",
@@ -2315,6 +2312,27 @@ enum Ingles {
         "Sólo la del mismo usuario que piden. Si escribes tú la de una sesión y entra, te pregunta si la guardas (no la de un ssh que lanzas desde ella). Los códigos de un solo uso, siempre a mano.":
             "Only the one for the exact user asked. If you type a session's password yourself and it works, you are asked whether to save it (not for an ssh you start from inside it). One-time codes are always typed by hand.",
         "Para guardar, rellena el usuario y el equipo.": "To save, fill in the user and the device.",
+        "Guarda aquí cada usuario con su contraseña y elígelo en los equipos que lo usen. Si la contraseña cambia, la cambias sólo aquí.":
+            "Save each username with its password here and pick it on the devices that use it. When the password changes, you change it only here.",
+        "Se pone sola en los equipos que pidan el usuario «%@».":
+            "Typed automatically on devices that ask for the username “%@”.",
+        "Para que se ponga sola, escribe su usuario en «Editar credencial…».":
+            "To have it typed automatically, add its username in “Edit credential…”.",
+        "Nombre (opcional)":
+            "Name (optional)",
+        "Si lo dejas vacío, se usa el usuario":
+            "Leave it empty to use the username",
+        "El usuario es el habitual: si la eliges en un equipo con otro usuario, vale también para él.":
+            "This is the usual username: if you pick this password on a device with another user, it works for that user too.",
+        "Entra con":
+            "Logs in with",
+        "La predeterminada: %@":
+            "The default one: %@",
+        "La escribo yo":
+            "I type it myself",
+        "Sólo se escribe cuando la pide el usuario de este equipo.":
+            "Only typed when this device’s user is the one asked for.",
+        "Para guardar, escribe el usuario.": "To save it, type the username.",
         "Para guardar, ponle un nombre.": "To save, give it a name.",
         "Para guardar, escribe la contraseña.": "To save, type the password.",
         "Para guardar, repite la contraseña en la segunda caja.": "To save, type the password again in the second box.",
@@ -2338,8 +2356,6 @@ enum Ingles {
             "Browse and copy this device's files (⇧⌘B)",
         "Todavía no has guardado ninguna. Pulsa «Nueva…».":
             "You have not saved any yet. Press “New…”.",
-        "Guarda aquí una contraseña con un nombre (por ejemplo, «Red») y elígela en los equipos que la usen. Si cambia, la cambias sólo aquí.":
-            "Save a password here under a name (for example, “Network”) and pick it on the devices that use it. If it changes, you change it only here.",
         "Poner mi contraseña guardada al conectar":
             "Type my saved password when connecting",
         "Ponerla sola":
@@ -2352,16 +2368,12 @@ enum Ingles {
             "Password for devices without one of their own",
         "Ninguna (preguntarme)":
             "None (ask me)",
-        "Usuario, tal cual lo pide el equipo":
-            "User name, exactly as the device asks for it",
         "Sólo se usa cuando el equipo pide ese mismo usuario. Si has elegido otra en una sesión, manda la de la sesión.":
             "Only used when the device asks for that same user name. A password chosen in a session takes priority.",
         "Para varios equipos":
             "For several devices",
         "Sólo para un equipo":
             "For one device only",
-        "Ponle un nombre que reconozcas, por ejemplo «Red»":
-            "A name you will recognise, for example “Network”",
         "Escríbela otra vez":
             "Type it again",
         "Una sesión es un equipo guardado: con un clic entras en él.":
@@ -2388,8 +2400,6 @@ enum Ingles {
             "More options (you do not need them)",
         "La propia de este equipo":
             "This device's own",
-        "Ninguna: la escribo yo al entrar":
-            "None: I type it when I log in",
         "Ninguna del grupo":
             "Not the group's",
         "CONTRASEÑA DE ESTE EQUIPO":
@@ -2426,35 +2436,15 @@ enum Ingles {
             "ask me first",
         "no hacer nada":
             "do nothing",
-        "Tu primer equipo":
-            "Your first device",
         "Las contraseñas se guardan cifradas en este ordenador, en el Administrador de credenciales de Windows, no en un archivo de la app.":
             "Passwords are stored encrypted on this computer, in Windows Credential Manager, not in a file of the app.",
-        "Añade tu primer equipo":
-            "Add your first device",
-        "Sólo hacen falta un nombre y la IP. Si no tienes uno a mano, pulsa «Omitir».":
-            "You only need a name and the IP. If you do not have one at hand, press “Skip”.",
-        "Nombre para reconocerlo (por ejemplo, core-01)":
-            "A name to recognise it (for example, core-01)",
-        "IP o nombre del equipo (192.0.2.10)":
-            "Device IP or host name (192.0.2.10)",
-        "Puerto (vacío: el 22, el normal)":
-            "Port (empty: 22, the usual one)",
-        "Ya está. Tu equipo está a la izquierda: haz clic en él para entrar. Todo esto se cambia en Ajustes.":
-            "Done. Your device is on the left: click it to connect. You can change all of this in Settings.",
-        "La del grupo o la propia de este equipo":
-            "The group's or this device's own",
         "Escribir en varias pestañas a la vez (MultiExec, Ctrl+Mayús+M). Clic derecho en un panel para dejarlo fuera":
             "Type in several tabs at once (MultiExec, Ctrl+Shift+M). Right-click a pane to leave it out",
-        "Ver y copiar archivos de este equipo":
-            "Browse and copy this device's files",
-        "Contraseñas guardadas":
-            "Saved passwords",
         "Se usará en los equipos que pidan el usuario «%@» y no tengan contraseña propia.":
             "It will be used on devices that ask for the user “%@” and have no password of their own.",
         "Cambiar…": "Change…",
         "Cambiar el nombre o la contraseña": "Change the name or the password",
-        "botones: %@%@": "buttons: %@%@",
+        "botones: %@": "buttons: %@",
         "Se usa en: ": "Used in: ",
         "La del grupo: %@": "The group's: %@",
         "Guardar una contraseña nueva en el Llavero y usarla en esta sesión":
@@ -2556,6 +2546,33 @@ enum Ingles {
         "Automático: el del tema (%@)": "Automatic: the theme’s (%@)",
         "Filtro de pantalla apagado": "Screen filter off",
         "Ahora apagado por Accesibilidad del Mac": "Off for now: macOS Accessibility settings",
+        "Ahora apagado por el contraste alto de Windows": "Off for now: Windows high contrast",
+        "Archivo": "File",
+        "Edición": "Edit",
+        "Visualización": "View",
+        "Ayuda": "Help",
+        "Acerca de Terminal NetDeck": "About Terminal NetDeck",
+        "Pantalla completa": "Full Screen",
+        "Minimizar": "Minimize",
+        "Maximizar": "Maximize",
+        "Mayús": "Shift",
+        "Alt+Intro": "Alt+Enter",
+        "Nueva terminal local: tu consola en este equipo (Ctrl+Mayús+T)":
+            "New local terminal: a console on this PC (Ctrl+Shift+T)",
+        "Pegado seguro: revisa líneas peligrosas antes de enviarlas":
+            "Safe paste: checks dangerous lines before sending them",
+        "Corta cualquier secuencia automática (Esc o Ctrl+C en el terminal, Ctrl+.)":
+            "Stops any automatic sequence (Esc or Ctrl+C in the terminal, Ctrl+.)",
+        "Buscar en la salida de la pestaña (Ctrl+Mayús+F) o en todos los registros (Ctrl+Alt+Mayús+F)":
+            "Find in the tab’s output (Ctrl+Shift+F) or in all logs (Ctrl+Alt+Shift+F)",
+        "Ver y copiar archivos de este equipo (Ctrl+Mayús+B)": "Browse and copy this device's files (Ctrl+Shift+B)",
+        "Mostrar/ocultar sesiones (Ctrl+Mayús+S)": "Show/hide sessions (Ctrl+Shift+S)",
+        "Ajustes (Ctrl+,)": "Settings (Ctrl+,)",
+        "✓ usuario y contraseña enviados": "✓ user and password sent",
+        "✗ no han pedido el usuario": "✗ never asked for the user",
+        "✗ no han pedido la contraseña": "✗ never asked for the password",
+        "✗ «%@» no está en el Llavero": "✗ “%@” is not in the Keychain",
+        "✗ ya no piden la contraseña": "✗ no longer asking for the password",
         "Filtro de pantalla apagado: el Mac pide menos efectos (Accesibilidad → Pantalla)":
             "Screen filter off: the Mac asks for fewer effects (Accessibility → Display)",
         "Filtro de pantalla: este tema no lleva ninguno (elige uno en Ver → Filtro de pantalla)":
@@ -2568,55 +2585,8 @@ enum Ingles {
         // 1.0.0 · fuentes
         "Automático: el del tema (%@ pt)": "Automatic: the theme’s (%@ pt)",
         "Interlineado": "Line spacing",
-        "Activar resaltado": "Enable highlighting",
-        "Editar": "Edit",
         "Devolver pestaña": "Return tab",
-        "Mover pestaña a otra ventana": "Move tab to another window",
-        "Escribe un comando válido de una línea": "Enter a valid single-line command",
-        "Botón «%@» guardado": "Button “%@” saved",
-        "El archivo de botones cambió. Vuelve a abrir el panel.": "The button file changed. Reopen the panel.",
-        "Completa el grupo, el nombre y la orden en una sola línea": "Enter a group, a name and a command on one line",
-        "Revisar": "Review",
-        "Usar botón": "Use button",
-        "Orden o nombre de sesión": "Command or session name",
-        "Botones de órdenes": "Command buttons",
-        "Para la grabación antes de enviar órdenes en esa pestaña": "Stop recording before sending commands in that tab",
-        "Espera al prompt de la sesión antes de grabar": "Wait for the session prompt before recording",
-        "Pasos avanzados conservados": "Advanced steps are preserved",
         "FTP requiere una conexión directa": "FTP requires a direct connection",
-        "El archivo remoto cambió. Tu copia se conserva en %@.": "The remote file changed. Your copy is kept at %@.",
-        "El texto supera el límite de edición o contiene caracteres NUL": "The text exceeds the editing limit or contains NUL characters",
-        "Guardar compara la versión del servidor antes de subir.": "Save checks the server version before uploading.",
-        "Editar «%@»": "Edit “%@”",
-        "El archivo no es texto UTF-8": "The file is not UTF-8 text",
-        "Abriendo «%@»…": "Opening “%@”…",
-        "Editar archivo remoto": "Edit remote file",
-        "El servidor no permite subir sin riesgo de sobrescribir": "The server cannot upload without overwrite risk",
-        "«%@» movido a «%@»": "Moved “%@” to “%@”",
-        "La carpeta de destino no existe": "The destination folder does not exist",
-        "No se puede mover «%@»": "Could not move “%@”",
-        "Escribe una carpeta absoluta distinta de la de origen": "Enter an absolute folder different from the source",
-        "Calculando MD5…": "Calculating MD5…",
-        "Carpeta de destino para «%@»": "Destination folder for “%@”",
-        "Espera al prompt de la sesión antes de enviar órdenes": "Wait for the session prompt before sending commands",
-        "Ya hay un envío en curso": "Commands are already being sent",
-        "El texto supera el límite de pegado de 100 KB": "The text exceeds the 100 KB paste limit",
-        "El texto contiene órdenes peligrosas. Revísalas antes de continuar.": "The text contains dangerous commands. Review them before continuing.",
-        "Enviar órdenes peligrosas": "Send dangerous commands",
-        "Detener envío": "Stop sending",
-        "Pestañas restauradas: %@ de %@": "Restored %@ of %@ tabs",
-        "No se ha podido abrir ninguna pestaña del espacio": "No workspace tabs could be opened",
-        "Espacio «%@» guardado": "Workspace “%@” saved",
-        "Mostrando %@ de %@ coincidencias": "Showing %@ of %@ matches",
-        "Buscar en «%@»": "Search “%@”",
-        "Texto que buscar": "Search text",
-        "Guardar pestañas actuales": "Save current tabs",
-        "Espacios": "Workspaces",
-        "Abre otra pestaña para dividir la pantalla": "Open another tab to split the view",
-        "Cerrar división": "Close split view",
-        "Orientación de la vista dividida": "Split view orientation",
-        "Arriba y abajo": "Top and bottom",
-        "Lado a lado": "Side by side",
         "Trazo fino (sin suavizado de la letra; se nota en pantallas Retina)":
             "Thin strokes (no font smoothing; noticeable on Retina displays)",
         "«%@» no está instalada: se usa %@": "“%@” isn’t installed: using %@",
@@ -2629,73 +2599,27 @@ enum Ingles {
         "Letra de la pestaña: %@ pt · ⌘0, la de siempre": "Tab text: %@ pt · ⌘0 for the usual size",
         "instalada": "installed",
         "%@ (se instalará)": "%@ (will be installed)",
-        "Editar sesión": "Edit session",
         "El nombre es obligatorio": "The name is required",
         "No se puede leer el archivo de sesiones: %@": "Can’t read the sessions file: %@",
         "No se puede guardar: %@": "Can’t save: %@",
         "Sesión «%@» guardada": "Session “%@” saved",
-        "Ajustes guardados": "Settings saved",
-        "Fuente del terminal": "Terminal font",
-        "Tamaño de fuente": "Font size",
-        "Sistema (Mica)": "System (Mica)",
-        "No hay ningún terminal abierto": "No terminal is open",
-        "El portapapeles no tiene texto": "The clipboard has no text",
-        "Pegar varias líneas": "Paste multiple lines",
-        "Se van a pegar %@ líneas (%@ caracteres). Revísalas antes de enviarlas.": "%@ lines (%@ characters) will be pasted. Review them before sending.",
-        "Se ven los primeros 2000 caracteres; se pega todo.": "The first 2000 characters are shown; everything is pasted.",
-        "El comando se envía a todas las pestañas SSH y Telnet abiertas.": "The command is sent to every open SSH and Telnet tab.",
-        "Escribe un comando": "Enter a command",
-        "No hay pestañas SSH o Telnet abiertas": "No SSH or Telnet tabs are open",
-        "Comando enviado a %@ pestañas": "Command sent to %@ tabs",
-        "Subir archivo": "Upload file",
         "Explorador SFTP": "SFTP explorer",
-        "Conectando…": "Connecting…",
-        "Leyendo…": "Reading…",
-        "No se puede leer la carpeta: %@": "Can’t read the folder: %@",
         "Nombre no válido: «%@»": "Invalid name: “%@”",
-        "Subido «%@»": "Uploaded “%@”",
-        "Abrir explorador SFTP": "Open SFTP browser",
-        "FTP no disponible aún en la versión de Windows": "FTP isn’t available yet in the Windows version",
         "Túneles SSH": "SSH tunnels",
-        "Túneles": "Tunnels",
-        "Nuevo túnel": "New tunnel",
-        "Editar túnel": "Edit tunnel",
-        "Equipo (usuario@equipo:puerto, si no hay sesión)": "Host (user@host:port, if there is no session)",
-        "Remoto": "Remote",
-        "Puerto de escucha": "Listening port",
-        "Destino (equipo)": "Target (host)",
-        "Puerto de destino": "Target port",
-        "Escuchar fuera de este equipo": "Listen outside this computer",
-        "Detener": "Stop",
-        "Parado": "Stopped",
-        "Iniciando…": "Starting…",
-        "Activo": "Active",
-        "Error: %@": "Error: %@",
-        "No hay túneles": "No tunnels",
-        "Los puertos tienen que ser números": "Ports must be numbers",
-        "Túnel": "Tunnel",
-        "Túnel «%@» guardado": "Tunnel “%@” saved",
-        "No se pueden guardar los túneles: %@": "Can’t save the tunnels: %@",
-        "No se puede iniciar el túnel «%@»: %@": "Can’t start tunnel “%@”: %@",
-        "Bienvenido a Terminal NetDeck": "Welcome to Terminal NetDeck",
-        "Crear sesión": "Create session",
-        "¡Todo listo!": "All set!",
-        "¡Todo listo! Haz clic en tu sesión para conectar.": "All set! Click your session to connect.",
-        "Escribe al menos un nombre y un equipo": "Enter at least a name and a host",
         "el sha256 de la release no coincide con el de su archivo .sha256": "the release’s sha256 doesn’t match its .sha256 file",
         "la release no publica el sha256 del instalador: no se ofrece": "the release doesn’t publish the installer’s sha256: not offered",
         "el enlace de descarga no es de github.com/%@": "the download link isn’t from github.com/%@",
         "el sha256 del instalador no es el publicado": "the installer’s sha256 isn’t the published one",
         "no se ha podido bloquear el instalador descargado": "the downloaded installer couldn’t be locked",
-        "el instalador no está firmado": "the installer isn’t signed",
+        "no se ha podido lanzar el instalador": "couldn’t launch the installer",
+        "Windows te pedirá permiso de administrador. ": "Windows will ask for administrator permission. ",
+        "✗ Cierra las otras ventanas de Terminal NetDeck y vuelve a pulsar «Actualizar ahora»":
+            "✗ Close the other Terminal NetDeck windows and press “Update Now” again",
+        "✗ La %@ no se ha instalado: sigues con la %@": "✗ %@ wasn’t installed: you’re still on %@",
         "la firma del instalador no es válida (error %@)": "the installer’s signature isn’t valid (error %@)",
         "la descarga no ha terminado bien": "the download didn’t finish properly",
-        "Buscar actualizaciones": "Check for updates",
-        "Buscando actualizaciones…": "Checking for updates…",
-        "Estás al día (versión %@)": "You’re up to date (version %@)",
         "Terminal NetDeck no ha podido iniciar Windows App Runtime 1.5: %@": "Terminal NetDeck couldn’t start Windows App Runtime 1.5: %@",
         "Terminal NetDeck no ha podido cargar el Windows App Runtime que lleva dentro (código %@).": "Terminal NetDeck couldn’t load its bundled Windows App Runtime (code %@).",
-        "Queda una copia en botones.txt.anterior.": "A copy is kept in botones.txt.anterior.",
         "%@ iguales a otro": "%@ identical to another",
         "%@ con el mismo nombre que otro": "%@ with the same name as another",
         "Botones repetidos en su categoría: %@ — %@": "Repeated buttons in their category: %@ — %@",
@@ -2703,204 +2627,47 @@ enum Ingles {
         "Quitar los repetidos": "Remove repeats",
         "%@ quitados · pulsa «Guardar»": "%@ removed · press «Save»",
         "Quita los botones iguales a otro de su categoría (mismo nombre, modo y orden). Los que sólo se llaman igual se quedan.": "Removes buttons identical to another in their category (same name, mode and command). Ones that only share the name stay.",
-        "%@ botones repetidos quitados": "%@ repeated buttons removed",
-        "Ya hay un botón igual en «%@»: «%@»": "There's already an identical button in «%@»: «%@»",
-        "Ojo: ya hay otro «%@» en «%@»": "Note: there's already another «%@» in «%@»",
-        "No se puede comprobar: %@": "Can’t check: %@",
-        "Actualización disponible: %@": "Update available: %@",
-        "Se descargará de github.com, se comprobarán el sha256 y la firma y Windows pedirá permisos de administrador. No se instala nada sin tu clic.": "It will be downloaded from github.com, its sha256 and signature will be checked, and Windows will ask for administrator permission. Nothing is installed without your click.",
-        "Sin notas de la versión": "No release notes",
-        "Descargar e instalar": "Download and install",
-        "Descargando la actualización…": "Downloading the update…",
-        "Instalador lanzado: cierra Terminal NetDeck para completar la actualización": "Installer launched: close Terminal NetDeck to complete the update",
-        "No se ha podido lanzar el instalador": "Couldn’t launch the installer",
-        "No se puede actualizar: %@": "Can’t update: %@",
-        "Nuevo nombre de «%@»": "New name for “%@”",
-        "Nombre de la carpeta nueva": "New folder name",
-        "Sólo se borran carpetas vacías.": "Only empty folders can be deleted.",
-        "Se borrará todo su contenido.": "All its contents will be deleted.",
-        "Elegir archivo para subir": "Choose file to upload",
-        "Es el mismo nombre": "That’s the same name",
-        "Trabajando…": "Working…",
-        "No se puede renombrar «%@»": "Can’t rename “%@”",
-        "No se puede crear la carpeta «%@»": "Can’t create folder “%@”",
-        "No se puede borrar «%@»": "Can’t delete “%@”",
-        "Ya existe «%@» en esta carpeta": "“%@” already exists in this folder",
-        "«%@» renombrado a «%@»": "“%@” renamed to “%@”",
-        "Carpeta «%@» creada": "Folder “%@” created",
-        "«%@» borrado": "“%@” deleted",
-        "Colores del terminal": "Terminal colours",
-        "(Predeterminado)": "(Default)",
-        "Contraseña (Llavero)": "Password (Keychain)",
-        "Contraseña (literal)": "Literal password",
-        "Atajo (F5, S-F5, M-F5, C-F5)": "Shortcut (F5, S-F5, M-F5, C-F5)",
-        "Contraseña del botón": "Button password",
-        "Espera a que la sesión pida «Password:»": "Wait for the session to ask for \u{201C}Password:\u{201D}",
-        "Contraseña enviada": "Password sent",
-        "El botón login necesita «usuario / nombre-de-la-contraseña»": "The login button requires \u{201C}user / password-name\u{201D}",
-        "Login «%@»": "Login \u{201C}%@\u{201D}",
-        "✗ sin prompt de usuario en 30s": "✗ no user prompt in 30 s",
-        "✗ sin prompt de contraseña en 30s": "✗ no password prompt in 30 s",
-        "✓ login completado": "✓ login completed",
-        "Gestionar contrase\u{00F1}as\u{2026}": "Manage passwords\u{2026}",
-        "Nombre de la credencial": "Credential name",
-        "Guardar credencial": "Save credential",
-        "Borrar credencial": "Delete credential",
-        "Recargar lista": "Reload list",
-        "Usada por %d bot\u{00F3}n(es)": "Used by %d button(s)",
-        "\u{00BF}Borrar \u{00AB}%@\u{00BB} del Llavero de Windows?": "Delete \u{201C}%@\u{201D} from the Windows Credential Store?",
-        "Credencial guardada": "Credential saved",
-        "Credencial borrada": "Credential deleted",
-        "Sin botones que la usen": "Not used by any button",
-        "El nombre no puede estar vac\u{00ED}o": "Name cannot be empty",
-        "Buscar sesi\u{00F3}n\u{2026}": "Search session\u{2026}",
-        "A\u{00F1}adir a favoritas": "Add to favorites",
-        "Quitar de favoritas": "Remove from favorites",
-        "Borrar sesi\u{00F3}n": "Delete session",
-        "Recargar sesiones": "Reload sessions",
         "Sesiones recargadas": "Sessions reloaded",
-        "Esta acci\u{00F3}n no se puede deshacer.": "This action cannot be undone.",
-        "Sesi\u{00F3}n \u{00AB}%@\u{00BB} borrada": "Session \u{201C}%@\u{201D} deleted",
-        "No se puede borrar: %@": "Cannot delete: %@",
-        "Conexi\u{00F3}n r\u{00E1}pida": "Quick connect",
         "Buscar en la salida de la pestaña (⌘F) o en todos los registros (⇧⌘F)":
             "Find in the tab’s output (⌘F) or in all logs (⇧⌘F)",
-        "Importadas %@ sesiones": "Imported %@ sessions",
-        "Equipo / host": "Host / address",
-        "Salto SSH (opcional)": "SSH jump (optional)",
-        "Escribe el equipo o direcci\u{00F3}n IP": "Enter the host or IP address",
-        "Edici\u{00F3}n de ficheros remotos": "Remote file editing",
-        "Nombre de sesi\u{00F3}n": "Session name",
-        "Ruta remota": "Remote path",
-        "Escribe el nombre de la sesi\u{00F3}n": "Enter the session name",
-        "Escribe la ruta remota": "Enter the remote path",
-        "Abrir para editar": "Open for editing",
-        "Ediciones activas:": "Active edits:",
-        "Listo \u{2014} vigilando cambios": "Ready \u{2014} watching for changes",
-        "Sincronizado": "Synced",
-        "Error al subir: %@": "Upload error: %@",
         "Importar sesiones": "Import sessions",
-        "Ruta del fichero o carpeta": "File or folder path",
-        "Pega aqu\u{00ED} la ruta completa al fichero": "Paste the full path to the file",
-        "Leer fichero": "Read file",
-        "Escribe la ruta del fichero": "Enter the file path",
-        "Fichero no encontrado": "File not found",
-        "Formato: %@ \u{00B7} %@ sesiones": "Format: %@ \u{00B7} %@ sessions",
-        " \u{00B7} %@ omitidas (ya existen o no v\u{00E1}lidas)": " \u{00B7} %@ skipped (already exist or invalid)",
-        "Importar %@ sesiones": "Import %@ sessions",
-        "\u{2026} y %@ m\u{00E1}s": "\u{2026} and %@ more",
-        "SecureCRT (.ini), MobaXterm (.ini/.mxtsessions), PuTTY (.reg), electerm (.json) o CSV (.csv).": "SecureCRT (.ini), MobaXterm (.ini/.mxtsessions), PuTTY (.reg), electerm (.json) or CSV (.csv).",
-        "Transporte": "Transport",
-        "Credencial": "Credential",
-        "(copia)": "(copy)",
-        "Descargando\u{2026}": "Downloading\u{2026}",
-        "Subiendo\u{2026}": "Uploading\u{2026}",
-        "Buscar en el terminal": "Search the terminal",
-        "Cerrar (Esc)": "Close (Esc)",
-        "Autom\u{00E1}tico: el del tema": "Automatic: the theme's",
-        "Cerrar pesta\u{00F1}a (Ctrl+W)": "Close tab (Ctrl+W)",
-        "Colorea la salida de los equipos (interfaces, estados, IP, errores) con reglas.": "Colours device output (interfaces, states, IPs, errors) with rules.",
-        "Duplicar pesta\u{00F1}a": "Duplicate tab",
-        "Editar los botones\u{2026}": "Edit buttons\u{2026}",
-        "Editar reglas de resaltado\u{2026}": "Edit highlight rules\u{2026}",
         "El idioma se aplica del todo al volver a abrir la app.": "The language fully applies when you reopen the app.",
-        "La barra de botones de \u{00F3}rdenes bajo las pesta\u{00F1}as (botones.txt).": "The command button bar below the tabs (botones.txt).",
-        "La letra del terminal. Los cambios se ven al momento.": "The terminal font. Changes show at once.",
-        "Las credenciales se guardan en el Administrador de credenciales de Windows, nunca en texto claro.": "Credentials are kept in Windows Credential Manager, never in plain text.",
-        "Mostrar la barra de botones": "Show the button bar",
-        "Muestra": "Sample",
-        "Nueva sesi\u{00F3}n en este grupo": "New session in this group",
-        "Pulsa un tema y se aplica al momento a toda la app: barras, pesta\u{00F1}as, barra lateral y terminal.": "Click a theme and it applies at once to the whole app: bars, tabs, sidebar and terminal.",
-        "Reconectar (Ctrl+May\u{00FA}s+R)": "Reconnect (Ctrl+Shift+R)",
-        "Renombrar la pesta\u{00F1}a": "Rename the tab",
-        "Vac\u{00ED}o: vuelve a su nombre.": "Empty: back to its own name.",
-        "Tama\u{00F1}o: %@ pt": "Size: %@ pt",
-        "Abrir todas (%@)": "Open all (%@)",
         "Letra: %@ pt": "Font: %@ pt",
-        "%@ %": "%@ %",
         "(demo: s\u{00F3}lo en memoria)": "(demo: in memory only)",
-        "Archivo: %@": "File: %@",
         "Como en PuTTY o SecureCRT. El clic derecho pega igual que Ctrl+May\u{00FA}s+V.": "Like PuTTY or SecureCRT. Right-click pastes just like Ctrl+Shift+V.",
         "Con Ctrl+May\u{00FA}s+V, \u{00AB}Pegar\u{00BB} o el clic derecho, sale una ventana con el texto si pasa de ese n\u{00FA}mero de l\u{00ED}neas o lleva \u{00F3}rdenes peligrosas (reload, clear ip bgp\u{2026}). S\u{00F3}lo pregunta: al aceptar se pega entero y de golpe. Apagado, nunca sale, ni con \u{00F3}rdenes peligrosas.": "With Ctrl+Shift+V, \u{201C}Paste\u{201D} or right-click, a window shows the text if it has more than that many lines or contains dangerous commands (reload, clear ip bgp\u{2026}). It only asks: on accepting, it is pasted whole and at once. Off, it never shows, not even with dangerous commands.",
-        "Con \u{00AB}Por grupos\u{00BB}, un desplegable elige el grupo y s\u{00F3}lo salen sus botones; si no, todos seguidos.": "With \u{201C}By groups\u{201D}, a drop-down picks the group and only its buttons show; otherwise, all of them in a row.",
-        "Editar las reglas\u{2026}": "Edit the rules\u{2026}",
         "Enviar el idioma de Windows a los servidores (LANG, LC_*)": "Send the Windows language to servers (LANG, LC_*)",
-        "La terminal local tambi\u{00E9}n se abre con Ctrl+N o con el bot\u{00F3}n de terminal de la barra.": "The local terminal also opens with Ctrl+N or the terminal button in the bar.",
-        "Las del Administrador de credenciales": "Those in Credential Manager",
-        "L\u{00ED}neas de barrido, rejilla de p\u{00ED}xeles o resplandor encima del texto, como en una pantalla antigua. \u{00AB}Autom\u{00E1}tico\u{00BB} usa el del tema.": "Scan lines, pixel grid or glow over the text, like an old screen. \u{201C}Automatic\u{201D} uses the theme's.",
-        "No existe la sesi\u{00F3}n \u{00AB}%@\u{00BB}": "The session \u{201C}%@\u{201D} does not exist",
-        "Orientaci\u{00F3}n": "Orientation",
-        "Pasa el rat\u{00F3}n por un tema para verlo arriba; p\u{00FA}lsalo y se aplica al momento a toda la app.": "Hover over a theme to see it above; click it and it applies at once to the whole app.",
-        "Reglas de resaltado recargadas": "Highlight rules reloaded",
-        "Se guardan s\u{00F3}lo en el Administrador de credenciales de Windows. El\u{00ED}gelas por su nombre en sesiones, grupos, botones y listas.": "Stored only in Windows Credential Manager. Choose them by name in sessions, groups, buttons and lists.",
-        "Vista dividida": "Split view",
-        "botones.txt: grupo, modo, nombre, tecla y orden de cada bot\u{00F3}n": "botones.txt: group, mode, name, key and command of each button",
-        "ssh_config: %@": "ssh_config: %@",
         "Contraseñas y Llavero": "Passwords and keychain",
         "Este equipo": "This PC",
-        "MultiExec: lo que escribes va a la vez a varias pesta\u{00F1}as": "MultiExec: what you type goes to several tabs at once",
-        "Pegado seguro: revisa l\u{00ED}neas peligrosas antes de enviarlas": "Safe paste: review dangerous lines before sending them",
-        "Recargar las sesiones": "Reload sessions",
         "Sesi\u{00F3}n abierta": "Session open",
-        "Sin botones de \u{00F3}rdenes: cr\u{00E9}alos con el l\u{00E1}piz": "No command buttons: create them with the pencil",
-        "T\u{00FA}neles SSH: locales, remotos y SOCKS": "SSH tunnels: local, remote and SOCKS",
         "Elegir archivo…": "Choose file…",
         "Archivos de sesión": "Session files",
         "No se puede abrir el selector de archivos (Windows: %@)": "Could not open the file picker (Windows: %@)",
         "Ctrl+Mayús+L": "Ctrl+Shift+L",
+        "Ctrl+Mayús+M": "Ctrl+Shift+M",
         "Ctrl+Mayús+T": "Ctrl+Shift+T",
         "Mostrar en el Explorador": "Show in File Explorer",
         "Seguir a Windows (claro / oscuro)": "Follow Windows (light / dark)",
         "Temas (.tema)": "Themes (.tema)",
         "Temas (.tema, .json de NyaTerm)": "Themes (.tema, NyaTerm .json)",
-        "SecureCRT (la carpeta Sessions o un .ini), MobaXterm (.mxtsessions/.mobaconf), PuTTY (.reg), electerm (.json), ":
-            "SecureCRT (the Sessions folder or an .ini), MobaXterm (.mxtsessions/.mobaconf), PuTTY (.reg), electerm (.json), ",
         "Exporta las sesiones de MobaXterm como .mxtsessions o elige una copia .mobaconf que incluya sesiones.":
             "Export your MobaXterm sessions as .mxtsessions or choose a .mobaconf backup that includes sessions.",
         "Alt": "Alt",
         "Todos los archivos": "All files",
-        "Heredar": "Inherit",
-        "Sólo la del mismo usuario que piden. Los códigos de un solo uso, siempre a mano.": "Use only the password for the requested user. One-time codes are always entered manually.",
         "Explorador SFTP al lado (Ctrl+Mayús+B)": "SFTP side panel (Ctrl+Shift+B)",
         "Archivos de texto y CSV": "Text and CSV files",
         "Ctrl+Mayús+K": "Ctrl+Shift+K",
-        "Ctrl+Mayús+F": "Ctrl+Shift+F",
-        "Ctrl+Mayús+N": "Ctrl+Shift+N",
-        "Ctrl+Alt+Mayús+F": "Ctrl+Alt+Shift+F",
+        "Ctrl+Mayús+V": "Ctrl+Shift+V",
         "Equipos": "Devices",
-        "Escribe la contraseña": "Enter the password",
         "1 + 2": "1 + 2",
         "4 (2 × 2)": "4 (2 × 2)",
         "Listas de equipos: la misma orden en muchos equipos por un salto (Ctrl+Mayús+L)":
             "Device lists: the same command on several devices through a jump host (Ctrl+Shift+L)",
         "Recargar el ssh_config (Ctrl+Alt+Mayús+R)":
             "Reload ssh_config (Ctrl+Alt+Shift+R)",
-        "Cerrar pestaña (Ctrl+Mayús+W)": "Close tab (Ctrl+Shift+W)",
-        "La terminal local también se abre con Ctrl+Mayús+T o con el botón de terminal de la barra.":
-            "The local terminal also opens with Ctrl+Shift+T or the terminal button in the bar.",
-        // (explorador de Windows: copias, selección múltiple y contraseña FTP)
-        "%@ elementos borrados": "%@ items deleted",
-        "Contraseña de %@": "Password for %@",
-
-
         // Windows · textos propios de la app de Windows que no tenían inglés (asistente de inicio y pegado seguro)
-        "Haz clic en uno para usarlo: toda la app lo adopta al momento. Puedes cambiarlo cuando quieras en Ajustes.":
-            "Click one to use it: the whole app switches to it at once. You can change it any time in Settings.",
-        "La del terminal y la de la interfaz. Se pueden cambiar cuando quieras en Ajustes → Fuentes.":
-            "The terminal font and the interface font. You can change them any time in Settings → Fonts.",
-        "Recomendadas por tus temas": "Recommended by your themes",
-        "Al abrir SSH o SFTP usa solo la contraseña asignada a esa sesión y a cada salto. Si falta, te la pide; Telnet se inicia a mano. Si no vale, te la pide a ti (no se bloquea).":
-            "When opening SSH or SFTP, only the password assigned to that session and each jump host is used. If missing, you are asked; Telnet starts manually. If it is wrong, you are asked (nothing gets locked).",
-        "Colores en la salida de los equipos, como ChromaTerm: interfaces, IPs, estados, dBm, errores, prompts…":
-            "Colors in device output, like ChromaTerm: interfaces, IPs, states, dBm, errors, prompts…",
-        "sesión automática": "automatic for sessions",
-        "sesión a mano": "manual for sessions",
-        "equipos": "devices",
         "sí": "yes",
         "no": "no",
-        "En «%@», línea a línea.": "In “%@”, line by line.",
-        "En «%@». Las marcadas con ⚠ son órdenes peligrosas: revísalas antes de continuar.":
-            "In “%@”. Lines marked ⚠ are dangerous commands: review them before continuing.",
         // explorador de dos paneles (panel local)
         "Ocultar el panel local": "Hide the local pane",
         "Panel local: las carpetas del Mac al lado": "Local pane: your Mac’s folders alongside",
@@ -2929,31 +2696,16 @@ enum Ingles {
         "Subir lo elegido al servidor": "Upload the selection to the server",
         "Bajar lo elegido a este equipo": "Download the selection to this PC",
         "Bajar lo elegido a este equipo (a %@)": "Download the selection to this PC (to %@)",
-        "Copiando «%@»": "Copying “%@”",
-        "Copiado «%@» en %@": "Copied “%@” to %@",
         "Panel local: las carpetas de este equipo al lado": "Local pane: this PC’s folders alongside",
         "Llevar a la papelera": "Move to the Recycle Bin",
         "¿Llevar «%@» a la papelera?": "Move “%@” to the Recycle Bin?",
         "A la papelera": "Move to Recycle Bin",
-        "«%@» llevado a la papelera": "“%@” moved to the Recycle Bin",
         "¿Llevar %@ elementos a la papelera?": "Move %@ items to the Recycle Bin?",
-        "%@ elementos llevados a la papelera": "%@ items moved to the Recycle Bin",
         "Arrastra para cambiar el ancho de los paneles (doble clic: mitad y mitad)":
             "Drag to change the panes’ width (double-click: half and half)",
         // Arreglos de la prueba de la 1.2.1 en Windows
-        "Cada sesión puede grabarse en un archivo de texto con todo lo que sale en el terminal, para buscar después o guardar las evidencias de un cambio. Se puede cambiar cuando quieras en Ajustes → Registro.":
-            "Each session can be recorded to a text file with everything the terminal shows, to search it later or keep evidence of a change. You can change this any time in Settings → Logging.",
-        "Carpeta de los registros": "Log folder",
-        "La predeterminada": "Default",
-        "Los registros se guardan sólo en este equipo. Si contienen configuraciones o contraseñas escritas a mano, guárdalos en una carpeta tuya, no en una compartida.":
-            "Logs are saved only on this PC. If they contain configurations or passwords typed by hand, keep them in a folder of your own, not a shared one.",
         "Con más de %@ líneas por pestaña la app puede ir más lenta y gastar más memoria, sobre todo con muchas pestañas abiertas.":
             "With more than %@ lines per tab the app may run slower and use more memory, especially with many tabs open.",
-        "Con dos paneles, ponerlos": "With two panes, place them",
-        "Uno al lado del otro": "Side by side",
-        "Uno encima del otro": "One above the other",
-        "El botón «Pantalla dividida» de la barra de arriba enseña dos o más pestañas a la vez en la misma ventana, por ejemplo para comparar dos equipos. Aquí eliges cómo se colocan cuando son dos.":
-            "The “Split screen” button in the top bar shows two or more tabs at once in the same window, for example to compare two devices. Here you choose how they are placed when there are two.",
         "Mostrar el archivo de sesiones en el Explorador": "Show the sessions file in File Explorer",
         "Mostrar el archivo de sesiones en el Finder": "Show the sessions file in Finder",
         "En la demo las sesiones están sólo en memoria: no hay archivo": "In the demo, sessions are only in memory: there is no file",
@@ -2977,40 +2729,55 @@ enum Ingles {
             "The ones that come with the app, without your changes. Useful to compare or to start over.",
         "Las que has añadido o cambiado aquí (se guardan en resaltado.yml).":
             "The ones you’ve added or changed here (saved in resaltado.yml).",
-        "Botón nuevo": "New button",
-        "Todavía no hay botones. Crea uno con «Nuevo» o empieza con los de ejemplo y edítalos a tu gusto.":
-            "No buttons yet. Create one with “New” or start with the examples and edit them as you like.",
-        "Unos botones de muestra (Cisco, Juniper, Huawei, Linux, ping…) para editarlos a tu gusto":
-            "Some sample buttons (Cisco, Juniper, Huawei, Linux, ping…) to edit as you like",
         "Ctrl+": "Ctrl+",
         "Alt+": "Alt+",
         "Mayús+": "Shift+",
-        "La tecla %@ ya la usa «%@»": "Key %@ is already used by “%@”",
-        "Escribe la orden y pulsa Intro. Huecos como {{interfaz}} te los pregunta al pulsarlo.":
-            "Types the command and presses Enter. Placeholders like {{interfaz}} are asked for when you press it.",
-        "Sólo lo escribe, sin pulsar Intro: para terminarlo tú a mano.": "Only types it, without pressing Enter, so you can finish it by hand.",
-        "Escribe esa contraseña guardada, sin enseñarla.": "Types that saved password without showing it.",
-        "La contraseña va escrita en botones.txt: mejor guárdala en el Llavero.":
-            "The password is written in botones.txt: better save it in the Keychain.",
-        "Escribe el usuario, Intro, y la contraseña guardada.": "Types the user, Enter, and the saved password.",
-        "Abre esa sesión en una pestaña nueva.": "Opens that session in a new tab.",
         // Actualización de la versión portable
         "el .zip de la actualización trae rutas que salen de su carpeta": "the update .zip contains paths outside its folder",
         "el .zip de la actualización no es la versión portable de Terminal NetDeck":
             "the update .zip is not the portable version of Terminal NetDeck",
         "ruta no válida": "invalid path",
         "no se ha podido descomprimir la actualización (tar %@)": "couldn’t extract the update (tar %@)",
-        "Se descargará de github.com y se comprobará su sha256. Al pulsar «Actualizar ahora», Terminal NetDeck se cierra, se sustituye por la versión nueva conservando tu carpeta «datos» y se vuelve a abrir. Guarda antes lo que tengas a medias.":
-            "It will be downloaded from github.com and its sha256 checked. When you click “Update now”, Terminal NetDeck closes, is replaced by the new version keeping your “datos” folder, and opens again. Save any unfinished work first.",
-        "esta copia no es la portable": "this copy is not the portable version",
         "no se ha podido lanzar la sustitución": "couldn’t start the replacement",
-        "Actualizando: Terminal NetDeck se cierra y se vuelve a abrir…": "Updating: Terminal NetDeck will close and open again…",
         // Botones de Windows como los del Mac
-        "✓ Contraseña «%@» guardada en el Llavero": "✓ Password “%@” saved in the Keychain",
-        "pulsa «Guardar»": "click “Save”",
         "Sugerencias": "Suggestions",
-        "Cierra el editor de botones para ordenarlos en la barra": "Close the button editor to reorder them in the bar",
         "El archivo de botones cambió. Vuelve a intentarlo.": "The buttons file changed. Try again.",
-        "«%@»: el nombre y la categoría no pueden estar vacíos ni llevar «::»": "“%@”: the name and category can’t be empty or contain “::”"
+        "«%@»: el nombre y la categoría no pueden estar vacíos ni llevar «::»": "“%@”: the name and category can’t be empty or contain “::”",
+        // 1.2.5 · Windows como el Mac
+        "Abrir también en el Explorador": "Also open in File Explorer",
+        "Anterior": "Previous",
+        "Cero KB": "Zero KB",
+        "Copiar directamente a otro servidor abierto (en memoria, sin pasar por el disco de este equipo)":
+            "Copy straight to another open server (in memory, without touching this computer's disk)",
+        "Descargar a este equipo": "Download to this computer",
+        "Filtro encima del terminal (Ctrl+Alt+F)": "Filter over the terminal (Ctrl+Alt+F)",
+        "Grupo «%@»": "Group “%@”",
+        "La sesión de inicio también se marca con clic derecho en la lista y se abre con Ctrl+Alt+K; la terminal local, con Ctrl+Mayús+T.":
+            "You can also set the startup session by right-clicking it in the list, and open it with Ctrl+Alt+K; the local terminal, with Ctrl+Shift+T.",
+        "Los botones tienen cambios sin guardar": "The buttons have unsaved changes",
+        "No se puede abrir «%@» en un editor de texto": "Can't open “%@” in a text editor",
+        "Ocultar el explorador (Ctrl+Mayús+B)": "Hide the browser (Ctrl+Shift+B)",
+        "Resultados": "Results",
+        "Se abre al arrancar (Ctrl+Alt+K)": "Opens at startup (Ctrl+Alt+K)",
+        "Se puede recuperar desde la papelera de reciclaje.": "You can get it back from the Recycle Bin.",
+        "Se respetan las contraseñas guardadas, el ssh_config, los temas y los ajustes que ya tenías ":
+            "Your saved passwords, ssh_config, themes and settings are kept ",
+        "Selección rectangular: mantén Alt y arrastra para elegir sólo unas columnas (p. ej. las IP de un «show ip interface brief»); Ctrl+C la copia.":
+            "Rectangular selection: hold Alt and drag to pick only some columns (e.g. the IPs in a “show ip interface brief”); Ctrl+C copies it.",
+        "Sesiones de este equipo": "Sessions on this PC",
+        "Subir archivos de este equipo (las carpetas, arrastrándolas)":
+            "Upload files from this computer (drag folders in)",
+        "Tu shell de inicio en este equipo (como Ctrl+Mayús+T): sin contraseñas ni MultiExec.":
+            "Your login shell on this computer (like Ctrl+Shift+T): no passwords, no MultiExec.",
+        "elegido": "selected",
+        "letra del sistema": "system font",
+        "no instalada": "not installed",
+        "opcional": "optional",
+        "servidor ↔ servidor en memoria · sin pasar por el disco de este equipo":
+            "server ↔ server in memory · without touching this computer's disk",
+        "⏻ Abrir al arrancar (sólo una; Ctrl+Alt+K la abre cuando quieras)":
+            "⏻ Open at startup (only one; Ctrl+Alt+K opens it any time)",
+        "✗ «%@» guardado en este equipo pero sin conexión: se subirá al reconectar el explorador":
+            "✗ “%@” saved on this computer but offline: it will upload when the browser reconnects"
 ]
 }

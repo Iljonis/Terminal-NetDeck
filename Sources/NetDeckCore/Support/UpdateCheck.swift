@@ -55,6 +55,12 @@ public enum UpdateCheck {
         return r
     }
 
+    /// ¿Ha pasado el día desde la última consulta?
+    public static func isDue(last: Date?, now: Date = Date()) -> Bool {
+        guard let last else { return true }
+        return now.timeIntervalSince(last) >= 24 * 60 * 60 || last > now        // (reloj cambiado hacia atrás)
+    }
+
     public static var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }

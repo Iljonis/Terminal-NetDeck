@@ -13,12 +13,17 @@ public enum PortableUpdate {
     static let preserved = [PortableMode.dataFolderName, PortableMode.markerName, ".actualizacion-anterior"]
     static let executableName = "NetDeckWindows.exe"
 
-    /// La carpeta de esta app si es la portable (lleva `NetDeck.portable` junto al ejecutable); nil si está instalada.
-    public static func appFolder() -> URL? {
+    /// El ejecutable de esta app.
+    public static func executable() -> URL? {
         var ruta = [WCHAR](repeating: 0, count: 32768)
         let n = GetModuleFileNameW(nil, &ruta, DWORD(ruta.count))
         guard n > 0, Int(n) < ruta.count else { return nil }
-        let carpeta = URL(fileURLWithPath: String(decoding: ruta.prefix(Int(n)), as: UTF16.self)).deletingLastPathComponent()
+        return URL(fileURLWithPath: String(decoding: ruta.prefix(Int(n)), as: UTF16.self))
+    }
+
+    /// La carpeta de esta app si es la portable (lleva `NetDeck.portable` junto al ejecutable); nil si está instalada.
+    public static func appFolder() -> URL? {
+        guard let carpeta = executable()?.deletingLastPathComponent() else { return nil }
         return PortableMode.dataFolder(executableDirectory: carpeta) == nil ? nil : carpeta
     }
 
@@ -68,14 +73,26 @@ public enum PortableUpdate {
         let script = nueva.deletingLastPathComponent().appendingPathComponent("actualizar-portable.ps1")
         try Data(self.script.utf8).write(to: script, options: .atomic)
         let parametros = try parameters(script: script, process: Int(GetCurrentProcessId()), new: nueva, app: app, open: true)
-        let r: Int = powershell.withCString(encodedAs: UTF16.self) { file in
-            "open".withCString(encodedAs: UTF16.self) { verb in
-                parametros.withCString(encodedAs: UTF16.self) { args in
-                    Int(bitPattern: ShellExecuteW(nil, verb, file, args, nil, SW_HIDE))
-                }
+        return launch(powershell, parametros, hidden: true) != nil
+    }
+
+    /// Abre un programa y devuelve su número de proceso; nil si Windows no lo ha lanzado. `locking`: el archivo bloqueado
+    /// (`InstallerLock`) que sigue siéndolo mientras dure ese programa.
+    static func launch(_ file: String, _ parameters: String, hidden: Bool = false, locking: URL? = nil) -> Int? {
+        file.withCString(encodedAs: UTF16.self) { file in
+            parameters.withCString(encodedAs: UTF16.self) { parameters in
+                var info = SHELLEXECUTEINFOW()
+                info.cbSize = DWORD(MemoryLayout<SHELLEXECUTEINFOW>.size)
+                info.fMask = ULONG(SEE_MASK_NOCLOSEPROCESS)
+                info.lpFile = file
+                info.lpParameters = parameters
+                info.nShow = hidden ? SW_HIDE : SW_SHOWNORMAL
+                guard ShellExecuteExW(&info), let proceso = info.hProcess else { return nil }
+                defer { CloseHandle(proceso) }
+                if let locking { InstallerLock.shared.lend(locking, to: proceso) }
+                return Int(GetProcessId(proceso))
             }
         }
-        return r > 32
     }
 
     /// El PowerShell de Windows, por su ruta (no el primero que aparezca en la búsqueda).

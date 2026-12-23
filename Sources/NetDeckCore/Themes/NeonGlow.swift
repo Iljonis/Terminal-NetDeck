@@ -41,28 +41,23 @@ public enum NeonGlow {
         return min(1, width / (sigma * (2 * Double.pi).squareRoot())) * exp(-distance * distance / (2 * sigma * sigma))
     }
 
-    /// Los aros concéntricos (como mucho `count`, de 1 px o más, sin solaparse) que imitan la sombra de una forma.
-    public static func rings(radius: Double, opacity: Double, count: Int = 6) -> [Ring] {
+    /// Los aros que imitan la sombra de una forma, para pintarlos **unos encima de otros**: todos nacen en el borde y
+    /// cada uno llega `step` px más lejos que el anterior; juntos dan en cada píxel la luz de la sombra. (20-12: eran 6
+    /// aros de 4 px puestos uno a continuación de otro y en Windows se veían como un marco escalonado; pegados, además,
+    /// dejan costuras en las curvas y con la pantalla al 125 o 150 %.)
+    public static func rings(radius: Double, opacity: Double, step: Double = 1) -> [Ring] {
         let total = extent(radius)
-        let n = min(count, Int(total))
-        guard n > 0, opacity > 0 else { return [] }
-        let width = total / Double(n)
-        return (0..<n).map { k in
-            let inner = Double(k) * width
-            return Ring(inner: inner, width: width, alpha: opacity * edge(inner + width / 2, radius: radius))
+        guard step > 0, total >= 1, opacity > 0 else { return [] }
+        let count = Int((total / step).rounded(.up))
+        let width = total / Double(count)
+        var aros: [Ring] = []
+        var fuera = 0.0                                         // (la luz que ya ponen los aros que llegan más lejos)
+        for paso in (0..<count).reversed() {
+            let luz = min(1, opacity * edge((Double(paso) + 0.5) * width, radius: radius))
+            aros.append(Ring(inner: 0, width: Double(paso + 1) * width, alpha: 1 - (1 - luz) / (1 - fuera)))
+            fuera = luz
         }
-    }
-
-    /// Degradado radial del halo de un punto de `diameter` px, en un círculo de `diameter + 2·extent` (el centro del
-    /// degradado es el del punto; el último paso, transparente).
-    public static func dotStops(diameter: Double, radius: Double, opacity: Double, steps: Int = 4) -> [Stop] {
-        let total = extent(radius)
-        guard total > 0, opacity > 0, diameter > 0, steps > 0 else { return [] }
-        let outer = diameter / 2 + total
-        return [Stop(offset: 0, alpha: opacity)] + (0...steps).map { k in
-            let d = total * Double(k) / Double(steps)
-            return Stop(offset: (diameter / 2 + d) / outer, alpha: k == steps ? 0 : opacity * edge(d, radius: radius))
-        }
+        return aros.reversed()
     }
 
     /// Degradado perpendicular a una línea de `width` px, en una banda de `width + 2·extent` con la línea en medio

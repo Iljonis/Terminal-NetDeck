@@ -5,7 +5,7 @@ import NetDeckCore
 /// Sin pestaña (SFTP, procesos sin terminal): el askpass pregunta en una ventana.
 final class DialogAskpass: AskpassUI {
     private var notes: [String] = []
-    /// (sin pestaña: lo dice el explorador al conectar, `Askpass.takeSaved`)
+    /// (sin pestaña: lo dice la app al conectar, `Askpass.savedMessage`)
     var reportsSaved: Bool { true }
 
     init() {
@@ -14,8 +14,7 @@ final class DialogAskpass: AskpassUI {
     }
 
     func say(_ s: String) {
-        let clean = s.replacingOccurrences(of: #"\u{1b}\[[0-9;]*m"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = Askpass.plain(s)
         // (se enseña con la siguiente pregunta. Lo dicho al final —«guardada ✓», un error al guardarla— no: ssh espera
         // a que termine el askpass y una ventana más lo dejaría parado hasta Aceptar; queda en los registros)
         if !clean.isEmpty { notes.append(clean) }

@@ -56,10 +56,14 @@ public enum SessionExport {
         return (try? e.encode(doc)) ?? Data()
     }
 
+    /// Lo que Excel tomaría por una fórmula al abrir el CSV (y ejecutaría): va con «'» delante, que `SessionImporter` quita.
+    static func isFormula(_ cell: Substring) -> Bool { cell.first.map("=+-@".contains) ?? false }
+
     /// CSV con «;» (Excel en castellano) y cabecera: grupo;nombre;host;usuario;puerto;salto;descripcion;tipo.
     public static func csv(_ sessions: [EditableSession]) -> String {
         func cell(_ v: String) -> String {
-            let v = v.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
+            var v = v.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
+            if isFormula(v[...]) { v = "'" + v }
             return v.contains(";") || v.contains(",") ? "\"\(v)\"" : v
         }
         let head = "grupo;nombre;host;usuario;puerto;salto;descripcion;tipo"

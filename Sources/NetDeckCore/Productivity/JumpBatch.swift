@@ -18,16 +18,6 @@ public struct JumpList: Hashable, Sendable {
         self.devices = devices
         self.credential = credential
     }
-
-    /// Texto pegado: uno por línea o separados por espacios/comas; «#» comenta. Sin repetir.
-    public static func devices(in text: String) -> [Endpoint] {
-        var seen = Set<Endpoint>()
-        return text.components(separatedBy: .newlines)
-            .map { $0.components(separatedBy: "#")[0] }
-            .flatMap { $0.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }) }
-            .compactMap { Endpoint(parsing: String($0)) }
-            .filter { seen.insert($0).inserted }
-    }
 }
 
 public enum DeviceStatus: Equatable, Sendable {

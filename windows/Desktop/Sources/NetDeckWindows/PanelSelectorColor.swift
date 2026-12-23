@@ -5,9 +5,8 @@ import WinUI
 /// Selector de color propio de NetDeck para Windows; evita el diálogo nativo del sistema.
 final class PanelSelectorColor {
     let view = ScrollViewer()
-    var onClose: (() -> Void)?
     private let raiz = StackPanel()
-    private let entrada = TextBox()
+    private var entrada = TextBox()
     private let muestra = Border()
     private var actual = RGB.white
     private var estilo = EstiloMac(tema: nil)
@@ -28,7 +27,7 @@ final class PanelSelectorColor {
         construir()
     }
 
-    func abandonar() { terminar?(nil); terminar = nil }
+    func cancelar() { cerrar(nil) }
 
     private func construir() {
         raiz.children.clear()
@@ -54,7 +53,7 @@ final class PanelSelectorColor {
             columna.width = GridLength(value: 1, gridUnitType: .star)
             rejilla.columnDefinitions.append(columna)
         }
-        for fila in 0..<7 {
+        for _ in 0..<7 {
             let definicion = RowDefinition()
             definicion.height = GridLength(value: 34, gridUnitType: .pixel)
             rejilla.rowDefinitions.append(definicion)
@@ -74,36 +73,25 @@ final class PanelSelectorColor {
         }
         raiz.children.append(rejilla)
 
-        entrada.header = L("Código hexadecimal")
-        entrada.placeholderText = "#RRGGBB"
-        entrada.text = actual.description
-        entrada.maxLength = 7
-        entrada.textChanged.addHandler { [weak self] _, _ in
-            guard let self, let color = RGB(hex: entrada.text) else { return }
+        entrada = estilo.campo(actual.description, indicacion: "#RRGGBB", id: "Color_Codigo", ancho: 120) { [weak self] escrito in
+            guard let self, let color = RGB(hex: escrito) else { return }
             actual = color.opaque
             muestra.background = pincel(actual)
         }
-        raiz.children.append(entrada)
+        entrada.maxLength = 7
+        raiz.children.append(estilo.fila(L("Código hexadecimal"), entrada))
         muestra.height = 46
         muestra.cornerRadius = EstiloMac.radio(8)
         muestra.background = pincel(actual)
         raiz.children.append(muestra)
 
-        let acciones = StackPanel()
-        acciones.orientation = .horizontal
-        acciones.spacing = 8
+        let acciones = estilo.enLinea([
+            estilo.boton(L("Cancelar"), id: "Color_Cancelar") { [weak self] in self?.cancelar() },
+            estilo.boton(L("Aplicar"), id: "Color_Aplicar") { [weak self] in
+                if let self, let color = RGB(hex: entrada.text) { cerrar(color.opaque) }
+            },
+        ])
         acciones.horizontalAlignment = .right
-        let cancelar = Button()
-        cancelar.content = L("Cancelar")
-        cancelar.click.addHandler { [weak self] _, _ in self?.cerrar(nil) }
-        let aplicar = Button()
-        aplicar.content = L("Aplicar")
-        aplicar.click.addHandler { [weak self] _, _ in
-            guard let self, let color = RGB(hex: entrada.text) else { return }
-            cerrar(color.opaque)
-        }
-        acciones.children.append(cancelar)
-        acciones.children.append(aplicar)
         raiz.children.append(acciones)
     }
 
@@ -122,6 +110,5 @@ final class PanelSelectorColor {
         let callback = terminar
         terminar = nil
         callback?(color)
-        onClose?()
     }
 }

@@ -5,7 +5,6 @@ public enum SystemTools {
     #if os(Windows)
     public static let ssh = locate("ssh")
     public static let sftp = locate("sftp")
-    public static let scp = locate("scp")
     public static let sshKeygen = locate("ssh-keygen")
     /// El cliente Telnet de Windows (característica opcional: puede no estar). Siempre el de System32, nunca el PATH.
     public static let telnet = locate("telnet", subfolder: "", searchPath: false)
@@ -22,7 +21,6 @@ public enum SystemTools {
     #else
     public static let ssh = "/usr/bin/ssh"
     public static let sftp = "/usr/bin/sftp"
-    public static let scp = "/usr/bin/scp"
     public static let sshKeygen = "/usr/bin/ssh-keygen"
     #endif
 

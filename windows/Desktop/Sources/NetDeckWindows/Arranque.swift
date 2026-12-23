@@ -132,6 +132,9 @@ enum Arranque {
         URL(fileURLWithPath: CommandLine.arguments.first ?? "").deletingLastPathComponent().appendingPathComponent("Fonts", isDirectory: true)
     }
 
+    /// Las letras que hay en este Windows y en la carpeta `Fonts`, leídas una vez.
+    static let fuentesInstaladas = InstalledFonts.windows(appFonts: carpetaFuentes)
+
     /// Familia (en minúsculas) → su archivo en la carpeta `Fonts`, leído una vez.
     static let indiceFuentes: [String: URL] = FontFileNames.index(folder: carpetaFuentes)
 

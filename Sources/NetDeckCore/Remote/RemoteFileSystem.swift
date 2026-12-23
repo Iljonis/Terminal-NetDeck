@@ -100,10 +100,18 @@ public struct RemoteError: LocalizedError, Equatable, Sendable {
     public let message: String
     /// El servidor ha dicho que no existe (SFTP «no such file»): lo único que cuenta como ausencia confirmada.
     public var missing = false
+    /// Se ha cortado la conexión, no sólo ha fallado esa petición: el explorador deja de darse por conectado.
+    public var lost = false
 
     public init(_ message: String, missing: Bool = false) {
         self.message = message
         self.missing = missing
+    }
+
+    public static func lost(_ message: String) -> RemoteError {
+        var e = RemoteError(message)
+        e.lost = true
+        return e
     }
 
     public var errorDescription: String? { message }
@@ -128,6 +136,8 @@ public protocol RemoteFileSystem: AnyObject, Sendable {
     var label: String { get }
     /// La carpeta en la que empieza (la de inicio del usuario).
     func home() async throws -> String
+    /// ¿Vale aquí ese nombre? Lo que se copia trae los del otro lado (`TransferRun.bridge`).
+    func isValidName(_ name: String) -> Bool
     func list(_ path: String) async throws -> [RemoteEntry]
     func makeDirectory(_ path: String) async throws
     func remove(_ path: String, directory: Bool) async throws
@@ -157,6 +167,7 @@ public protocol RemoteFileSystem: AnyObject, Sendable {
 }
 
 extension RemoteFileSystem {
+    public func isValidName(_ name: String) -> Bool { RemotePath.isValidName(name) }
     public var renameDoesNotOverwrite: Bool { false }
     public func permissions(of path: String) async -> UInt32? { nil }
     public func kind(of path: String) async -> RemoteEntry.Kind? { nil }

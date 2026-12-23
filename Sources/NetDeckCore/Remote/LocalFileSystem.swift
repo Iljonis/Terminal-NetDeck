@@ -16,22 +16,28 @@ import WinSDK
 /// borra: lo usan los temporales «.part», el testigo de `SourceGuard` y la copia «.old» de un reemplazo.
 public final class LocalFileSystem: RemoteFileSystem, @unchecked Sendable {
     public let label: String
-    /// La carpeta en la que empieza (la última usada con esa conexión o Descargas).
-    public let start: String
+    private let start: String?
     /// false en los tests: borrar no pasa por la papelera del usuario.
     public let usesTrash: Bool
-    private let windows: Bool
+    private let windows = LocalFileSystem.isWindows
+
+    #if os(Windows)
+    public static let isWindows = true
+    #else
+    public static let isWindows = false
+    #endif
 
     public init(start: String? = nil, usesTrash: Bool = true) {
-        #if os(Windows)
-        windows = true
-        #else
-        windows = false
-        #endif
         label = Self.thisComputer
         self.usesTrash = usesTrash
-        let fallback = Self.virtual(Self.downloadsFolder().path, windows: windows)
-        if let start, Self.isFolder(start, windows: windows) { self.start = start } else { self.start = fallback }
+        self.start = start
+    }
+
+    /// La carpeta en la que empieza: la última usada con esa conexión, si sigue ahí, o Descargas. (`@concurrent`, como
+    /// `list`: una unidad de red caída tarda en contestar y la ventana no puede esperarla.)
+    @concurrent public func startFolder() async -> String {
+        if let start, Self.isFolder(start, windows: windows) { return start }
+        return Self.virtual(Self.downloadsFolder().path, windows: windows)
     }
 
     /// «Este Mac» / «Este equipo».
@@ -70,9 +76,19 @@ public final class LocalFileSystem: RemoteFileSystem, @unchecked Sendable {
         return "/" + parts.joined(separator: "/")
     }
 
+    /// Una ruta del explorador como se lee en pantalla: con `~` y, en Windows, «C:\Datos» en vez de «/C:/Datos».
+    static func shown(_ path: String, windows: Bool) -> String { native(path, windows: windows).map(AppPaths.tilde) ?? thisComputer }
+
+    /// La ruta del explorador para una escrita a mano (nil: no es entera). En Windows valen «C:\Datos», «C:/Datos», «/C:/Datos» y
+    /// «/» («Este equipo»); no «C:Datos» ni una de red, que serían otra carpeta.
+    static func typed(_ text: String, windows: Bool) -> String? {
+        guard windows, text != "/" else { return text.hasPrefix("/") ? text : nil }
+        return text.wholeMatch(of: /\/?[A-Za-z]:([\\\/].*)?/) == nil ? nil : virtual(text, windows: true)
+    }
+
     /// Un nombre que se puede crear aquí: el de `RemotePath` y, en Windows, sin `< > : " \ | ? *`, sin acabar en
     /// punto o espacio y sin los reservados (CON, NUL, COM1…; un «a:b» crearía un flujo alternativo de «a»).
-    public static func isValidName(_ name: String, windows: Bool) -> Bool {
+    public static func isValidName(_ name: String, windows: Bool = isWindows) -> Bool {
         guard RemotePath.isValidName(name) else { return false }
         guard windows else { return true }
         if name.contains(where: { "<>:\"\\|?*".contains($0) || $0.asciiValue.map { $0 < 32 } == true }) { return false }
@@ -82,13 +98,19 @@ public final class LocalFileSystem: RemoteFileSystem, @unchecked Sendable {
         return !reserved.contains(base)
     }
 
+    public func isValidName(_ name: String) -> Bool { Self.isValidName(name, windows: windows) }
+
     private func checkName(_ path: String) throws {
         let name = RemotePath.name(path)
         guard Self.isValidName(name, windows: windows) else { throw RemoteError(L("Nombre no válido: «\(name)»")) }
     }
 
     private func nativePath(_ path: String) throws -> String {
-        guard let p = Self.native(path, windows: windows) else { throw RemoteError(L("Elige una carpeta")) }
+        // (en Windows, sin unidad delante sería una ruta relativa a la carpeta de la app, y una unidad entera ni se borra
+        // ni se renombra: «Este equipo» no es una carpeta)
+        guard let p = Self.native(path, windows: windows), !windows || (p.dropFirst().first == ":" && p.count > 3) else {
+            throw RemoteError(L("Elige una carpeta"))
+        }
         return p
     }
 
@@ -102,7 +124,7 @@ public final class LocalFileSystem: RemoteFileSystem, @unchecked Sendable {
 
     public func home() async throws -> String { Self.virtual(FileManager.default.homeDirectoryForCurrentUser.path, windows: windows) }
 
-    public func list(_ path: String) async throws -> [RemoteEntry] {
+    @concurrent public func list(_ path: String) async throws -> [RemoteEntry] {
         guard let dir = Self.native(path, windows: windows) else { return Self.drives() }
         let fm = FileManager.default
         let names: [String]
@@ -172,19 +194,22 @@ public final class LocalFileSystem: RemoteFileSystem, @unchecked Sendable {
 
     public var movesToTrash: Bool { usesTrash }
 
-    public func trash(_ path: String) async throws {
+    @concurrent public func trash(_ path: String) async throws {
         guard usesTrash else { return try await remove(path, directory: true) }
         let p = try nativePath(path)
         #if os(Windows)
         var from = Array(p.utf16) + [0, 0]                  // (lista de rutas acabada en dos ceros)
-        let result: Int32 = from.withUnsafeMutableBufferPointer { buffer in
+        // (WANTNUKEWARNING: lo que no puede ir a la papelera —una unidad de red o USB, algo enorme— lo pregunta Windows antes
+        // de borrarlo del todo; si ahí se dice que no, se queda y no es un error) // no verificado en Windows
+        let (result, refused) = from.withUnsafeMutableBufferPointer { buffer in
             var op = SHFILEOPSTRUCTW()
+            op.hwnd = GetForegroundWindow()
             op.wFunc = UINT(FO_DELETE)
             op.pFrom = UnsafePointer(buffer.baseAddress)
-            op.fFlags = FILEOP_FLAGS(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI)
-            return SHFileOperationW(&op)
+            op.fFlags = FILEOP_FLAGS(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI)
+            return (SHFileOperationW(&op), op.fAnyOperationsAborted.boolValue)
         }
-        guard result == 0 else { throw RemoteError(L("No se puede llevar a la papelera «\(RemotePath.name(path))»")) }
+        guard result == 0 || refused else { throw RemoteError(L("No se puede llevar a la papelera «\(RemotePath.name(path))»")) }
         #else
         do { try FileManager.default.trashItem(at: URL(fileURLWithPath: p), resultingItemURL: nil) } catch {
             throw Self.explain(error, RemotePath.name(path))
@@ -304,5 +329,12 @@ final class LocalNewFile: RemoteWriter, @unchecked Sendable {
             closed = true
             try? FileManager.default.removeItem(atPath: path)
         }
+    }
+}
+
+extension RemoteFileSystem {
+    /// Una ruta suya para enseñarla: la de un servidor, tal cual; la de este equipo, como en su sistema.
+    func shown(_ path: String) -> String {
+        self is LocalFileSystem ? LocalFileSystem.shown(path, windows: LocalFileSystem.isWindows) : path
     }
 }

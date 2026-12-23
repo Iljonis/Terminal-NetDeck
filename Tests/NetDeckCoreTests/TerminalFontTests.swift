@@ -4,6 +4,14 @@ import CoreText
 import Testing
 @testable import NetDeckCore
 
+private extension TerminalFont {
+    /// Glifos que salen al escribir `text` con `font` (uno por carácter = cada letra en su celda).
+    static func glyphCount(_ font: CTFont, _ text: String) -> Int {
+        let s = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        return CTLineGetGlyphCount(CTLineCreateWithAttributedString(s))
+    }
+}
+
 @Suite struct TerminalFontTests {
     static let text = "flaps filas office ffl -> != =="
 

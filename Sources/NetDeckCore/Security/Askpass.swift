@@ -32,6 +32,11 @@ public enum Askpass {
 
     #if os(Windows)
     public static let noOfferSaveFlag = "NETDECK_ASKPASS_NO_OFFER_SAVE"
+    /// Sin pestaña (túneles, explorador SFTP): preguntar en una ventana. Su ssh tiene una consola que no se ve, pero
+    /// `CONIN$` se abre igual: la pregunta se quedaría ahí esperando para siempre.
+    public static let windowFlag = "NETDECK_ASKPASS_WINDOW"
+    /// El idioma de la app: allí el askpass es otro ejecutable, no lee sus ajustes y hablaría el del sistema.
+    static let languageFlag = "NETDECK_ASKPASS_LANGUAGE"
     #endif
 
     /// Variables para el proceso ssh de una pestaña. `manual`: no se prueba ninguna guardada, se pregunta siempre.
@@ -48,6 +53,9 @@ public enum Askpass {
             env[routeVariable] = text                         // (alias, usuarios y extremos; nunca secretos)
         }
         if let configPath { env["NETDECK_SSH_CONFIG"] = configPath }
+        #if os(Windows)
+        env[languageFlag] = Idioma.actual.rawValue
+        #endif
         return env
     }
 
@@ -97,7 +105,6 @@ public enum Askpass {
         guard let address = rejectedConnection.group(1, in: line), address.lowercased() != "unknown" else { return Rejection() }
         return Rejection(host: address, fromAddress: true)
     }
-    public static func rejectedAtExit(_ lines: [String]) -> Bool { rejection(in: lines) != nil }
     /// (un corte «by UNKNOWN port 65535» es el salto, que no llega al destino: su contraseña sí valía)
     static let exitRejection = Pattern(#"authentication failures?|connection (?:closed|reset) by (?!unknown\b)"#)
     static let rejectedAccount = Pattern(#"(?:^|\s)([^@\s]+)@(.+?): permission denied"#)
@@ -189,7 +196,13 @@ public enum Askpass {
                            dialog: (() -> AskpassUI?)? = nil) -> Int32 {
         let question = arguments.dropFirst().first ?? ""
         if git.matches(question) { return 1 }                 // (las de git no son nuestras)
-        guard let tty: AskpassUI = TTY() ?? dialog?() else { return 1 }
+        #if os(Windows)
+        if let language = env[languageFlag].flatMap(Idioma.init) { Idioma.actual = language }
+        let ui: AskpassUI? = env[windowFlag] == "1" ? dialog?() : TTY()
+        #else
+        let ui: AskpassUI? = TTY() ?? dialog?()
+        #endif
+        guard let tty = ui else { return 1 }
         DebugLog.log("askpass", "pregunta «\(question)» (\(tty is TTY ? "en la pestaña" : "en una ventana"))")
         let manager = SessionManager()
         manager.load(from: env["NETDECK_SSH_CONFIG"].map { URL(fileURLWithPath: $0) } ?? SessionManager.defaultConfigURL)
@@ -522,6 +535,20 @@ extension Askpass {
             guard mark == "ok" || mark == "fallo", let ref = decode(rest) else { return nil }
             return (ref, mark == "ok")
         }
+    }
+
+    /// Lo que dice el askpass, para enseñarlo en una ventana: sin los colores de la pestaña ni espacios alrededor.
+    public static func plain(_ s: String) -> String {
+        s.replacingOccurrences(of: #"\x1b\[[0-9;]*m"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Lo que ha guardado (o no) el askpass de la ventana, en un solo aviso (él no puede esperar a un clic); nil si nada.
+    public static func savedMessage(session: UUID) -> String? {
+        let lines = takeSaved(session: session).map {
+            $0.ok ? L("🔑 Guardada en el Llavero: «\($0.ref.account)»") : L("🔑 No se ha podido guardar en el Llavero «\($0.ref.account)»")
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " · ")
     }
 }
 

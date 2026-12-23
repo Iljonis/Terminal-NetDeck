@@ -43,7 +43,7 @@ final class TCPStream: @unchecked Sendable {
                 switch state {
                 case .ready: if once.take() { c.resume() }
                 case .failed(let e), .waiting(let e): if once.take() { c.resume(throwing: Self.explain(e, host: host, port: port)) }
-                case .cancelled: if once.take() { c.resume(throwing: RemoteError(L("Conexión cerrada"))) }
+                case .cancelled: if once.take() { c.resume(throwing: RemoteError.lost(L("Conexión cerrada"))) }
                 default: break
                 }
             }
@@ -236,7 +236,7 @@ final class TCPStream: @unchecked Sendable {
     func send(_ d: Data) async throws {
         try Task.checkCancellation()
         let s = lock.withLock { sock }
-        guard s != INVALID_SOCKET else { throw RemoteError(L("Conexión cerrada")) }
+        guard s != INVALID_SOCKET else { throw RemoteError.lost(L("Conexión cerrada")) }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
                 Task.detached {
@@ -246,7 +246,7 @@ final class TCPStream: @unchecked Sendable {
                             WinSDK.send(s, raw.baseAddress!.advanced(by: offset).assumingMemoryBound(to: Int8.self),
                                         Int32(d.count - offset), 0)
                         }
-                        if sent == Int32(-1) { c.resume(throwing: RemoteError(L("Conexión cerrada"))); return }
+                        if sent == Int32(-1) { c.resume(throwing: RemoteError.lost(L("Conexión cerrada"))); return }
                         offset += Int(sent)
                     }
                     c.resume()
@@ -502,7 +502,6 @@ public enum FTPParse {
 /// Una conexión de control FTP con su sesión iniciada. Una orden cada vez (las demás esperan su turno).
 actor FTPConnection {
     let host: String
-    let port: UInt16
     private let control: TCPStream
     private var buffer = Data()
     private var busy = false
@@ -521,7 +520,6 @@ actor FTPConnection {
 
     init(host: String, port: UInt16, epsvBroken: Bool = false) {
         self.host = host
-        self.port = port
         self.epsvBroken = epsvBroken
         control = TCPStream(host: host, port: port)
     }
@@ -588,9 +586,9 @@ actor FTPConnection {
                 buffer = Data(buffer[(nl + 1)...])
                 return String(decoding: line, as: UTF8.self)
             }
-            guard let d = try await control.receive(timeout: Self.replyTimeout) else {
-                throw RemoteError(L("FTP: el servidor ha cerrado la conexión"))
-            }
+            let d: Data?
+            do { d = try await control.receive(timeout: Self.replyTimeout) } catch let e as RemoteError { throw RemoteError.lost(e.message) }
+            guard let d else { throw RemoteError.lost(L("FTP: el servidor ha cerrado la conexión")) }
             buffer.append(d)
             if buffer.count > 1_000_000 { throw RemoteError(L("FTP: respuesta demasiado larga")) }
         }
@@ -608,7 +606,7 @@ actor FTPConnection {
         guard !cmd.contains(where: { $0 == "\r" || $0 == "\n" || $0 == "\0" }) else {
             throw RemoteError(L("Nombre no válido"))
         }
-        try await control.send(Data((cmd + "\r\n").utf8))
+        do { try await control.send(Data((cmd + "\r\n").utf8)) } catch let e as RemoteError { throw RemoteError.lost(e.message) }
         return try await reply()
     }
 

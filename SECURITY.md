@@ -48,6 +48,6 @@ Out of scope: vulnerabilities in macOS's own `ssh`, in the devices you connect t
 
 ## How the app protects you
 
-The design rules are listed in the README ([Spanish](README.md#seguridad-y-privacidad),
-[English](README.en.md#security-and-privacy)). Every change runs a privacy check and the core tests, and a weekly job
+The design rules are listed in the guide ([Spanish](docs/guia.md#seguridad-y-privacidad),
+[English](docs/guide.en.md#security-and-privacy)). Every change runs a privacy check and the core tests, and a weekly job
 audits the dependencies against [OSV.dev](https://osv.dev).

@@ -106,36 +106,31 @@ enum SelectorArchivos {
         return URL(fileURLWithPath: String(decoding: ruta.prefix { $0 != 0 }, as: UTF16.self))
     }
 
-    static func carpeta(titulo: String, owner: HWND) -> URL? {
+    /// `inicial`: la carpeta que sale elegida al abrirlo.
+    static func carpeta(titulo: String, owner: HWND, inicial: URL? = nil) -> URL? {
         var dialogo = BROWSEINFOW()
         dialogo.hwndOwner = owner
         dialogo.ulFlags = UINT(BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE)
         let nombre = Array(titulo.utf16) + [0]
-        guard let pidl = nombre.withUnsafeBufferPointer({ nombre in
-            dialogo.lpszTitle = nombre.baseAddress
-            return SHBrowseForFolderW(&dialogo)
+        let elegida = inicial?.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } }
+        let desde = Array((elegida ?? "").utf16) + [0]
+        if elegida != nil {
+            // (al abrirse, BFFM_INITIALIZED = 1, se le manda BFFM_SETSELECTIONW = WM_USER + 103 con la ruta)
+            dialogo.lpfn = { ventana, mensaje, _, datos in
+                if mensaje == 1 { _ = SendMessageW(ventana, UINT(WM_USER + 103), 1, datos) }
+                return 0
+            }
+        }
+        guard let pidl = desde.withUnsafeBufferPointer({ desde in
+            nombre.withUnsafeBufferPointer({ nombre in
+                dialogo.lParam = LPARAM(Int(bitPattern: desde.baseAddress))
+                dialogo.lpszTitle = nombre.baseAddress
+                return SHBrowseForFolderW(&dialogo)
+            })
         }) else { return nil }
         defer { CoTaskMemFree(pidl) }
         var ruta = [WCHAR](repeating: 0, count: 32768)
         guard SHGetPathFromIDListEx(pidl, &ruta, DWORD(ruta.count), .init(0)) else { return nil }
         return URL(fileURLWithPath: String(decoding: ruta.prefix { $0 != 0 }, as: UTF16.self), isDirectory: true)
     }
-
-    static func color(_ actual: RGB, owner: HWND) -> RGB? {
-        var dialogo = CHOOSECOLORW()
-        dialogo.lStructSize = DWORD(MemoryLayout<CHOOSECOLORW>.size)
-        dialogo.hwndOwner = owner
-        dialogo.Flags = DWORD(CC_RGBINIT | CC_FULLOPEN)
-        let c = EstiloMac.color(actual)
-        dialogo.rgbResult = DWORD(c.r) | (DWORD(c.g) << 8) | (DWORD(c.b) << 16)
-        var personalizados = [COLORREF](repeating: 0, count: 16)
-        let elegido = personalizados.withUnsafeMutableBufferPointer { buffer in
-            dialogo.lpCustColors = buffer.baseAddress
-            return ChooseColorW(&dialogo)
-        }
-        guard elegido else { return nil }
-        return RGB(Double(dialogo.rgbResult & 0xff), Double((dialogo.rgbResult >> 8) & 0xff),
-                   Double((dialogo.rgbResult >> 16) & 0xff))
-    }
-
 }

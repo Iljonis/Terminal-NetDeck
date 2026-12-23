@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Sesiones del ssh_config como un gestor de sesiones (SecureCRT/Royal TSX): árbol de carpetas («# @grupo»; con «/»,
 /// carpetas dentro de carpetas) con su estado plegado recordado, ★ favoritas y ↻ recientes arriba, y buscador (filtra
-/// y despliega lo que encaja). Clic: elegir · doble clic: conectar · clic derecho: editar, duplicar, borrar,
+/// y despliega lo que encaja). Clic: conectar · clic derecho: editar, duplicar, borrar,
 /// favorita… · en una carpeta: abrir todas, nueva sesión…
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
@@ -235,11 +235,15 @@ struct SessionRow: View {
         }
         .contentShape(Rectangle())
         .snapshotFrame("sesion:\(profile.name)")
-        .onTapGesture(count: 2) { select(); model.open(profile) }
-        .simultaneousGesture(TapGesture().onEnded { select() })
+        .onTapGesture {
+            // (un clic conecta; el segundo de un doble clic no abre otra pestaña ni repite la contraseña)
+            if let e = NSApp.currentEvent, e.type == .leftMouseUp || e.type == .leftMouseDown, e.clickCount > 1 { return }
+            select()
+            model.open(profile)
+        }
         .onHover { hover = $0 }
         .help(help)
-        // (VoiceOver: el nombre, el destino y lo que la marca; su acción conecta, como el doble clic)
+        // (VoiceOver: el nombre, el destino y lo que la marca; su acción conecta, como el clic)
         .pressable(profile.displayName, value: [subtitle, profile.transport.label, model.favorites.contains(profile.name) ? L("favorita") : nil,
                                          model.tabs.contains { $0.route.sessionName == profile.name } ? L("Abierta") : nil]
                     .compactMap { $0 }.joined(separator: ", "), selected: selected,

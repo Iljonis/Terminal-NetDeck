@@ -71,7 +71,8 @@ public struct CommandButton: Hashable, Sendable, Identifiable {
     public func hash(into h: inout Hasher) { h.combine(name); h.combine(command) }
 
     /// Las órdenes de un «run» (« ;; » separa varias).
-    public var lines: [String] {
+    public var lines: [String] { Self.lines(command) }
+    static func lines(_ command: String) -> [String] {
         command.components(separatedBy: " ;; ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
@@ -222,6 +223,13 @@ public struct ButtonFile: Sendable {
         buttons.insert(contentsOf: moved, at: at)
     }
 
+    /// La categoría, entera, en el puesto de `other` (al soltarla encima).
+    public mutating func moveGroup(_ g: String, onto other: String) {
+        let order = groups
+        guard let from = order.firstIndex(of: g), let to = order.firstIndex(of: other) else { return }
+        for _ in 0..<abs(to - from) { moveGroup(g, by: to > from ? 1 : -1) }
+    }
+
     /// Sube (-1) o baja (+1) el bloque entero de la categoría.
     @discardableResult
     public mutating func moveGroup(_ g: String, by offset: Int) -> Bool {
@@ -356,14 +364,6 @@ public struct ButtonFile: Sendable {
         let spare = Set(repeats.filter { $0.kind == .identical }.flatMap(\.others))
         buttons.removeAll { spare.contains($0.id) }
         return spare.count
-    }
-
-    /// Si `b` repetiría a otro botón de su categoría (sin contar el que se está editando, `editing`).
-    public func repeatKind(of b: CommandButton, editing: CommandButton.ID? = nil) -> Repeat.Kind? {
-        let others = buttons.filter { $0.id != editing && $0.id != b.id }
-        if others.contains(where: { Self.identityKey($0) == Self.identityKey(b) }) { return .identical }
-        if others.contains(where: { Self.nameKey($0) == Self.nameKey(b) }) { return .sameName }
-        return nil
     }
 
     /// El aviso para la interfaz (nil si no hay): cuántos y cuáles, los tres primeros.

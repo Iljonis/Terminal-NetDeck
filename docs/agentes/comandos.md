@@ -21,6 +21,26 @@ Léelo cuando vayas a ejecutar algo más que `swift build` / `./test.sh`, o a ha
   fuerza igual (`-sshConfigPath /ruta`, `-themeID neo-tokyo`…). Un agente nunca la arranca así: usa la skill
   `netdeck-run` o lo de abajo.
 
+## El mapa del proyecto (graphify)
+- `graphify-out/graph.json` es un mapa del código: qué hay, dónde está y quién llama a qué. Con él, Claude o Codex
+  encuentran lo que buscan sin leerse medio proyecto. Las órdenes están en la sección «graphify» de `CLAUDE.md` y
+  `AGENTS.md`; la skill, en `.agents/skills/graphify/`.
+- Hace falta el programa, una vez por equipo y con esta versión: `python3 -m pip install --user graphifyy==0.9.131` (con dos
+  «y»; en Windows, `py -m pip …`).
+- `graphify update .` lo pone al día en unos segundos, sin IA y sin enviar nada fuera. Cambia el archivo, pero **no va en los
+  commits de una rama** (dos ramas que lo lleven chocan): se sube al publicar una versión (`publicar.md`).
+- Los grupos del mapa tienen nombre («Llavero y CredentialStore», «Cliente SFTP»…), en `.graphify_labels.json`. Al
+  actualizar, los grupos se vuelven a calcular: el que sigue siendo el mismo conserva su nombre y el que cambia toma el de
+  su pieza principal. Por eso conviene partir siempre de lo que hay en git, como aquí abajo.
+- No se sube la capa que saca una IA de los documentos (`/graphify .` entero): con ella, `graphify update` deja de poner al
+  día los títulos de esos documentos.
+- Si git no deja traer cambios por él, o lo ha cambiado git (un `git pull`, otra rama), se rehace entero:
+  `rm -rf graphify-out && git checkout -- graphify-out && graphify update .`. Sin borrar la carpeta puede quedarse a medias
+  sin avisar: la caché da por leídos archivos que en ese mapa no están.
+- La caché, los informes, las copias por fecha (`graphify-out/AAAA-MM-DD/`, que se pueden borrar) y los avisos automáticos
+  (`.claude/settings.json`, `.codex/hooks.json`) no se suben: llevan rutas de tu equipo, y los avisos se ejecutarían en el
+  de quien abra el repositorio.
+
 ## Capturas (siempre con datos de demo)
 - Las del README se hacen con `tools/capturas.sh`. A mano: `NETDECK_HOME=<carpeta temporal con tools/demo>`
   `NETDECK_SNAPSHOT=/ruta.png` y, si hace falta, `NETDECK_SNAPSHOT_ACTION=` con uno de estos valores:

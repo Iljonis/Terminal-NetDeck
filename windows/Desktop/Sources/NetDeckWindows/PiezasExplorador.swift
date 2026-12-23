@@ -1,5 +1,6 @@
 import Foundation
 import NetDeckCore
+import struct WindowsFoundation.Size
 import WinUI
 
 /// Las piezas del explorador SFTP/FTP que sólo pintan, con las medidas y colores del Mac (`RemoteBrowserView`): filas,
@@ -7,26 +8,31 @@ import WinUI
 /// `ExploradorSFTP`; qué filas salen y con qué icono, en `RemoteListing` (núcleo).
 /// no verificado en Windows
 enum PiezasExplorador {
-    /// Una fila pintada: lo que cambia al elegirla o al pasar el ratón.
-    struct Fila {
-        let borde: Border
-        let nombre: TextBlock
+    /// Una fila pintada: lo que cambia al elegirla, al pasar el ratón o con algo arrastrado encima.
+    final class Fila {
+        let borde = Border()
         let entry: RemoteEntry
-        let impar: Bool
+        /// Sólo las carpetas: el borde de «aquí se puede soltar».
+        fileprivate(set) var marco: Border?
+        fileprivate let nombre: TextBlock
+        fileprivate let celdas: Grid
+        fileprivate let impar: Bool
+        fileprivate var brillo: Border?
+
+        fileprivate init(_ entry: RemoteEntry, _ celdas: Grid, _ nombre: TextBlock, impar: Bool) {
+            (self.entry, self.celdas, self.nombre, self.impar) = (entry, celdas, nombre, impar)
+        }
     }
 
-    /// Un botón de icono de la barra (para vestirlos todos de una vez al cambiar de tema).
-    struct Icono {
-        let boton: Button
-        let glifo: String
-        let ayuda: String
-        let id: String
-        var tinte: SolidColorBrush?
+    /// Qué columnas lleva la lista según su ancho (`ExplorerColumns.fit`, núcleo, como el Mac) y si es el panel del lado
+    /// del terminal, que estrecha el tamaño.
+    struct Columnas: Equatable {
+        let visibles: ExplorerColumns
+        let compacto: Bool
+        /// Ancho de la columna de la fecha: con su hueco delante si no van Permisos ni Propietario entre medias.
+        var anchoFecha: Double { ExplorerColumns.modifiedWidth + (visibles.permissions ? 0 : ExplorerColumns.modifiedGap) }
+        var indiceFecha: Int32 { visibles.permissions ? 5 : 3 }
     }
-
-    /// Qué columnas lleva la lista: todas (la tarjeta con un solo panel), las del lateral (nombre y tamaño) o las de
-    /// cada uno de los dos paneles (nombre, tamaño y fecha), como el Mac.
-    enum Columnas { case todas, compactas, estrechas }
 
     /// Una columna de la cabecera: sin `clave` no ordena (propietario, como en el Mac).
     private struct Columna {
@@ -39,11 +45,9 @@ enum PiezasExplorador {
     /// Las columnas del Mac: icono y nombre, tamaño, permisos (104 + 14 de margen), propietario (120 + 10) y fecha.
     static func rejilla(_ columnas: Columnas) -> Grid {
         let g = Grid()
-        let anchos: [Double?] = switch columnas {
-        case .compactas: [20, nil, 70]
-        case .estrechas: [20, nil, 90, 150]
-        case .todas: [20, nil, 90, 118, 130, 136]
-        }
+        var anchos: [Double?] = [20, nil, columnas.compacto ? 70 : ExplorerColumns.sizeWidth]
+        if columnas.visibles.permissions { anchos += [118, 130] }
+        if columnas.visibles.modified { anchos.append(columnas.anchoFecha) }
         for ancho in anchos {
             let c = ColumnDefinition()
             c.width = ancho.map { GridLength(value: $0, gridUnitType: .pixel) } ?? GridLength(value: 1, gridUnitType: .star)
@@ -84,33 +88,29 @@ enum PiezasExplorador {
         return t
     }
 
-    static func item(_ titulo: String, _ accion: @escaping () -> Void) -> MenuFlyoutItem {
-        let i = MenuFlyoutItem()
-        i.text = titulo
-        i.click.addHandler { _, _ in accion() }
-        return i
-    }
-
     /// Cabecera de 24: MAYÚSCULAS de 10 en negrita y `acento2`; clic en una columna, ordenar por ella.
-    static func cabecera(_ listado: RemoteListing, _ tipo: Columnas, alOrdenar: @escaping (RemoteListing.SortKey) -> Void) -> Grid {
+    static func cabecera(_ orden: RemoteListing.SortKey, ascendente: Bool, _ tipo: Columnas, alOrdenar: @escaping (RemoteListing.SortKey) -> Void) -> Grid {
         let e = EstiloMac.actual
         let g = rejilla(tipo)
         var columnas = [Columna(titulo: L("Nombre"), clave: .name, indice: 0),
                         Columna(titulo: L("Tamaño"), clave: .size, indice: 2, derecha: true)]
-        if tipo == .estrechas { columnas.append(Columna(titulo: L("Modificado"), clave: .modified, indice: 3)) }
-        if tipo == .todas {
+        if tipo.visibles.permissions {
             columnas += [Columna(titulo: L("Permisos"), clave: .permissions, indice: 3),
-                         Columna(titulo: L("Propietario"), clave: nil, indice: 4),
-                         Columna(titulo: L("Modificado"), clave: .modified, indice: 5)]
+                         Columna(titulo: L("Propietario"), clave: nil, indice: 4)]
+        }
+        if tipo.visibles.modified {
+            columnas.append(Columna(titulo: L("Modificado"), clave: .modified, indice: tipo.indiceFecha))
         }
         for columna in columnas {
             let contenido = StackPanel()
             contenido.orientation = .horizontal
             contenido.spacing = 3
             contenido.horizontalAlignment = columna.derecha ? .right : .left
-            contenido.children.append(EstiloMac.letra(columna.titulo.uppercased(), tamano: 10, peso: 700, color: e.acento2))
-            if let clave = columna.clave, listado.sortKey == clave {
-                contenido.children.append(EstiloMac.icono(listado.ascending ? Glifo.flechaArriba : Glifo.flechaAbajo,
+            let titulo = EstiloMac.letra(columna.titulo.uppercased(), tamano: 10, peso: 700, color: e.acento2)
+            titulo.characterSpacing = e.espaciado(10, e.tema.titleTracking / 2)
+            contenido.children.append(titulo)
+            if let clave = columna.clave, orden == clave {
+                contenido.children.append(EstiloMac.icono(ascendente ? Glifo.flechaArriba : Glifo.flechaAbajo,
                                                           tamano: 8, color: e.acento2))
             }
             var celda: FrameworkElement = contenido
@@ -135,7 +135,8 @@ enum PiezasExplorador {
     }
 
     /// Las carpetas de la ruta en mono 12: la última en negrita y `acento`, las «/» en `apagado`.
-    static func migas(_ ruta: String, alElegir: @escaping (String) -> Void) -> [FrameworkElement] {
+    static func migas(_ ruta: String, alElegir: @escaping (String) -> Void,
+                      preparar: (Button, String) -> Void = { _, _ in }) -> [FrameworkElement] {
         let e = EstiloMac.actual
         var out: [FrameworkElement] = []
         for (i, miga) in RemotePath.breadcrumbs(ruta).enumerated() {
@@ -147,11 +148,15 @@ enum PiezasExplorador {
             b.minWidth = 0
             b.height = 22
             b.padding = Thickness(left: 5, top: 0, right: 5, bottom: 0)
-            b.content = texto(miga.name, mono: 12, peso: ultima ? 700 : 400, color: ultima ? e.acento : e.texto)
+            let nombre = texto(miga.name, mono: 12, peso: ultima ? 700 : 400, color: ultima ? e.acento : e.texto)
+            b.content = nombre
+            b.pointerEntered.addHandler { _, _ in nombre.foreground = e.acento }
+            b.pointerExited.addHandler { _, _ in nombre.foreground = ultima ? e.acento : e.texto }
             EstiloMac.conservarColores(b, encima: e.acento(alfa: 0.12), pulsado: e.acento(alfa: 0.2))
             AutomationProperties.setName(b, miga.path)
             let destino = miga.path
             b.click.addHandler { _, _ in alElegir(destino) }
+            preparar(b, destino)                                // (se puede soltar en ella)
             out.append(b)
         }
         return out
@@ -166,8 +171,7 @@ enum PiezasExplorador {
 
     /// Las celdas de una fila (mono 11.5; el nombre, 12 y en seminegrita si es carpeta; lo secundario, `apagado`). Como el
     /// Mac: ▸ (carpetas, 14), icono (18) y nombre, con 16 de sangría por nivel del árbol.
-    static func celdas(_ entry: RemoteEntry, _ tipo: Columnas, nivel: Int = 0,
-                       plegable: Plegable? = nil) -> (rejilla: Grid, nombre: TextBlock) {
+    static func fila(_ entry: RemoteEntry, ruta: String, _ tipo: Columnas, nivel: Int, plegable: Plegable?, impar: Bool) -> Fila {
         let e = EstiloMac.actual
         let grid = rejilla(tipo)
         let cabeza = Grid()
@@ -196,32 +200,59 @@ enum PiezasExplorador {
         let nombre = texto(entry.name, mono: 12, peso: entry.isDirectory ? 600 : 400, color: entry.isDirectory ? e.acento2 : e.texto)
         nombre.verticalAlignment = .center
         Grid.setColumn(icono, 1)
-        Grid.setColumn(nombre, 2)
+        let huecoNombre = e.recortado(nombre, porElCentro: true)
+        ToolTipService.setToolTip(huecoNombre, ruta)
+        Grid.setColumn(huecoNombre, 2)
         cabeza.children.append(icono)
-        cabeza.children.append(nombre)
+        cabeza.children.append(huecoNombre)
         Grid.setColumnSpan(cabeza, 2)
-        let size = texto(entry.isDirectory ? "\u{2014}" : entry.size.map(ArchivosExplorador.human) ?? "?", mono: 11.5, color: e.texto)
+        let size = texto(entry.isDirectory ? "\u{2014}" : entry.size.map(RemoteListing.size) ?? "?", mono: 11.5, color: e.texto)
         size.horizontalAlignment = .right
         grid.children.append(cabeza)                    // (columnas 0 y 1)
         var celdas: [FrameworkElement] = [size]
-        if tipo == .estrechas {
-            let fecha = texto(entry.modified.map { fechas.string(from: $0) } ?? "", mono: 11.5, color: e.apagado)
-            fecha.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0)
-            celdas.append(fecha)
-        }
-        if tipo == .todas {
+        if tipo.visibles.permissions {
             let permisos = texto(entry.permissionString, mono: 11.5, color: e.apagado)
             permisos.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0)
             let dueno = texto([entry.owner, entry.group].compactMap { $0 }.joined(separator: ":"), mono: 11.5, color: e.apagado)
             dueno.margin = Thickness(left: 0, top: 0, right: 10, bottom: 0)
+            celdas += [permisos, dueno]
+        }
+        if tipo.visibles.modified {
             let fecha = texto(entry.modified.map { fechas.string(from: $0) } ?? "", mono: 11.5, color: e.apagado)
-            celdas += [permisos, dueno, fecha]
+            if !tipo.visibles.permissions { fecha.margin = Thickness(left: ExplorerColumns.modifiedGap, top: 0, right: 0, bottom: 0) }
+            celdas.append(fecha)
         }
         for (index, cell) in celdas.enumerated() {
             Grid.setColumn(cell, Int32(index + 2))
             grid.children.append(cell)
         }
-        return (grid, nombre)
+        let fila = Fila(entry, grid, nombre, impar: impar)
+        if entry.isDirectory {
+            let marco = encima(de: grid)
+            marco.borderBrush = e.acento
+            marco.borderThickness = Thickness(left: 1.5, top: 1.5, right: 1.5, bottom: 1.5)
+            marco.cornerRadius = EstiloMac.radio(4)
+            marco.visibility = .collapsed
+            fila.marco = marco
+        }
+        fila.borde.child = grid
+        fila.borde.height = 24
+        fila.borde.padding = Thickness(left: 8, top: 0, right: 10, bottom: 0)   // (+2 de la raya de la elegida: 10, como el Mac)
+        fila.borde.borderThickness = Thickness(left: 2, top: 0, right: 0, bottom: 0)
+        ToolTipService.setToolTip(fila.borde, ruta)
+        AutomationProperties.setAutomationId(fila.borde, "SFTP_Fila_\(entry.name)")
+        AutomationProperties.setName(fila.borde, entry.name)
+        return fila
+    }
+
+    /// Una capa que cubre la fila entera (con sus márgenes) y no recibe el ratón.
+    private static func encima(de celdas: Grid) -> Border {
+        let capa = Border()
+        capa.isHitTestVisible = false
+        capa.margin = Thickness(left: -10, top: 0, right: -10, bottom: 0)
+        Grid.setColumnSpan(capa, 6)
+        celdas.children.append(capa)
+        return capa
     }
 
     /// Fondo de una fila (como el Mac): elegida, acento al 16 % con la raya a la izquierda; con el ratón, al 7 %;
@@ -232,6 +263,13 @@ enum PiezasExplorador {
             : fila.impar ? e.panel(alfa: 0.18) : e.transparente       // (transparente pero con clic)
         fila.borde.borderBrush = elegida ? e.acento : e.transparente
         fila.nombre.foreground = elegida ? e.acento : fila.entry.isDirectory ? e.acento2 : e.texto
+        if elegida, e.brilla, fila.brillo == nil {              // (el halo de la raya, sólo en la que se elige)
+            let brillo = Self.encima(de: fila.celdas)
+            e.lineaNeon(brillo, color: e.acento.color, opacidad: 1, radio: 4, grosor: 2, orilla: .izquierda)
+            brillo.margin.left -= 10
+            fila.brillo = brillo
+        }
+        fila.brillo?.visibility = elegida ? .visible : .collapsed
     }
 
     /// «Carpeta vacía» o, con filtro, «Nada coincide con «…»», centrado en la lista.
@@ -242,66 +280,80 @@ enum PiezasExplorador {
         return t
     }
 
-    /// Conectando: icono, reloj de espera, «Conectando a …» y «Cancelar». (Sin ProgressRing: es de
-    /// Microsoft.UI.Xaml.Controls, como el RadialGradientBrush que tumbaba la app con el runtime incluido; sin comprobar
-    /// que éste también lo haga, se evita.)
-    static func conectando(_ etiqueta: String, cancelar: @escaping () -> Void) -> [FrameworkElement] {
+    /// Conectando: icono, reloj de espera y «Conectando a …». (Sin ProgressRing: es de Microsoft.UI.Xaml.Controls, como el
+    /// RadialGradientBrush que tumbaba la app con el runtime incluido.)
+    static func conectando(_ etiqueta: String) -> [FrameworkElement] {
         let e = EstiloMac.actual
-        return [EstiloMac.icono(Glifo.red, tamano: 34, color: e.acento2), EstiloMac.icono(Glifo.espera, tamano: 18, color: e.acento),
-                EstiloMac.letra(L("Conectando a \(etiqueta)…"), tamano: 13, color: e.texto),
-                fila([botonTexto(L("Cancelar"), Glifo.cerrar, id: "SFTP_CancelarConexion", tinte: e.mal, cancelar)])]
+        return [EstiloMac.icono(Glifo.antena, tamano: 34, color: e.acento2), EstiloMac.icono(Glifo.espera, tamano: 16, color: e.acento),
+                EstiloMac.letra(L("Conectando a \(etiqueta)…"), tamano: 13, color: e.texto)]
     }
 
-    /// Sin conexión: icono, «No se ha podido conectar», el motivo en mono `apagado`, «Reintentar» y, al lado del
-    /// terminal, «Ocultar».
-    static func fallo(_ motivo: String, reintentar: @escaping () -> Void, ocultar: (() -> Void)?) -> [FrameworkElement] {
+    /// Sin conexión: icono, «No se ha podido conectar» y el motivo.
+    static func fallo(_ motivo: String) -> [FrameworkElement] {
         let e = EstiloMac.actual
-        let t = TextBlock()                          // (sin el recorte de `letra`: el motivo entero, en líneas)
-        t.text = motivo
+        let t = e.parrafo(motivo, tamano: 11.5, apagado: true)      // (el motivo entero, en líneas)
         t.fontFamily = EstiloMac.fuenteMono
-        t.fontSize = 11.5
-        t.foreground = e.apagado
-        t.textWrapping = .wrap
         t.textAlignment = .center
         t.maxWidth = 560
         t.isTextSelectionEnabled = true
         AutomationProperties.setAutomationId(t, "SFTP_Motivo")
-        var botones = [botonTexto(L("Reintentar"), Glifo.recargar, id: "SFTP_Reintentar", principal: true, reintentar)]
-        if let ocultar { botones.append(botonTexto(L("Ocultar"), Glifo.barraLateral, id: "SFTP_OcultarFallo", ocultar)) }
-        return [EstiloMac.icono(Glifo.error, tamano: 34, color: e.mal),
-                EstiloMac.letra(L("No se ha podido conectar"), tamano: 14, peso: 700, color: e.texto), t, fila(botones)]
+        return [EstiloMac.icono(Glifo.conectar, tamano: 34, color: e.mal),
+                EstiloMac.letra(L("No se ha podido conectar"), tamano: 14, peso: 700, color: e.texto), t]
     }
 
-    private static func fila(_ botones: [Button]) -> StackPanel {
-        let s = StackPanel()
-        s.orientation = .horizontal
-        s.spacing = 8
-        for b in botones { s.children.append(b) }
-        return s
-    }
-
-    /// Un botón con texto e icono como los `NeonButton` del Mac: el principal, relleno de acento.
-    static func botonTexto(_ titulo: String, _ glifo: String, id: String, principal: Bool = false,
-                           tinte: SolidColorBrush? = nil, _ accion: @escaping () -> Void) -> Button {
+    /// La tarjeta de la contraseña de FTP y la del MD5: icono, título y una línea debajo; luego, lo suyo.
+    static func tarjeta(_ glifo: String, color: SolidColorBrush, titulo: TextBlock, detalle: FrameworkElement, _ resto: [FrameworkElement],
+                        ancho: Double) -> FrameworkElement {
         let e = EstiloMac.actual
-        let color = principal ? EstiloMac.pincel(e.tema.accent.readable) : (tinte ?? e.texto)
-        let contenido = StackPanel()
-        contenido.orientation = .horizontal
-        contenido.spacing = 6
-        contenido.children.append(EstiloMac.icono(glifo, tamano: 12, color: color))
-        contenido.children.append(EstiloMac.letra(titulo, tamano: 12.5, peso: 600, color: color))
-        let b = Button()
-        b.content = contenido
-        b.cornerRadius = EstiloMac.radio(6)
-        b.padding = Thickness(left: 12, top: 4, right: 12, bottom: 4)
-        b.background = principal ? e.acento : e.panel(alfa: 0.6)
-        b.borderBrush = principal ? e.acento : (tinte ?? e.acento(alfa: 0.6))
-        EstiloMac.conservarColores(b, encima: principal ? e.acento(alfa: 0.85) : e.panel(alfa: 0.85),
-                                   pulsado: principal ? e.acento(alfa: 0.7) : e.acento(alfa: 0.3))
-        b.click.addHandler { _, _ in accion() }
-        AutomationProperties.setAutomationId(b, id)
-        AutomationProperties.setName(b, titulo)
-        return b
+        let textos = StackPanel(), pila = StackPanel(), caja = Border()
+        textos.spacing = 3
+        textos.children.append(titulo)
+        textos.children.append(detalle)
+        let dibujo = EstiloMac.icono(glifo, tamano: 20, color: color)
+        dibujo.verticalAlignment = .center
+        dibujo.margin = Thickness(left: 0, top: 0, right: 10, bottom: 0)
+        pila.spacing = 12
+        for pieza in [enFila([(.auto, [dibujo]), (.star, [textos])])] + resto { pila.children.append(pieza) }
+        caja.child = pila
+        caja.maxWidth = ancho
+        caja.padding = Thickness(left: 20, top: 20, right: 20, bottom: 20)
+        caja.background = EstiloMac.pincel(e.tema.bar.opaque)
+        caja.borderBrush = e.acento(alfa: 0.4)
+        caja.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
+        caja.cornerRadius = EstiloMac.radio(e.esquinas(8))
+        let halo = Halo(envolviendo: caja)
+        e.halo(para: halo, color: e.acento.color, opacidad: 0.3, radio: 12, esquinas: e.esquinas(8))
+        halo.vista.verticalAlignment = .center
+        halo.vista.horizontalAlignment = .center
+        return halo.vista
+    }
+
+    /// La barra de lo hecho (`NeonProgress` del Mac): 4 px, el fondo del panel y lo hecho de su color. Dos columnas
+    /// proporcionales, sin medir el ancho.
+    final class Progreso {
+        let vista = Grid()
+        private let lleno = ColumnDefinition(), vacio = ColumnDefinition(), relleno = Border()
+
+        init() {
+            vista.height = 4
+            vista.columnDefinitions.append(lleno)
+            vista.columnDefinitions.append(vacio)
+            let pista = Border()
+            pista.cornerRadius = EstiloMac.radio(2)
+            pista.background = EstiloMac.actual.panel(alfa: 0.7)
+            Grid.setColumnSpan(pista, 2)
+            relleno.cornerRadius = EstiloMac.radio(2)
+            relleno.minWidth = 2
+            vista.children.append(pista)
+            vista.children.append(relleno)
+        }
+
+        func pintar(_ parte: Double, _ color: SolidColorBrush) {
+            let parte = min(1, max(0, parte))
+            lleno.width = GridLength(value: parte, gridUnitType: .star)
+            vacio.width = GridLength(value: 1 - parte, gridUnitType: .star)
+            relleno.background = color
+        }
     }
 
     private static func glifo(_ entry: RemoteEntry) -> String {
@@ -331,4 +383,20 @@ enum PiezasExplorador {
         f.dateFormat = "yyyy-MM-dd HH:mm"
         return f
     }()
+}
+
+extension EstiloMac {
+    /// Lo que ocupa un texto en una línea, sin ponerlo en pantalla.
+    static func ancho(de texto: String, tamano: Double, peso: UInt16) -> Double {
+        let t = letra(texto, tamano: tamano, peso: peso)
+        try? t.measure(Size(width: 10000, height: 100))
+        return Double(t.desiredSize.width)
+    }
+}
+
+extension BotonNeon {
+    /// Lo que ocupa el botón: su letra, el icono de 11, el hueco entre los dos, el relleno y el borde.
+    static func ancho(_ titulo: String, _ e: EstiloMac) -> Double {
+        EstiloMac.ancho(de: titulo, tamano: 11.5, peso: 600) + 11 + 6 + (e.tema.style == .glass ? 24 : 20) + 2
+    }
 }

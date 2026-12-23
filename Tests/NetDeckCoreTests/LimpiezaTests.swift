@@ -25,6 +25,17 @@ import Testing
         #expect(try Data(contentsOf: url) == Data([0xFF, 0xFE, 0x00, 0x41]))
     }
 
+    /// Sin `~/.config/netdeck` (sólo hay sesiones en `~/.ssh/config`): se crea, en vez de perder las favoritas y recientes.
+    @Test func sinLaCarpetaTodavia() throws {
+        let dir = carpeta()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let favoritas = dir.appendingPathComponent("a/favoritas"), recientes = dir.appendingPathComponent("b/recientes")
+        try SessionLists.saveFavorites(["core-01"], to: favoritas)
+        try SessionLists.noteRecent("bastion", in: recientes)
+        #expect(try SessionLists.loadFavorites(favoritas) == ["core-01"])
+        #expect(SessionLists.recents(try SafeFile.read(recientes) ?? "") == ["bastion"])
+    }
+
     // Windows: Win32Error(code: 32) en noteRecent() - SafeFile + rename de Windows en bucle; pendiente P7
     #if !os(Windows)
     @Test func recientesConTope() throws {

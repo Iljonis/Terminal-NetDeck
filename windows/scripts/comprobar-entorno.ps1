@@ -64,7 +64,7 @@ if ($git) {
     $raiz = (& git rev-parse --show-toplevel 2>$null)
     if ($raiz) {
         $rama = (& git branch --show-current 2>$null)
-        if ($rama -like 'propuesta/windows*' -or $rama -like 'windows/*') { Bien "Rama: $rama" } else { Nota "Rama: $rama (el trabajo de Windows va en propuesta/windows o windows/…)" }
+        if ($rama -like 'windows/*') { Bien "Rama: $rama" } else { Nota "Rama: $rama (el trabajo de Windows va en ramas windows/…)" }
         $crlf = (& git config core.autocrlf 2>$null)
         if ($crlf -eq 'false') { Bien "core.autocrlf = false" } else { Mal "core.autocrlf no es false: git config core.autocrlf false" }
         $cambiados = @(& git status --porcelain 2>$null).Count

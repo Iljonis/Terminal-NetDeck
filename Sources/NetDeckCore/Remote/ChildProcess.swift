@@ -151,7 +151,7 @@ public final class ChildProcess: @unchecked Sendable {
     public var exited: Bool { reaped.lock.withLock { reaped.status != nil } }
 
     public func write(_ d: Data) throws {
-        do { try input.write(contentsOf: d) } catch { throw RemoteError(L("Se ha perdido la conexión")) }
+        do { try input.write(contentsOf: d) } catch { throw RemoteError.lost(L("Se ha perdido la conexión")) }
     }
 
     public func terminate() {
@@ -171,8 +171,8 @@ public final class ChildProcess: @unchecked Sendable {
     }
 }
 
-/// El estado de la recogida de un `ChildProcess`, con su candado (ver `ChildProcess.reaped`).
-private final class Reaped: @unchecked Sendable {
+/// El estado de la recogida de un proceso hijo, con su candado (ver `ChildProcess.reaped`).
+final class Reaped: @unchecked Sendable {
     let lock = NSLock()
     var status: Int32?
 }
@@ -201,7 +201,7 @@ private let kErrorInvalidParameter: DWORD = 87
 
 /// Por qué no ha arrancado: el mensaje de Windows para el código de error (en el idioma del sistema) y, entre
 /// paréntesis, la llamada y el código. Nunca lleva argumentos ni entorno del proceso.
-private struct WindowsSpawnError: Error {
+struct WindowsSpawnError: Error {
     let detail: String
 
     init(_ call: String, code: DWORD = GetLastError()) {
@@ -218,14 +218,15 @@ private struct WindowsSpawnError: Error {
 /// macOS hacen `setsid` y `killpg`. Al terminar el Job (o al cerrarse su handle, también si la app muere sin avisar)
 /// se van ssh y todo lo que haya lanzado (el askpass, un ProxyCommand). Sólo hereda las tres tuberías
 /// (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`).
-private final class WindowsChild: @unchecked Sendable {
+final class WindowsChild: @unchecked Sendable {
     let pid: pid_t
     // (los cierra `watch` al recoger el proceso, con el candado de `Reaped`: mientras `status` sea nil, valen)
     private let process: HANDLE
     private let job: HANDLE
 
+    /// `stdin` o `stdout` nil: «NUL» (sin entrada, o la salida se tira).
     init(executable: String, arguments: [String], environment: [String: String],
-         stdin: FileHandle, stdout: FileHandle, stderr: FileHandle) throws {
+         stdin: FileHandle?, stdout: FileHandle?, stderr: FileHandle) throws {
         // (un .bat o .cmd lo ejecutaría cmd.exe con sus propias reglas de comillas, y un argumento podría colar una
         // orden; un NUL cortaría la línea de órdenes)
         let name = executable.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " ."))
@@ -241,6 +242,7 @@ private final class WindowsChild: @unchecked Sendable {
         var inherited: [HANDLE] = []
         defer { inherited.forEach { CloseHandle($0) } }
         for source in [stdin, stdout, stderr] {
+            guard let source else { inherited.append(try Self.nul()); continue }
             var copy: HANDLE?
             guard DuplicateHandle(me, source._handle, me, &copy, 0, true, kDuplicateSameAccess), let copy else {
                 throw WindowsSpawnError("DuplicateHandle")
@@ -290,8 +292,8 @@ private final class WindowsChild: @unchecked Sendable {
         var command = Array(Self.commandLine(executable, arguments).utf16) + [0]
         var block = windowsEnvironmentBlock(environment)
         // (parado hasta estar en el Job: ningún nieto se queda fuera)
-        let flags = kCreateSuspended | kCreateNoWindow | kCreateNewProcessGroup | kCreateUnicodeEnvironment
-            | kExtendedStartupInfoPresent
+        let flags = kCreateSuspended | kCreateNoWindow | kCreateNewProcessGroup
+            | kCreateUnicodeEnvironment | kExtendedStartupInfoPresent
         var info = PROCESS_INFORMATION()
         let created = withUnsafeMutablePointer(to: &startup) {
             $0.withMemoryRebound(to: STARTUPINFOW.self, capacity: 1) { si in
@@ -320,9 +322,22 @@ private final class WindowsChild: @unchecked Sendable {
         job = hJob
     }
 
+    /// Un handle heredable a «NUL».
+    private static func nul() throws -> HANDLE {
+        var security = SECURITY_ATTRIBUTES()
+        security.nLength = DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size)
+        security.bInheritHandle = true
+        let handle = "NUL".withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, 0xC000_0000 /* GENERIC_READ | GENERIC_WRITE */, 0x3 /* FILE_SHARE_READ | WRITE */,
+                        &security, 3 /* OPEN_EXISTING */, 0, nil)
+        }
+        guard let handle, handle != INVALID_HANDLE_VALUE else { throw WindowsSpawnError("CreateFileW NUL") }
+        return handle
+    }
+
     /// Espera el fin en un hilo y lo apunta en `reaped`. Antes mata lo que quede en el Job (el askpass que lanzó ssh,
     /// con su ventana) y cierra los handles, todo con el candado: `terminateTree` nunca toca un handle cerrado.
-    func watch(_ reaped: Reaped) {
+    func watch(_ reaped: Reaped, finished: (@Sendable () -> Void)? = nil) {
         Thread.detachNewThread { [self] in
             var code: DWORD = 0
             var known = WaitForSingleObject(process, kInfinite) == kWaitObject0
@@ -333,6 +348,7 @@ private final class WindowsChild: @unchecked Sendable {
                 CloseHandle(process)
                 CloseHandle(job)
             }
+            finished?()
         }
     }
 

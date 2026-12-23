@@ -2,10 +2,12 @@
 import Foundation
 import PackageDescription
 
-// El icono del .exe: desktop.ps1 compila NetDeck.rc a NetDeck.res antes de construir. Sin él (otro entorno) se enlaza sin icono.
-let recursoIcono = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("NetDeck.res").path
-let enlazadoApp = ["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"]
-    + (FileManager.default.fileExists(atPath: recursoIcono) ? ["-Xlinker", recursoIcono] : [])
+// Los recursos de cada .exe (el icono y, en el askpass, el manifiesto): desktop.ps1 compila su .rc a .res antes de
+// construir. Sin él (otro entorno) se enlaza sin ellos.
+func recursos(_ exe: String) -> [String] {
+    let res = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(exe + ".res").path
+    return FileManager.default.fileExists(atPath: res) ? ["-Xlinker", res] : []
+}
 
 let package = Package(
     name: "NetDeckWindows",
@@ -17,7 +19,8 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "NetDeckAskpass",
-            dependencies: [.product(name: "NetDeckCore", package: "Terminal-NetDeck")]
+            dependencies: [.product(name: "NetDeckCore", package: "Terminal-NetDeck")],
+            linkerSettings: [.unsafeFlags(recursos("NetDeckAskpass"))]
         ),
         .executableTarget(
             name: "NetDeckWindows",
@@ -32,7 +35,7 @@ let package = Package(
                 .linkedLibrary("UWP"),
                 // App gráfica, sin ventana de consola detrás. Con -Xlinker: suelto, clang tomaba «/SUBSYSTEM…» por
                 // una ruta. Swift genera `main`, no `WinMain`: de ahí el punto de entrada.
-                .unsafeFlags(enlazadoApp),
+                .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"] + recursos("NetDeckWindows")),
             ]
         ),
     ],

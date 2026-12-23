@@ -45,19 +45,7 @@ valores que se guardan. El nombre de cada idioma en su selector tampoco («Espa�
 - Ejemplos en los textos: `tu.usuario`, `core-01`, `bastion` e IPs `192.0.2.x`/`198.51.100.x`/`203.0.113.x`.
 
 ## Comprobar
-1. `swift test --filter IdiomaTests`: falla si una `L("…")` no tiene inglés, si los `%@` no cuadran o si falta un
-   nombre conocido.
-2. Claves que ya nadie usa (el test no las detecta). Sólo lista lo que no aparece en el código; antes de borrar una
-   clave, búscala con `grep -rnF`, porque puede estar armada de otra forma:
-```bash
-python3 -I - <<'PY'
-import re, pathlib
-ing = pathlib.Path("Sources/NetDeckCore/Support/Ingles.swift").read_text()
-src = "\n".join(p.read_text() for p in pathlib.Path("Sources").rglob("*.swift") if p.name != "Ingles.swift")
-for c in re.findall(r'^ {8}"((?:[^"\\]|\\.)*)":', ing, re.M):
-    patron = r'\\\(.*?\)'.join(re.escape(t.replace("%%", "%")) for t in c.split("%@"))
-    if not re.search('"' + patron + '"', src): print(c)
-PY
-```
-3. Interfaz nueva: una captura en inglés (`-idioma en`) con la skill `netdeck-run` y mirarla. Que no corte el texto, que
+1. `swift test --filter IdiomaTests`: falla si una `L("…")` no tiene inglés, si los `%@` no cuadran, si falta un nombre
+   conocido o si en la tabla queda una clave que ya no usa ninguna de las dos apps (sale en la lista «En la tabla y sin usar»).
+2. Interfaz nueva: una captura en inglés (`-idioma en`) con la skill `netdeck-run` y mirarla. Que no corte el texto, que
    no quede nada en castellano.

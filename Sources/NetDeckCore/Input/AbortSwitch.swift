@@ -46,12 +46,4 @@ public final class AutomationGate {
         running.values.forEach { $0.trip() }
         running.removeAll()
     }
-
-    /// Tecla del usuario. true = se la come (era el Esc que cortaba algo: no llega al equipo); Ctrl+C corta y además
-    /// llega al equipo (para la orden en curso). Sin nada en marcha, todo llega al equipo (vi, menús…).
-    public func intercept(_ bytes: some Collection<UInt8>) -> Bool {
-        guard isBusy, AbortKey.isAbort(bytes) else { return false }
-        abortAll()
-        return !bytes.contains(AbortKey.ctrlC)
-    }
 }

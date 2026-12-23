@@ -40,17 +40,8 @@ final class AppCore {
     /// Botones de la barra (botones.txt de NetDeck, o el de la app).
     var buttons = ButtonFile()
     @ObservationIgnored var buttonsMoved = false
-    /// Para refrescar lo que depende del Llavero.
-    var keychainRevision = 0 { didSet { refreshKeychain() } }
-    var keychainAccounts: [CredentialRef] = []
-    /// Las bloqueadas ahora mismo (el botón «Desbloquear» de la barra de estado).
-    var blockedCredentials: [CredentialRef] = []
-    @ObservationIgnored private var blockedLoadID = UUID()
-    var keychainLoading = false
-    var keychainError: String?
-    var editingCredential = false
-    var renamingCredential = false
-    @ObservationIgnored private var keychainLoadID = UUID()
+    /// Las contraseñas del Llavero: qué hay, cuáles están bloqueadas y sus cambios.
+    let credentials: CredentialCenter
     /// Las reglas de resaltado leídas (todas, también las apagadas) y de dónde.
     var highlightConfig = HighlightConfig()
     var highlightFile: URL?
@@ -64,11 +55,9 @@ final class AppCore {
     var tunnelsError: String?
     var tunnelWarnings: [String] = []
     let tunnelRunner = TunnelManager()
-    /// La «sesión» del askpass de cada túnel en marcha (para confirmar la contraseña que ha valido).
-    @ObservationIgnored var tunnelAskpass: [Tunnel.ID: UUID] = [:]
     var workspaces = WorkspaceLibrary()
     var workspacesError: String?
-    /// Las macros guardadas (macros.json). Cargarlas no ejecuta nada: sólo `runMacro`, desde un clic del usuario.
+    /// Las macros guardadas (macros.json). Cargarlas no ejecuta nada: sólo `TabAutomation.run`, desde un clic del usuario.
     var macros = MacroLibrary()
     /// macros.json no se ha podido usar (ilegible, roto o de otra versión): no se toca; al guardar se aparta.
     var macrosError: String?
@@ -121,6 +110,7 @@ final class AppCore {
         store = ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] != nil
             ? MemoryCredentialStore([.named("AD"): "ejemplo", .named("Red principal"): "ejemplo", .device("tu.usuario", "core-01"): "ejemplo"])
             : KeychainStore()
+        credentials = CredentialCenter(store: store, ledger: ledger)
         themes = ThemeStore(selected: settings.themeID)
         // (los colores a medida de un tema que hoy no se ve se guardan igual: si falta una carpeta de temas en este
         // arranque, no se pierden; sólo se borran al quitar el tema, en `removeTheme`)
@@ -132,8 +122,9 @@ final class AppCore {
         transfers.verify = { settings.verifyTransfers }
         transfers.showCopied = { [weak self] fs, dir in self?.refreshBrowsers(showing: [dir], of: fs) }
         tunnelRunner.onChange = { [weak self] id, state in self?.front?.tunnelChanged(id, state) }
+        tunnelRunner.onSaved = { [weak self] in self?.front?.status = $0 }
         watchMenus()
-        refreshKeychain()
+        credentials.start()
         // («Reducir transparencia» o «Aumentar contraste» al momento: ventanas, desenfoque y terminales opacos)
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -146,46 +137,6 @@ final class AppCore {
                 self.front?.applyAppearance()
             }
         }
-        // (las marcas también cambian sin aviso: una lista de equipos que falla, el fin de los 15 min)
-        Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5))
-                self?.refreshBlocked()
-            }
-        }
-    }
-
-    /// Mira las marcas fuera del hilo principal; una lectura anterior que acabe después no pisa a la última.
-    func refreshBlocked() {
-        let id = UUID(), refs = keychainAccounts, ledger = ledger
-        blockedLoadID = id
-        Task { [weak self] in
-            let blocked = await Task.detached { ledger.blocked(among: refs) }.value
-            guard let self, self.blockedLoadID == id, self.blockedCredentials != blocked else { return }
-            self.blockedCredentials = blocked
-        }
-    }
-
-    /// Listar también puede esperar a macOS: las vistas sólo leen esta copia, compartida entre ventanas.
-    func refreshKeychain() {
-        let id = UUID()
-        keychainLoadID = id
-        keychainLoading = true
-        Task { [weak self, store] in
-            do {
-                let entries = try await store.accountsInBackground()
-                guard let self, self.keychainLoadID == id else { return }
-                self.keychainAccounts = entries
-                self.keychainError = nil
-                self.keychainLoading = false
-                self.refreshBlocked()
-            } catch {
-                guard let self, self.keychainLoadID == id else { return }
-                self.keychainError = error.localizedDescription
-                self.keychainLoading = false
-                ErrorLog.error("llavero", "no se pueden listar las contraseñas: \(error.localizedDescription)")
-            }
-        }
     }
 
     /// Los menús: lo que decide si se ven activos (la ventana de delante, sus hojas, su pestaña…). SwiftUI no los vuelve
@@ -195,7 +146,7 @@ final class AppCore {
     private func watchMenus() {
         withObservationTracking {
             let m = front
-            _ = (m?.modalOpen, m?.selection, m?.tabs.count, m?.recording, m?.multiExecOn, m?.current?.exited)
+            _ = (m?.modalOpen, m?.selection, m?.tabs.count, m?.automation.recording, m?.multiExecOn, m?.current?.exited)
             _ = (m?.startupProfile?.name, settings.highlightEnabled, settings.screenFilterOn, settings.screenFilter)
         } onChange: { [weak self] in
             DispatchQueue.main.async {
@@ -325,7 +276,7 @@ final class AppCore {
 
     /// ■ y ⌘.: corta lo automático en todas las ventanas (un pegado o una macro en otra pantalla también).
     func abortEverywhere() {
-        windows.forEach { $0.abortAll() }
+        windows.forEach { $0.automation.abortAll() }
     }
 
     // MARK: - lo que afecta a las pestañas de todas las ventanas
@@ -346,15 +297,7 @@ final class AppCore {
     }
 
     /// El tema para la interfaz, con la letra elegida en Ajustes → Fuentes (si no, la del tema).
-    var uiTheme: Theme {
-        var t = themes.current
-        switch settings.uiFontFamily {
-        case "": break
-        case "system": t.fonts = []
-        default: t.fonts = [settings.uiFontFamily]
-        }
-        return t
-    }
+    var uiTheme: Theme { themes.current.interface(font: settings.uiFontFamily) }
 
     /// Las ventanas (y menús, avisos, hojas) con el tema: claro/oscuro, su color y, en los de cristal, transparentes.
     func styleWindows() {
@@ -373,25 +316,14 @@ final class AppCore {
 
     // MARK: - reabrir las de la última vez (y tras actualizar)
 
-    static var openTabsFile: URL { AppPaths.support.appendingPathComponent("abiertas.json") }
+    static var openTabsFile: URL { OpenTabsStore.defaultURL }
 
     /// Se guarda al abrir, cerrar y mover pestañas (así una actualización o un cierre brusco no las pierde), con la
     /// ventana de cada una y dónde estaba.
     func saveOpenTabs() {
         // (las capturas de desarrollo no tocan tus pestañas; y nunca las de este mismo Mac)
         guard ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil else { return }
-        let now = currentOpenWindows()
-        guard !now.isEmpty else {
-            if lastOpen.isEmpty { try? FileManager.default.removeItem(at: Self.openTabsFile) }
-            return
-        }
-        AppPaths.ensure(AppPaths.support)
-        do {
-            try now.encoded().write(to: Self.openTabsFile, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.openTabsFile.path)
-        } catch {
-            ErrorLog.error("pestañas", "no se han podido guardar las pestañas abiertas: \(error.localizedDescription)")
-        }
+        OpenTabsStore(url: Self.openTabsFile).save(currentOpenWindows(), keepingIfEmpty: !lastOpen.isEmpty)
     }
 
     /// Lo que se guardaría ahora: las pestañas de cada ventana (sin las de este Mac) y dónde está cada una (en pantalla
@@ -410,16 +342,7 @@ final class AppCore {
         allTabs.contains { $0.route.sessionName == name } || arrivals.values.contains { $0.routes.contains { $0.sessionName == name } }
     }
 
-    static func readOpenTabs() -> OpenWindows {
-        guard let data = try? Data(contentsOf: openTabsFile) else { return OpenWindows() }
-        guard let all = OpenWindows.decode(data) else {
-            ErrorLog.warning("pestañas", "abiertas.json no se puede leer: no se reabre nada")
-            return OpenWindows()
-        }
-        let kept = all.withoutLoopback()
-        if kept.tabs.count != all.tabs.count { DebugLog.log("app", "no reabro \(all.tabs.count - kept.tabs.count) a este mismo Mac (127.x/localhost)") }
-        return kept
-    }
+    static func readOpenTabs() -> OpenWindows { OpenTabsStore(url: openTabsFile).read() }
 
     /// Reabre las de la última vez: las de la primera ventana en `m`; las de las demás, cada una en una ventana nueva.
     /// Todas recuperan su sitio si su pantalla sigue conectada y no están ya en pantalla completa.

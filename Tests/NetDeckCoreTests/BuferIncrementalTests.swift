@@ -249,15 +249,9 @@ private final class Pestana {
         return l
     }
 
-    var cursorRow: Int { filas.base + filas.cursor }
-    var cursorLine: String { filas.lines[filas.cursor] }
-
-    /// Como `TerminalSession.lines(from:)`.
-    func lines(from row: Int) -> [String] {
-        let from = filas.first(from: row)
-        guard from <= cursorRow, !filas.lines.isEmpty else { return [] }
-        return Array(filas.lines[max(0, from - filas.base)...filas.cursor])
-    }
+    var cursorRow: Int { filas.cursorRow }
+    var cursorLine: String { filas.cursorLine }
+    func lines(from row: Int) -> [String] { filas.text(from: row) }
 
     /// Lo leído es el final del búfer entero, con el cursor en la misma fila.
     func comprobar(sourceLocation: SourceLocation = #_sourceLocation) {

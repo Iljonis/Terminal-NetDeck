@@ -1,4 +1,4 @@
-# CI de Windows (paso P5 de windows/PLAN.md). Sale del borrador windows/ci/windows-nucleo.yml.
+# CI de Windows (paso P5 de windows/PLAN.md).
 # Los tests van siempre con windows/scripts/test.ps1, nunca «swift test» a secas: escribiría en la carpeta del usuario.
 name: Windows (núcleo)
 
@@ -6,7 +6,7 @@ on:
   # También en main: tras fusionar, cualquier cambio del núcleo, de los tests o de windows/ se vigila en Windows (los
   # de macOS los cubre tests.yml, pero no el código de #if os(Windows)). Sólo si cambia algo que afecta a Windows.
   push:
-    branches: [main, propuesta/windows, 'windows/**']
+    branches: [main, 'windows/**']
     paths:
       - 'windows/**'
       - 'Sources/NetDeckCore/**'
@@ -14,7 +14,7 @@ on:
       - 'Package*'
       - '.github/workflows/windows.yml'
   pull_request:
-    branches: [main, propuesta/windows, 'windows/**']
+    branches: [main, 'windows/**']
     paths:
       - 'windows/**'
       - 'Sources/NetDeckCore/**'
@@ -83,9 +83,7 @@ jobs:
           if-no-files-found: ignore
 
   test:
-    name: Tests del núcleo
-    needs: build
-    if: always()  # ejecutar aunque build falle
+    name: Tests del núcleo            # (a la vez que «build»: no usa nada suyo)
     runs-on: windows-2022            # (por lo mismo que en «build»)
     # Sin continue-on-error: un test en rojo pone el PR en rojo.
     timeout-minutes: 90

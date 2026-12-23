@@ -156,15 +156,9 @@ struct PasswordChangeSheet: View {
         first = ""; second = ""                     // (vacías: el botón se apaga mientras se guarda)
         Task {
             do {
-                try await model.store.saveInBackground(pw, for: ref)
-                model.ledger.reset(ref)
-                model.keychainRevision += 1
-                done(L("Guardada ✓ (\(ref.account))"))
+                done(try await model.core.credentials.replace(ref, with: pw))
                 dismiss()
-            } catch {
-                ErrorLog.error("llavero", "no se ha podido cambiar «\(ref.account)»: \(error.localizedDescription)")
-                self.error = error.localizedDescription
-            }
+            } catch { self.error = error.localizedDescription }
         }
     }
 }
@@ -260,22 +254,17 @@ struct FontSettings: View {
     var body: some View {
         @Bindable var s = model.settings
         let th = model.themes.current
-        let family = Fonts.terminalFamily(s.fontFamily, theme: th)
         let size = TerminalFont.size(s.fontSize, themeSize: th.size)          // (el de verdad, también en «Automático»)
         Form {
             Section(L("Terminal")) {
-                ThemedPicker(L("Fuente"), selection: $s.fontFamily) { o in
-                    o.append(("", L("Automática: la del tema (\(Fonts.firstInstalled(th.fonts) ?? L("monoespaciada del sistema")))")))
-                    if !s.fontFamily.isEmpty, !families.contains(s.fontFamily) { o.append((s.fontFamily, L("\(s.fontFamily) (no instalada)"))) }
-                    for x in families { o.append((x, x)) }
-                }
-                if let wanted = family.wanted, wanted != family.used {
+                ThemedPicker(L("Fuente"), selection: $s.fontFamily,
+                             options: th.terminalFontOptions(s.fontFamily, families: families, isInstalled: Fonts.isInstalled))
+                if let missing = th.missingTerminalFont(s.fontFamily, isInstalled: Fonts.isInstalled) {
                     HStack {
-                        Label(L("«\(wanted)» no está instalada: se usa \(family.used ?? L("la monoespaciada del sistema"))"),
-                              systemImage: "exclamationmark.triangle").font(t.ui(11.5))
+                        Label(missing.note, systemImage: "exclamationmark.triangle").font(t.ui(11.5))
                         Spacer()
-                        if installing == wanted { ProgressView().controlSize(.small) }
-                        else { Button(L("Instalar")) { install(wanted) }.disabled(installing != nil) }
+                        if installing == missing.family { ProgressView().controlSize(.small) }
+                        else { Button(L("Instalar")) { install(missing.family) }.disabled(installing != nil) }
                     }
                 }
                 HStack {
@@ -305,11 +294,8 @@ struct FontSettings: View {
                     .background(SwiftUI.Color(th.background))
             }
             Section(L("Interfaz")) {
-                ThemedPicker(L("Fuente"), selection: $s.uiFontFamily) { o in
-                    o.append(("", L("La del tema (\(Fonts.firstInstalled(th.fonts) ?? "sistema"))")))
-                    o.append(("system", L("Monoespaciada del sistema")))
-                    for x in families { o.append((x, x)) }
-                }
+                ThemedPicker(L("Fuente"), selection: $s.uiFontFamily,
+                             options: th.interfaceFontOptions(s.uiFontFamily, families: families, isInstalled: Fonts.isInstalled))
             }
             Section {
                 ForEach(catalog, id: \.self) { f in
@@ -423,16 +409,13 @@ struct HighlightColorsSection: View {
 
     var body: some View {
         let th = model.themes.current
-        let palette = model.highlightPalette(for: th)
         let mine = model.settings.highlightColors[th.id] ?? [:]
-        let rules = model.highlightConfig.enabledRules(disabled: model.settings.highlightDisabled)
+        let swatches = HighlightSwatch.all(model.highlightPalette(for: th), on: th, custom: mine,
+                                           rules: model.highlightConfig.enabledRules(disabled: model.settings.highlightDisabled))
         Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12, alignment: .topLeading)], alignment: .leading, spacing: 8) {
-                ForEach(HighlightStyle.colorNames, id: \.self) { n in
-                    let c = palette[n] ?? th.text
-                    // (el que no se lee sobre el fondo, como «dark», con la letra del tema y un borde en la muestra)
-                    let legible = c.contraste(th.background) >= 3
-                    let uses = HighlightStyle.uses(of: n, in: rules)
+                ForEach(swatches) { s in
+                    let (n, c, uses) = (s.name, s.color, s.uses)
                     HStack(alignment: .top, spacing: 6) {
                         ColorPicker(n, selection: Binding(
                             get: { SwiftUI.Color(c) },
@@ -450,11 +433,11 @@ struct HighlightColorsSection: View {
                         //  lee; debajo, el hueco con el que lo piden las reglas)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(c.nombre).font(.callout.monospaced().bold())
-                                .foregroundStyle(SwiftUI.Color(legible ? c : th.text))
+                                .foregroundStyle(SwiftUI.Color(s.readable ? c : th.text))
                                 .padding(.horizontal, 6).padding(.vertical, 2)
                                 .background(RoundedRectangle(cornerRadius: 4).fill(SwiftUI.Color(th.background)))
                                 .overlay {
-                                    if !legible { RoundedRectangle(cornerRadius: 4).strokeBorder(SwiftUI.Color(th.dim)) }
+                                    if !s.readable { RoundedRectangle(cornerRadius: 4).strokeBorder(SwiftUI.Color(th.dim)) }
                                 }
                             Text(verbatim: "f.\(n)").font(.caption.monospaced()).foregroundStyle(.secondary)
                                 .padding(.leading, 6)
@@ -463,7 +446,7 @@ struct HighlightColorsSection: View {
                                 .help(uses)
                         }
                         .accessibilityHidden(true)
-                        if mine[n] != nil {
+                        if s.custom {
                             Button { model.setHighlightColor(n, nil) } label: { Image(systemName: "arrow.uturn.backward") }
                                 .buttonStyle(.borderless).help(L("Volver al color del tema"))
                                 .accessibilityLabel(L("Volver al color del tema"))
@@ -645,6 +628,18 @@ struct TerminalSettings: View {
                 Toggle(L("Pegar con clic derecho"), isOn: $s.pasteOnRightClick)
                 Text(L("Como en PuTTY o SecureCRT. El clic derecho pega igual que ⌘V; con ⌃ o ⌥ abre el menú de siempre."))
                     .font(t.ui(11)).foregroundStyle(.secondary)
+                LabeledContent(L("Separadores de palabra")) {
+                    HStack(spacing: 6) {
+                        TextField("", text: $s.wordSeparators, prompt: Text(L("sólo los espacios")))
+                            .font(.system(size: 12, design: .monospaced)).frame(maxWidth: 380)
+                        if s.wordSeparators != WordSelection.defaultSeparators {
+                            Button { s.wordSeparators = WordSelection.defaultSeparators } label: { Image(systemName: "arrow.uturn.backward") }
+                                .buttonStyle(.borderless).help(L("Volver a los de serie")).accessibilityLabel(L("Volver a los de serie"))
+                        }
+                    }
+                }
+                Text(L("Un doble clic elige hasta un espacio o uno de estos signos. Con los de serie, una IP, una interfaz, una MAC o una ruta salen enteras; añade el punto o la barra si las quieres por partes."))
+                    .font(t.ui(11)).foregroundStyle(.secondary)
                 Text(L("Selección rectangular: mantén ⌥ y arrastra para elegir sólo unas columnas (p. ej. las IP de un «show ip interface brief»); ⌘C la copia."))
                     .font(t.ui(11)).foregroundStyle(.secondary)
             }
@@ -671,6 +666,5 @@ struct TerminalSettings: View {
 // MARK: - botones (la barra)
 
 struct ButtonSettings: View {
-    @Environment(\.theme) private var t
     var body: some View { ButtonEditor() }
 }

@@ -1,72 +1,87 @@
 import Foundation
 
-/// Doble clic en el terminal: las columnas de la «palabra» bajo el puntero. Pensado para salidas de equipos de red: una
-/// IP, una interfaz, una MAC o una ruta salen enteras (letras, dígitos y `. : / - _ @`), sin el punto o los dos puntos
-/// que las cierran en una frase. Sobre un hueco se eligen los espacios seguidos; sobre otro signo, sólo ese signo.
-/// (En macOS lo hace SwiftTerm; la app de Windows lo pinta con esto.)
+/// Doble clic en el terminal: la «palabra» bajo el puntero, hasta un espacio o uno de los separadores que se eligen en
+/// Ajustes → Terminal → Ratón. Con los de serie, una IP, una interfaz, una MAC o una ruta salen enteras, sin el punto o los
+/// dos puntos que las cierran en una frase.
 public enum WordSelection {
-    private static let unen: Set<Character> = [".", ":", "/", "-", "_", "@"]
-    private static let cierran: Set<Character> = [".", ":"]
+    /// Los signos que no van dentro de una IP, una interfaz, una MAC o una ruta.
+    public static let defaultSeparators = "!\"#$%&'()*,;<=>?[\\]^`{|}│«»“”‘’"
+    /// La clave con la que se guardan los elegidos.
+    public static let key = "wordSeparators"
+    private static let closing: Set<Character> = [".", ":"]
 
-    private enum Clase { case palabra, espacio, signo }
+    private enum Kind { case word, blank, sign }
 
-    private static func clase(_ c: Character) -> Clase {
-        if c == " " || c == "\t" { return .espacio }
-        if c.isLetter || c.isNumber || unen.contains(c) { return .palabra }
-        return .signo
+    /// Columnas `from..<to` (la última no entra, como en el arrastre) de lo que hay bajo `col`: la palabra, los espacios
+    /// seguidos o un signo suelto. La fila va como la da SwiftTerm (ver `BlockSelection.text(of:)`); lo que queda a la
+    /// derecha del texto cuenta como espacio. Un carácter ancho ocupa sus dos columnas.
+    ///
+    /// `chosen` es lo que elige ahí SwiftTerm por su cuenta; nil = vale eso: sobre unas comillas o un paréntesis, hasta su
+    /// pareja; una URL entera, con sus «?» y «=», si no separan ni «:» ni «/»; y una ruta que sigue en la fila de abajo.
+    public static func columns(at col: Int, in row: (text: String, cellWidths: [Int]), cols: Int,
+                               separators: String = defaultSeparators, chosen: String = "") -> Range<Int>? {
+        guard cols > 0 else { return nil }
+        let cells = cells(of: row, cols: cols), separators = Set(separators)
+        func kind(_ c: Character?) -> Kind {
+            guard let c, !c.isWhitespace else { return .blank }
+            return separators.contains(c) ? .sign : .word
+        }
+        /// La columna donde empieza el carácter que ocupa `column`.
+        func start(of column: Int) -> Int {
+            var c = column
+            while c > 0, cells[c] == nil { c -= 1 }
+            return c
+        }
+        /// La columna siguiente al carácter que empieza en `column`.
+        func after(_ column: Int) -> Int {
+            var c = column + 1
+            while c < cols, cells[c] == nil { c += 1 }
+            return c
+        }
+        let point = start(of: min(max(0, col), cols - 1)), under = kind(cells[point])
+        if !chosen.isEmpty {
+            let isURL = chosen.contains("://") || chosen.lowercased().hasPrefix("www.")
+            if under != .word || (isURL && separators.isDisjoint(with: ":/")) { return nil }
+            if !row.text.contains(chosen), chosen.allSatisfy({ kind($0) == .word }) { return nil }
+        }
+        var to = after(point)
+        guard under != .sign else { return point..<to }
+        var from = point
+        while from > 0 {
+            let previous = start(of: from - 1)
+            guard kind(cells[previous]) == under else { break }
+            from = previous
+        }
+        while to < cols, kind(cells[to]) == under { to = after(to) }
+        if under == .word {
+            // (los signos de cierre son estrechos: quitarlos es retroceder una columna)
+            while to - 1 > point, let last = cells[to - 1], closing.contains(last) { to -= 1 }
+        }
+        return from..<to
     }
 
-    /// Columnas `inicio..<fin` (el fin no entra, como en el arrastre) bajo `col`. La fila va como la da SwiftTerm (ver
-    /// `BlockSelection.text(of:)`); lo que queda a la derecha del texto cuenta como espacio. Un carácter ancho ocupa
-    /// sus dos columnas.
-    public static func columns(at col: Int, in row: (text: String, cellWidths: [Int]), cols: Int) -> Range<Int> {
-        guard cols > 0 else { return 0..<0 }
-        let celdas = celdas(of: row, cols: cols)
-        /// La columna donde empieza el carácter que ocupa `columna`.
-        func inicioDe(_ columna: Int) -> Int {
-            var d = columna
-            while d > 0, celdas[d] == nil { d -= 1 }
-            return d
-        }
-        /// La columna siguiente al carácter que empieza en `columna`.
-        func trasCaracter(_ columna: Int) -> Int {
-            var f = columna + 1
-            while f < cols, celdas[f] == nil { f += 1 }
-            return f
-        }
-        let punto = inicioDe(min(max(0, col), cols - 1))
-        let tipo = clase(celdas[punto] ?? " ")
-        var fin = trasCaracter(punto)
-        guard tipo != .signo else { return punto..<fin }
-        var inicio = punto
-        while inicio > 0 {
-            let previa = inicioDe(inicio - 1)
-            guard clase(celdas[previa] ?? " ") == tipo else { break }
-            inicio = previa
-        }
-        while fin < cols, clase(celdas[fin] ?? " ") == tipo {
-            fin = trasCaracter(fin)
-        }
-        if tipo == .palabra {
-            // Los signos de cierre son estrechos: quitarlos es retroceder una columna.
-            while fin - 1 > punto, let ultimo = celdas[fin - 1], cierran.contains(ultimo) { fin -= 1 }
-        }
-        return inicio..<fin
+    /// De un sitio a otro del historial; `from` es el extremo que no se mueve al arrastrar.
+    public typealias Span = (from: (row: Int, col: Int), to: (row: Int, col: Int))
+
+    /// Arrastrando tras el doble o el triple clic: de lo elegido con él, siempre entero, a lo que queda bajo el puntero.
+    public static func extend(_ first: Span, to other: Span) -> Span {
+        if other.from < first.from { return (first.to, other.from) }
+        return (first.from, first.to < other.to ? other.to : first.to)
     }
 
     /// Una celda por columna: el carácter, o nil en la segunda mitad de uno ancho; espacios tras el texto.
-    private static func celdas(of row: (text: String, cellWidths: [Int]), cols: Int) -> [Character?] {
-        var celdas = [Character?](repeating: " ", count: cols)
+    private static func cells(of row: (text: String, cellWidths: [Int]), cols: Int) -> [Character?] {
+        var cells = [Character?](repeating: " ", count: cols)
         var c = 0
         for ch in row.text {
             while c < row.cellWidths.count, row.cellWidths[c] == 0 { c += 1 }
             guard c < cols else { break }
-            let ancho = c < row.cellWidths.count ? max(1, row.cellWidths[c]) : 1
-            celdas[c] = ch
-            for extra in 1..<max(1, ancho) where c + extra < cols { celdas[c + extra] = nil }
-            c += ancho
+            let width = c < row.cellWidths.count ? max(1, row.cellWidths[c]) : 1
+            cells[c] = ch
+            for extra in 1..<max(1, width) where c + extra < cols { cells[c + extra] = nil }
+            c += width
         }
-        return celdas
+        return cells
     }
 }
 

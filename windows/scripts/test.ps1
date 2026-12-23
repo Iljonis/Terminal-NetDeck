@@ -54,7 +54,7 @@ try {
         '|ReservaAutomaticaTests|PasswordPromptTests|CredentialPolicyTests|LedgerTests|AskpassTests' +
         '|KeychainQuotingTests|SessionFileTests|ImporterTests|SafeFileTests|SessionKindTests' +
         '|SessionOrderTests|GroupTreeTests|SessionExportTests|SessionLogTests|PromptDeviceTests' +
-        '|SSHConfigParserTests|RouteTests|UpdateCheckTests|LoopbackTests|TerminalEnvironmentTests' +
+        '|SSHConfigParserTests|RouteTests|UpdateCheckTests|UpdateCheckerWindowsTests|LoopbackTests|TerminalEnvironmentTests' +
         '|LocalTerminalTests|SFTPPanelRouteTests|SFTPPanelStoreTests|RemoteEditTests|AskpassScopeTests' +
         '|TerminalSelectionTests|ThemeOverridesTests|ThemeTests|ConPTYProcessTests|ProcesosHijosWindowsTests|CandadoWindowsTests|SerialWindowsTests|WindowsACLTests|KeychainCredencialesWindowsTests'
     $filtroExtra = if ($args -notcontains '--filter') { @('--filter', $suitesWindows) } else { @() }

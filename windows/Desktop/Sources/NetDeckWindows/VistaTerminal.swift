@@ -2,6 +2,7 @@ import Foundation
 import NetDeckCore
 import WinSDK
 import struct UWP.FontWeight
+import struct WindowsFoundation.Point
 import struct WindowsFoundation.Size
 import WinUI
 
@@ -44,11 +45,17 @@ final class VistaTerminal {
     private var ruedaPendiente = 0
     private weak var tab: PestanaTerminal?
     var alDesplazar: (() -> Void)?
-    /// Clic derecho sobre el terminal; devuelve si lo ha usado (pegar, con «Pegar con clic derecho» activado).
-    var alClicDerecho: (() -> Bool)?
+    /// Clic derecho sobre el terminal, con el punto dentro de `surface`; devuelve si lo ha usado (menú o pegar).
+    var alClicDerecho: ((Point) -> Bool)?
+    /// Las flechas de la rueda en el búfer alterno, por el mismo camino que las teclas (macros y MultiExec).
+    var alTeclear: ((String) -> Void)?
     var copiarAlSeleccionar: Bool {
         get { seleccion.copiarAlSeleccionar }
         set { seleccion.copiarAlSeleccionar = newValue }
+    }
+    var separadores: String {
+        get { seleccion.separadores }
+        set { seleccion.separadores = newValue }
     }
     var tieneSeleccion: Bool { seleccion.tieneSeleccion }
     private(set) var cellWidth = 8.25
@@ -83,21 +90,28 @@ final class VistaTerminal {
         configurarBarra()
         layers.children.append(barraHistorial)
         surface.pointerWheelChanged.addHandler { [weak self] _, args in
-            guard let self, let tab, tab.historialMaximo > 0, let args,
+            guard let self, let tab, let args else { return }
+            if seleccion.informarRueda(args) { return }
+            let destino = WheelRoute.resolve(shift: GetKeyState(Int32(VK_SHIFT)) < 0,
+                                             alternateBuffer: tab.terminal.isCurrentBufferAlternate,
+                                             alternateScroll: tab.terminal.alternateScrollMode)
+            guard destino == .arrows || (destino == .scrollback && tab.historialMaximo > 0),
                   let punto = try? args.getCurrentPoint(surface) else { return }
             args.handled = true
             ruedaPendiente += Int(punto.properties.mouseWheelDelta)
             let pasos = ruedaPendiente / 120
             guard pasos != 0 else { return }
             ruedaPendiente %= 120
-            desplazar(tab.historialFila - pasos * 3)
+            guard destino == .arrows else { return desplazar(tab.historialFila - pasos * 3) }
+            let flechas = WheelRoute.keys(up: pasos > 0, applicationCursor: tab.terminal.applicationCursor, lines: abs(pasos) * 3)
+            if let alTeclear { alTeclear(flechas) } else { tab.teclear(Array(flechas.utf8)) }
         }
         seleccion.alPulsar = { [weak self] in self?.alActivar?() }
         seleccion.alAutodesplazar = { [weak self] paso in
             guard let self, let tab = self.tab, tab.historialMaximo > 0 else { return }
             self.desplazar(tab.historialFila + paso)
         }
-        seleccion.alClicDerecho = { [weak self] in self?.alClicDerecho?() ?? false }
+        seleccion.alClicDerecho = { [weak self] punto in self?.alClicDerecho?(punto) ?? false }
         seleccion.colorTema = { [weak self] in self?.estiloRegistro.tema.selection }
         seleccion.conectar(surface: surface, contenido: contenidoTerminal)
         let rec = marcaRegistro.boton
@@ -165,6 +179,7 @@ final class VistaTerminal {
             seleccion.tab = tab
             ruedaPendiente = 0
             seleccion.limpiar()
+            ponerBarra(tab?.barraBuscar)
             invalidate()
         }
         actualizarBarra()
@@ -309,6 +324,41 @@ final class VistaTerminal {
 
     @discardableResult
     func copiarSeleccion() -> Bool { seleccion.copiar() }
+
+    func seleccionarTodo() { seleccion.seleccionarTodo() }
+
+    // MARK: - la barra de buscar
+
+    var elegido: WordSelection.Span? { seleccion.elegido }
+
+    /// Lo encontrado: elegido y, si no se ve, en mitad de la pantalla.
+    func elegir(_ donde: WordSelection.Span?) {
+        seleccion.elegido = donde
+        guard let donde, let tab else { return }
+        let fila = donde.from.row - tab.primeraFilaAbsoluta
+        if !(0..<tab.terminal.rows).contains(fila) {
+            desplazar(donde.from.row - tab.terminal.buffer.totalLinesTrimmed - tab.terminal.rows / 2)
+        }
+    }
+
+    private weak var barraPuesta: BarraBuscarTerminal?
+
+    /// Encima del terminal pero fuera de `surface`, que se queda con las teclas y el ratón de lo que lleva dentro.
+    func ponerBarra(_ barra: BarraBuscarTerminal?) {
+        if let barraPuesta, barraPuesta !== barra { Self.soltar(barraPuesta.view, de: surface.parent as? Grid) }
+        barraPuesta = barra
+        guard let barra, let panel = surface.parent as? Grid else { return }
+        barra.colocada(en: self)
+        guard barra.view.parent as? Grid !== panel else { return }
+        Self.soltar(barra.view, de: barra.view.parent as? Grid)
+        Grid.setRow(barra.view, Grid.getRow(surface))
+        panel.children.append(barra.view)
+    }
+
+    private static func soltar(_ pieza: Border, de panel: Grid?) {
+        var donde: UInt32 = 0
+        if let panel, panel.children.indexOf(pieza, &donde) { panel.children.removeAt(donde) }
+    }
 
     @discardableResult
     static func escribirPortapapeles(_ texto: String) -> Bool {

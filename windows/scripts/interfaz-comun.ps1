@@ -5,6 +5,7 @@ Add-Type -Namespace NetDeck -Name Escritorio -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr ventana);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr ventana, int modo);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")] public static extern System.IntPtr SendMessage(System.IntPtr ventana, uint mensaje, System.IntPtr w, System.IntPtr l);
 '@
 [void][NetDeck.Escritorio]::SetProcessDPIAware()
 
@@ -138,10 +139,20 @@ function Guardar-Paso([string]$nombre) {
 function Pulsar([string]$id) {
     $e = Buscar $id
     if (!$e) { Guardar-Paso "no-esta-$id"; throw "No esta el control $id" }
+    # (un boton que depende de lo que se acaba de escribir se enciende un instante despues: se espera, como una persona)
+    $limite = (Get-Date).AddSeconds(5)
+    while (-not $e.Current.IsEnabled -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 50 }
+    if (-not $e.Current.IsEnabled) { Guardar-Paso "apagado-$id"; throw "El control $id sigue apagado a los 5 s" }
     $patron = $null
     if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$patron)) { $patron.Invoke() }
     else { $e.SetFocus(); [System.Windows.Forms.SendKeys]::SendWait(' ') }
     Start-Sleep -Seconds 1
+}
+
+# Las opciones del menu abierto. (Los titulos de la barra de menus tambien son MenuItem: no cuentan)
+function Elementos-Menu {
+    $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::MenuItem)
+    return @(Todos $c | Where-Object { -not $_.Current.IsOffscreen -and $_.Current.AutomationId -notlike 'Menu_*' })
 }
 
 function Comprobar([bool]$bien, [string]$que) {

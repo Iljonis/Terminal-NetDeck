@@ -388,92 +388,55 @@ import Testing
         #expect(await until { if case .failed(let w) = m.state(a.id) { w.contains("Permission denied") } else { false } })
     }
 
-    /// El resumen para la interfaz pierde el equipo; el registro de contraseñas recibe el rechazo original.
-    @Test func rechazoDelDestinoNoBloqueaLaContrasenaDelSalto() async throws {
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let sid = UUID(), ref = CredentialRef.device("tu.usuario", "bastion"), ledger = CredentialLedger()
-        try SafeFile.write(Askpass.encodeGiven(ref, host: "bastion") + "\n", to: dir.appendingPathComponent(sid.uuidString))
-        let exe = try script("echo 'tu.usuario@core-01: Permission denied (publickey).' >&2\nexit 255")
-        let t = Tunnel(name: "web", session: "core-01", kind: .remote, targetHost: "127.0.0.1")
-        let m = runner()
-        defer { m.onChange = nil; m.stopAll(wait: 0) }
-        var settled = false, failed: [CredentialRef] = []
-        m.onChange = { id, state in
-            if case .failed = state {
-                failed = Askpass.settleAfterExit(session: sid, ledger: ledger, directory: dir) { m.authenticationRejection(for: id) }
-                settled = true
-            }
-        }
-        m.start(t, executable: exe, arguments: try arguments(t), environment: env)
-        #expect(await until { settled })
-        #expect(m.state(t.id) == .failed(TunnelFailure.reason(stderr: "Permission denied", status: nil)))
-        #expect(m.authenticationRejection(for: t.id)?.host == "core-01")
+    /// Las contraseñas que ha dado el askpass de un túnel se saldan al entrar o al fallar, con lo que dice ssh (y de qué
+    /// equipo) y no con el resumen de la interfaz. Ninguna se bloquea: son de la sesión.
+    @Test(arguments: [
+        (ssh: "echo 'Authenticated to core-01 ([192.0.2.11]:22) using \"password\".' >&2\nexec sleep 30",
+         dadas: ["bastion", "core-01"], valen: ["bastion", "core-01"]),
+        ("echo 'tu.usuario@core-01: Permission denied (publickey,password).' >&2\nexit 255", ["bastion", "core-01"], ["bastion"]),
         // (ni bloqueada ni confirmada: un rechazo que no nombra ningún equipo de los intentos no demuestra que alguno
         // entrara —con HostKeyAlias o la IP del corte sería el rechazado—; sin marca se usa igual que confirmada)
-        #expect(failed.isEmpty && !ledger.isBlocked(ref) && ledger.state(of: ref) == nil)
-    }
-
-    /// El túnel no entra con la de su sesión: se dice cuál, pero no se bloquea (es de la sesión, no la por defecto).
-    @Test func rechazoPropioSeDiceSinBloquear() async throws {
+        ("echo 'tu.usuario@core-01: Permission denied (publickey).' >&2\nexit 255", ["bastion"], []),
+        ("echo 'ssh: connect to host core-01 port 22: Connection refused' >&2\nexit 255", ["core-01"], [])
+    ])
+    func saldaLasContrasenasDelAskpass(ssh: String, dadas: [String], valen: [String]) async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
-        let sid = UUID(), ref = CredentialRef.named("AD"), ledger = CredentialLedger()
-        try SafeFile.write(Askpass.encodeGiven(ref, host: "core-01") + "\n", to: dir.appendingPathComponent(sid.uuidString))
-        let exe = try script("echo 'tu.usuario@core-01: Permission denied (publickey,password).' >&2\nexit 255")
+        let askpass = try askpass(dadas)
         let t = Tunnel(name: "web", session: "core-01", kind: .remote, targetHost: "127.0.0.1")
         let m = runner()
-        defer { m.onChange = nil; m.stopAll(wait: 0) }
-        var failed: [CredentialRef] = []
-        m.onChange = { id, state in
-            if case .failed = state {
-                failed = Askpass.settleAfterExit(session: sid, ledger: ledger, directory: dir) { m.authenticationRejection(for: id) }
-            }
-        }
-        m.start(t, executable: exe, arguments: try arguments(t), environment: env)
-        #expect(await until { if case .failed = m.state(t.id) { true } else { false } })
-        #expect(failed == [ref] && !ledger.isBlocked(ref))
+        defer { m.stopAll(wait: 0) }
+        var avisos: [String] = []
+        m.onSaved = { avisos.append($0) }
+        Askpass.noteSaved(.named("AD"), ok: true, session: askpass.session.uuidString)
+        m.start(t, executable: try script(ssh), arguments: try arguments(t), environment: env, askpass: askpass)
+        #expect(await until { m.state(t.id) != .starting })
+        #expect(avisos == [L("🔑 Guardada en el Llavero: «\("AD")»")])
+        #expect(confirmadas(askpass.ledger, dadas) == valen)
+        #expect(!dadas.contains { askpass.ledger.isBlocked(.device("tu.usuario", $0)) })
+        #expect(!FileManager.default.fileExists(atPath: AppPaths.sessions.appendingPathComponent(askpass.session.uuidString).path))
     }
 
-    @Test func unFalloDeRedNoBloqueaContrasenas() async throws {
+    @Test func alPararloAntesDeEntrarSeOlvidanLasDelAskpass() async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
-        let sid = UUID(), ref = CredentialRef.named("AD"), ledger = CredentialLedger()
-        try SafeFile.write(Askpass.encodeGiven(ref, host: "core-01") + "\n", to: dir.appendingPathComponent(sid.uuidString))
-        let exe = try script("echo 'ssh: connect to host core-01 port 22: Connection refused' >&2\nexit 255")
+        let askpass = try askpass(["core-01"])
         let t = Tunnel(name: "web", session: "core-01", kind: .remote, targetHost: "127.0.0.1")
         let m = runner()
-        defer { m.onChange = nil; m.stopAll(wait: 0) }
-        var settled = false
-        m.onChange = { id, state in
-            if case .failed = state {
-                #expect(Askpass.settleAfterExit(session: sid, ledger: ledger, directory: dir) { m.authenticationRejection(for: id) }.isEmpty)
-                settled = true
-            }
-        }
-        m.start(t, executable: exe, arguments: try arguments(t), environment: env)
-        #expect(await until { settled })
-        #expect(m.authenticationRejection(for: t.id) == nil && !ledger.isBlocked(ref))
+        m.start(t, executable: try script("exec sleep 30"), arguments: try arguments(t), environment: env, askpass: askpass)
+        await m.stop(t.id)
+        #expect(m.state(t.id) == .stopped && confirmadas(askpass.ledger, ["core-01"]).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: AppPaths.sessions.appendingPathComponent(askpass.session.uuidString).path))
     }
 
-    @Test func elRechazoNoSobreviveAReinicioParadaOBorrado() async throws {
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let auth = try script("echo 'tu.usuario@core-01: Permission denied (publickey,password).' >&2\nexit 255")
-        let config = try script("exit 255", configuration: "echo 'ssh_config: Permission denied' >&2\nexit 255")
-        let t = Tunnel(name: "web", session: "core-01", kind: .remote, targetHost: "127.0.0.1")
-        let m = runner(), args = try arguments(t)
-        defer { m.onChange = nil; m.stopAll(wait: 0) }
-        for action in 0..<4 {
-            m.start(t, executable: auth, arguments: args, environment: env)
-            #expect(await until { m.authenticationRejection(for: t.id) != nil })
-            switch action {
-            case 0:
-                m.onChange = { id, state in if state == .starting { #expect(m.authenticationRejection(for: id) == nil) } }
-                m.start(t, executable: config, arguments: args, environment: env)
-                #expect(await until { if case .failed = m.state(t.id) { true } else { false } })
-            case 1: await m.stop(t.id)
-            case 2: await m.forget(t.id)
-            default: m.markFailed(t.id, "Permission denied")
-            }
-            #expect(m.authenticationRejection(for: t.id) == nil)
-        }
+    /// Un askpass que ya ha dado la contraseña de esos equipos, como lo apunta el ayudante.
+    func askpass(_ equipos: [String]) throws -> (session: UUID, ledger: CredentialLedger) {
+        let sid = UUID()
+        try SafeFile.write(equipos.map { Askpass.encodeGiven(.device("tu.usuario", $0), host: $0) + "\n" }.joined(),
+                           to: AppPaths.ensure(AppPaths.sessions).appendingPathComponent(sid.uuidString))
+        return (sid, CredentialLedger())
+    }
+
+    func confirmadas(_ ledger: CredentialLedger, _ equipos: [String]) -> [String] {
+        equipos.filter { if case .confirmed = ledger.state(of: .device("tu.usuario", $0)) { true } else { false } }
     }
 
     @Test func siSshMuereQuedaEnErrorSinRelanzar() async throws {
@@ -781,6 +744,17 @@ import Testing
             #expect(await until { p.exited })
             #expect(p.exitStatus == 37 << 8)
             #expect(p.errorOutput == "fallo final\n")
+        }
+    }
+
+    /// El aviso de salida puede llegar antes de que el proceso se pueda recoger (más con muchos a la vez): no puede
+    /// tirarse. `exited` sólo lo pone ese aviso.
+    @Test func muchasSalidasALaVezNoSePierden() async throws {
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let exe = try script("exit 37")
+        for _ in 0..<40 {
+            let tanda = try (0..<20).map { _ in try TunnelProcess(executable: exe, arguments: [], environment: env) }
+            try #require(await until(30) { tanda.allSatisfy(\.exited) })
         }
     }
 

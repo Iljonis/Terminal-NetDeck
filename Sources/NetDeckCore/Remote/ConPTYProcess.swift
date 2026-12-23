@@ -10,6 +10,8 @@ private let kUnicodeEnv: DWORD       = 0x00000400  // CREATE_UNICODE_ENVIRONMENT
 // STARTF_USESTDHANDLES con los tres handles nulos: si el padre tiene la salida redirigida (swift test, un servicio),
 // el hijo no la hereda y usa la del ConPTY. DETACHED_PROCESS no vale: deja al hijo sin consola y no sale nada.
 private let kUseStdHandles: DWORD    = 0x00000100
+private let kDuplicateSame: DWORD    = 0x00000002  // DUPLICATE_SAME_ACCESS
+private let kWaitForever: DWORD      = 0xFFFFFFFF  // INFINITE
 
 /// Proceso con pseudo-terminal (ConPTY) para Windows.
 /// Equivalente a LocalProcess/forkpty de SwiftTerm en macOS.
@@ -19,11 +21,15 @@ public final class ConPTYProcess: @unchecked Sendable {
     private var hProcess: HANDLE = INVALID_HANDLE_VALUE
     private let ptyInWrite: HANDLE
     private var done = false
+    private var codigo: Int32?
 
     public let output: AsyncStream<Data>
+    /// Con qué código ha terminado; nil mientras vive o si lo ha cortado `terminate()`.
+    public var exitCode: Int32? { lock.withLock { done ? nil : codigo } }
 
+    /// `currentDirectory` nil: la de la app.
     public init(executable: String, arguments: [String], environment: [String: String],
-                cols: Int = 80, rows: Int = 24) throws {
+                cols: Int = 80, rows: Int = 24, currentDirectory: String? = nil) throws {
         var ptyInR:  HANDLE? = nil
         var ptyInW:  HANDLE? = nil
         var ptyOutR: HANDLE? = nil
@@ -55,6 +61,7 @@ public final class ConPTYProcess: @unchecked Sendable {
         output = AsyncStream(bufferingPolicy: .unbounded) { cont = $0 }
         let c = cont!
 
+        let lecturas = Lecturas()
         // Convertir HANDLE (UnsafeMutableRawPointer, no Sendable) a Int para cruzar el limite @Sendable.
         let ptyOutRAddr = Int(bitPattern: ptyOutR)
         Thread.detachNewThread {
@@ -66,6 +73,7 @@ public final class ConPTYProcess: @unchecked Sendable {
                 let ok = buf.withUnsafeMutableBytes { ReadFile(ptyOutR, $0.baseAddress!, DWORD($0.count), &n, nil) }
                 guard ok, n > 0 else { break }
                 c.yield(Data(buf[..<Int(n)]))
+                lecturas.anota()
             }
             c.finish()
         }
@@ -101,12 +109,15 @@ public final class ConPTYProcess: @unchecked Sendable {
         let cmd = ConPTYProcess.commandLine(executable, arguments)
         var environmentBlock = windowsEnvironmentBlock(environment)
 
+        let directory = currentDirectory.map { Array($0.utf16) + [0] } ?? []
         let launched: Bool = cmd.withUTF16CStr { cmdW in
-            environmentBlock.withUnsafeMutableBytes { block in
-                withUnsafeMutablePointer(to: &siEx) { siExPtr in
-                    siExPtr.withMemoryRebound(to: STARTUPINFOW.self, capacity: 1) { siPtr in
-                        CreateProcessW(nil, cmdW, nil, nil, false, kExtStartup | kUnicodeEnv,
-                                       block.baseAddress, nil, siPtr, &pi)
+            directory.withUnsafeBufferPointer { dir in
+                environmentBlock.withUnsafeMutableBytes { block in
+                    withUnsafeMutablePointer(to: &siEx) { siExPtr in
+                        siExPtr.withMemoryRebound(to: STARTUPINFOW.self, capacity: 1) { siPtr in
+                            CreateProcessW(nil, cmdW, nil, nil, false, kExtStartup | kUnicodeEnv,
+                                           block.baseAddress, dir.isEmpty ? nil : dir.baseAddress, siPtr, &pi)
+                        }
                     }
                 }
             }
@@ -116,6 +127,48 @@ public final class ConPTYProcess: @unchecked Sendable {
         }
         hProcess = pi.hProcess ?? INVALID_HANDLE_VALUE
         if let ht = pi.hThread { CloseHandle(ht) }
+        vigilarFin(lecturas)
+    }
+
+    /// La pseudoconsola no cierra su tubería de salida al acabar el proceso, sólo con `ClosePseudoConsole`: un hilo
+    /// espera el fin («exit», un ssh cortado) y la cierra; sin esto `output` no se acababa nunca.
+    private func vigilarFin(_ lecturas: Lecturas) {
+        // (copia propia del handle: `terminate()` cierra `hProcess`, y no se puede esperar sobre un handle cerrado)
+        var copia: HANDLE?
+        guard DuplicateHandle(GetCurrentProcess(), hProcess, GetCurrentProcess(), &copia, 0, false, kDuplicateSame),
+              let copia else {
+            ErrorLog.warning("pestaña", "no se puede vigilar el fin del proceso (DuplicateHandle \(GetLastError()))")
+            return
+        }
+        let direccion = Int(bitPattern: copia)
+        Thread.detachNewThread { [weak self] in
+            let proceso: HANDLE = UnsafeMutableRawPointer(bitPattern: direccion)!
+            WaitForSingleObject(proceso, kWaitForever)
+            var fin: DWORD = 0
+            if GetExitCodeProcess(proceso, &fin) { self?.anota(fin: Int32(bitPattern: fin)) }
+            CloseHandle(proceso)
+            // (conhost puede estar aún pasando lo último: se cierra cuando la tubería calla 250 ms; 2 s como mucho,
+            // por si un nieto sigue escribiendo)
+            var visto = lecturas.total
+            for _ in 0..<8 {
+                Sleep(250)
+                if lecturas.total == visto { break }
+                visto = lecturas.total
+            }
+            self?.cerrarPseudoconsola()
+        }
+    }
+
+    private func anota(fin: Int32) { lock.withLock { codigo = fin } }
+
+    /// La cierra una sola vez quien la toma (`terminate()` o el hilo que vigila), y fuera del candado: en algunos
+    /// Windows `ClosePseudoConsole` no vuelve hasta que se ha vaciado la tubería.
+    private func cerrarPseudoconsola() {
+        let hpc = lock.withLock { () -> HPCON? in
+            defer { hPC = nil }
+            return hPC
+        }
+        if let hpc { ClosePseudoConsole(hpc) }
     }
 
     deinit { terminate() }
@@ -123,19 +176,21 @@ public final class ConPTYProcess: @unchecked Sendable {
     public func write(_ data: Data) throws {
         guard !data.isEmpty else { return }                 // (baseAddress sería nil)
         // (no verificado en Windows) tras `terminate()` el handle ya está cerrado: no se escribe en él
-        guard !lock.withLock({ done }) else { throw RemoteError(L("Se ha perdido la conexión")) }
+        guard !lock.withLock({ done }) else { throw RemoteError.lost(L("Se ha perdido la conexión")) }
         try data.withUnsafeBytes { ptr in
             var written: DWORD = 0
             guard WriteFile(ptyInWrite, ptr.baseAddress!, DWORD(ptr.count), &written, nil) else {
-                throw RemoteError(L("Se ha perdido la conexión"))
+                throw RemoteError.lost(L("Se ha perdido la conexión"))
             }
         }
     }
 
     public func resize(cols: Int, rows: Int) {
-        let hpc = lock.withLock { hPC }
-        guard let hpc else { return }
-        ResizePseudoConsole(hpc, COORD(X: Int16(min(max(cols, 1), 32767)), Y: Int16(min(max(rows, 1), 32767))))
+        // (con el candado: el hilo que vigila el fin no la puede cerrar a medias)
+        lock.withLock {
+            guard let hpc = hPC else { return }
+            ResizePseudoConsole(hpc, COORD(X: Int16(min(max(cols, 1), 32767)), Y: Int16(min(max(rows, 1), 32767))))
+        }
     }
 
     /// Termina el proceso. `ClosePseudoConsole` hace que `ReadFile` en el hilo lector devuelva 0,
@@ -151,8 +206,8 @@ public final class ConPTYProcess: @unchecked Sendable {
                 CloseHandle(hProcess)
                 hProcess = INVALID_HANDLE_VALUE
             }
-            if let hpc = hPC { ClosePseudoConsole(hpc); hPC = nil }
         }
+        cerrarPseudoconsola()
     }
 
     // MARK: - Helpers privados
@@ -186,6 +241,14 @@ public final class ConPTYProcess: @unchecked Sendable {
             return r
         }.joined(separator: " ")
     }
+}
+
+/// Cuántos trozos ha leído el hilo lector: lo mira el que vigila el fin del proceso.
+private final class Lecturas: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cuenta = 0
+    var total: Int { lock.withLock { cuenta } }
+    func anota() { lock.withLock { cuenta += 1 } }
 }
 
 private extension String {

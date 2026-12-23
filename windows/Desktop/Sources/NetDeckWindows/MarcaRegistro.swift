@@ -48,19 +48,12 @@ final class MarcaRegistro {
         guard let archivo else { boton.flyout = nil; return }
         ToolTipService.setToolTip(boton, L("Grabando en \(AppPaths.tilde(archivo.path))"))
         AutomationProperties.setName(boton, L("Grabando en \(AppPaths.tilde(archivo.path))"))
-        let opciones = MenuFlyout()
-        let acciones: [(String, () -> Void)] = [
-            (L("Abrir el registro"), { [weak self] in self?.abrir?(archivo) }),
-            (L("Mostrar en el Explorador"), { [weak self] in self?.mostrar?(archivo) }),
-            (L("Parar el registro"), { [weak self] in self?.parar?() }),
-        ]
-        for (titulo, accion) in acciones {
-            let opcion = MenuFlyoutItem()
-            opcion.text = titulo
-            opcion.click.addHandler { _, _ in accion() }
-            opciones.items.append(opcion)
+        boton.flyout = MenuTema.alAbrir { [weak self] in
+            [.orden(L("Abrir el registro")) { self?.abrir?(archivo) },
+             .orden(L("Mostrar en el Explorador")) { self?.mostrar?(archivo) },
+             .separador,
+             .orden(L("Parar el registro")) { self?.parar?() }]
         }
-        boton.flyout = opciones
     }
 
     /// El ● como el del Mac (`TimelineView` de 1 s): entero en los segundos pares y al 35 % en los impares.

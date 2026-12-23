@@ -1,11 +1,13 @@
 import Foundation
 import NetDeckCore
+import SwiftTerm
 import WinSDK
 import struct WindowsFoundation.Point
 import WinUI
 
 /// La selección con el ratón de una `VistaTerminal`: arrastrar, ⌥ (Alt) + arrastrar en bloque, doble clic para una
-/// palabra y triple clic para la fila. La pinta en su propia capa, debajo del texto.
+/// palabra y triple clic para la línea (y arrastrando después, por palabras o por líneas). La pinta en su propia capa, debajo
+/// del texto.
 ///
 /// Las filas se guardan absolutas (`PestanaTerminal.primeraFilaAbsoluta`), no de pantalla: así la selección se queda en
 /// su texto al mover la rueda o al llegar salida nueva, y al arrastrar por encima o por debajo del terminal éste se
@@ -16,13 +18,15 @@ final class SeleccionTerminal {
     let capa = Canvas()
     weak var tab: PestanaTerminal?
     var copiarAlSeleccionar = false
+    /// Dónde acaba la palabra de un doble clic (`WordSelection`).
+    var separadores = WordSelection.defaultSeparators
     /// El color del tema elegido para la selección; sin él, el del estilo de la ventana (`colorTema`).
     var color: RGB? { didSet { if color != oldValue { pintar() } } }
     var colorTema: (() -> RGB?)?
     /// Se llama al pulsar con el botón izquierdo, antes de empezar a seleccionar (activa el panel y le da el foco).
     var alPulsar: (() -> Void)?
-    /// Clic derecho (pegar, si está activado en Ajustes). Devuelve si lo ha usado.
-    var alClicDerecho: (() -> Bool)?
+    /// Clic derecho (menú del terminal o pegar, según Ajustes), con el punto dentro de la superficie. Devuelve si lo ha usado.
+    var alClicDerecho: ((Point) -> Bool)?
     /// Arrastrando fuera del terminal: desplaza tantas filas (negativo, hacia arriba) y la vista se repinta.
     var alAutodesplazar: ((Int) -> Void)?
     var anchoCelda = 8.25
@@ -34,6 +38,8 @@ final class SeleccionTerminal {
     private var arrastrando = false
     private var rectangular = false
     private var clics = ClickCounter()
+    /// Lo elegido con un doble o un triple clic: sigue entero mientras se arrastra.
+    private var porClics: (veces: Int, elegido: WordSelection.Span)?
     /// Dónde está el ratón (respecto a `contenido`) mientras se arrastra, para el desplazamiento automático.
     private var ultimoPunto: Point?
     private var autodesplazamiento: Task<Void, Never>?
@@ -54,10 +60,17 @@ final class SeleccionTerminal {
         surface.pointerPressed.addHandler { [weak self] _, args in
             guard let self, let args, let contenido = self.contenido,
                   let punto = try? args.getCurrentPoint(contenido) else { return }
+            if paraLaAplicacion, punto.properties.isLeftButtonPressed || punto.properties.isRightButtonPressed {
+                empezarInforme(args, derecho: punto.properties.isRightButtonPressed, en: punto.position)
+                return
+            }
             // (el clic derecho, aquí y no con `rightTapped`: ese gesto WinUI a veces no lo da, p. ej. justo después de
             // un arrastre con el puntero capturado, y el pegado parecía «desactivarse solo»)
             if punto.properties.isRightButtonPressed, !arrastrando {
-                if alClicDerecho?() == true { args.handled = true }
+                if let superficie = self.surface, let donde = try? args.getCurrentPoint(superficie),
+                   alClicDerecho?(donde.position) == true {
+                    args.handled = true
+                }
                 return
             }
             guard punto.properties.isLeftButtonPressed else { return }
@@ -70,19 +83,29 @@ final class SeleccionTerminal {
             let veces = clics.click(at: Double(GetTickCount64()) / 1000, row: celda.row,
                                     col: Int((Double(punto.position.x) / anchoCelda).rounded(.down)),
                                     interval: Double(GetDoubleClickTime()) / 1000)
-            if veces > 1, !rectangular {
-                seleccionarPorClics(veces, en: punto.position)
-                return
+            if veces > 1, !rectangular, let elegido = alcance(veces, en: punto.position, alPulsar: true) {
+                porClics = (veces, elegido)
+                (desde, hasta) = elegido
+                pintar()
+            } else {
+                desde = celda
+                hasta = celda
             }
-            desde = celda
-            hasta = celda
             arrastrando = true
             ultimoPunto = punto.position
             _ = try? self.surface?.capturePointer(args.pointer)   // (self.: el parámetro haría un ciclo de retención)
         }
         surface.pointerMoved.addHandler { [weak self] _, args in
-            guard let self, arrastrando, let args, let contenido = self.contenido,
+            guard let self, let args, let contenido = self.contenido,
                   let punto = try? args.getCurrentPoint(contenido) else { return }
+            if informando {
+                informarMovimiento(en: punto.position)
+                return
+            }
+            guard arrastrando else {
+                if paraLaAplicacion { informarMovimiento(en: punto.position, sinBoton: true) }
+                return
+            }
             // Si el botón ya no está pulsado es que la suelta se perdió (fuera de la ventana, la captura falló o un
             // repintado se la llevó): se cierra el arrastre en vez de dejar la selección pegada al ratón.
             guard punto.properties.isLeftButtonPressed else {
@@ -90,21 +113,94 @@ final class SeleccionTerminal {
                 return
             }
             ultimoPunto = punto.position
-            hasta = celda(en: punto.position)
-            pintar()
+            seguir(hasta: punto.position)
             vigilarBorde()
         }
         surface.pointerReleased.addHandler { [weak self] _, args in
-            guard let self, arrastrando, let args else { return }
+            guard let self, let args else { return }
+            if informando {
+                terminarInforme(args)
+                return
+            }
+            guard arrastrando else { return }
             terminarArrastre(args.pointer)
             args.handled = true
         }
-        surface.pointerCaptureLost.addHandler { [weak self] _, _ in self?.terminarArrastre(nil) }
+        surface.pointerCaptureLost.addHandler { [weak self] _, _ in
+            self?.terminarArrastre(nil)
+            self?.informando = false
+        }
+    }
+
+    // MARK: - reporte de ratón (vim, tmux, mc…)
+
+    /// Con el modo de ratón de la aplicación activo, los clics y la rueda son para ella y no seleccionan ni desplazan;
+    /// con Mayús, el terminal selecciona (como en el Mac).
+    var paraLaAplicacion: Bool {
+        guard let tab, tab.terminal.mouseMode != .off else { return false }
+        return GetKeyState(Int32(VK_SHIFT)) >= 0
+    }
+    private var informando = false
+    private var botonInformado = 0
+    private var ultimaCeldaInformada: (col: Int, fila: Int)?
+
+    private func informar(boton: Int, soltar: Bool = false, movimiento: Bool = false, en punto: Point) {
+        guard let terminal = tab?.terminal else { return }
+        let col = min(max(0, Int(Double(punto.x) / anchoCelda)), terminal.cols - 1)
+        let fila = min(max(0, Int(Double(punto.y) / altoCelda)), terminal.rows - 1)
+        let banderas = terminal.encodeButton(button: boton, release: soltar, shift: false,
+                                             meta: GetKeyState(Int32(VK_MENU)) < 0, control: GetKeyState(Int32(VK_CONTROL)) < 0)
+        if movimiento {
+            terminal.sendMotion(buttonFlags: banderas, x: col, y: fila, pixelX: Int(punto.x), pixelY: Int(punto.y))
+        } else {
+            terminal.sendEvent(buttonFlags: banderas, x: col, y: fila, pixelX: Int(punto.x), pixelY: Int(punto.y))
+        }
+        ultimaCeldaInformada = (col, fila)
+    }
+
+    private func empezarInforme(_ args: WinUI.PointerRoutedEventArgs, derecho: Bool, en posicion: Point) {
+        alPulsar?()
+        limpiar()
+        informando = true
+        botonInformado = derecho ? 2 : 0
+        informar(boton: botonInformado, en: posicion)
+        args.handled = true
+        _ = try? surface?.capturePointer(args.pointer)
+    }
+
+    /// Sin botón pulsado sólo lo pide el modo «cualquier movimiento» (1003), y va como una suelta, como en el Mac.
+    private func informarMovimiento(en punto: Point, sinBoton: Bool = false) {
+        guard let terminal = tab?.terminal,
+              sinBoton ? terminal.mouseMode.sendMotionEvent() : terminal.mouseMode.sendButtonTracking() else { return }
+        let col = Int(Double(punto.x) / anchoCelda), fila = Int(Double(punto.y) / altoCelda)
+        guard ultimaCeldaInformada?.col != col || ultimaCeldaInformada?.fila != fila else { return }
+        informar(boton: sinBoton ? 0 : botonInformado, soltar: sinBoton, movimiento: true, en: punto)
+    }
+
+    private func terminarInforme(_ args: WinUI.PointerRoutedEventArgs) {
+        informando = false
+        if let punto = try? args.getCurrentPoint(contenido) {
+            informar(boton: botonInformado, soltar: true, en: punto.position)
+        }
+        try? surface?.releasePointerCapture(args.pointer)
+        args.handled = true
+    }
+
+    /// La rueda, como botones 4 y 5 del ratón (una vez por muesca). Devuelve si era para la aplicación.
+    func informarRueda(_ args: WinUI.PointerRoutedEventArgs) -> Bool {
+        guard paraLaAplicacion, let contenido, let punto = try? args.getCurrentPoint(contenido) else { return false }
+        let muescas = max(1, abs(Int(punto.properties.mouseWheelDelta)) / 120)
+        for _ in 0..<muescas {
+            informar(boton: punto.properties.mouseWheelDelta > 0 ? 4 : 5, en: punto.position)
+        }
+        args.handled = true
+        return true
     }
 
     func limpiar() {
         desde = nil
         hasta = nil
+        porClics = nil
         arrastrando = false
         pararAutodesplazamiento()
         capa.children.clear()
@@ -141,6 +237,29 @@ final class SeleccionTerminal {
             Canvas.setTop(marca, Double(fila - superior) * altoCelda)
             capa.children.append(marca)
         }
+    }
+
+    /// Lo elegido, de principio a fin; lo pone la barra de buscar con lo que encuentra.
+    var elegido: WordSelection.Span? {
+        get {
+            guard tieneSeleccion, let desde, let hasta else { return nil }
+            return desde <= hasta ? (desde, hasta) : (hasta, desde)
+        }
+        set {
+            limpiar()
+            rectangular = false
+            (desde, hasta) = (newValue?.from, newValue?.to)
+            pintar()
+        }
+    }
+
+    /// «Seleccionar todo»: el historial entero y la pantalla.
+    func seleccionarTodo() {
+        guard let tab else { return }
+        rectangular = false
+        (desde, hasta) = tab.todoElTexto
+        pintar()
+        if copiarAlSeleccionar { copiar() }
     }
 
     @discardableResult
@@ -188,8 +307,7 @@ final class SeleccionTerminal {
             return
         }
         alAutodesplazar?(paso)
-        hasta = celda(en: ultimoPunto)
-        pintar()
+        seguir(hasta: ultimoPunto)
     }
 
     private func pararAutodesplazamiento() {
@@ -199,19 +317,33 @@ final class SeleccionTerminal {
 
     // MARK: - celdas
 
-    /// Doble clic: la palabra (una IP o una interfaz enteras, ver `WordSelection`); triple clic: la fila entera.
-    private func seleccionarPorClics(_ veces: Int, en punto: Point) {
-        guard let tab else { return }
-        let fila = min(max(0, Int((Double(punto.y) / altoCelda).rounded(.down))), tab.terminal.rows - 1)
-        let columna = Int((Double(punto.x) / anchoCelda).rounded(.down))
-        let rango = veces == 2
-            ? WordSelection.columns(at: columna, in: tab.filaConAnchos(fila), cols: tab.terminal.cols)
-            : 0..<tab.terminal.cols
-        let absoluta = tab.primeraFilaAbsoluta + fila
-        desde = (absoluta, rango.lowerBound)
-        hasta = (absoluta, rango.upperBound)
+    private func seguir(hasta punto: Point) {
+        if let porClics, let aqui = alcance(porClics.veces, en: punto, alPulsar: false) {
+            (desde, hasta) = WordSelection.extend(porClics.elegido, to: aqui)
+        } else {
+            hasta = celda(en: punto)
+        }
         pintar()
-        if copiarAlSeleccionar { copiar() }
+    }
+
+    /// Lo que elige un doble clic, la palabra, y uno triple, la línea (también lo que sigue en la fila de abajo), como en el
+    /// Mac: lo mira SwiftTerm y, para la palabra, manda `WordSelection` con los separadores de Ajustes.
+    private func alcance(_ veces: Int, en punto: Point, alPulsar: Bool) -> WordSelection.Span? {
+        guard let tab else { return nil }
+        let terminal = tab.terminal, recorte = terminal.buffer.totalLinesTrimmed
+        let fila = min(max(0, Int((Double(punto.y) / altoCelda).rounded(.down))), terminal.rows - 1)
+        let columna = min(max(0, Int((Double(punto.x) / anchoCelda).rounded(.down))), terminal.cols - 1)
+        let absoluta = tab.primeraFilaAbsoluta + fila
+        let suya = terminal.terminalLock.withLock { () -> (Position, Position, String) in
+            let aqui = Position(col: columna, row: absoluta - recorte), seleccion = SelectionService(terminal: terminal, exclusiveEnd: true)
+            if veces == 2 { seleccion.selectWordOrExpression(at: aqui, in: terminal.buffer) } else { seleccion.select(row: aqui.row) }
+            return (seleccion.start, seleccion.end, alPulsar ? seleccion.getSelectedText() : "")
+        }
+        if veces == 2, let palabra = WordSelection.columns(at: columna, in: tab.filaConAnchos(fila), cols: terminal.cols,
+                                                           separators: separadores, chosen: suya.2) {
+            return ((absoluta, palabra.lowerBound), (absoluta, palabra.upperBound))
+        }
+        return ((suya.0.row + recorte, suya.0.col), (suya.1.row + recorte, suya.1.col))
     }
 
     /// La celda bajo `punto`, con su fila absoluta (fuera del terminal, la primera o la última fila de pantalla).

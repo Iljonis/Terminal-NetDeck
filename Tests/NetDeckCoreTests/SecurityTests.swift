@@ -128,16 +128,18 @@ final class Clock: @unchecked Sendable {
 
 @Suite struct LedgerTests {
     /// Una confirmación (p. ej. la temprana del salto) nunca levanta el bloqueo de 15 min: sólo `reset` lo quita.
-    @Test func confirmarNoQuitaUnFallo() {
+    @Test func confirmarNoQuitaUnFallo() throws {
         let c = Clock()
         let l = CredentialLedger(now: { c.now })
         let ad = CredentialRef.named("AD")
+        let token = try #require(l.reserveProbe(ad).token)
         l.markFailed(ad)
-        l.confirm(ad)
+        l.confirm(ad, reservation: token)
+        l.confirmDirect(ad)
         #expect(l.isBlocked(ad))
         #expect(l.beginProbe(ad) == .blocked)
         l.reset(ad)
-        l.confirm(ad)
+        l.confirmDirect(ad)
         #expect(!l.isBlocked(ad) && l.beginProbe(ad) == .go)
     }
 

@@ -168,8 +168,8 @@ struct NetDeckCommands: Commands {
             Button(L("Macros…")) { onFront { $0.present(.macros) } }.disabled(modal)
             Button(L("Túneles SSH…")) { onFront { $0.present(.tunnels) } }.disabled(modal)
             Button(L("Espacios de trabajo…")) { onFront { $0.sheet = .workspaces } }.disabled(modal)
-            Button(model?.recording == nil ? L("Grabar macro") : L("Parar la grabación")) { onFront { $0.toggleRecording() } }
-                .disabled(modal || (model?.recording == nil && model?.current == nil))
+            Button(model?.automation.recording == nil ? L("Grabar macro") : L("Parar la grabación")) { onFront { $0.automation.toggleRecording() } }
+                .disabled(modal || (model?.automation.recording == nil && model?.current == nil))
             Button(L("Buscar en todos los registros…")) { onFront { $0.sheet = .logs } }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(modal)
         }
     }
@@ -217,7 +217,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.snapshotWait) { Self.capture(to: path) }
+        let md5 = ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT_ACTION"] == "explorador:md5"
+        Task { @MainActor in
+            let start = ContinuousClock.now
+            try? await Task.sleep(for: .seconds(Self.snapshotWait))
+            // (un explorador que aún conecta: hasta 11 s, que tools/verificar_demo.sh espera la imagen unos 15)
+            while !Self.contentReady || (md5 && !AppCore.shared.allBrowsers.contains { $0.1.md5?.matches == true }),
+                  ContinuousClock.now - start < .seconds(11) { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .milliseconds(300))          // (que acabe de pintarse)
+            Self.capture(to: path)
+        }
     }
 
     /// Los exploradores de las pestañas, conectados y con su carpeta listada (aunque esté vacía).
@@ -308,7 +317,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return .terminateCancel
             }
             let live = core.allTabs.filter { !$0.exited && $0.route.asksBeforeQuit }.count
-            guard live > 0, !Self.quitWithoutAsking, ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil else {
+            guard let question = CloseGuard.quitting(connections: live), !Self.quitWithoutAsking,
+                  ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT"] == nil else {
                 core.willTerminate()
                 return .terminateNow
             }
@@ -319,11 +329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated {
                     let core = AppCore.shared
                     NSApp.activate()                         // (desde el Dock con la app detrás: el aviso, con el teclado)
-                    let ok = ThemedAlert.confirmNow(
-                        L("¿Salir de Terminal NetDeck?"),
-                        message: live == 1 ? L("Se corta la conexión abierta; al volver a abrir la app podrás reabrir las pestañas.")
-                                           : L("Se cortan las \(live) conexiones abiertas; al volver a abrir la app podrás reabrir las pestañas."),
-                        ok: L("Salir"), destructive: true, over: core.front?.window)
+                    let ok = ThemedAlert.confirmNow(question.title, message: question.message,
+                                                    ok: question.confirm, destructive: true, over: core.front?.window)
                     AppDelegate.askingQuit = false
                     if ok { core.willTerminate() }
                     NSApp.reply(toApplicationShouldTerminate: ok)

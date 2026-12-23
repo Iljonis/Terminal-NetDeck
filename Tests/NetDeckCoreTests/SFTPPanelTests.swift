@@ -4,6 +4,20 @@ import Testing
 
 /// El explorador lateral: la ruta que sale de la del terminal, lo recordado del panel y la edición remota.
 @Suite struct SFTPPanelRouteTests {
+    /// SFTP y FTP son pestañas de explorador; sólo SFTP tiene consola. Ni ssh, ni telnet, ni serie, ni la local.
+    @Test func pestanasDeExplorador() {
+        let equipo = Endpoint(user: "tu.usuario", host: "192.0.2.30")
+        let sftp = ConnectionRoute(title: "ficheros-01", target: equipo, transport: .sftp)
+        let ftp = ConnectionRoute(title: "ficheros-01", target: equipo, transport: .ftp)
+        let ssh = ConnectionRoute(title: "core-01", target: equipo)
+        let telnet = ConnectionRoute(title: "core-01", target: equipo, transport: .telnet)
+        #expect(SFTPPanel.isBrowserTab(sftp) && SFTPPanel.isBrowserTab(ftp))
+        #expect(!SFTPPanel.isBrowserTab(ssh) && !SFTPPanel.isBrowserTab(telnet) && !SFTPPanel.isBrowserTab(.local()))
+        #expect(SFTPPanel.offersConsole(sftp) && !SFTPPanel.offersConsole(ftp) && !SFTPPanel.offersConsole(ssh))
+        // (en una pestaña de explorador no hay panel lateral: ya es el explorador)
+        #expect(!SFTPPanel.offers(sftp) && !SFTPPanel.offers(ftp) && SFTPPanel.offers(ssh))
+    }
+
     /// Mismo alias, usuario, puerto, saltos, «-F» y sesión que el terminal; sólo cambia a «-s … sftp».
     @Test func mismaRutaQueElTerminal() throws {
         var t = ConnectionRoute(title: "core-01", target: Endpoint(user: "tu.usuario", host: "192.0.2.10", port: 2222),

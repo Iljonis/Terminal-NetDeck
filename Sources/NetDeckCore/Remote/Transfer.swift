@@ -31,6 +31,18 @@ public struct TransferDigest: @unchecked Sendable {
         return nil
     }
 
+    /// «Comparar con MD5 conocido»: ¿lo pegado es el MD5 calculado? nil: todavía no hay nada que comparar (no se ha
+    /// calculado o lo pegado no lleva un MD5).
+    public static func verdict(_ pasted: String, hash: String?) -> Bool? {
+        guard let hash, let want = extract(pasted) else { return nil }
+        return want == hash
+    }
+
+    /// Lo leído de un archivo de `size` bytes, de 0 a 1 (nil: no se sabe el tamaño).
+    public static func fraction(read: Int64, size: Int64?) -> Double? {
+        size.map { $0 > 0 ? min(1, Double(read) / Double($0)) : 1 }
+    }
+
     /// Cada cuánto se avisa del progreso (y siempre al acabar): no un aviso por cada trozo de 32 KiB.
     public static let progressStep: Int64 = 1 << 20
 
@@ -767,7 +779,7 @@ public enum RemoteOps {
             case .intoItself?: throw RemoteError(L("«\(e.name)» no se puede mover dentro de sí misma"))
             case nil:
                 guard RemotePath.isValidName(e.name), !todo.contains(where: { $0.name == e.name }) else {
-                    throw RemoteError(L("Ya hay «\(e.name)» en \(dir): no se mueve"))
+                    throw RemoteError(L("Ya hay «\(e.name)» en \(fs.shown(dir)): no se mueve"))
                 }
                 todo.append(e)
             }
@@ -775,7 +787,7 @@ public enum RemoteOps {
         guard !todo.isEmpty else { return [] }
         let there = Set(try await withTimeout(timeout) { try await fs.list(dir) }.map(\.name))
         if let clash = todo.first(where: { there.contains($0.name) }) {
-            throw RemoteError(L("Ya hay «\(clash.name)» en \(dir): no se mueve"))
+            throw RemoteError(L("Ya hay «\(clash.name)» en \(fs.shown(dir)): no se mueve"))
         }
         var moved: [String] = []
         for e in todo {
@@ -785,12 +797,28 @@ public enum RemoteOps {
             //  distinguir mayúsculas, y RNTO sí sustituye; SFTP no, pero tampoco sobra)
             let kind = await fs.kind(of: to), size = await fs.size(of: to)
             if kind != nil || size != nil {
-                throw RemoteError(L("Ya hay «\(e.name)» en \(dir): no se mueve"))
+                throw RemoteError(L("Ya hay «\(e.name)» en \(fs.shown(dir)): no se mueve"))
             }
             try await withTimeout(timeout) { try await fs.rename(e.path, to: to) }
             moved.append(to)
         }
         return moved
+    }
+
+    /// Renombrar en su misma carpeta sin pisar nada: RNTO de FTP sustituye lo que haya con ese nombre, y SFTP dice sólo
+    /// «Failure». Se mira antes; si sólo cambian las mayúsculas, en la lista (donde no se distinguen, por su nombre se
+    /// encontraría a sí mismo).
+    public static func rename(_ fs: any RemoteFileSystem, _ entry: RemoteEntry, to name: String,
+                              timeout: Int = callTimeout) async throws {
+        guard RemotePath.isValidName(name) else { throw RemoteError(L("Nombre no válido")) }
+        let dir = RemotePath.parent(entry.path), to = RemotePath.join(dir, name)
+        let taken = try await withTimeout(timeout) {
+            if name.lowercased() == entry.name.lowercased() { return try await fs.list(dir).contains { $0.name == name } }
+            // (si el servidor no lo aclara y al renombrar no pisa, decide él)
+            do { return try await fs.lookup(to) != nil } catch _ where fs.renameDoesNotOverwrite { return false }
+        }
+        guard !taken else { throw RemoteError(L("Ya hay «\(name)» en \(fs.shown(dir)): no se renombra")) }
+        try await withTimeout(timeout) { try await fs.rename(entry.path, to: to) }
     }
 
     /// Lo más que se espera cada petición de la interfaz (borrar, renombrar, crear carpeta) a un servidor que no
@@ -805,7 +833,7 @@ public enum RemoteOps {
             if let timeout { return try await withTimeout(timeout, body) }
             return try await body()
         }
-        if fs.movesToTrash { return try await call { try await fs.trash(entry.path) } }   // (entera, a la papelera)
+        if fs.movesToTrash { return try await fs.trash(entry.path) }    // (entera; sin tope: el sistema puede preguntar)
         guard entry.kind == .directory else { return try await call { try await fs.remove(entry.path, directory: false) } }
         guard depth < maxDepth else { throw RemoteError(L("Demasiados niveles de carpetas en «\(entry.name)»")) }
         for e in try await call({ try await fs.list(entry.path) }) {

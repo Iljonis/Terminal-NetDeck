@@ -5,23 +5,23 @@ import WinSDK
 import FoundationNetworking
 #endif
 
-/// Una actualizacion de Windows lista para descargar: el instalador, su sha256 y las notas de la release.
+/// Una actualizacion de Windows lista para descargar: el instalador y su sha256.
 public struct UpdateInfo: Sendable, Equatable {
     public let version: String
     public let downloadURL: URL
     public let sha256: String
-    public let releaseNotes: String
-    /// La versión portable (.zip): se comprueba sólo el sha256 (decisión del autor, 09-12: los .zip no llevan firma
-    /// Authenticode) y no se ejecuta como instalador, sino que `PortableUpdate` sustituye la carpeta.
+    /// La versión portable (.zip): no se ejecuta como instalador, sino que `PortableUpdate` sustituye la carpeta.
     public let portable: Bool
 
-    public init(version: String, downloadURL: URL, sha256: String, releaseNotes: String, portable: Bool = false) {
+    public init(version: String, downloadURL: URL, sha256: String, portable: Bool = false) {
         self.version = version
         self.downloadURL = downloadURL
         self.sha256 = sha256
-        self.releaseNotes = releaseNotes
         self.portable = portable
     }
+
+    /// Su página en GitHub («Ver qué cambia»).
+    public var page: URL? { URL(string: "https://github.com/\(UpdateChecker.repo)/releases/tag/v\(version)") }
 }
 
 public struct UpdateFailure: LocalizedError, Equatable {
@@ -36,7 +36,6 @@ struct UpdateCandidate: Equatable {
     var installer: URL
     var digest: String?
     var checksum: URL?
-    var notes: String
 }
 
 /// El instalador ya descargado, abierto con `FILE_SHARE_READ` y sin compartir escritura ni borrado: mientras está
@@ -63,20 +62,29 @@ final class InstallerLock: @unchecked Sendable {
 
     func isHeld(_ url: URL) -> Bool { lock.withLock { handles[Self.key(url)] != nil } }
 
+    /// El instalador lanzado hereda el bloqueo: el archivo sigue sin poderse cambiar cuando esta app se cierre.
+    func lend(_ url: URL, to process: HANDLE) {
+        lock.withLock {
+            guard let h = handles[Self.key(url)],
+                  !DuplicateHandle(GetCurrentProcess(), h, process, nil, 0, false, DWORD(DUPLICATE_SAME_ACCESS)) else { return }
+            ErrorLog.warning("actualizaciones", "el instalador no ha heredado el bloqueo de su archivo (error \(GetLastError()))")
+        }
+    }
+
     func release(_ url: URL) {
         lock.withLock { if let h = handles.removeValue(forKey: Self.key(url)) { CloseHandle(h) } }
     }
 }
 
 /// Actualizaciones de Windows (ADR-0003), con las mismas reglas que macOS (`UpdateCheck`): sólo enlaces https de
-/// github.com del repositorio, sha256 del instalador, y además la firma Authenticode con `WinVerifyTrust`. Nada se
-/// descarga ni se instala sin confirmación del usuario.
+/// github.com del repositorio y el sha256 publicado en la release. Nada se descarga ni se instala sin confirmación del
+/// usuario.
 public actor UpdateChecker {
     public static let shared = UpdateChecker()
 
     public static let repo = "Iljonis/Terminal-NetDeck"
     /// La version de esta app (en Windows no hay Info.plist). Debe coincidir con AppxManifest.xml y NetDeckWindows.wxs.
-    public static let currentVersion = "1.2.4"
+    public static let currentVersion = "1.2.5"
 
     public init() {}
 
@@ -105,13 +113,12 @@ public actor UpdateChecker {
         guard let sha = candidate.digest ?? published else {
             throw UpdateFailure(L("la release no publica el sha256 del instalador: no se ofrece"))
         }
-        return UpdateInfo(version: candidate.version, downloadURL: candidate.installer, sha256: sha, releaseNotes: candidate.notes,
-                          portable: portable)
+        return UpdateInfo(version: candidate.version, downloadURL: candidate.installer, sha256: sha, portable: portable)
     }
 
     // MARK: - descargar y comprobar
 
-    /// Baja el instalador a una carpeta temporal y lo comprueba: sha256 y firma. Si algo no cuadra se borra y se lanza el motivo.
+    /// Baja el instalador a una carpeta temporal y lo comprueba. Si algo no cuadra se borra y se lanza el motivo.
     public func downloadAndVerify(_ info: UpdateInfo) async throws -> URL {
         guard Self.isAllowedDownload(info.downloadURL, repo: Self.repo),
               let name = Self.safeFileName(info.downloadURL.lastPathComponent) else {
@@ -126,22 +133,7 @@ public actor UpdateChecker {
             guard InstallerLock.shared.hold(target) else {
                 throw UpdateFailure(L("no se ha podido bloquear el instalador descargado"))
             }
-            let actual = try UpdateCheck.sha256(of: target)
-            guard actual == info.sha256.lowercased() else {
-                throw UpdateFailure(L("el sha256 del instalador no es el publicado"))
-            }
-            // (el .zip de la portable no lleva firma: basta el sha256 publicado en la release, que es lo que el autor
-            // aceptó el 09-12; los instaladores, que se lanzan con administrador, siguen exigiendo la firma)
-            switch info.portable ? .valid : Self.signatureStatus(of: target) {
-            case .valid:
-                break
-            case .unsigned where Self.allowUnsigned:
-                break
-            case .unsigned:
-                throw UpdateFailure(L("el instalador no está firmado"))
-            case .invalid(let code):
-                throw UpdateFailure(L("la firma del instalador no es válida (error \(String(format: "0x%08X", UInt32(bitPattern: code))))"))
-            }
+            try Self.verify(target, sha256: info.sha256, portable: info.portable)
         } catch {
             InstallerLock.shared.release(target)
             try? FileManager.default.removeItem(at: folder)
@@ -150,33 +142,46 @@ public actor UpdateChecker {
         return target
     }
 
-    /// Lanza el instalador con el aviso de administrador (UAC). Sólo tras el clic del usuario. true si Windows lo ha aceptado.
-    @discardableResult
-    public nonisolated func launchInstaller(at url: URL) -> Bool {
-        // (sólo el archivo que `downloadAndVerify` ha comprobado y sigue bloqueado: nunca una ruta cualquiera)
-        guard InstallerLock.shared.isHeld(url) else { return false }
-        let path = url.path.replacingOccurrences(of: "/", with: "\\")
-        let isMSI = url.pathExtension.lowercased() == "msi"
-        let file = isMSI ? "msiexec.exe" : path
-        let parameters: String? = isMSI ? "/i \"\(path)\"" : nil
-        let result: Int = file.withCString(encodedAs: UTF16.self) { file in
-            "runas".withCString(encodedAs: UTF16.self) { verb in
-                (parameters ?? "").withCString(encodedAs: UTF16.self) { args in
-                    Int(bitPattern: ShellExecuteW(nil, verb, file, parameters == nil ? nil : args, nil, SW_SHOWNORMAL))
-                }
-            }
+    /// Tiene que ser el archivo publicado: su sha256 es el de la release, como el .dmg del Mac y el .zip de la portable. La
+    /// firma Authenticode no se exige (los instaladores salen sin certificado, y pedirla dejaba sin actualizarse a todo el que
+    /// los había usado), pero la que lleven tiene que ser buena: una rota es un archivo cambiado después de firmarlo.
+    static func verify(_ file: URL, sha256: String, portable: Bool) throws {
+        // shortcut: sin certificado basta el sha256; el día que lo haya, exigir la firma y comprobar quién firma.
+        guard try UpdateCheck.sha256(of: file) == sha256.lowercased() else {
+            throw UpdateFailure(L("el sha256 del instalador no es el publicado"))
         }
-        return result > 32                       // (ShellExecute: mas de 32 es exito)
+        // (un .zip no puede llevar firma)
+        if !portable, case .invalid(let code) = signatureStatus(of: file) {
+            throw UpdateFailure(L("la firma del instalador no es válida (error \(String(format: "0x%08X", UInt32(bitPattern: code))))"))
+        }
     }
 
-    /// Instaladores de prueba sin firma: sólo en una compilación de depuración y con NETDECK_UPDATE_ALLOW_UNSIGNED=1. En la
-    /// app publicada no hay variable que valga: un instalador sin firma se rechaza siempre (se ejecuta con administrador).
-    static var allowUnsigned: Bool {
-        #if DEBUG
-        ProcessInfo.processInfo.environment["NETDECK_UPDATE_ALLOW_UNSIGNED"] == "1"
-        #else
-        false
-        #endif
+    /// Lanza el instalador, que actualiza sin preguntar nada más (pide él los permisos de administrador), y deja a la espera
+    /// quien vuelve a abrir la app cuando acabe. Quien llama la cierra a continuación: sus archivos se van a sustituir.
+    public nonisolated func launchInstaller(at url: URL, reopening app: URL) throws {
+        // (sólo el archivo que `downloadAndVerify` ha comprobado y sigue bloqueado: nunca una ruta cualquiera)
+        guard InstallerLock.shared.isHeld(url) else { throw UpdateFailure(L("no se ha podido lanzar el instalador")) }
+        let msi = url.pathExtension.lowercased() == "msi"
+        let sistema = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
+        guard let instalador = PortableUpdate.launch(msi ? sistema + "\\System32\\msiexec.exe" : PortableUpdate.ruta(url),
+                                                     (msi ? "/i \"\(PortableUpdate.ruta(url))\" " : "") + "/passive /norestart", locking: url) else {
+            throw UpdateFailure(L("no se ha podido lanzar el instalador"))
+        }
+        let espera = Self.reopenArguments(installer: instalador, app: app, download: url.deletingLastPathComponent())
+        if PortableUpdate.launch(PortableUpdate.powershell, espera, hidden: true) == nil {
+            ErrorLog.warning("actualizaciones", "la app no se volverá a abrir sola al terminar el instalador")
+        }
+    }
+
+    /// Los argumentos de PowerShell para esperar a que acabe el instalador, borrar la descarga y abrir la app otra vez.
+    static func reopenArguments(installer: Int, app: URL, download: URL) -> String {
+        // (entre comillas simples no se interpreta nada; PowerShell toma también por comilla simple las tipográficas)
+        func texto(_ url: URL) -> String {
+            "'" + PortableUpdate.ruta(url).replacingOccurrences(of: "['\u{2018}-\u{201B}]", with: "$0$0", options: .regularExpression) + "'"
+        }
+        return "-NoProfile -WindowStyle Hidden -Command \"Wait-Process -Id \(installer) -ErrorAction SilentlyContinue; "
+            + "Remove-Item -LiteralPath \(texto(download)) -Recurse -Force -ErrorAction SilentlyContinue; "
+            + "Start-Process -FilePath \(texto(app))\""
     }
 
     // MARK: - lo que no depende de la red (con tests)
@@ -202,7 +207,7 @@ public actor UpdateChecker {
         }
         let sidecar = assets.first { name($0) == name(installer) + ".sha256" }.flatMap(url).flatMap { isAllowedDownload($0, repo: repo) ? $0 : nil }
         return UpdateCandidate(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, installer: installerURL,
-                               digest: digest, checksum: sidecar, notes: String((j["body"] as? String ?? "").prefix(4000)))
+                               digest: digest, checksum: sidecar)
     }
 
     /// El primer sha256 (64 hexadecimales) de un texto: vale «hash», «hash  archivo» y «hash *archivo».

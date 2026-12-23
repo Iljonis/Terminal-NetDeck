@@ -35,7 +35,12 @@ public enum SessionImporter {
     }
 
     public static var secureCRTFolder: URL {
+        #if os(Windows)
+        // (%APPDATA%, donde está también la carpeta de la app)
+        AppPaths.support.deletingLastPathComponent().appendingPathComponent("VanDyke/Config/Sessions", isDirectory: true)
+        #else
         AppPaths.home.appendingPathComponent("Library/Application Support/VanDyke/SecureCRT/Config/Sessions")
+        #endif
     }
 
     // lo que puede ir en el ssh_config: un salto de línea o un espacio colaría otra opción (ProxyCommand…)
@@ -44,11 +49,17 @@ public enum SessionImporter {
     static let userRule = Pattern(#"^[A-Za-z0-9._@\\][A-Za-z0-9._@\\-]*$"#, ignoreCase: false)
     static let moba = ["109": "SSH", "98": "Telnet", "91": "RDP", "128": "VNC", "130": "FTP", "131": "Serie"]
 
-    /// Lo que se ve importable en este Mac: SecureCRT, ~/.ssh/config y exports en Descargas/Escritorio/Documentos.
+    /// Lo que se ve importable en este equipo: SecureCRT y exports en Descargas/Escritorio/Documentos.
     public static func suggestions() -> [(String, URL)] {
         let fm = FileManager.default
         var out: [(String, URL)] = []
-        if fm.fileExists(atPath: secureCRTFolder.path) { out.append((L("SecureCRT de este Mac"), secureCRTFolder)) }
+        if fm.fileExists(atPath: secureCRTFolder.path) {
+            #if os(Windows)
+            out.append((L("SecureCRT de este equipo"), secureCRTFolder))
+            #else
+            out.append((L("SecureCRT de este Mac"), secureCRTFolder))
+            #endif
+        }
         for dir in ["Downloads", "Desktop", "Documents"] {
             let d = AppPaths.home.appendingPathComponent(dir)
             for f in (try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: nil)) ?? [] {
@@ -339,7 +350,7 @@ public enum SessionImporter {
             for ch in l {
                 if ch == "\"" { quoted.toggle() } else if ch == sep, !quoted { out.append(cur.trimmed); cur = "" } else { cur.append(ch) }
             }
-            return out + [cur.trimmed]
+            return (out + [cur.trimmed]).map { $0.first == "'" && SessionExport.isFormula($0.dropFirst()) ? String($0.dropFirst()) : $0 }
         }
         var rows = lines.map(cells)
         var head = rows[0].map { columns[$0.folding(options: .diacriticInsensitive, locale: nil).lowercased().trimmed] }

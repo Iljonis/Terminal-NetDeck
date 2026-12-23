@@ -7,7 +7,7 @@ Huawei y Nokia. Gratis y de código abierto (MIT): una alternativa a SecureCRT y
 
 [![Descargar para Windows](https://img.shields.io/badge/Descargar-Setup.exe_para_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Iljonis/Terminal-NetDeck/releases/latest)
 
-> **Versión 1.2.4** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador.
+> **Versión 1.2.5** (la primera oficial para Windows fue la 1.1.0). Aún sin firma de código: SmartScreen avisa al abrir el instalador («Editor desconocido»).
 > Consulta el [estado del port](ESTADO.md) y el [informe de verificación](resultados/escritorio-2026-11-19.md) para ver
 > qué se ha probado en la ventana y qué queda pendiente.
 
@@ -41,10 +41,15 @@ Otras descargas de la misma Release:
   El acceso del escritorio es opcional (`ADDLOCAL=Principal,AccesoEscritorio`).
 - En silencio con el Setup.exe: `Terminal-NetDeck-<versión>-Setup.exe /quiet` (con `/log archivo.txt` para el registro).
 
-El actualizador de la app descarga el Setup.exe de la versión nueva y comprueba su SHA-256 y su firma. La portable se
-actualiza sola desde la 1.2.2: descarga su `.zip`, comprueba el SHA-256 y sustituye sólo los archivos de la app.
+El actualizador de la app descarga el Setup.exe de la versión nueva, comprueba que su SHA-256 es el publicado en la
+Release (si trae firma, además, que no esté rota) y lo instala. La portable se actualiza sola desde la 1.2.2: descarga su
+`.zip`, comprueba el SHA-256 y sustituye sólo los archivos de la app.
 
-Mientras no haya firma, Windows (SmartScreen) puede avisar de que el instalador es de un editor desconocido.
+**Con la 1.2.4 o anterior**, la versión instalada exigía una firma que el proyecto no tiene: instala la 1.2.5 a mano
+una vez y desde ahí se actualiza sola.
+
+Mientras no haya firma, Windows (SmartScreen) puede avisar de que el instalador es de un editor desconocido. No hace
+falta para actualizarse, pero sigue siendo recomendable.
 
 ## Primera vez
 
@@ -53,7 +58,7 @@ y puerto, opcionales) y un «todo listo». Puedes saltártelo con «Omitir» y a
 
 ## Sesiones e importación
 
-- **Barra lateral:** selecciona una sesión con un clic y conéctala con doble clic o Intro. Busca por nombre, equipo,
+- **Barra lateral:** un clic en una sesión la conecta. Busca por nombre, equipo,
   IP, usuario, tipo, descripción o grupo. El menú contextual permite editar, duplicar, marcar como favorita,
   elegir la sesión de arranque y abrir sesiones o grupos en vista dividida.
 - **Menú «+»:** abre «Conectar / Salto…», una terminal local, el editor de sesiones o las listas de equipos. Desde
@@ -94,20 +99,26 @@ MobaXterm y de los demás formatos se omiten. Las sesiones se guardan en `%USERP
   y las proporciones, y restauran las conexiones en pestañas nuevas.
 - **MultiExec:** mientras está activo, envía la entrada a las sesiones SSH y Telnet incluidas. En vista dividida
   actúa sobre los paneles visibles. Excluye pestañas por separado desde su menú contextual o su cabecera.
-- **SFTP:** abre el explorador desde la barra lateral o muestra el panel junto a una terminal SSH con `Ctrl+Mayús+B`.
-  El explorador permite listar, transferir, gestionar y editar archivos UTF-8. Si cambia el archivo remoto durante
-  la edición se conserva la copia local.
+- **SFTP:** una sesión SFTP abre una pestaña con el explorador, y «Vista gráfica / Consola» cambia a la consola de sftp. En
+  una terminal SSH, `Ctrl+Mayús+B` lo muestra al lado. Permite listar, transferir, gestionar y editar archivos UTF-8, enviar
+  a otro servidor («Enviar a…») y arrastrar y soltar. Si cambia el archivo remoto durante la edición se conserva la copia
+  local.
 - **FTP:** acceso directo con usuario y contraseña, navegación, descarga y operaciones de carpeta. FTP transmite la
   contraseña sin cifrar. Para transferir por SSH usa SFTP.
-- **Túneles SSH:** reenvíos locales, remotos o SOCKS. Se guardan en `%APPDATA%\Terminal NetDeck\tuneles.json`.
-- **Pegado seguro, macros y botones de órdenes:** revisa el pegado, graba o reproduce secuencias y crea accesos
+- **Túneles SSH:** reenvíos locales, remotos o SOCKS. Se guardan en `%APPDATA%\Terminal NetDeck\tuneles.json`. Como el
+  explorador SFTP, usan la contraseña guardada y, si falta, la piden en una ventana.
+- **Pegar:** «Pegar» (`Ctrl+Mayús+V` o clic derecho) envía el texto entero después de revisarlo; «Pegado seguro…», línea a
+  línea esperando al prompt. Con Ctrl, el clic derecho abre el menú del terminal: copiar, pegar, seleccionar todo y buscar.
+- **Cerrar y reabrir:** la app pregunta antes de cerrarse con conexiones abiertas, y la portada y el menú «+» ofrecen
+  reabrir las pestañas de la última vez.
+- **Macros y botones de órdenes:** graba o reproduce secuencias y crea accesos
   para escribir órdenes, ejecutarlas con revisión o abrir sesiones. Los botones se guardan en `botones.txt`.
 
 ## Ajustes
 
 | Sección | Qué puedes configurar |
 |---|---|
-| Contraseñas | Credenciales del Administrador de credenciales de Windows, opciones «Al conectar» y credencial «Por defecto» vinculada al usuario exacto |
+| Contraseñas | Credenciales del Administrador de credenciales de Windows, con su usuario habitual, opciones «Al conectar» y la credencial «Por defecto» |
 | Temas | Galería, «Personalizar colores…», «Importar tema…» y «Seguir a Windows (claro / oscuro)» con un tema para cada modo |
 | Fuentes | Fuente de interfaz y del terminal, tamaño e interlineado |
 | Resaltado | Origen de las reglas, vista previa y colores |
@@ -116,7 +127,7 @@ MobaXterm y de los demás formatos se omiten. Las sesiones se guardan en `%USERP
 | Listas | Equipos, salto SSH, usuario y credencial para los lotes |
 
 Para los detalles de seguridad de las contraseñas, consulta la [ADR de credenciales](decisiones/0004-credenciales-p9.md).
-La comprobación de actualizaciones verifica el SHA-256 y la firma antes de ejecutar el instalador.
+Antes de ejecutar un instalador se comprueba que su SHA-256 es el publicado y que, si trae firma, no está rota.
 
 ## Atajos de teclado
 
@@ -143,7 +154,7 @@ La comprobación de actualizaciones verifica el SHA-256 y la firma antes de ejec
 | `Ctrl+Mayús+R` | Reconecta la pestaña activa |
 | `Ctrl+Alt+Mayús+R` | Recarga el ssh_config |
 | `Ctrl+Mayús+S` | Muestra u oculta la barra lateral de sesiones |
-| `Ctrl+Mayús+V` | Abre el pegado seguro |
+| `Ctrl+Mayús+V` | Pega; con varias líneas u órdenes peligrosas pide revisarlo antes (y ofrece «Pegado seguro…») |
 | `Ctrl+1` a `Ctrl+8` · `Ctrl+9` | Va a una pestaña por número o a la última |
 | `Ctrl+Alt+M` | Abre el panel de macros |
 | `Ctrl+Alt+T` | Abre los túneles SSH |
@@ -152,7 +163,6 @@ La comprobación de actualizaciones verifica el SHA-256 y la firma antes de ejec
 
 ## Limitaciones de esta versión
 
-- Las contraseñas asistidas están disponibles en las pestañas SSH y en el explorador SFTP. Siguen pendientes en túneles.
 - El panel de macros permite grabar y editar listas de órdenes. Los pasos avanzados se pueden reproducir y se conservan al editar el nombre. Los modos de contraseña y login de los botones siguen pendientes.
 - En FTP, la subida y el renombrado están pendientes de un mecanismo que evite sobrescribir otro archivo.
 - La interfaz de Windows usa los colores del tema sobre superficies opacas de WinUI. El desenfoque Liquid Glass es propio de macOS.

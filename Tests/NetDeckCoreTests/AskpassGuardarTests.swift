@@ -128,6 +128,11 @@ import Testing
 
     // MARK: - D: la pregunta del askpass no es otra oferta de guardar
 
+    /// En una ventana no hay colores: «[38;5;204m✗ …» no es un aviso.
+    @Test func enUnaVentanaSinLosColoresDeLaPestana() {
+        #expect(Askpass.plain("\(Askpass.red)\(Askpass.marker) no ha funcionado\(Askpass.reset)\n") == "\(Askpass.marker) no ha funcionado")
+    }
+
     @Test func laPreguntaDelAskpassNoCreaCandidata() {
         var t = TypedPassword()
         t.feed(Array("buena\r".utf8), cursorLine: "[NetDeck] tu.usuario@core-01's password: ", row: 1, above: [])

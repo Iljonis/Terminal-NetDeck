@@ -18,6 +18,9 @@ public struct CredentialRef: Hashable, Sendable, CustomStringConvertible {
     public static func named(_ name: String) -> Self { .init(service: .named, account: name) }
 
     public var description: String { account }
+
+    /// En los menús: la cuenta y de qué clase es.
+    public var menuTitle: String { service == .named ? L("\(account) (con nombre)") : L("\(account) (equipo)") }
 }
 
 /// La contraseña «por defecto» y el usuario al que pertenece (sólo se escribe sola para ese usuario).
@@ -28,13 +31,6 @@ public struct DefaultCredential: Codable, Hashable, Sendable {
     public init(name: String, user: String) {
         self.name = name
         self.user = user
-    }
-
-    /// Con qué nace «Usuario exacto»: el tuyo, para que la predeterminada se escriba nada más elegirla. Vacío sólo se
-    /// respeta con una ya elegida (lo has borrado tú y se avisa).
-    public static func initialUser(saved: String?, name: String) -> String {
-        guard let saved else { return AppPaths.userName }
-        return saved.isEmpty && name.isEmpty ? AppPaths.userName : saved
     }
 }
 

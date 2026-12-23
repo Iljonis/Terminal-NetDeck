@@ -51,7 +51,7 @@ public actor SFTPFileSystem: RemoteFileSystem {
             do {
                 for (kind, body) in try SFTP.split(&buffer) { deliver(kind, body) }
             } catch {
-                fail(error)
+                fail(error.localizedDescription)
                 process.terminate()
                 return
             }
@@ -59,7 +59,7 @@ public actor SFTPFileSystem: RemoteFileSystem {
         // (ssh ha terminado: lo que diga por su salida de errores es lo que ha pasado)
         try? await Task.sleep(for: .milliseconds(150))
         let why = process.errorSummary
-        fail(RemoteError(why.isEmpty ? L("Se ha cerrado la conexión") : why))
+        fail(why.isEmpty ? L("Se ha cerrado la conexión") : why)
     }
 
     private func deliver(_ kind: UInt8, _ body: Data) {
@@ -76,8 +76,9 @@ public actor SFTPFileSystem: RemoteFileSystem {
         if let c = waiting.removeValue(forKey: id) { c.resume(returning: (kind, rest)) } else { arrived[id] = (kind, rest) }
     }
 
-    private func fail(_ e: Error) {
+    private func fail(_ why: String) {
         guard failure == nil else { return }
+        let e = RemoteError.lost(why)
         failure = e
         versionWaiter?.resume(throwing: e)
         versionWaiter = nil
@@ -143,7 +144,9 @@ public actor SFTPFileSystem: RemoteFileSystem {
         let code = try r.u32()
         let text = (try? r.string()) ?? ""
         if code == SFTP.Status.ok.rawValue || (allowEOF && code == SFTP.Status.eof.rawValue) { return }
-        throw RemoteError(SFTP.message(for: code, text), missing: code == SFTP.Status.noSuchFile.rawValue)
+        var e = RemoteError(SFTP.message(for: code, text), missing: code == SFTP.Status.noSuchFile.rawValue)
+        e.lost = [SFTP.Status.noConnection.rawValue, SFTP.Status.connectionLost.rawValue].contains(code)
+        throw e
     }
 
     private func handle(_ kind: SFTP.Kind, _ body: (inout SFTP.Writer) -> Void) async throws -> Data {
@@ -285,7 +288,7 @@ public actor SFTPFileSystem: RemoteFileSystem {
     /// se despierta a quien esperase respuesta.
     public nonisolated func close() async {
         process.terminate()
-        await fail(RemoteError(L("Conexión cerrada")))
+        await fail(L("Conexión cerrada"))
     }
 }
 

@@ -11,6 +11,17 @@ public enum SFTPPanel {
         !terminal.isLocal && terminal.transport == .ssh
     }
 
+    /// ¿La pestaña es un explorador? Las SFTP y FTP: lo que se ve es el explorador gráfico (con el panel local al
+    /// lado), no un terminal.
+    public static func isBrowserTab(_ route: ConnectionRoute) -> Bool {
+        route.transport == .sftp || route.transport == .ftp
+    }
+
+    /// ¿Tiene «Consola»? Sólo SFTP (la de `sftp`, que arranca la primera vez que se pide); FTP no tiene cliente.
+    public static func offersConsole(_ route: ConnectionRoute) -> Bool {
+        route.transport == .sftp
+    }
+
     /// La ruta del explorador a partir de la del terminal. Error si el terminal no es ssh o llega por un salto «a
     /// mano» (el salto no deja reenviar: el explorador acabaría en el salto y no en el equipo).
     public static func route(for terminal: ConnectionRoute) throws -> ConnectionRoute {

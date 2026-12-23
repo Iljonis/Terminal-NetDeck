@@ -170,11 +170,10 @@ struct ThemeColorsEditor: View {
     }
 
     private func warningIcon(_ w: ThemeOverrides.ContrastWarning) -> some View {
-        let text = L("Se lee mal: contraste \(w.ratio.formatted(.number.precision(.fractionLength(1)))):1 (mínimo \(w.minimum.formatted(.number.precision(.fractionLength(1)))):1)")
-        return Image(systemName: "exclamationmark.triangle.fill").font(.caption)
+        Image(systemName: "exclamationmark.triangle.fill").font(.caption)
             .foregroundStyle(SwiftUI.Color(model.themes.current.warning))
-            .help(text)
-            .accessibilityLabel(text)
+            .help(w.message)
+            .accessibilityLabel(w.message)
     }
 
     private func resetButton(_ k: String) -> some View {

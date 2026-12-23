@@ -38,26 +38,21 @@ extension AppModel {
     /// Inicia un túnel guardado (sólo desde un clic): la ruta de su sesión, con el ssh_config de Ajustes y la conexión al
     /// salto compartida como las pestañas; la contraseña, si hace falta, por el askpass (en una ventana).
     func startTunnel(_ t: Tunnel) {
-        guard !core.renamingCredential else { status = "✗ " + L("Espera a que termine el renombrado de la credencial"); return }
+        guard !core.credentials.renaming else { status = "✗ " + CredentialCenter.renamingMessage; return }
         guard !tunnelRunner.state(t.id).isRunning else { return }
         do {
             let route = try t.route(using: sessions)
             let args = try t.arguments(route: route, sharing: AppSettings.jumpSharing, configFile: AppSettings.sshConfigFile)
             var env = TerminalEnvironment.prepare(ProcessInfo.processInfo.environment, forSSH: true, sendLocale: settings.sendLocale)
             env[Askpass.flag] = nil
-            if route.usesPasswords {
-                let sid = UUID()
-                tunnelAskpass[t.id] = sid
+            let sid = route.usesPasswords ? UUID() : nil
+            if let sid {
                 env.merge(Askpass.environment(executable: Bundle.main.executablePath ?? CommandLine.arguments[0],
                                               configPath: settings.sshConfigURL.path,
                                               session: sid, manual: !settings.sessionAutoPassword,
                                               profile: route.sessionName, route: route)) { $1 }
             }
-            tunnelRunner.start(t, executable: "/usr/bin/ssh", arguments: args, environment: env)
-            // (un rechazo síncrono repetido puede no emitir otro onChange)
-            if !tunnelRunner.state(t.id).isRunning, let sid = tunnelAskpass.removeValue(forKey: t.id) {
-                _ = Askpass.takeGiven(session: sid)
-            }
+            tunnelRunner.start(t, executable: "/usr/bin/ssh", arguments: args, environment: env, askpass: sid.map { ($0, ledger) })
         } catch {
             tunnelRunner.markFailed(t.id, error.localizedDescription)          // (y `tunnelChanged` lo avisa)
         }
@@ -67,23 +62,16 @@ extension AppModel {
         Task { await tunnelRunner.stop(id) }
     }
 
-    /// Cambio de estado: confirma la contraseña que ha dado el askpass (activo) o la descarta, y avisa de los errores.
+    /// Cambio de estado: se dice (y los errores, al registro).
     func tunnelChanged(_ id: Tunnel.ID, _ state: TunnelState) {
         let name = tunnels.tunnel(id)?.name ?? "?"
         switch state {
         case .active:
-            if let sid = tunnelAskpass.removeValue(forKey: id) { Askpass.takeGiven(session: sid).forEach(ledger.confirmDirect) }
             status = L("Túnel «\(name)» activo")
         case .failed(let why):
-            // (se confirman las que entraron, p. ej. la del salto; la que no valía no se bloquea: es de la sesión)
-            if let sid = tunnelAskpass.removeValue(forKey: id) {
-                Askpass.settleAfterExit(session: sid, ledger: ledger) { tunnelRunner.authenticationRejection(for: id) }
-            }
             ErrorLog.warning("tuneles", "«\(name)»: \(why)")
             status = L("✗ Túnel «\(name)»: \(why)")
-        case .stopped:
-            if let sid = tunnelAskpass.removeValue(forKey: id) { _ = Askpass.takeGiven(session: sid) }
-        case .starting:
+        case .starting, .stopped:
             break
         }
     }
@@ -123,6 +111,8 @@ struct TunnelSheet: View {
     @Stored private var draft = Tunnel(name: "tunel")
     /// Lo guardado del elegido (nil: nuevo, sin guardar).
     @Stored private var baseline: Tunnel?
+    /// El nuevo recién hecho: sin tocar, no se pregunta por él.
+    @Stored private var blank: Tunnel?
     /// Por una sesión guardada (si no, usuario@equipo escrito).
     @Stored private var bySession = true
     @Stored private var message = ""
@@ -187,23 +177,6 @@ struct TunnelSheet: View {
         }
     }
 
-    private func stateText(_ s: TunnelState) -> String {
-        switch s {
-        case .stopped: L("detenido")
-        case .starting: L("iniciando…")
-        case .active: L("activo")
-        case .failed(let why): L("error: \(why)")
-        }
-    }
-
-    /// «L 127.0.0.1:8080 → 192.0.2.10:80 · core-01»
-    private func summary(_ tu: Tunnel) -> String {
-        let via = tu.session.trimmingCharacters(in: .whitespaces).isEmpty ? tu.server : tu.session
-        let fwd = tu.kind == .dynamic ? "SOCKS \(tu.listen):\(tu.listenPort)"
-            : "\(tu.kind.flag.dropFirst()) \(tu.listen):\(tu.listenPort) → \(tu.targetHost):\(tu.targetPort)"
-        return "\(fwd) · \(via)"
-    }
-
     private func row(_ tu: Tunnel, on: Bool, unsaved: Bool = false, tap: @escaping () -> Void) -> some View {
         let s = unsaved ? TunnelState.stopped : model.tunnelRunner.state(tu.id)
         return HStack(spacing: 8) {
@@ -211,9 +184,9 @@ struct TunnelSheet: View {
                 .shadow(color: SwiftUI.Color(color(s)).opacity(s == .active ? 0.8 : 0), radius: t.glow(4))
             VStack(alignment: .leading, spacing: 1) {
                 Text(tu.name).font(t.ui(12, .semibold)).lineLimit(1)
-                Text(unsaved ? L("(nuevo, sin guardar)") : summary(tu)).font(t.ui(9.5)).opacity(0.7).lineLimit(1).truncationMode(.middle)
+                Text(unsaved ? L("(nuevo, sin guardar)") : tu.summary).font(t.ui(9.5)).opacity(0.7).lineLimit(1).truncationMode(.middle)
                 if case .failed(let why) = s {
-                    Text(why).font(t.ui(9.5)).foregroundStyle(SwiftUI.Color(t.bad)).lineLimit(2)
+                    Text(why).font(t.ui(9.5)).foregroundStyle(SwiftUI.Color(on ? t.onTab : t.bad)).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)
@@ -266,7 +239,7 @@ struct TunnelSheet: View {
                         TextField("", text: $draft.jump, prompt: Text(L("bastion (opcional; varios, con comas)"))).frame(maxWidth: 320)
                     }
                 }
-                LabeledContent(draft.kind == .remote ? L("Escucha en el servidor") : L("Escucha en este Mac")) {
+                LabeledContent(draft.kind.listenLabel) {
                     HStack(spacing: 6) {
                         TextField("", text: $draft.listenAddress, prompt: Text(draft.defaultListen)).frame(width: 150)
                         Text(":").foregroundStyle(SwiftUI.Color(t.dim))
@@ -274,7 +247,7 @@ struct TunnelSheet: View {
                     }
                 }
                 if draft.kind != .dynamic {
-                    LabeledContent(draft.kind == .remote ? L("Destino (desde este Mac)") : L("Destino (desde el servidor)")) {
+                    LabeledContent(draft.kind.targetLabel) {
                         HStack(spacing: 6) {
                             TextField("", text: $draft.targetHost, prompt: Text("192.0.2.10")).frame(width: 150)
                             Text(":").foregroundStyle(SwiftUI.Color(t.dim))
@@ -295,21 +268,13 @@ struct TunnelSheet: View {
                 }
                 HStack(spacing: 8) {
                     Circle().fill(SwiftUI.Color(color(state))).frame(width: 9, height: 9)
-                    Text(stateText(state)).font(t.ui(11, .semibold))
+                    Text(state.text).font(t.ui(11, .semibold))
                         .foregroundStyle(SwiftUI.Color(state == .stopped ? t.dim : color(state))).lineLimit(3)
                         .textSelection(.enabled)
                 }
-                Text(help).font(t.ui(10.5)).foregroundStyle(SwiftUI.Color(t.dim))
+                Text(draft.kind.help).font(t.ui(10.5)).foregroundStyle(SwiftUI.Color(t.dim))
             }
             .padding(.horizontal, 16).padding(.bottom, 12)
-        }
-    }
-
-    private var help: String {
-        switch draft.kind {
-        case .local: L("-L: lo que llega a la escucha de este Mac sale desde el servidor hacia el destino.")
-        case .remote: L("-R: lo que llega a la escucha del servidor viene a este Mac y sale hacia el destino.")
-        case .dynamic: L("-D: proxy SOCKS en este Mac; las conexiones salen desde el servidor.")
         }
     }
 
@@ -342,18 +307,11 @@ struct TunnelSheet: View {
 
     // MARK: acciones
 
-    private var problem: String? {
-        if let p = draft.problem { return p }
-        let n = draft.name.trimmingCharacters(in: .whitespaces).lowercased()
-        if library.tunnels.contains(where: { $0.id != draft.id && $0.name.lowercased() == n }) {
-            return L("ya hay un túnel con ese nombre")
-        }
-        return nil
-    }
+    private var problem: String? { library.problem(saving: draft) }
 
     private func setBySession(_ on: Bool) {
         bySession = on
-        if on { draft.server = ""; draft.jump = "" } else { draft.session = "" }
+        draft.chooseBySession(on)
     }
 
     private func load() {
@@ -375,7 +333,8 @@ struct TunnelSheet: View {
             baseline = tu
             bySession = !tu.session.isEmpty
         } else {
-            draft = Tunnel(name: library.uniqueName(L("túnel")), session: sessionNames.first ?? "", targetHost: "192.0.2.10")
+            draft = library.blankTunnel(sessionNames: sessionNames)
+            blank = draft
             baseline = nil
             bySession = true
         }
@@ -397,7 +356,7 @@ struct TunnelSheet: View {
 
     /// Con cambios sin guardar: guardar, descartar o quedarse (`false`).
     private func confirmLeave() async -> Bool {
-        guard dirty else { return true }
+        guard dirty, draft != blank else { return true }
         switch await ThemedAlert.run(L("El túnel «\(draft.name)» tiene cambios sin guardar"),
                                      buttons: [L("Guardar"), L("Descartar"), L("Cancelar")]).button {
         case 0: return save()
@@ -409,10 +368,8 @@ struct TunnelSheet: View {
     /// Guarda la lista con el túnel del editor. Un túnel en marcha sigue con lo de antes hasta pararlo e iniciarlo.
     @discardableResult private func save() -> Bool {
         if let p = problem { message = "✗ " + p; return false }
-        var lib = library
-        var tu = draft
-        tu.name = tu.name.trimmingCharacters(in: .whitespaces)
-        if let i = lib.tunnels.firstIndex(where: { $0.id == tu.id }) { lib.tunnels[i] = tu } else { lib.tunnels.append(tu) }
+        let lib = library.saving(draft)
+        let tu = lib.tunnel(draft.id) ?? draft
         if let e = model.saveTunnels(lib) { message = "✗ " + e; return false }
         library = lib
         selected = tu.id
@@ -426,9 +383,7 @@ struct TunnelSheet: View {
     private func duplicate() {
         act {
             guard await confirmLeave() else { return }
-            var c = draft
-            c.id = UUID()
-            c.name = library.uniqueName(c.name)
+            let c = library.duplicate(draft)
             selected = nil
             draft = c
             baseline = nil
@@ -448,15 +403,5 @@ struct TunnelSheet: View {
         library = lib
         pick(lib.tunnels.first?.id)
         message = L("✓ Borrado")
-    }
-}
-
-extension Tunnel.Kind {
-    var title: String {
-        switch self {
-        case .local: L("Local (-L)")
-        case .remote: L("Remoto (-R)")
-        case .dynamic: L("SOCKS (-D)")
-        }
     }
 }

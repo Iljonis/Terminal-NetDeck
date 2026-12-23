@@ -49,14 +49,17 @@ enum SnapshotDrags {
         }
         try? await Task.sleep(for: .milliseconds(500))
         say("app activa=\(NSApp.isActive) · ventana \(w.frame) · escala \(w.backingScaleFactor) · pestañas \(model.tabs.count)")
-        // (qué vista encuentra la ventana bajo el ratón: en una pestaña, en la barra de título, y en un botón)
+        // (qué vista encuentra la ventana bajo el ratón —una pestaña, en la barra de título; un botón; el hueco de la barra;
+        // una sesión— y si atiende el clic que trae la ventana delante: el único que hay con la app detrás de otra)
         if let root = w.contentView?.superview {
-            for key in ["tab:\(model.tabs[0].id)", "boton:0"] {
+            for key in ["tab:\(model.tabs[0].id)", "boton:0", "hueco", visibleSession()?.key ?? ""] {
                 guard let f = frames[key] else { continue }
-                let p = root.convert(NSPoint(x: f.midX, y: (w.contentView?.bounds.height ?? 0) - f.midY), from: w.contentView)
+                // (desde la ventana, no desde la vista de SwiftUI, que cuenta desde arriba: salía el punto reflejado)
+                let p = root.convert(NSPoint(x: f.midX, y: (w.contentView?.bounds.height ?? 0) - f.midY), from: nil)
                 let v = root.hitTest(p)
                 say("· vista bajo el ratón en \(key.prefix(5)): \(v.map { String(describing: type(of: $0)) } ?? "ninguna")"
-                    + " · mueve la ventana=\(v?.mouseDownCanMoveWindow ?? false)")
+                    + " · mueve la ventana=\(v?.mouseDownCanMoveWindow ?? false)"
+                    + " · atiende el clic que activa=\(v?.acceptsFirstMouse(for: event(.leftMouseDown, CGPoint(x: f.midX, y: f.midY), w)) ?? false)")
             }
         }
         // (control: la barra de botones, fuera de la barra de título, con el mismo gesto de reordenar)
@@ -136,7 +139,12 @@ enum SnapshotDrags {
         NSApp.terminate(nil)
     }
 
-    private static func say(_ s: String) { lines.append(s) }
+    /// Se guarda línea a línea: si la app se cierra a medias, el informe dice dónde (sin «RESULTADO» no vale por bueno).
+    private static func say(_ s: String) {
+        lines.append(s)
+        guard let path = ProcessInfo.processInfo.environment["NETDECK_SNAPSHOT_DRAGS"] else { return }
+        try? lines.joined(separator: "\n").appending("\n").write(toFile: path, atomically: true, encoding: .utf8)
+    }
 
     private static func check(_ ok: Bool, _ s: String) {
         checks += 1
@@ -223,7 +231,7 @@ enum SnapshotDrags {
     }
 
     /// El teclado sigue en el terminal de la elegida: tras pulsar la pestaña ya elegida, tras el clic derecho en ella
-    /// (con su menú ya cerrado) y tras el doble clic en una sesión de la lista (en la pestaña nueva). Se apunta si va con
+    /// (con su menú ya cerrado) y al abrir otra (`newTabFocus`). Se apunta si va con
     /// «Navegación con teclado», donde un clic podría dárselo a la pestaña: `-AppleKeyboardUIMode 2` no la enciende (ni
     /// en los argumentos ni en las preferencias de la casa temporal), sólo Ajustes del Sistema.
     private static func focusSuite(_ model: AppModel, _ w: NSWindow) async {
@@ -250,27 +258,12 @@ enum SnapshotDrags {
         let closed = await until { popover == nil }
         try? await Task.sleep(for: .milliseconds(300))
         check(closed && w.firstResponder === s.view, "foco: clic derecho en la pestaña, con su menú ya cerrado (\(responder(w)))")
-        // (la primera sesión que se ve en la lista; la conexión, a una IP de ejemplo, no importa)
-        let list = frames["sesiones"] ?? .zero
-        let row = frames.filter { $0.key.hasPrefix("sesion:") && list.contains(CGPoint(x: $0.value.midX, y: $0.value.midY)) }
-            .min { $0.value.minY < $1.value.minY }
-        guard let row else { check(false, "foco: ninguna sesión a la vista en la lista"); return }
-        let n = model.tabs.count, p = CGPoint(x: row.value.minX + 40, y: row.value.midY)
-        for count in [1, 2] {
-            post(.leftMouseDown, p, w, clicks: count)
-            try? await Task.sleep(for: .milliseconds(40))
-            post(.leftMouseUp, p, w, clicks: count)
-            try? await Task.sleep(for: .milliseconds(40))
-        }
-        let landed = await until { model.tabs.count == n + 1 && model.current.map { w.firstResponder === $0.view } == true }
-        check(landed, "foco: doble clic en la sesión «\(row.key.dropFirst(7))» → el terminal de su pestaña nueva (\(responder(w)))")
-        try? await Task.sleep(for: .milliseconds(400))
         await newTabFocus(model, w)
     }
 
-    /// Abrir una pestaña, venga de donde venga (el «+» con el ratón o con el teclado, el botón de la terminal local, ⌘T):
-    /// la nueva queda elegida y el teclado va a su terminal sin un clic más (se mira tras un momento: un foco que se
-    /// pierde después de darlo también cuenta).
+    /// Abrir una pestaña, venga de donde venga (un clic en la lista, el «+» con el ratón o con el teclado, el botón de la
+    /// terminal local, ⌘T): sale una sola, queda elegida y el teclado va a su terminal sin un clic más (se mira tras un
+    /// momento: un foco que se pierde después de darlo, o una segunda pestaña que llega tarde, también cuentan).
     private static func newTabFocus(_ model: AppModel, _ w: NSWindow) async {
         func landed(_ what: String, _ go: () async -> Void) async {
             let n = model.tabs.count
@@ -280,7 +273,7 @@ enum SnapshotDrags {
             let s = model.tabs.last
             // (la ventana clave no se exige: en el runner de GitHub la ventana de la demo nunca lo es, aunque la pestaña quede
             // elegida y su terminal tenga el foco; el informe la sigue mostrando)
-            check(came && s != nil && model.current === s && w.firstResponder === s?.view,
+            check(came && model.tabs.count == n + 1 && s != nil && model.current === s && w.firstResponder === s?.view,
                   "foco: \(what) → el terminal de su pestaña nueva (pestañas \(n)→\(model.tabs.count), elegida=\(model.current === s)"
                   + ", \(responder(w)), ventana clave=\(w.isKeyWindow))")
         }
@@ -297,6 +290,21 @@ enum SnapshotDrags {
             guard await until({ popover != nil }) else { check(false, "foco: el «+» no abre su menú"); return nil }
             try? await Task.sleep(for: .milliseconds(300))
             return popover
+        }
+        // (la conexión, a una IP de ejemplo, no importa. Se busca cada vez: al abrir una, sube a «Recientes» y las filas se
+        // mueven, también bajo el segundo clic de un doble clic)
+        func session() -> CGPoint? { visibleSession().map { CGPoint(x: $0.value.minX + 40, y: $0.value.midY) } }
+        // (en el runner la app nunca está activa: es también la prueba del clic que trae la ventana delante)
+        await landed("un clic en una sesión de la lista") {
+            guard let p = session() else { return }
+            await click(w, p)
+        }
+        await landed("doble clic en una sesión de la lista") {
+            guard let p = session() else { return }
+            for (type, n) in [(NSEvent.EventType.leftMouseDown, 1), (.leftMouseUp, 1), (.leftMouseDown, 2), (.leftMouseUp, 2)] {
+                post(type, p, w, clicks: n)
+                try? await Task.sleep(for: .milliseconds(40))
+            }
         }
         await landed("«+» → Terminal local con el ratón") {
             guard let pw = await openMenu(), let r = frames["nuevo:\(L("Terminal local"))"] else { return }
@@ -495,7 +503,8 @@ enum SnapshotDrags {
                   && c?.window.map { $0.frame.contains(spot) || $0.frame.insetBy(dx: -40, dy: -40).contains(spot) } == true,
                   "arrastre fuera: ventana nueva en \(spot) (\(place == w.screen ? "esta pantalla" : "otra pantalla")) con «\(s.title)»")
             // y cerrarla: sus pestañas se cortan; las de las otras siguen
-            if let c, let cw = c.window {
+            // (sólo la recién creada: sin ella, `c` es otra, y cerrar la principal acaba la app sin informe)
+            if made, let c, c !== model, c !== b, let cw = c.window {
                 let others = core.allTabs.filter { $0 !== s }
                 cw.close()
                 let gone = await until { !core.allTabs.contains { $0 === s } && core.attachedWindows.count == n }
@@ -678,14 +687,24 @@ enum SnapshotDrags {
         try? await Task.sleep(for: .milliseconds(350))
     }
 
+    /// La primera sesión que se ve en la lista, con su marco.
+    private static func visibleSession() -> (key: String, value: CGRect)? {
+        let list = frames["sesiones"] ?? .zero
+        return frames.filter { $0.key.hasPrefix("sesion:") && list.contains(CGPoint(x: $0.value.midX, y: $0.value.midY)) }
+            .min { $0.value.minY < $1.value.minY }
+    }
+
     private static func post(_ type: NSEvent.EventType, _ p: CGPoint, _ w: NSWindow, clicks: Int = 1) {
+        guard let e = event(type, p, w, clicks: clicks) else { return }
+        NSApp.postEvent(e, atStart: false)
+    }
+
+    private static func event(_ type: NSEvent.EventType, _ p: CGPoint, _ w: NSWindow, clicks: Int = 1) -> NSEvent? {
         let h = w.contentView?.bounds.height ?? w.frame.height
         let up = type == .leftMouseUp || type == .rightMouseUp
-        guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: p.x, y: h - p.y), modifierFlags: [],
-                                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
-                                         context: nil, eventNumber: 0, clickCount: clicks, pressure: up ? 0 : 1)
-        else { return }
-        NSApp.postEvent(e, atStart: false)
+        return NSEvent.mouseEvent(with: type, location: NSPoint(x: p.x, y: h - p.y), modifierFlags: [],
+                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                                  context: nil, eventNumber: 0, clickCount: clicks, pressure: up ? 0 : 1)
     }
 }
 

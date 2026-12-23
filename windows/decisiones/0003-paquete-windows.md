@@ -47,6 +47,11 @@ Implementación: un `UpdateChecker` en `Sources/NetDeckCore` (con `#if os(Window
 3. Si hay actualización, muestra el aviso en la interfaz con el changelog y el botón «Descargar e instalar».
 4. Descarga el `.msi`/`.exe` a una carpeta temporal, verifica sha256 y firma, y lo lanza con `ShellExecuteW` a `runas` para que el UAC pida la elevación necesaria.
 
+**Nota (2026-12-23, 1.2.5):** sigue sin haber certificado, y exigir la firma dejaba sin actualizarse a todos. Para
+actualizarse basta con que cuadre el sha256 publicado en la Release; una firma rota se sigue rechazando. Firmar sigue
+siendo recomendable (sin firma, Windows dice «Editor desconocido»); con certificado habrá que volver a exigir la firma y
+comprobar quién firma. Quien tenga la 1.2.4 o anterior instala la 1.2.5 a mano una vez.
+
 ## Manifiesto de winget (opcional)
 
 Publicar en el repositorio `winget-pkgs` de Microsoft permite instalar con `winget install TerminalNetDeck`. Requiere que la release de GitHub sea pública y el instalador tenga firma válida. Puede hacerse tras el primer lanzamiento público.

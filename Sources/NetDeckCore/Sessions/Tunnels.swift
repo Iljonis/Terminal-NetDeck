@@ -398,144 +398,6 @@ public struct TunnelLibrary: Sendable, Equatable {
     }
 }
 
-// MARK: - puertos
-
-public enum PortCheck {
-    /// Por qué no se puede escuchar en `address:port` en este Mac (otro lo usa, la dirección no es de este Mac…), o nil
-    /// si está libre. Bind de prueba con SO_REUSEADDR, como hace ssh. «*»: todas las direcciones.
-    public static func problem(address: String, port: Int) -> String? {
-        #if os(Windows)
-        var startup = WSADATA()
-        guard WSAStartup(0x0202, &startup) == 0 else { return L("no se encuentra la dirección «\(address)»") }
-        defer { WSACleanup() }
-        var hints = addrinfo()
-        hints.ai_socktype = SOCK_STREAM
-        hints.ai_flags = AI_PASSIVE
-        var list: UnsafeMutablePointer<addrinfo>?
-        let host: String? = address == "*" ? nil : address
-        guard getaddrinfo(host, String(port), &hints, &list) == 0, let first = list else {
-            return L("no se encuentra la dirección «\(address)»")
-        }
-        defer { freeaddrinfo(list) }
-        var p: UnsafeMutablePointer<addrinfo>? = first
-        while let ai = p {
-            p = ai.pointee.ai_next
-            let sock = socket(ai.pointee.ai_family, ai.pointee.ai_socktype, ai.pointee.ai_protocol)
-            guard sock != INVALID_SOCKET else { continue }
-            defer { closesocket(sock) }
-            var one: Int32 = 1
-            setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &one, Int32(MemoryLayout<Int32>.size))
-            if ai.pointee.ai_family == AF_INET6 {
-                setsockopt(sock, Int32(IPPROTO_IPV6.rawValue), IPV6_V6ONLY, &one, Int32(MemoryLayout<Int32>.size))
-            }
-            if bind(sock, ai.pointee.ai_addr, Int32(ai.pointee.ai_addrlen)) != 0 {
-                let e = WSAGetLastError()
-                if e == WSAEADDRNOTAVAIL && ai.pointee.ai_family == AF_INET6 && host == nil { continue }
-                switch e {
-                case WSAEADDRINUSE:    return L("el puerto \(String(port)) ya está en uso en \(address)")
-                case WSAEACCES:        return L("sin permiso para escuchar en el puerto \(String(port))")
-                case WSAEADDRNOTAVAIL: return L("«\(address)» no es una dirección de este equipo")
-                default:               return L("no se puede escuchar en \(address):\(String(port)) (\(String(e)))")
-                }
-            }
-        }
-        return nil
-        #else
-        var hints = addrinfo()
-        hints.ai_socktype = SOCK_STREAM
-        hints.ai_flags = AI_PASSIVE
-        var list: UnsafeMutablePointer<addrinfo>?
-        let host: String? = address == "*" ? nil : address
-        guard getaddrinfo(host, String(port), &hints, &list) == 0, let first = list else {
-            return L("no se encuentra la dirección «\(address)»")
-        }
-        defer { freeaddrinfo(list) }
-        var p: UnsafeMutablePointer<addrinfo>? = first
-        while let ai = p {
-            p = ai.pointee.ai_next
-            let fd = socket(ai.pointee.ai_family, ai.pointee.ai_socktype, ai.pointee.ai_protocol)
-            if fd < 0 { continue }
-            defer { close(fd) }
-            var one: Int32 = 1
-            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
-            if ai.pointee.ai_family == AF_INET6 {
-                setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, socklen_t(MemoryLayout<Int32>.size))
-            }
-            if bind(fd, ai.pointee.ai_addr, ai.pointee.ai_addrlen) != 0 {
-                let e = errno
-                if e == EADDRNOTAVAIL && ai.pointee.ai_family == AF_INET6 && host == nil { continue }   // (sin IPv6)
-                switch e {
-                case EADDRINUSE: return L("el puerto \(String(port)) ya está en uso en \(address)")
-                case EACCES: return L("sin permiso para escuchar en el puerto \(String(port))")
-                case EADDRNOTAVAIL: return L("«\(address)» no es una dirección de este Mac")
-                default: return L("no se puede escuchar en \(address):\(String(port)) (\(String(cString: strerror(e))))")
-                }
-            }
-        }
-        return nil
-        #endif
-    }
-
-    /// ¿Alguien escucha ya en `address:port`? (conexión de prueba; «*» y 0.0.0.0 se prueban en 127.0.0.1, «::» en ::1)
-    public static func isListening(address: String, port: Int, timeout: Int32 = 300) -> Bool {
-        #if os(Windows)
-        let a = address == "*" || address == "0.0.0.0" ? "127.0.0.1" : address == "::" ? "::1" : address
-        var startup = WSADATA()
-        guard WSAStartup(0x0202, &startup) == 0 else { return false }
-        defer { WSACleanup() }
-        var hints = addrinfo()
-        hints.ai_socktype = SOCK_STREAM
-        var list: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(a, String(port), &hints, &list) == 0, let first = list else { return false }
-        defer { freeaddrinfo(list) }
-        var p: UnsafeMutablePointer<addrinfo>? = first
-        while let ai = p {
-            p = ai.pointee.ai_next
-            let sock = socket(ai.pointee.ai_family, ai.pointee.ai_socktype, ai.pointee.ai_protocol)
-            guard sock != INVALID_SOCKET else { continue }
-            defer { closesocket(sock) }
-            var mode: UInt32 = 1
-            ioctlsocket(sock, FIONBIO, &mode)
-            if connect(sock, ai.pointee.ai_addr, Int32(ai.pointee.ai_addrlen)) == 0 { return true }
-            guard WSAGetLastError() == WSAEWOULDBLOCK else { continue }
-            var pfd = WSAPOLLFD()
-            pfd.fd = sock
-            pfd.events = Int16(POLLWRNORM)
-            pfd.revents = 0
-            guard WSAPoll(&pfd, 1, timeout) == 1 else { continue }
-            var err: Int32 = 0, len: Int32 = Int32(MemoryLayout<Int32>.size)
-            if getsockopt(sock, SOL_SOCKET, SO_ERROR, &err, &len) == 0, err == 0 { return true }
-        }
-        return false
-        #else
-        let a = address == "*" || address == "0.0.0.0" ? "127.0.0.1" : address == "::" ? "::1" : address
-        var hints = addrinfo()
-        hints.ai_socktype = SOCK_STREAM
-        var list: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(a, String(port), &hints, &list) == 0, let first = list else { return false }
-        defer { freeaddrinfo(list) }
-        var p: UnsafeMutablePointer<addrinfo>? = first
-        while let ai = p {
-            p = ai.pointee.ai_next
-            let fd = socket(ai.pointee.ai_family, ai.pointee.ai_socktype, ai.pointee.ai_protocol)
-            if fd < 0 { continue }
-            defer { close(fd) }
-            _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
-            var one: Int32 = 1
-            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-            if connect(fd, ai.pointee.ai_addr, ai.pointee.ai_addrlen) == 0 { return true }
-            guard errno == EINPROGRESS else { continue }
-            var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
-            guard poll(&pfd, 1, timeout) == 1 else { continue }
-            var err: Int32 = 0
-            var len = socklen_t(MemoryLayout<Int32>.size)
-            if getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) == 0, err == 0 { return true }
-        }
-        return false
-        #endif
-    }
-}
-
 // MARK: - procesos
 
 /// Por qué ha terminado ssh, leído de lo que escribe por su salida de errores.
@@ -590,7 +452,8 @@ public final class TunnelProcess: @unchecked Sendable {
     private let stderr: FileHandle
     private let captureOutput: Bool
     #if os(Windows)
-    private var windowsProcess: Process?
+    private let windowsChild: WindowsChild
+    private let reaped = Reaped()
     #else
     private var exitSource: DispatchSourceProcess?
     #endif
@@ -599,22 +462,20 @@ public final class TunnelProcess: @unchecked Sendable {
         let errPipe = Pipe()
 
         #if os(Windows)
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: executable)
-        proc.arguments = arguments
-        proc.environment = environment
-        proc.standardInput = FileHandle.nullDevice
-        if captureOutput {
-            proc.standardOutput = errPipe
-        } else {
-            proc.standardOutput = FileHandle.nullDevice
-        }
-        proc.standardError = errPipe
-        do { try proc.run() } catch {
-            throw TunnelError.invalid(L("No arranca \(executable): \(error.localizedDescription)"))
+        // (lanzador de `ChildProcess`: el Job Object se lleva a ssh y su ProxyCommand, y ningún nieto retiene la tubería)
+        let spawn = Result {
+            try WindowsChild(executable: executable, arguments: arguments, environment: environment, stdin: nil,
+                             stdout: captureOutput ? errPipe.fileHandleForWriting : nil, stderr: errPipe.fileHandleForWriting)
         }
         try? errPipe.fileHandleForWriting.close()
-        let child: pid_t = proc.processIdentifier
+        let spawned: WindowsChild
+        switch spawn {
+        case .success(let s): spawned = s
+        case .failure(let e):
+            throw TunnelError.invalid(L("No arranca \(executable): \((e as? WindowsSpawnError)?.detail ?? "")"))
+        }
+        windowsChild = spawned
+        let child: pid_t = spawned.pid
         #else
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
@@ -651,23 +512,24 @@ public final class TunnelProcess: @unchecked Sendable {
         stderr = errPipe.fileHandleForReading
 
         #if os(Windows)
-        stderr.readabilityHandler = { [weak self] h in
-            guard let self else { return }
-            let d = h.availableData
-            guard !d.isEmpty else { h.readabilityHandler = nil; return }
-            self.lock.withLock { self.appendOutput(d) }
-        }
-        windowsProcess = proc
-        proc.terminationHandler = { [weak self] p in
-            guard let self else { return }
-            self.stderr.readabilityHandler = nil
-            // (lo que quedaba por leer, antes de dar el proceso por terminado: si no, `exited` podia ser true con la
-            // salida a medias y «ssh -G» parecia incompleto)
-            let rest = (try? self.stderr.readToEnd()) ?? nil
-            self.lock.withLock {
-                if let rest, !rest.isEmpty { self.appendOutput(rest) }
-                self.status = p.terminationStatus
+        // (hilo propio y no readabilityHandler: en Windows competía con la lectura final por la misma tubería)
+        let drained = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) let pipeEnd = stderr
+        Thread.detachNewThread { [weak self] in
+            var buf = [UInt8](repeating: 0, count: 4096)
+            while true {
+                var n: DWORD = 0
+                let ok = buf.withUnsafeMutableBytes { ReadFile(pipeEnd._handle, $0.baseAddress!, DWORD($0.count), &n, nil) }
+                guard ok, n > 0 else { break }
+                let d = Data(buf[..<Int(n)])
+                if let self { self.lock.withLock { self.appendOutput(d) } }
             }
+            drained.signal()
+        }
+        spawned.watch(reaped) { [weak self] in
+            // (con el Job terminado el fin de la tubería llega solo; tope por si un proceso ajeno heredó su extremo)
+            _ = drained.wait(timeout: .now() + 2)
+            self?.collect()
         }
         #else
         let fd = stderr.fileDescriptor
@@ -677,7 +539,15 @@ public final class TunnelProcess: @unchecked Sendable {
             if self.lock.withLock({ self.readOutput() }) { h.readabilityHandler = nil }
         }
         let src = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: .global())
-        src.setEventHandler { [weak self] in self?.reap(); src.cancel() }
+        let hijo = child
+        src.setEventHandler { [weak self] in
+            // (el aviso puede llegar antes de que el hijo se pueda recoger, y no se repite: se espera sin WNOHANG, como
+            // en ChildProcess, y entonces se recoge)
+            var info = siginfo_t()
+            while waitid(P_PID, id_t(hijo), &info, WEXITED | WNOWAIT) < 0, errno == EINTR {}
+            self?.reap()
+            src.cancel()
+        }
         exitSource = src
         src.resume()
         reap()                                                 // (también si salió antes de instalar el aviso)
@@ -685,6 +555,20 @@ public final class TunnelProcess: @unchecked Sendable {
     }
 
     #if os(Windows)
+    /// Con la salida ya leída entera: si no, `exited` podía ser true a medias y «ssh -G» parecía incompleto.
+    private func collect() {
+        let code = reaped.lock.withLock { reaped.status }
+        lock.withLock { status = code }
+    }
+
+    /// Todo el Job (ssh y su ProxyCommand), sólo sin recoger aún (ver `WindowsChild.watch`).
+    private func terminateTree() {
+        reaped.lock.withLock {
+            guard reaped.status == nil else { return }
+            windowsChild.terminateTree()
+        }
+    }
+
     /// Con el candado tomado: añade lo leido, con el mismo tope que en macOS.
     private func appendOutput(_ d: Data) {
         let limit = captureOutput ? 1_048_576 : 8000
@@ -740,7 +624,7 @@ public final class TunnelProcess: @unchecked Sendable {
     deinit {
         stderr.readabilityHandler = nil
         #if os(Windows)
-        windowsProcess?.terminate()
+        terminateTree()
         #else
         exitSource?.cancel()
         signal(SIGKILL)
@@ -771,7 +655,7 @@ public final class TunnelProcess: @unchecked Sendable {
         lock.withLock {
             guard status == nil else { return }
             #if os(Windows)
-            windowsProcess?.terminate()
+            terminateTree()
             #else
             if killpg(pid, sig) != 0 { kill(pid, sig) }
             #endif
@@ -808,37 +692,54 @@ public final class TunnelManager {
         init(_ process: TunnelProcess) { self.process = process }
     }
     @ObservationIgnored private var running: [Tunnel.ID: Running] = [:]
-    @ObservationIgnored private var authenticationRejections: [Tunnel.ID: Askpass.Rejection] = [:]
+    /// El askpass de cada túnel que está entrando (`settle`).
+    @ObservationIgnored private var askpass: [Tunnel.ID: (session: UUID, ledger: CredentialLedger)] = [:]
     /// Tras SIGTERM, cuánto esperar antes de SIGKILL.
     @ObservationIgnored public var killAfter: Double = 3
     @ObservationIgnored public var pollInterval: Double = 0.2
     @ObservationIgnored public var configurationTimeout: Double = 10
     /// -R: activo cuando ha entrado y sigue vivo este tiempo (si el servidor no deja, ssh sale enseguida).
     @ObservationIgnored public var remoteGrace: Double = 1.5
-    /// Cada cambio de estado (askpass, avisos).
+    /// Cada cambio de estado (avisos).
     @ObservationIgnored public var onChange: ((Tunnel.ID, TunnelState) -> Void)?
+    /// Después del cambio: lo que ha guardado (o no) su askpass, que no tiene pestaña donde decirlo.
+    @ObservationIgnored public var onSaved: ((String) -> Void)?
 
     public init() {}
 
     public func state(_ id: Tunnel.ID) -> TunnelState { states[id] ?? .stopped }
     public var activeCount: Int { states.values.filter(\.isRunning).count }
 
-    /// El rechazo del ssh de esta ejecución (con su equipo), antes de resumir el error para la interfaz. Un fallo de
+    /// `rejection`: el rechazo que ha dicho ssh (con su equipo), antes de resumir el error para la interfaz. Un fallo de
     /// configuración, puerto o red no se atribuye a ninguna contraseña.
-    public func authenticationRejection(for id: Tunnel.ID) -> Askpass.Rejection? { authenticationRejections[id] }
-
-    private func set(_ id: Tunnel.ID, _ s: TunnelState) {
+    private func set(_ id: Tunnel.ID, _ s: TunnelState, rejection: Askpass.Rejection? = nil) {
+        let saved = settle(id, s, rejection)                     // (antes del guard: un rechazo síncrono repetido no avisa)
         guard states[id] != s else { return }
         states[id] = s
         onChange?(id, s)
+        if let saved { onSaved?(saved) }
+    }
+
+    /// Las contraseñas que ha dado el askpass de ese arranque: activo, han valido; si ha fallado, se confirman las que
+    /// entraron (p. ej. la del salto; la que no valía no se bloquea: es de la sesión); parado, se olvidan.
+    private func settle(_ id: Tunnel.ID, _ s: TunnelState, _ rejection: Askpass.Rejection?) -> String? {
+        guard s != .starting, let (session, ledger) = askpass.removeValue(forKey: id) else { return nil }
+        switch s {
+        case .active: Askpass.takeGiven(session: session).forEach(ledger.confirmDirect)
+        case .failed: Askpass.settleAfterExit(session: session, ledger: ledger) { rejection }
+        case .starting, .stopped: _ = Askpass.takeGiven(session: session)
+        }
+        return Askpass.savedMessage(session: session)
     }
 
     /// Primero «ssh -G», con la misma ruta y sin el forward pedido: cualquier reenvío heredado impide arrancar.
     /// El preflight forma parte de «iniciando»: Parar, borrar y salir lo cancelan igual que la conexión.
-    public func start(_ tunnel: Tunnel, executable: String, arguments: [String], environment: [String: String]) {
+    /// `askpass`: la sesión del que va en `environment` y dónde se apuntan las contraseñas que han valido.
+    public func start(_ tunnel: Tunnel, executable: String, arguments: [String], environment: [String: String],
+                      askpass: (session: UUID, ledger: CredentialLedger)? = nil) {
         let id = tunnel.id
         guard !state(id).isRunning, running[id] == nil else { return }
-        authenticationRejections[id] = nil
+        self.askpass[id] = askpass
         if let p = tunnel.problem { set(id, .failed(p)); return }
         if tunnel.kind != .remote, let p = PortCheck.problem(address: tunnel.listen, port: tunnel.listenPort) {
             set(id, .failed(p)); return
@@ -886,8 +787,7 @@ public final class TunnelManager {
     private func finish(_ id: Tunnel.ID, _ run: Running, _ state: TunnelState, rejection: Askpass.Rejection? = nil) {
         guard running[id] === run, run.process.exited else { return }
         running[id] = nil
-        authenticationRejections[id] = rejection              // (ya disponible cuando onChange recibe el error)
-        set(id, state)
+        set(id, state, rejection: rejection)
     }
 
     private func launch(_ tunnel: Tunnel, _ run: Running, executable: String, arguments: [String], environment: [String: String]) {
@@ -933,14 +833,12 @@ public final class TunnelManager {
     /// No se ha podido ni lanzar (la sesión ya no está, no es ssh…): queda en error con el motivo.
     public func markFailed(_ id: Tunnel.ID, _ why: String) {
         guard !state(id).isRunning else { return }
-        authenticationRejections[id] = nil
         set(id, .failed(why))
     }
 
     /// Para: SIGTERM y, si no sale en `killAfter` s, SIGKILL. Queda «detenido» cuando se ha recogido el proceso.
     public func stop(_ id: Tunnel.ID) async {
         guard let run = running[id] else {
-            authenticationRejections[id] = nil
             if case .failed = state(id) { set(id, .stopped) }
             return
         }
@@ -951,7 +849,6 @@ public final class TunnelManager {
 
     /// Al salir: incluye los preflight, mata los grupos completos y recoge los procesos antes de olvidarlos.
     public func stopAll(wait: Double = 1.5) {
-        authenticationRejections.removeAll()
         let all = running
         guard !all.isEmpty else { return }
         for run in all.values { run.stopping = true; run.process.signal(SIGTERM) }
@@ -979,6 +876,6 @@ public final class TunnelManager {
     /// El túnel ya no existe (borrado): se para si estaba en marcha y se olvida su estado.
     public func forget(_ id: Tunnel.ID) async {
         await stop(id)
-        if running[id] == nil { states[id] = nil; authenticationRejections[id] = nil }
+        if running[id] == nil { states[id] = nil }
     }
 }

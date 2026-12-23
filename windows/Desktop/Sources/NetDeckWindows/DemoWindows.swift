@@ -18,10 +18,15 @@ extension NetDeckWindows {
         let resto = partes.count > 1 ? partes[1] : ""
         switch partes[0] {
         case "settings": ajustesDeDemo(resto)
-        case "setup": showAsistente(markSeen: false)
+        case "setup": showAsistente(markSeen: false, paso: Int(resto).flatMap(SetupStep.init) ?? .welcome)
         case "terminal": muestraDeDemo(sufijo: "")
         case "pestañas": pestanasDeDemo(Int(resto) ?? 0)
-        case "explorador": openSFTP(rutaDeDemo("ficheros-01", "192.0.2.30", .sftp))
+        case "explorador":                                    // (como el Mac: dos SFTP, cada uno en su pestaña)
+            for (nombre, equipo) in [("ficheros-01", "192.0.2.30"), ("copias-02", "198.51.100.40")] {
+                openSFTP(rutaDeDemo(nombre, equipo, .sftp))
+            }
+            if resto == "vista" { dividirEn(.side2) }          // («explorador:vista»: los dos, en una vista partida)
+        case "explorador-enviar": enviarDeDemo()
         case "panel-sftp":
             guard let tab = open(rutaDeDemo("core-01", "192.0.2.10", .ssh)) else { return }
             alternarLateralSFTP(tab)
@@ -32,33 +37,65 @@ extension NetDeckWindows {
             open(.local())
             dividirEn(.side2)
             showWorkspaces()
+        case "password-selector": selectorDeDemo()
         case "nuevo": break                                   // (el menú «+» lo pulsa el banco)
         case "sesion-nueva": newSession(kind: .telnet)
         case "pegar":
-            guard let tab = terminals.last else { return }
+            // (a un equipo, para que salgan el aviso y «Pegado seguro…», como en el Mac)
+            guard let tab = open(rutaDeDemo("core-01", "192.0.2.10", .ssh)) else { return }
             pegar("interface GigabitEthernet0/0/1\n description enlace a core-01\n"
                   + " ip address 192.0.2.1 255.255.255.0\n no shutdown\nreload\n", en: tab)
         case "buscar-registros":
             showBuscarRegistros()
-            buscarRegistros.buscarTexto(resto.isEmpty ? "192.0.2.1" : resto)
+            MainActor.assumeIsolated { buscarRegistros.buscarTexto(resto.isEmpty ? "192.0.2.1" : resto) }
         case "credencial-bloqueada":
-            llavero.cuentasDeDemo(["AD", "Red principal"])
             ledgerClaves.markFailed(.named("AD"))
-            showLlavero(cuenta: "AD")
+            credenciales.refreshBlocked()
+            showAjustes("contrasenas")
         default: estado = "demo: acción desconocida \(accion)"
         }
     }
 
+    /// El panel de contraseña sin red ni almacén real: el mismo caso que `password-selector` del Mac.
+    @MainActor private func selectorDeDemo() {
+        guard let tab = open(rutaDeDemo("bastion", "192.0.2.10", .ssh), conectar: false) else { return }
+        Task { @MainActor [weak tab] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let tab else { return }
+            let ref = CredentialRef.named("AD")
+            tab.passwords = PasswordAutomation(mode: .suggest, store: MemoryCredentialStore([ref: "ejemplo"]), ledger: CredentialLedger())
+            tab.passwords.candidates = { _ in [.init(ref: ref, owners: ["tu.usuario"], origin: .defaultCredential)] }
+            _ = tab.mostrarMuestra(Data("bastion# ssh tu.usuario@192.0.2.11\r\n".utf8))
+            tab.passwords.beginCommand("ssh tu.usuario@192.0.2.11", after: tab.cursorRow)
+            tab.say("tu.usuario@192.0.2.11's password: ")
+        }
+    }
+
     @MainActor private func ajustesDeDemo(_ parte: String) {
-        if parte == "credencial" { return showLlavero(nueva: true) }
-        let secciones = ["": "contrasenas", "contraseñas": "contrasenas", "terminal:pegar": "terminal"]
-        estado = ""
-        ajustes.show(settings, estilo: estilo, seccion: secciones[parte] ?? parte)
-        showPanel(ajustes.view)
+        let secciones = ["": "contrasenas", "contraseñas": "contrasenas", "credencial": "contrasenas", "terminal:pegar": "terminal"]
+        showAjustes(secciones[parte] ?? parte)
+        if parte == "credencial" { nuevaCredencial(.init(ref: .named("AD"))) { _, _ in } }
     }
 
     private func rutaDeDemo(_ titulo: String, _ equipo: String, _ tipo: SessionProfile.Transport) -> ConnectionRoute {
         ConnectionRoute(title: titulo, target: Endpoint(user: "tu.usuario", host: equipo), transport: tipo)
+    }
+
+    /// «Enviar a…» necesita dos servidores: uno al lado del terminal (el banco pulsa «Conectar ya») y, cuando ha
+    /// entrado, se oculta (sigue conectado, sin filas repetidas en pantalla) y se abre otro en su pestaña.
+    @MainActor private func enviarDeDemo() {
+        guard let tab = open(rutaDeDemo("core-01", "192.0.2.10", .ssh)) else { return }
+        alternarLateralSFTP(tab)
+        Task { @MainActor [weak self] in
+            var intentos = 0
+            while !ExploradorSFTP.abiertos.contains(where: { !$0.local && $0.sistema != nil }), intentos < 60 {
+                try? await Task.sleep(for: .milliseconds(500))
+                intentos += 1
+            }
+            guard let self else { return }
+            alternarLateralSFTP(tab)
+            openSFTP(rutaDeDemo("ficheros-01", "192.0.2.30", .sftp))
+        }
     }
 
     /// Muchas pestañas, cortas, largas y con salto: los mismos nombres que en el Mac.
@@ -85,7 +122,7 @@ extension NetDeckWindows {
                 try? "\(vista.cellWidth) \(vista.cellHeight)".write(to: URL(fileURLWithPath: base + ".celda.txt"),
                                                                atomically: true, encoding: .utf8)
             }
-            let texto = EntradaMacro(tab: tab, promptRule: nil).lines(from: 0).joined(separator: "\n")
+            let texto = tab.lines(from: 0).joined(separator: "\n")
             try? texto.write(to: URL(fileURLWithPath: base + sufijo + ".txt"), atomically: true, encoding: .utf8)
             try? Data(salida).write(to: URL(fileURLWithPath: base + sufijo + ".resaltado.txt"))
         }

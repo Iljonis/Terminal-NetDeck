@@ -8,6 +8,7 @@
 # app de él («-menu.png»: el de la pantalla se cierra si la app deja de estar delante). Hay que mirarlas.
 #   tools/verificar_demo.sh [carpeta]        → capturas en esa carpeta (si no, una temporal)
 #   SOLO=explorador tools/verificar_demo.sh  → sólo los casos cuyo nombre contenga eso
+#   SIN_PESTANAS=1 tools/verificar_demo.sh   → todo menos las dos baterías de pestañas (release.yml las pasa aparte)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 # (con pipefail, «swift build | grep error && exit 1» no salía nunca: el estado era el de swift build y se seguía con
@@ -115,6 +116,8 @@ PY
         || { echo "✗ $nombre: la selección rectangular no es la columna de las IP: «$(tr '\n' '|' < "$png.bloque.txt" 2>/dev/null)»"; ok=0; }
       [[ "$(cat "$png.linea.txt" 2>/dev/null)" == IP-Address* ]] \
         || { echo "✗ $nombre: la celda de la app no es la de SwiftTerm («$(cat "$png.linea.txt" 2>/dev/null)»)"; ok=0; }
+      [ "$(cat "$png.palabra.txt" 2>/dev/null)" = "2001:db8::1/64" ] \
+        || { echo "✗ $nombre: el doble clic no elige la IPv6 entera («$(cat "$png.palabra.txt" 2>/dev/null)»)"; ok=0; }
     fi
   fi
   if [ "$accion" = "espacios:verificar" ]; then
@@ -130,12 +133,12 @@ PY
 }
 
 # Los clics y arrastres se prueban sobre EL MISMO ejecutable; el informe ausente o incompleto bloquea la demo.
-if [ -z "${SOLO:-}" ] || [[ pestanas-interaccion == *"$SOLO"* ]]; then
+if [ -z "${SIN_PESTANAS:-}" ] && [[ pestanas-interaccion == *"${SOLO:-}"* ]]; then
   NETDECK_QA_BIN="$BIN" tools/verificar_pestanas.sh "$OUT" || fallos=$((fallos + 1))
 fi
 # (y con el tema de cristal: en macOS 26 las pestañas y los botones llevan Liquid Glass, y se tienen que poder pulsar,
 # cerrar y arrastrar igual; los mismos puntos, que salen de los marcos de la barra)
-if [ -z "${SOLO:-}" ] || [[ pestanas-cristal == *"$SOLO"* ]]; then
+if [ -z "${SIN_PESTANAS:-}" ] && [[ pestanas-cristal == *"${SOLO:-}"* ]]; then
   TEMA=liquid-glass NOMBRE=pestanas-cristal NETDECK_QA_BIN="$BIN" tools/verificar_pestanas.sh "$OUT" || fallos=$((fallos + 1))
 fi
 # (Liquid Glass en macOS 26: barra, pestañas, el menú «+» y el aviso de cristal; el terminal, nunca)

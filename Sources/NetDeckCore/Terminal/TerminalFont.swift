@@ -26,12 +26,6 @@ public enum TerminalFont {
         return CTFontCreateCopyWithAttributes(font, 0, nil, d)
     }
 
-    /// Glifos que salen al escribir `text` con `font` (uno por carácter = cada letra en su celda).
-    public static func glyphCount(_ font: CTFont, _ text: String) -> Int {
-        let s = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
-        return CTLineGetGlyphCount(CTLineCreateWithAttributedString(s))
-    }
-
     /// La celda como la mide SwiftTerm (`computeFontDimensions`): alto de la letra por el interlineado y ancho de la
     /// "W" buscada por caracter (por nombre de glifo, las CJK como Songti o BIZ UDGothic dan .notdef, de un em entero),
     /// ajustados a los píxeles de la pantalla.

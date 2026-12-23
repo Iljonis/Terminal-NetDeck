@@ -148,7 +148,6 @@ private final class CountingReader: LogFileReader, @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: dir) }
         let seen = Mutex(0)
         let r = try search(LogQuery(text: "hola"), dir) { seen.withLock { $0 += 1; return $0 > 6 } }
-        #expect(r.cancelled)
         #expect(r.hits.count < 20)
         #expect(try search(LogQuery(text: "hola"), dir, cancel: { true }).hits.isEmpty)
         #expect(try search(LogQuery(text: "hola"), dir).hits.count == 20)
@@ -322,4 +321,35 @@ private final class CountingReader: LogFileReader, @unchecked Sendable {
         #expect(try search(LogQuery(text: "192.0.2.1", period: .week), dir, reader: SystemLogReader()).hits.count == 1)
     }
     #endif
+
+    /// La hoja: busca, elige el primero con su contexto, y cambiar una opción repite sólo la búsqueda ya hecha.
+    @MainActor @Test func hojaDeBusqueda() async throws {
+        let dir = try logs([("2026-01-02", "core-01_101010.log", "uno\nPEER 192.0.2.1\npeer 192.0.2.2\n")])
+        let f = LogFinder(folder: dir)
+        var conAciertos = 0
+        f.onHits = { conAciertos += 1 }
+        f.query = "peer"
+        f.caseSensitive = true
+        #expect(!f.searching && f.status.map(\.tone) == [.quiet])
+        f.search()
+        try await espera { !f.searching && !f.context.isEmpty }
+        #expect(f.hits.map(\.line) == [3] && f.current?.line == 3 && conAciertos == 1)
+        f.caseSensitive = false
+        try await espera { !f.searching && f.current?.line == 2 && f.context.first(where: \.isHit)?.number == 2 }
+        #expect(f.hits.map(\.line) == [2, 3])
+        f.move(1)
+        f.move(1)
+        #expect(f.current?.line == 3)
+        f.query = "("
+        f.isRegex = true
+        try await espera { f.failure != nil }
+        #expect(f.hits.isEmpty && f.current == nil && f.context.isEmpty && f.status.map(\.tone) == [.failure])
+        await f.loadHosts()
+        #expect(f.hostOptions.first?.value == "" && f.hosts.count == 1)
+    }
+
+    @MainActor private func espera(_ listo: () -> Bool) async throws {
+        for _ in 0..<500 where !listo() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(listo())
+    }
 }

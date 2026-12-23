@@ -20,6 +20,8 @@ grep -rnE "v?[0-9]+\.[0-9]+\.[0-9]+" README*.md install.sh docs tools | grep -F 
 - `CHANGELOG.md` (en inglés, Keep a Changelog): `[Unreleased]` pasa a `[X.Y.Z] - AAAA-MM-DD` y, al final, el enlace
   `[X.Y.Z]: …/compare/vANTERIOR...vX.Y.Z` (y `[Unreleased]` desde `vX.Y.Z`).
 - Cuando el último `grep` ya no saca nada de la versión anterior (salvo el CHANGELOG), está.
+- Lo último: `rm -rf graphify-out && git checkout -- graphify-out && graphify update .` y `git add graphify-out` al mismo
+  commit (el mapa del código, con los nombres de sus grupos).
 
 ## 2. Comprobaciones antes del tag
 
@@ -39,19 +41,20 @@ git tag -a "v$V" -m "Terminal NetDeck $V" && git push origin "v$V"
 
 ## 4. Lo que hace `release.yml` (no lo repitas a mano)
 
-Comprueba que el tag es igual que `VERSION` → `./test.sh` → `./install.sh --dmg` → `tools/verificar_paquete.sh build/qa`
-(demo sobre la `.app` del paquete) → `tools/test_ssh_local.sh` → `tools/privacidad.sh --binario` → `gh release create`,
-con las notas sacadas de los commits desde el tag anterior. Seguimiento:
+A la vez, «tests» (`./test.sh` y `tools/test_ssh_local.sh`) y «dmg» (el tag es igual que `VERSION`, `./install.sh --dmg`
+y `tools/privacidad.sh --binario`); después, la demo sobre la `.app` del paquete (`tools/verificar_paquete.sh`) en tres
+partes (`pestanas-interaccion`, `pestanas-cristal` y `pantallas`) y, si todo pasa, «release» hace `gh release create`, con
+las notas de `tools/notas_release.sh`: las «Novedades de X.Y.Z» de los dos README y la tabla de descargas. Seguimiento:
 ```bash
 gh run list -L 4; gh run watch <id> --exit-status; gh release view "v$V"
 ```
-Las capturas y los informes están en el artefacto `qa-paquete` (7 días).
+Las capturas y los informes están en los artefactos `qa-paquete-<parte>` (7 días).
 
 ## 5. Si la Release falla
 
 - «install.sh dice X y el tag es vY»: se etiquetó antes de subir `VERSION`. Arregla `install.sh` y vuelve a etiquetar;
   mover el tag también necesita el permiso del autor.
-- Mira el paso y descarga `qa-paquete` (`gh run download <id> -n qa-paquete`) para ver las capturas.
+- Mira el paso y las capturas (`gh run download <id> -p 'qa-paquete-*'`).
 - `reabrir en sus ventanas` y `pestañas` son inestables en el runner (pantalla de 1024 px): un `gh run rerun --failed`
   se acepta UNA vez. Si vuelve a fallar, arregla el test.
 - Arreglo en un commit nuevo en `main`. Para mover el tag hace falta un `--force`, y eso **sólo si el autor lo pide**:

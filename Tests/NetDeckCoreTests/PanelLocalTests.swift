@@ -70,7 +70,7 @@ import Testing
         if !win { try FileManager.default.createSymbolicLink(atPath: d + "/enlace", withDestinationPath: d + "/sub") }
         try escribir("x", d + "/.oculto")
         let fs = LocalFileSystem(start: d, usesTrash: false)
-        #expect(fs.start == d)
+        #expect(await fs.startFolder() == d)
         let lista = try await fs.list(d)
         let porNombre = Dictionary(uniqueKeysWithValues: lista.map { ($0.name, $0) })
         #expect(porNombre["core-01.cfg"]?.kind == .file && porNombre["core-01.cfg"]?.size == 4)
@@ -84,9 +84,9 @@ import Testing
         await #expect(throws: RemoteError.self) { try await fs.list(d + "/no-existe") }
     }
 
-    @Test func carpetaInicialQueNoExisteVaADescargas() {
+    @Test func carpetaInicialQueNoExisteVaADescargas() async {
         let fs = LocalFileSystem(start: "/no/existe/\(UUID().uuidString)", usesTrash: false)
-        #expect(fs.start == LocalFileSystem.virtual(LocalFileSystem.downloadsFolder().path, windows: win))
+        #expect(await fs.startFolder() == LocalFileSystem.virtual(LocalFileSystem.downloadsFolder().path, windows: win))
     }
 
     @Test func renombrarNoPisaYBorrarSinPapeleraEnTests() async throws {

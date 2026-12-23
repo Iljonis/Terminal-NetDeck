@@ -1,65 +1,108 @@
+import Foundation
 import NetDeckCore
 import WinUI
 
+/// Espacios de trabajo, la hoja `WorkspaceSheet` del Mac (720 × 480). Lo que se puede hacer está en `WorkspaceDraft` (núcleo);
+/// de dónde sale la disposición y cómo se restaura, en `Espacios.swift`: aquí sólo se pinta. // no verificado en Windows
+@MainActor
 final class PanelEspacios {
     let view = ScrollViewer()
-    var onOpen: ((Workspace) -> Void)?
-    var onSave: ((String) -> Void)?
-    var onClose: (() -> Void)?
+    /// Los de la demo, que no se escriben en el disco.
+    var demo = WorkspaceLibrary()
 
-    private let lista = ComboBox()
-    private let abrir = Button()
-    private let nombre = TextBox()
-    private var biblioteca = WorkspaceLibrary()
+    private unowned let app: NetDeckWindows
+    private let draft = WorkspaceDraft()
+    private lazy var pintor = Pintor { [weak self] in self?.pintar() }
+    // (se hacen de nuevo cada vez que se abre, con el tema de entonces)
+    private var f = Formulario()
+    private var filas = FilasDeLista()
 
-    init() {
-        let form = StackPanel()
-        form.spacing = 8
-        form.maxWidth = 460
-        form.horizontalAlignment = .left
-        form.margin = Thickness(left: 8, top: 4, right: 8, bottom: 8)
-
-        let titulo = TextBlock()
-        titulo.text = L("Espacios de trabajo")
-        titulo.fontSize = 20
-        lista.minWidth = 260
-        nombre.header = L("Nombre del espacio")
-        abrir.content = L("Abrir")
-        let guardar = Button()
-        guardar.content = L("Guardar pestañas actuales")
-        let cerrar = Button()
-        cerrar.content = L("Cerrar")
-        AutomationProperties.setAutomationId(lista, "Espacios_Lista")
-        AutomationProperties.setAutomationId(abrir, "Espacios_Abrir")
-        AutomationProperties.setAutomationId(nombre, "Espacios_Nombre")
-        AutomationProperties.setAutomationId(guardar, "Espacios_Guardar")
-
-        abrir.click.addHandler { [weak self] _, _ in
-            guard let self else { return }
-            let index = Int(self.lista.selectedIndex)
-            guard self.biblioteca.workspaces.indices.contains(index) else { return }
-            self.onOpen?(self.biblioteca.workspaces[index])
-        }
-        guardar.click.addHandler { [weak self] _, _ in
-            guard let self else { return }
-            self.onSave?(self.nombre.text)
-        }
-        cerrar.click.addHandler { [weak self] _, _ in self?.onClose?() }
-
-        for control in [titulo as FrameworkElement, lista, abrir, nombre, guardar, cerrar] {
-            form.children.append(control)
-        }
-        view.content = form
-        view.verticalScrollBarVisibility = .auto
-        view.visibility = .collapsed
+    init(_ app: NetDeckWindows) {
+        self.app = app
+        view.verticalScrollBarVisibility = .disabled
+        view.verticalScrollMode = .disabled
+        view.horizontalScrollBarVisibility = .disabled
     }
 
-    func show(_ lib: WorkspaceLibrary, selected: Workspace.ID? = nil) {
-        biblioteca = lib
-        lista.items.clear()
-        for espacio in lib.workspaces { lista.items.append(espacio.name) }
-        abrir.isEnabled = !lib.workspaces.isEmpty
-        lista.selectedIndex = lib.workspaces.isEmpty ? -1 : Int32(lib.workspaces.firstIndex { $0.id == selected } ?? 0)
-        if selected != nil { nombre.text = "" }
+    func mostrar() {
+        draft.load(app.hostEspacios)
+        montar()
+        pintor.ya()
+    }
+
+    private func montar() {
+        let e = EstiloMac.actual
+        f = Formulario()
+        let explicacion = e.parrafo(
+            L("Guarda las pestañas, su orden, la selección y la distribución. Abrir un espacio requiere tu confirmación; MultiExec queda apagado."),
+            apagado: true)
+
+        filas = FilasDeLista()
+        filas.panel.margin = Thickness(left: 10, top: 10, right: 10, bottom: 10)
+        AutomationProperties.setAutomationId(filas.panel, "Espacios_Lista")
+        let vacio = e.parrafo(
+            L("Aún no hay espacios: abre las pestañas que quieras, ponle un nombre y pulsa «Guardar disposición actual»."), apagado: true)
+        vacio.margin = Thickness(left: 30, top: 30, right: 30, bottom: 30)
+        vacio.textAlignment = .center
+        vacio.verticalAlignment = .center
+        let dentro = Grid()
+        dentro.children.append(HojaConLista.conScroll(filas.panel))
+        dentro.children.append(vacio)
+        let caja = Border()
+        caja.child = dentro
+        caja.background = e.panel(alfa: 0.5)
+        caja.cornerRadius = EstiloMac.radio(e.tema.style == .neon ? 3 : 6)
+
+        let nombre = f.campo(Enlace(leer: { [draft] in draft.name }, escribir: { [draft] in draft.name = $0 }),
+                             L("Nombre del espacio"), id: "Espacios_Nombre")
+        AutomationProperties.setName(nombre, L("Nombre del espacio"))
+        let guardar = boton(L("Guardar disposición actual"), "Guardar") { $0.save($1) }
+        let nuevo = boton(L("Nuevo"), "Nuevo") { draft, _ in draft.choose(nil) }
+        let arriba = PiezasExplorador.enFila([(.star, [nombre]), (.auto, [e.enLinea([guardar, nuevo])])])
+        arriba.columnSpacing = 8
+
+        let nota = e.parrafo("", tamano: 11, apagado: true)
+        nota.maxLines = 3
+        nota.textTrimming = .characterEllipsis
+        AutomationProperties.setAutomationId(nota, "Espacios_Estado")
+
+        let borrar = boton(L("Borrar…"), "Borrar") { $0.remove($1) }
+        let abrir = boton(L("Añadir pestañas"), "Abrir") { $0.open($1, replacing: false) }
+        let sustituir = boton(L("Sustituir pestañas"), "Sustituir") { $0.open($1, replacing: true) }
+        let cerrar = e.boton(L("Cerrar"), id: "Espacios_Cerrar") { [app] in app.showPanel(nil) }
+        let pie = PiezasExplorador.enFila([(.star, [e.enLinea([borrar])]), (.auto, [e.enLinea([abrir, sustituir, cerrar])])])
+
+        f.alPintar { [app, draft] in
+            vacio.visibility = draft.library.workspaces.isEmpty ? .visible : .collapsed
+            guardar.isEnabled = draft.canSave(anyTab: !app.terminals.isEmpty)
+            borrar.isEnabled = draft.canRemove
+            abrir.isEnabled = draft.picked != nil
+            sustituir.isEnabled = draft.picked != nil
+            nota.text = draft.note
+        }
+        let hoja = HojaConLista.enColumna([(e.cabecera(L("Espacios de trabajo"), tamano: 19), false), (explicacion, false), (caja, true),
+                                           (arriba, false), (nota, false), (pie, false)], separacion: 14)
+        hoja.padding = Thickness(left: 20, top: 20, right: 20, bottom: 20)
+        view.content = hoja
+    }
+
+    private func boton(_ titulo: String, _ id: String, _ accion: @escaping @MainActor (WorkspaceDraft, WorkspaceDraft.Host) -> Void) -> Button {
+        f.e.boton(titulo, id: "Espacios_" + id) { [weak self] in
+            if let self { accion(draft, app.hostEspacios) }
+        }
+    }
+
+    private func pintar() {
+        f.pintar()
+        filas.listar(draft.library.workspaces.map { w in
+            // (la clave lleva la cuenta: al actualizarlo cambia lo de detrás, que sólo se hace al crear la fila)
+            .fila(clave: "\(w.id) \(w.tabs.count)", w.name, elegida: w.id == draft.selected) { [weak self] in
+                let e = EstiloMac.actual
+                let cuantas = EstiloMac.letra(L("\(w.tabs.count) pestañas"), tamano: 13, color: EstiloMac.pincel(e.tema.text, alfa: 0.55))
+                return .init(detras: cuantas, deSistema: true, id: "Espacio_\(w.name)") { [weak self] in
+                    if let self, draft.selected != w.id { draft.choose(w.id) }
+                }
+            }
+        })
     }
 }

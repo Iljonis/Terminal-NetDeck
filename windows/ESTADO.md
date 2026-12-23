@@ -1,11 +1,219 @@
+## 2026-12-23 · 1.2.5: las pantallas de Windows, como las del Mac (desde el Mac, rama `claude/release-1.2.5`)
+- **Aún no se ha visto en un Windows real.** Escrito desde el Mac y comprobado en las máquinas de GitHub: el resultado de las dos
+  demos y la revisión de sus capturas, en el PR #29.
+- **Hecho · pantallas:** barra de menús dentro de la ventana; Ajustes, gestor de sesiones con importador, contraseñas, listas,
+  botones, macros, túneles, temas, fuentes, resaltado, espacios, registros, buscar en el terminal, conexión rápida, asistente de
+  8 pasos y explorador SFTP/FTP, con la forma y las medidas del Mac. Las preguntas salen dentro de la ventana.
+- **Hecho · núcleo:** la lógica de esas pantallas está una vez en `NetDeckCore` (piezas y quién las usa, en
+  `docs/agentes/arquitectura.md`). Separadores de palabra editables en las dos apps.
+- **Hecho · conexión:** Intro reconecta y Esc cierra; clave de equipo cambiada y salto rechazado, con su pregunta; el título sigue
+  al equipo; se ofrece guardar la contraseña tecleada; el pegado se revisa también con MultiExec.
+- **Fallos arreglados:**
+  - El actualizador exigía una firma que el proyecto no tiene y ninguna versión instalada podía actualizarse. Ahora vale el
+    sha256 publicado y se rechaza una firma rota. **La versión instalada lleva la comprobación vieja: la 1.2.5 se instala a
+    mano una vez** (Setup.exe encima). Sigue saliendo «Editor desconocido».
+  - Conectar por un salto abría el salto y nadie escribía la orden.
+  - Un ssh o telnet escrito por una macro, un botón, un pegado o MultiExec no armaba la contraseña automática.
+  - La grabadora de macros perdía las líneas editadas con flechas o Tab.
+  - Los saltos del ssh_config no se refrescaban en las pestañas reabiertas.
+  - Las ventanas sueltas no tenían avisos de contraseña, pegado, Ctrl+C, reconectar ni sus preguntas.
+  - Renombrar por FTP sustituía sin avisar un archivo con ese nombre (también en el Mac): ahora se niega.
+  - Con un panel abierto, las pestañas y los iconos de arriba seguían vivos: un clic en «Ajustes» cerraba Macros o Túneles sin
+    preguntar por lo que estaba sin guardar. La capa oscura los tapa también; sólo queda libre la barra de menús, que se apaga.
+  - Los menús abiertos con el ratón no cogían el teclado (WinUI no se lo da a un `Flyout` que sale de un botón sin foco): ni Esc
+    ni las flechas, y el clic siguiente sólo los cerraba. Al cerrar el del terminal, el teclado vuelve al terminal.
+  - Al pasar de un menú a otro, el globo de ayuda de la pestaña o la fila salía encima del menú nuevo (55 de 88 veces, medido).
+    `MenuTema` quita los globos mientras el menú está abierto.
+  - En un panel de la vista dividida, la barra del explorador se cortaba y «⋯» no se veía (también en el Mac).
+  - El panel de este equipo enseñaba y copiaba las rutas como `/C:/…`.
+- **Quitado, porque el Mac no lo tiene:** el panel y el menú «Enviar a todas (MultiExec)» (MultiExec sigue igual), «Reabrir las N
+  de la última vez» del menú «+» (está en la portada) y el ajuste «Con dos paneles, ponerlos».
+- **Falta:** probarla en un PC. Lo primero: que la barra de buscar conserve el foco al abrirla desde un menú, arrastrar el
+  separador de «Buscar en los registros» y soltar archivos desde el Explorador de Windows. Las diferencias que quedan, en
+  `docs/agentes/paridad.md`; lo pendiente, en `windows/PENDIENTE.md`.
+
+## 2026-12-22 · 1.2.5 preparada (desde el Mac, rama `mac/1.2.5`, PR #29)
+- **Juntado:** `windows/fin-de-proceso`, `windows/paridad-paneles`, `windows/paridad-sftp` y `windows/paridad-ventana`, con los
+  PR #32, #34 y #35 y la web (#33).
+- **Arreglado al juntarlo:** el segundo clic de un doble clic no abre otra sesión (se mira el sitio y el momento, porque la
+  lista se mueve al conectar); los espacios recuperan sus pestañas SFTP/FTP; en «Este equipo» no se copia nada;
+  «Recientes» y las favoritas crean su carpeta (`SessionLists`); y la ventana aparte se viste entera en `styleDetached`,
+  también al cambiar de tema.
+- **El corrector ortográfico de Windows, fuera** (`FocusManager.gettingFocus`, para todas las casillas): subrayaba en rojo
+  usuarios y equipos; el Mac no lo lleva. Es también lo que partía el texto en la prueba de la interfaz («tu.» en
+  «Usuario» y el resto en «Nombre»): el 20-12 se achacó al bucle en otro hilo. **Medido** con el mismo guion: la app de
+  antes se para 657 ms al acabar la primera palabra (run 51037859056) y la de ahora, nada (run 51034220605).
+  `probar-interfaz.ps1` espera a que cada caja tenga su texto y apunta la pausa más larga.
+- **Los túneles ya no abren la consola de ssh.** Salió de `tuneles-fallo` (run 51051026793): el clic sobre otro túnel no
+  llegaba. **Probado** con un guion aparte (run 51066300818, siete casos): `ssh.exe` se lanzaba con su consola, que
+  tapaba la app mientras viviera el túnel y se quedaba el clic; ahí se pedía también la contraseña. Ahora todos los ssh sin
+  pestaña van sin consola y con el askpass (`entornoSinPestana`), que pregunta en una ventana: `VentanaAskpass`, el
+  `DialogAskpass` del Mac. Quien salda las contraseñas y dice si se han guardado es `TunnelManager`, para las dos apps.
+- **El explorador SFTP preguntaba donde nadie lo veía:** `TTY()` abre `CONIN$` aunque la consola sea invisible
+  (`CREATE_NO_WINDOW`), así que sin contraseña guardada se quedaba conectando. Es la misma ventana (`NETDECK_ASKPASS_WINDOW`).
+  **Probado** contra un sshd en el propio Windows de GitHub, antes (run 51072859994) y después (run 51083705066): huella,
+  contraseña, guardarla, entrar con ella sin preguntar y volver a pedirla cuando deja de valer.
+- **El askpass hablaba el idioma de Windows, no el de la app** (salió en esas capturas): es otro ejecutable y
+  `UserDefaults.standard` le da otro archivo de ajustes. Se lo dice la app con el resto de sus variables
+  (`Askpass.environment`), también en las pestañas.
+- **Un clic se perdía si justo terminaba una conexión:** WinUI da el clic al soltar el ratón y sólo si el botón sigue siendo
+  el mismo; al terminar una se rehacían la barra de pestañas, la lista de sesiones y las cabeceras de la vista dividida, y
+  con cada cambio de un túnel, su lista. Ahora sólo se repinta lo que cambia (`pintoresPestana`, `pintoresPanel`,
+  `botonesSesion`, `PanelTuneles.stateChanged`) y sobran los dos parches de antes («no rehacer con el menú abierto» y «a
+  mitad de un arrastre»): el menú de una pestaña se rellena al abrirlo. Salió como un fallo suelto de `pestanas-interaccion`
+  (run 51037859056). La demo pulsa ahora una pestaña, una sesión y un túnel, y no suelta hasta que termina otra conexión.
+- **La fila elegida, ilegible con el ratón encima** (salió en la captura `tuneles-fallo`): WinUI pinta su gris bajo el ratón
+  y la letra de lo elegido es la del color del tema (en 71 de los 86 temas no llegaban a 3:1). `EstiloMac.plano(_:fijo:)` deja el fondo quieto,
+  como en el Mac; pasan por ahí los ocho sitios que lo tenían suelto, y el asistente y el editor de reglas usan ahora los
+  botones comunes. La demo compara el color de la fila con el ratón encima y sin él (`Comprobar-Elegida`).
+- **Registro de sesiones:** dos pestañas iguales abiertas en el mismo segundo (un espacio de trabajo) dejaban la segunda
+  sin grabar desde la 1.1.0: `CREATE_NEW` da `ERROR_FILE_EXISTS` (80) y se comparaba con el 183. La prueba que lo cubre
+  estaba en una suite que no corre en Windows y ha pasado a `SessionLogTests`. Salió en la captura `espacios-abrir`, con la
+  demo en verde: ahora un caso falla si la pantalla enseña un aviso con ✗.
+- **Seguridad:** los nombres que manda el servidor se validan antes de escribir en tu disco (`LocalFileSystem`,
+  `RemoteEdit`), «Pegar» no llega a la consola sftp oculta y el CSV exportado no lleva fórmulas.
+- **Fuera lo que ya no usaba nadie:** el panel `EdicionRemota` (desde la 1.1.0 no tenía quien lo abriera; se edita desde el
+  explorador), el selector de color nativo, la preferencia `ndTema`, restos del núcleo que sólo tocaban los tests y 147
+  textos de `Ingles.swift`; `IdiomaTests` falla ahora si vuelve a quedar uno. De paso salió que «Copiar línea» y «Copiar
+  ruta» de la búsqueda en los registros no se veían nunca (`onCopiar` sin conectar): conectados y con su prueba en la demo.
+- **Demo:** en el run 51008753604, 58 bien y 4 con fallos, los cuatro del guion: pulsaba una sesión que no está entre las de
+  ejemplo y buscaba un desplegable en Espacios, que ahora es una lista. Corregido, con comprobaciones nuevas de «Recientes»
+  y de «Abrir» un espacio. El resultado final está en el PR #29.
+- **Sin ver en un Windows de verdad:** sólo se ha visto en las capturas de GitHub.
+- **Falta:** `PanelLocalTests` y `TransferRunTests` no están en `$suitesWindows` de `test.ps1`, que lleva Codex.
+- OpenSSH (10.4) y Windows App SDK (1.5.250108004) siguen siendo los últimos.
+
+## 2026-12-21 · Lo que faltaba de la ventana principal (rama `windows/paridad-ventana`, `10993b9`)
+- **Hecho:** portada sin pestañas (con rejilla CRT y su ajuste), llave de «pide contraseña», título cortado por el centro,
+  formas con contraste alto o filtros de color, ratón sin botón y rueda como flechas en vim/less. «Terminal local al
+  arrancar» viene apagada, como en el Mac. Demo de Windows: 54 bien, 0 con fallos (run 50823781600); demo de macOS en verde
+  en `e0c82fe` (run 50788039978); `./test.sh` en verde (872).
+- **Sin ver en pantalla:** la llave, las formas, el ratón en vim/mc, la rueda en less y «Reabrir» en la portada.
+- **Sin hacer:** el panel flotante del aviso de contraseña (Windows lo ofrece en la barra de estado) y el halo y el chaflán
+  de la portada en neón.
+
 ## 2026-12-21 · 1.2.4 preparada (desde el Mac, rama `claude/nyaterm-theme-import-highlights-e30fd3`)
 - Temas de NyaTerm, interfaces lógicas en magenta, colores explicados, botones con color y el tema 4Cayetanus, en las
   dos apps. OpenSSH (10.4) y Windows App SDK (1.5.250108004) siguen siendo los últimos.
 - El código de Windows lo compila el run de «Windows Release» lanzado a mano sobre la rama.
 
+## 2026-12-20 · Paridad de la ventana principal, verificada en CI (rama `windows/paridad-ventana`, `9cb72c9`)
+- **Hecho:** menú contextual del terminal, aviso al cerrar, reabrir pestañas y posición, grupos y exportar, un clic conecta,
+  ajustes de la portable en `datos`, mensajes como aviso pasajero, estado de las pestañas y ratón a vim/tmux/mc. Demo de
+  Windows: 50 bien, 0 con fallos (run 50660633641). Demo de macOS en verde en `f244298` (desde entonces no cambia `Sources/`).
+- **Sin ver en pantalla (la demo no lo cubre):** el aviso pasajero, el ratón en vim/mc y los ajustes de la portable en `datos`.
+- **Sin hacer:** llave y «pide contraseña» en la pestaña, «Distinguir sin color», título cortado por el centro, ratón sin
+  botón, rueda como flechas en el búfer alterno y pantalla de bienvenida.
+- **Al fusionar:** puede chocar en `NetDeckWindows.swift` (ramas `paridad-paneles` y `fin-de-proceso`), `PestanaTerminal.swift`
+  (`fin-de-proceso`) e `Ingles.swift` (paneles).
+
+## 2026-12-20 · Brillo de los controles de los paneles (rama `windows/paridad-paneles`, sin PR)
+- `BrilloControles.swift`: una capa que no recibe el ratón encima de la tarjeta y del asistente; 10 veces por segundo
+  busca en el árbol visual lo que en el Mac brilla (mismas opacidades y radios) y le pinta el `Halo` de siempre,
+  recortado a lo que dejan ver los desplazamientos. Ningún panel cambia; sólo se marcan los segmentos y el botón principal
+  del asistente. Cableado de seis líneas en `NetDeckWindows.swift`.
+- **Fallo y arreglo:** con un bucle en otro hilo que despertaba la interfaz 10 veces por segundo, `probar-interfaz.ps1`
+  fallaba (en «Usuario» entraba «tu.» y el resto caía en «Nombre»; run 50654572654, dos veces, y pasaba con el commit
+  anterior) aunque el tema no brillase y no se dibujase nada. Con un `DispatcherQueueTimer` del propio hilo de la
+  interfaz (run 50668243676) pasa y la demo no tarda más (578 s frente a 613–620). **Comprobado** con un tema que brilla (NetDeck Cyberpunk, `Teclear-Con-Brillo` de
+  `probar-interfaz.ps1`, run 50788150600): escribe y guarda una credencial, y el brillo sigue a su control en el campo con
+  foco y en Ajustes desplazado. **Sin medir:** cuánto cuesta cada recorrido del árbol; si pesa, el brillo debe ir en cada
+  control, como en el Mac.
+
+## 2026-12-20 · Brillo de neón de las pestañas (rama `windows/paridad-paneles`, sin PR)
+- Causa: `NeonGlow.rings` daba 6 aros pegados de 4 px (tres veces el radio, entre 6) y `tabs.padding` sólo dejaba 4 o 5 px
+  antes de que el `ScrollViewer` recortase: se veía un marco, no una sombra. Ahora los aros nacen todos en el borde, de
+  píxel en píxel y unos encima de otros (la luz en cada píxel es la de la sombra del Mac, medida en su captura), y la tira
+  no tiene margen a los lados (pasa a `tabsScroll.margin`: las pestañas quedan donde estaban).
+- El cambio está en el núcleo, pero el Mac no pinta con `NeonGlow`. Cableado de tres líneas en `NetDeckWindows.swift`.
+- CI de 357c037: Windows (compilación, interfaz y demo), núcleo y demo de macOS en verde. Visto en las capturas: la
+  pestaña elegida y los botones encendidos se apagan poco a poco, con la misma luz encima de la pestaña que en la captura
+  del Mac, y el punto de estado sin aros. Sin ver al 125 o 150 %.
+
+## 2026-12-18 · El explorador SFTP/FTP, dentro de la ventana (rama `windows/paridad-sftp`)
+- Como el Mac: una sesión SFTP/FTP es una pestaña con el `ExploradorDoble` (`PestanaExplorador.swift`), con «Vista
+  gráfica / Consola» en su barra y «Consola sftp» en el menú de la pestaña; la consola sftp arranca al pedirla
+  (`PestanaTerminal.arrancarConsola`) y FTP no tiene. Se quita la tarjeta del explorador de `showPanel`. Reglas en el
+  núcleo (`SFTPPanel.isBrowserTab` y `offersConsole`, con tests; el Mac las usa).
+- Demo: «explorador» abre dos SFTP en pestañas como el Mac y existe ya «explorador-vista» (vista partida).
+- Cerrado lo de antes: el run 50281343768 instala y desinstala bien con el .msi sin el paquete Sparse y pasa
+  «explorador-enviar»; sólo falló «explorador-completo» porque el Esc que cierra el menú cerraba también la tarjeta
+  (ya no hay tarjeta). La demo de macOS del 17-12 falló por la CI (no se le asignó máquina) y vuelta a lanzar pasó
+  (run 50283535981).
+- La demo con dos pestañas SFTP destapó un fallo de antes: el menú «Enviar a…» de la barra no se rehacía al abrirse
+  (`menuAlAbrir` usaba `[weak menu]` y el objeto Swift del menú no lo guarda nadie). Arreglado con el `sender`.
+- Comprobado en GitHub (2026-12-20, `9d17ea8`): Windows compila, instala y desinstala; demo de Windows 51 bien, 0 con
+  fallos, 6 que no existen; demo de macOS en verde (run 50303122315, sobre `7f909b4`: lo de después sólo toca Windows).
+- **Falta:** «Mover a una ventana nueva» de una pestaña SFTP/FTP (queda apagado); C14 en `NetDeckWindows.swift`; C10
+  «subir sin comprobar el remoto».
+
+## 2026-12-18 · Usuario habitual de cada contraseña (rama `windows/paridad-paneles`, sin PR)
+- Núcleo copiado tal cual de la rama `tests/margen-tunel` (sin commit allí): `CredentialUsers`, `formState(user:originalUser:)`
+  y sus textos. En `Ingles.swift` se han dejado las dos claves que esa rama quita («Ponle un nombre…» y «Ninguna: la escribo
+  yo al entrar»), porque el Mac de esta rama aún las usa; y «Usuario, tal cual lo pide el equipo», «Indica el usuario para
+  activar…» y «Guarda aquí una contraseña con un nombre…» ya no las usa Windows: quitarlas al juntar las dos ramas.
+- Windows: `PanelLlavero` (Usuario, Nombre opcional, usuario bajo el nombre, borrar quita el usuario y la predeterminada),
+  `PanelAjustes` (sin campo de usuario: `usuariosClave` y `credencialPorDefecto`), `EditorSesion` («Entra con»,
+  usuario rellenado) y cableado mínimo en `NetDeckWindows.swift`. `probar-interfaz.ps1` escribe el usuario.
+- CI de 90127f9: compila, `probar-interfaz.ps1` pasa (crea la credencial con usuario) y la demo de Windows también. Vistos
+  en pantalla: el formulario nuevo («Usuario», «Nombre (opcional)», «Para guardar, escribe el usuario.») y Ajustes →
+  Contraseñas sin campo de usuario. **Sin ver:** usuario bajo el nombre de una guardada, la predeterminada con usuario,
+  «Entra con» del editor de sesión y su relleno del usuario; sin comparar con el Mac nuevo (su rama no está en main).
+  No mira si el equipo tiene credencial propia en el Llavero para la primera opción de «Entra con».
+  `test.ps1` no incluye `CredentialUsersTests`.
+- La portable enseña `datos/AppData/Roaming/Terminal NetDeck/botones.txt` (visto en la CI, capturas 48).
+
+## 2026-12-17 · Paridad de la ventana principal (rama `windows/paridad-ventana`)
+- **Hecho y subido, sin verificar en Windows:** menú contextual del terminal; aviso al cerrar con conexiones
+  (`CloseGuard`); reabrir pestañas y ventanas y recordar la posición (`OpenTabsStore`). `./test.sh` en verde en el
+  Mac (851 tests). La app de Windows aún no se sabe si compila: los runs de `windows-release.yml` no habían
+  terminado, y la demo nueva (casos `menu-terminal`, `cerrar-con-conexiones`, `reabrir`) no se ha visto pasar.
+- **Demo de macOS:** falta en verde (cambian `App.swift`, `AppModel.swift` y `AppCore.swift`). El run 50113078966
+  falló porque GitHub no asignó un runner; el de `10e5d97` seguía en marcha.
+- **Sin hacer:** gestión de grupos, exportar sesiones JSON/CSV, barra de estado y pestañas como en el Mac (G3, G6).
+  Al hacer G3, los casos `espacios` de la demo leen `EstadoTerminal` y habrá que cambiarlos.
+- **Falta:** mirar las capturas de `demo-windows` y `demo-mac`; actualizar `docs/agentes/paridad.md`,
+  `windows/PENDIENTE.md` y los dos CHANGELOG.
+
+## 2026-12-17 · Paridad del explorador SFTP (rama `windows/paridad-sftp`, a medias)
+- Hecho y subido: columnas según el ancho, elegir carpeta al descargar, tarjeta del MD5, «Enviar a…», arrastrar y soltar,
+  «Mover a…», parte de C14 (en `ExploradorSFTP`), `lastMod` nil de C10 y casos nuevos en la demo.
+- **Sin verificar:** la interfaz no ha compilado aún en la CI (primer fallo, `SelectorArchivos`, corregido) y no se ha
+  visto nada en pantalla. Falta mirar `demo-windows`, la demo de macOS (falló en el run 50113080240, sin mirar) y
+  actualizar `docs/agentes/paridad.md` y `windows/PENDIENTE.md`.
+- Queda: C14 en `NetDeckWindows.swift` (C10 se cerró en la 1.2.5 al quitar `PanelEdicionRemota`).
+
+## 2026-12-17 · Paneles y diálogos como los del Mac (rama `windows/paridad-paneles`, sin PR)
+- Piezas comunes en `EstiloMac+Controles`; Llavero, Túneles (con duplicar y saltos; lógica en `TunnelEditing`), Espacios,
+  Buscar en el terminal, Conexión rápida y botones del resto; revisión del pegado como la del Mac («Pegar» entero).
+- CI: la interfaz de 18e35d4 compiló y su demo pasó (46 bien, 0 fallos); capturas miradas: Túneles, Llavero, Espacios,
+  Macros, Buscar en registros. El pegado (17ae490) y el margen de Túneles, **sin comprobar** al escribir esto.
+- Falta: mirar `pegar-revision` de la demo; hueco vacío en Llavero (ocultar `aviso` y `usoTexto` sin texto); confirmar la
+  demo del Mac (no arrancó por falta de máquina en GitHub y se relanzó). No vistos en pantalla: editor de botones, Listas,
+  Huecos, Buscar en el terminal y Conexión rápida. `test.ps1` no incluye la suite `TunnelEditingTests`.
+- Después: la CI de 0bbf766 en verde (demo 46 bien, 0 fallos) y `pegar-revision` y Túneles mirados, bien; la demo del
+  Mac de 17ae490, en verde. El hueco de Llavero se deja: su panel lo cambia otra sesión.
+- La portable enseña sus rutas como «datos/…» (`AppPaths.shown`), no como «~/AppData/…»; `probar-interfaz.ps1` la abre
+  ahora sin `NETDECK_HOME` y lo comprueba. La ✕ ya no tapa la ruta del editor de botones.
+- Brillo neón comparado con el Mac: diferencias en W3 de `PENDIENTE.md`, sin arreglar.
+
 ## 2026-12-17 · 1.2.3 preparada (rama `windows/version-1-2-3`)
 - Versión 1.2.3 en Mac y Windows, CHANGELOG y novedades de los README. OpenSSH (10.4) y Windows App SDK
   (1.5.250108004) siguen siendo los últimos.
+
+## 2026-12-17 · desde el Mac · La pestaña se entera de que su proceso acaba (rama `windows/fin-de-proceso`)
+- **Hecho:** un hilo espera el proceso y cierra la pseudoconsola (`ConPTYProcess`); los túneles van con `WindowsChild`
+  (Job Object, conservando su consola); el panel SFTP ya no se cierra al cortarse la pestaña.
+- **CI:** los tests salieron en rojo sin el arreglo y el núcleo en verde con él. Después se añadió que la terminal
+  local abra en la carpeta personal y que la barra lateral se entere del fin (puntos 3 y 6 del gist).
+- **Demo de Windows (run 50262184990, commit a30a632): 46 bien, 0 con fallos.** Antes fallaban `pestanas-cristal` y
+  `menu-pestana`: las pestañas de demo agotan su conexión y se cierran solas, y la barra se rehacía a mitad de la
+  prueba. Ahora no se rehace con un arrastre o un menú de pestaña abierto. Capturas vistas: `menu-pestana` (10
+  opciones) y `panel-sftp` (el explorador sigue abierto tras cerrarse la sesión, con «Conexión cerrada»).
+  Sin ver: el resto de capturas; la demo de macOS sobre el último commit.
+- **Siguiente paso:** subir sólo el commit de los tests (en `windows.yml` deben fallar los de ConPTY «acaba la salida» y el
+  del nieto del túnel; el de la salida capturada no, es de no regresión), después el arreglo, y lanzar
+  `windows-release.yml` en la rama: es lo único que compila la interfaz y pasa la demo de Windows.
 
 ## 2026-12-17 · Lo del primer día, a `main` (PR desde `windows/textos-primer-dia`)
 - Entran los tres trabajos de abajo del 16 y el 17: credenciales, asistente a ventana entera, textos y la demo en GitHub.
@@ -141,6 +349,7 @@ Windows; sin probar todavía en pantalla: falta una portable nueva):
   `mostrarEnExplorador` pasa a `ArchivosExplorador` (la usan la ventana y el panel local).
 - **Sin verificar en Windows:** la compilación la dice la CI (`windows.yml` y `windows-release.yml`); falta probarlo a mano (arrastrar,
   papelera, unidades). El borde entre los paneles se arrastra (`PaneSplit` del núcleo reparte el ancho respetando los mínimos; doble clic = mitad y mitad).
+
 ## 2026-11-30 · Mac · Explorador de Windows: transferencias, selección múltiple, árbol y contraseña FTP (sin compilar en Windows)
 
 - **Núcleo (con tests en `TransferRunTests.swift`):** lo que hacía la app del Mac sale a `Sources/NetDeckCore/Remote/TransferRun.swift`
@@ -711,6 +920,7 @@ Rama `windows/p14-escritorio`. Commit `c6b4085`.
 - **Filtro de pantalla:** `FiltroTerminal` (nuevo) aplica las capas de `ScreenLook` (escáner, rejilla, fósforo, holograma, viñeta, tinte) sobre el terminal sin bloquear el ratón ni el teclado. `PanelAjustes` tiene selector de filtro, intensidad y la lectura del contraste alto de Windows.
 - **Resaltador:** `Highlighter` del núcleo se activa/desactiva por pestaña; `PanelAjustes` permite editarlo con un editor YAML; el archivo `Resaltado/netdeck.yml` se incluye en el instalador y en el directorio de desarrollo. Los fondos de resaltado también se ven con el nuevo renderizado.
 - Verificado en la sesión anterior en pantalla: todas estas funciones (CRT, neonqa con magenta) pasaron las pruebas visuales. Los tests del núcleo dieron 551 en verde.
+
 ## 2026-11-17 · Windows · Arrastre y ventanas de terminal
 
 Se pueden reordenar las pestañas arrastrándolas. El menú contextual mueve una pestaña activa a una ventana separada, con su ConPTY y su búfer intactos. «Devolver pestaña» la trae de vuelta a la ventana principal. Comprobados el orden tras arrastrar, la escritura en la ventana separada y la conservación de su salida al volver.
@@ -1442,6 +1652,7 @@ Ajustes (fuente, tamaño, tema) y atajos de teclado.
 1. Autor: revisar demo, confirmar que los botones de sesión abren pestaña.
 2. CI P6: activar 	est.ps1 en .github/workflows/windows.yml (Codex).
 3. Continuar P8 con editor de sesión y explorador SFTP.
+
 ## 2026-11-16 Windows P8: ventana WinUI 3 corriendo (por Claude)
 
 Build complete y ventana de NetDeckWindows.exe abierta en modo demo.
@@ -1504,6 +1715,7 @@ NO tocar .github/workflows/ ni windows/scripts/test.ps1 desde el repo principal 
 - **P4c**: Anotada en `decisiones/0001-camino-para-windows.md` la alternativa futura para el bastión (ssh -W por pestaña o SSH propio).
 - **P4d**: Creado `decisiones/0002-credenciales-windows.md` con la diferencia de ACL entre `CredReadW` y el Llavero, para revisión en P9.
 - **Siguiente:** P4e getppid (implementar getppid() para Windows con CreateToolhelp32Snapshot).
+
 ## 2026-11-15 · Windows · P4h (FTP): FTPClient.swift adapta TCPStream a Winsock2
 
 - **Completado:**
@@ -1520,6 +1732,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Tests:** 545/545 en verde. Privacidad ok (355 archivos, 0 datos personales).
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama windows/p7-conpty).
 - **Commit:** d17a3b9 en windows/p7-conpty.
+
 ## 2026-11-15 · Windows · P6 (tests nuevos): ACL, Administrador de credenciales y Job Objects
 
 - **Completado:**
@@ -1558,6 +1771,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Tests:** 535/535 en verde. Privacidad ok.
 - **Commit:** `1d5de60` en `windows/p7-conpty`.
 - **Siguiente paso:** continuar con el plan — revisar P4h FTP si aplica, o siguiente paso de P5+.
+
 ## 2026-11-15 · Windows · P4g: SerialLine.devices() del registro (HARDWARE\DEVICEMAP\SERIALCOMM)
 
 - **Completado:**
@@ -1573,6 +1787,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Privacidad:** `bash tools/privacidad.sh` en verde (353 archivos, 0 datos personales).
 - **Commit:** `ac63293` en rama `windows/p7-conpty`.
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama `windows/p7-conpty`).
+
 ## 2026-11-15 · Windows · P4e (parcial): TTY Windows con CONIN$/CONOUT$ en Askpass.swift
 
 - **P4e parcial completado:**
@@ -1625,6 +1840,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Tests:** 7 tests en verde en `ConPTYProcessTests` (los 3 existentes sin SwiftTerm + los 4 nuevos). `salidaAtravesDelBufer` sigue bajo `#if canImport(SwiftTerm)`.
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama `windows/p7-conpty`).
 - **Siguiente paso:** P7 completado. P8 (interfaz WinUI 3) o P7 telnet según lo visto en P1.
+
 ## 2026-11-13 · Windows · P4g: SerialPort Windows — CreateFileW + SetCommState + hilo lector; SerialLine acepta COMn
 
 - **P4g completado:** `Sources/NetDeckCore/Sessions/SerialPort.swift` (implementacion Windows) y `SerialLine.swift` (soporte COMn).
@@ -1661,6 +1877,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **Sin demo:** segun la excepcion aprobada el 2026-11-10 (Windows, rama `windows/p7-conpty`).
 - **Commit:** `918d41f`.
 - **Siguiente paso:** actualizar PLAN.md/ESTADO.md, privacidad, commit de seguimiento, luego P7 T4.
+
 ## 2026-11-13 · Windows · P7 T2 + P4a + P4f + P5: ConPTY en verde, procesos hijos, permisos y CI
 
 - **P7 tarea 2 completada:** tres errores raíz corregidos en ConPTYProcess.swift; salidaDeCmd pasa en 0.034 s.
@@ -1686,6 +1903,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **ash tools/privacidad.sh:** verde (351 archivos, 0 datos personales). Corregido comentario en AppPaths.swift que contenía una ruta de ejemplo con 	u.usuario2.
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama windows/p7-conpty).
 - **Siguiente paso:** P7 tarea 3 — autopass y detección de prompts (PasswordPrompt, CredentialPolicy) con el flujo ConPTY.
+
 ## 2026-11-13 · Windows · P7 (tarea 1): ConPTYProcess.swift — prototipo de pseudo-terminal
 
 - **P7 tarea 1 completada:** `Sources/NetDeckCore/Remote/ConPTYProcess.swift` (implementación completa, 184 líneas).
@@ -1702,6 +1920,7 @@ ecv/shutdown usando WinSDK con Task.detached y withCheckedThrowingContinuation.
 - **`bash tools/privacidad.sh`:** verde (347 archivos, 0 datos personales).
 - **Sin demo:** según la excepción aprobada el 2026-11-10 (Windows, rama `windows/p7-conpty`).
 - **Siguiente paso:** P7 tarea 2 — conectar `ConPTYProcess` al motor de terminal y comprobar con el búfer (`BuferIncrementalTests`) que la salida se lee bien.
+
 ## 2026-11-13 · Windows · P6: tests del núcleo en verde (512/512, 0 fallos)
 
 - **P6 — Tests del núcleo en Windows completado:**

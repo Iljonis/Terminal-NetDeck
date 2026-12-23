@@ -7,8 +7,8 @@ import Testing
     static let repo = "Iljonis/Terminal-NetDeck"
     static let hash = String(repeating: "ab", count: 32)
 
-    static func release(tag: String = "v1.2.0", assets: [[String: Any]], body: String = "Notas") -> Data {
-        try! JSONSerialization.data(withJSONObject: ["tag_name": tag, "body": body, "assets": assets])
+    static func release(tag: String = "v1.2.0", assets: [[String: Any]]) -> Data {
+        try! JSONSerialization.data(withJSONObject: ["tag_name": tag, "assets": assets])
     }
 
     static func asset(_ name: String, digest: String? = nil, path: String? = nil) -> [String: Any] {
@@ -18,12 +18,13 @@ import Testing
         return a
     }
 
-    @Test func eligeElMsiConSuDigestYLasNotas() throws {
-        let data = Self.release(assets: [Self.asset("Terminal-NetDeck.dmg"), Self.asset("Terminal-NetDeck-1.2.0.msi", digest: "sha256:" + Self.hash)],
-                                body: "Cambios de la 1.2.0")
+    @Test func eligeElMsiConSuDigest() throws {
+        let data = Self.release(assets: [Self.asset("Terminal-NetDeck.dmg"), Self.asset("Terminal-NetDeck-1.2.0.msi", digest: "sha256:" + Self.hash)])
         let c = try #require(UpdateChecker.candidate(from: data, repo: Self.repo))
         #expect(c.version == "1.2.0" && c.installer.lastPathComponent == "Terminal-NetDeck-1.2.0.msi")
-        #expect(c.digest == Self.hash && c.notes == "Cambios de la 1.2.0" && c.checksum == nil)
+        #expect(c.digest == Self.hash && c.checksum == nil)
+        let info = UpdateInfo(version: c.version, downloadURL: c.installer, sha256: Self.hash)
+        #expect(info.page?.absoluteString == "https://github.com/\(Self.repo)/releases/tag/v1.2.0")
     }
 
     @Test func prefiereElSetupConElRuntimeAlMsiSuelto() throws {
@@ -81,13 +82,59 @@ import Testing
         #expect(!UpdateCheck.isNewer("0.8.9", than: UpdateChecker.currentVersion))
     }
 
-    @Test func unArchivoSinFirmaNoPasaLaComprobacion() throws {
-        let archivo = FileManager.default.temporaryDirectory.appendingPathComponent("sin-firma-\(UUID().uuidString).msi")
-        try Data("no es un instalador".utf8).write(to: archivo)
-        defer { try? FileManager.default.removeItem(at: archivo) }
-        let estado = UpdateChecker.signatureStatus(of: archivo)
-        #expect(estado != .valid)
-        #expect(UpdateChecker.signatureStatus(of: archivo.appendingPathExtension("no-existe")) != .valid)
+    static func carpeta() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("NetDeck O’Brien 'x' \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// Un .exe de verdad y sin firma incrustada (los de System32 la llevan en un catálogo aparte, y al cambiarle algo deja de valer).
+    static func exeSinFirma(_ nombre: String, en carpeta: URL) throws -> URL {
+        let sistema = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
+        var datos = try Data(contentsOf: URL(fileURLWithPath: sistema).appendingPathComponent("System32/whoami.exe"))
+        datos.append(contentsOf: Array("NetDeck".utf8))
+        let url = carpeta.appendingPathComponent(nombre)
+        try datos.write(to: url)
+        return url
+    }
+
+    /// Lo que publica la Release: un instalador sin certificado. Hasta la 1.2.4 se rechazaba y no se podía actualizar.
+    @Test func sinFirmaBastaElSha256Publicado() throws {
+        let carpeta = try Self.carpeta()
+        defer { try? FileManager.default.removeItem(at: carpeta) }
+        let exe = try Self.exeSinFirma("Terminal-NetDeck-9.9.9-Setup.exe", en: carpeta)
+        #expect(UpdateChecker.signatureStatus(of: exe) == .unsigned)
+        try UpdateChecker.verify(exe, sha256: UpdateCheck.sha256(of: exe).uppercased(), portable: false)
+        #expect(throws: UpdateFailure.self) { try UpdateChecker.verify(exe, sha256: Self.hash, portable: false) }
+    }
+
+    /// Una firma que ya no cuadra con el archivo no pasa aunque el sha256 sea el publicado.
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: Self.firmada.path)))
+    func conLaFirmaRotaNoPasa() throws {
+        let carpeta = try Self.carpeta()
+        defer { try? FileManager.default.removeItem(at: carpeta) }
+        var datos = try Data(contentsOf: Self.firmada)
+        datos[datos.count / 2] ^= 0xFF
+        let rota = carpeta.appendingPathComponent("rota.dll")
+        try datos.write(to: rota)
+        let sha = try UpdateCheck.sha256(of: rota)
+        #expect(throws: UpdateFailure.self) { try UpdateChecker.verify(rota, sha256: sha, portable: false) }
+    }
+
+    /// Todo el camino, con un «instalador» y una «app» de mentira: se lanza, se espera a que acabe, se borra la descarga y se
+    /// abre la app (en una carpeta con comillas de las dos clases, que PowerShell entiende como cierre de la suya).
+    @Test func alAcabarElInstaladorSeBorraLaDescargaYSeAbreLaApp() async throws {
+        let carpeta = try Self.carpeta(), descarga = try Self.carpeta()
+        defer { try? FileManager.default.removeItem(at: carpeta) }
+        let instalador = try Self.exeSinFirma("Terminal-NetDeck-9.9.9-Setup.exe", en: descarga)
+        let app = carpeta.appendingPathComponent("app.cmd"), marca = carpeta.appendingPathComponent("abierta.txt")
+        try Data("@echo abierta> \"%~dp0abierta.txt\"\r\n".utf8).write(to: app)
+        #expect(InstallerLock.shared.hold(instalador))
+        try UpdateChecker.shared.launchInstaller(at: instalador, reopening: app)
+        InstallerLock.shared.release(instalador)                                 // (la app se ha cerrado)
+        for _ in 0..<300 where !FileManager.default.fileExists(atPath: marca.path) { try await Task.sleep(for: .milliseconds(200)) }
+        #expect(FileManager.default.fileExists(atPath: marca.path))
+        #expect(!FileManager.default.fileExists(atPath: descarga.path))
     }
 
     /// Una DLL de Microsoft con firma Authenticode incrustada (la trae el runtime de Swift): comprueba que las estructuras de
@@ -105,7 +152,9 @@ import Testing
         defer { try? FileManager.default.removeItem(at: carpeta) }
         let msi = carpeta.appendingPathComponent("a.msi")
         try Data("uno".utf8).write(to: msi)
-        #expect(!UpdateChecker.shared.launchInstaller(at: msi))                  // (sin comprobar: ni se intenta)
+        #expect(throws: UpdateFailure.self) {                                    // (sin comprobar: ni se intenta)
+            try UpdateChecker.shared.launchInstaller(at: msi, reopening: carpeta.appendingPathComponent("app.exe"))
+        }
         #expect(InstallerLock.shared.hold(msi))
         #expect(InstallerLock.shared.isHeld(msi))
         #expect(throws: (any Error).self) { try Data("dos".utf8).write(to: msi) }
@@ -114,12 +163,6 @@ import Testing
         InstallerLock.shared.release(msi)
         #expect(!InstallerLock.shared.isHeld(msi))
         try Data("dos".utf8).write(to: msi)
-    }
-
-    @Test func sinFirmaNoSeAdmiteEnLaAppPublicada() {
-        #if !DEBUG
-        #expect(!UpdateChecker.allowUnsigned)
-        #endif
     }
 
     static var firmada: URL {

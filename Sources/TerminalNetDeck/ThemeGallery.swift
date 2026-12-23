@@ -54,18 +54,12 @@ struct ThemeCard: View {
         let th = theme
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 0) {
-                    Text("admin").foregroundStyle(SwiftUI.Color(th.accent2))
-                    Text("@").foregroundStyle(SwiftUI.Color(th.dim))
-                    Text("core-01").foregroundStyle(SwiftUI.Color(th.accent))
-                    Text("> ").foregroundStyle(SwiftUI.Color(th.bad))
-                    Text("show int").foregroundStyle(SwiftUI.Color(th.text))
-                }
-                HStack(spacing: 0) {
-                    Text("xe-0/0/1 ").foregroundStyle(SwiftUI.Color(th.accent))
-                    Text("up ").foregroundStyle(SwiftUI.Color(th.good))
-                    Text("192.0.2.1 ").foregroundStyle(SwiftUI.Color(th.accent2))
-                    Text("down").foregroundStyle(SwiftUI.Color(th.bad))
+                ForEach(Array(Theme.cardSample.enumerated()), id: \.offset) { _, line in
+                    HStack(spacing: 0) {
+                        ForEach(Array(line.enumerated()), id: \.offset) { _, part in
+                            Text(part.text).foregroundStyle(SwiftUI.Color(th[keyPath: part.color]))
+                        }
+                    }
                 }
             }
             .font(.system(size: 10, weight: .medium, design: .monospaced))

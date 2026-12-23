@@ -15,4 +15,17 @@ public enum PortableMode {
         guard fileExists(executableDirectory.appendingPathComponent(markerName).path) else { return nil }
         return executableDirectory.appendingPathComponent(dataFolderName, isDirectory: true)
     }
+
+    /// `path` como «datos/…» si `home` es la carpeta de datos de la portable y la ruta está dentro; nil si no. En la portable
+    /// la carpeta personal de la app es `datos`, y enseñarla como «~/AppData/…» parece la del usuario.
+    public static func shownPath(_ path: String, home: URL,
+                                 fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String? {
+        guard home.lastPathComponent == dataFolderName,
+              dataFolder(executableDirectory: home.deletingLastPathComponent(), fileExists: fileExists) != nil else { return nil }
+        // (Windows escribe la misma carpeta con «\» o «/» y sin distinguir mayúsculas)
+        let base = home.path.replacingOccurrences(of: "\\", with: "/")
+        let ruta = path.replacingOccurrences(of: "\\", with: "/")
+        guard ruta.lowercased() == base.lowercased() || ruta.lowercased().hasPrefix(base.lowercased() + "/") else { return nil }
+        return dataFolderName + ruta.dropFirst(base.count)
+    }
 }
