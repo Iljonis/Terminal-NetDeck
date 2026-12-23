@@ -84,7 +84,7 @@ public final class TransferCenter {
     public func bridge(_ entries: [RemoteEntry], from src: any RemoteFileSystem, to dst: any RemoteFileSystem, dir: String,
                        names: [String: String?] = [:]) {
         let job = TransferJob(title: entries.count == 1 ? entries[0].name : L("\(entries.count) elementos"),
-                              from: src.label, to: "\(dst.label):\(dir)")
+                              from: src.label, to: "\(dst.label):\(dst.shown(dir))")
         let verify = verify()
         let shown = ShowCopied { [weak self] in self?.showCopied?(dst, dir) }   // (aquí: la copia no retiene `self`)
         run(job, destination: (dst, dir)) { job in
@@ -108,7 +108,7 @@ public final class TransferCenter {
     /// De este equipo al servidor (archivos o carpetas enteras).
     public func upload(_ urls: [URL], to dst: any RemoteFileSystem, dir: String) {
         let job = TransferJob(title: urls.count == 1 ? urls[0].lastPathComponent : L("\(urls.count) elementos"),
-                              from: LocalFileSystem.thisComputer, to: "\(dst.label):\(dir)")
+                              from: LocalFileSystem.thisComputer, to: "\(dst.label):\(dst.shown(dir))")
         let verify = verify()
         let shown = ShowCopied { [weak self] in self?.showCopied?(dst, dir) }
         run(job, destination: (dst, dir)) { job in

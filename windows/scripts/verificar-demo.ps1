@@ -581,6 +581,7 @@ Caso 'ajustes-botones' 'es' 'neo-tokyo' 'settings:botones' -esperar 'Botones_Nue
     Pulsar 'Ajustes_PosicionBotones_abajo'
     $marcadas = @('arriba', 'abajo', 'oculta' | Where-Object { (Buscar "Ajustes_PosicionBotones_$_").Current.ItemStatus }) -join ' '
     Comprobar ($marcadas -eq 'abajo') "$($script:caso): la opción pulsada queda marcada («$marcadas»)"
+    Guardar-Paso "$($script:caso)-panel"
     # con Ajustes abierto, el clic sobre su icono cae en la capa y los cierra, como cualquier clic fuera
     $c = Centro (Buscar 'Ajustes')
     Clic $c[0] $c[1]
@@ -639,8 +640,9 @@ Caso 'menu-terminal' 'es' 'neo-tokyo' 'terminal' -pasos {
     $nombres = @(Elementos-Menu | ForEach-Object { $_.Current.Name }) -join '|'
     Comprobar ($nombres -like 'Copiar*Pegar*Seleccionar todo*Buscar en la salida*') "$($script:caso): el menú del terminal («$nombres»)"
     Set-Clipboard ' '
-    $todo = Elementos-Menu | Where-Object { $_.Current.AutomationId -eq 'Terminal_SeleccionarTodo' } | Select-Object -First 1
-    if ($todo) { $todo.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    # (no «$todo»: PowerShell no distingue mayusculas y taparia el $Todo con el que busca «Buscar»)
+    $opcion = Elementos-Menu | Where-Object { $_.Current.AutomationId -eq 'Terminal_SeleccionarTodo' } | Select-Object -First 1
+    if ($opcion) { $opcion.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep -Seconds 1
     Comprobar ((Get-Clipboard -Raw) -match 'GigabitEthernet0/0/0') "$($script:caso): «Seleccionar todo» coge la salida"
     # y el teclado vuelve al terminal: lo que se teclea sale en él, no se lo queda el menú
