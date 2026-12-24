@@ -10,6 +10,11 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: in the terminal, the 256 colors now come from the theme, as on the Mac. With a light or strongly tinted theme
+  they used to look different (SwiftTerm 1.99.6, the same version as the Mac).
+
 ## [1.2.5] - 2026-12-23
 
 > **Windows, installed version: this one has to be installed by hand.** Download the `…-Setup.exe` and run it over the

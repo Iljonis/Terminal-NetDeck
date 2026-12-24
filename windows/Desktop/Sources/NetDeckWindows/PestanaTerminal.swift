@@ -403,8 +403,8 @@ final class PestanaTerminal: TerminalDelegate, @unchecked Sendable {
                 let letter = cell.getCharacter()
                 let character = letter == "\u{0}" ? " " : String(letter)
                 let style = cell.attribute.style
-                let color = palette.color(cell.attribute.fg)
-                let fondo = cell.attribute.bg == .defaultInvertedColor ? nil : palette.color(cell.attribute.bg)
+                let color = palette.color(cell.attribute.fg, en: terminal)
+                let fondo = cell.attribute.bg == .defaultInvertedColor ? nil : palette.color(cell.attribute.bg, en: terminal)
                 let inverso = style.contains(.inverse)
                 let segment = SegmentoColor(texto: character, color: inverso ? fondo ?? palette.fondo : color,
                                             fondo: inverso ? color ?? palette.texto : fondo,

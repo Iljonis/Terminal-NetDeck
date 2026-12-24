@@ -12,7 +12,6 @@ MultiExec con órdenes peligrosas. El resto sigue abierto.
 - **Probar en un PC:** todas las pantallas nuevas (aspecto, foco, medidas y halo al 125 y 150 %); que la barra de buscar en el
   terminal conserve el foco al abrirla desde un menú; el separador de «Buscar en los registros»; soltar archivos desde el
   Explorador de Windows; y actualizar desde la 1.2.5 (a ella se llega a mano, con Setup.exe encima).
-- **256 colores:** subir SwiftTerm de Windows (1.99.3) al del Mac (1.99.6) y derivar los 240 del tema con `paletteColor(index:)`.
 - **Mover una pestaña a otra ventana ya abierta:** cada ventana es un proceso.
 - **Elegir otro ssh_config** e **instalar fuentes desde la app.**
 - **Lista de salto** de la barra de tareas y **movimiento** (el botón que se encoge al pulsar y lo demás de `Motion.swift`).

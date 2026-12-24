@@ -56,8 +56,9 @@ struct PaletaTerminal: Equatable {
         cursor = t.cursor.opaque
     }
 
-    /// El color de una celda: nil si es el de por defecto.
-    func color(_ c: Attribute.Color) -> RGB? {
+    /// El color de una celda: nil si es el de por defecto. Los 256 son los de la paleta del terminal, como en el Mac:
+    /// SwiftTerm saca del tema los 240 que no trae.
+    func color(_ c: Attribute.Color, en terminal: Terminal) -> RGB? {
         switch c {
         case .defaultColor:
             return nil
@@ -66,15 +67,9 @@ struct PaletaTerminal: Equatable {
         case .trueColor(let r, let g, let b):
             return RGB(Double(r), Double(g), Double(b))
         case .ansi256(let code):
-            let n = Int(code)
-            if n < 16 { return ansi.indices.contains(n) ? ansi[n] : nil }
-            if n < 232 {                          // cubo 6x6x6
-                func nivel(_ x: Int) -> Double { x == 0 ? 0 : Double(55 + 40 * x) }
-                let i = n - 16
-                return RGB(nivel(i / 36), nivel((i / 6) % 6), nivel(i % 6))
+            return terminal.paletteColor(index: Int(code)).map {
+                RGB(Double($0.red) / 257, Double($0.green) / 257, Double($0.blue) / 257)   // (de 16 bits por canal)
             }
-            let gris = Double(8 + 10 * (n - 232))  // 24 grises
-            return RGB(gris, gris, gris)
         }
     }
 

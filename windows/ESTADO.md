@@ -1,3 +1,12 @@
+## 2026-12-24 · Los 256 colores, como en el Mac (desde el Mac, rama `windows/colores-256`)
+- **Hecho:** SwiftTerm de Windows pasa de la 1.99.3 a la 1.99.6, la del Mac, y los colores 16 a 255 ya no son los fijos de
+  xterm: cada celda pide el suyo a la paleta de su terminal (`paletteColor(index:)`), que SwiftTerm saca del tema. Las dos
+  versiones los calculan igual: la app ya los tenía y no los usaba.
+- **Cambia también:** si un programa redefine un color de la paleta (OSC 4), ahora se ve, como en el Mac.
+- **Comprobado en el Mac:** `Colores256Tests` (tema Papel; 16, 52, 231, 232 y 255). Aparte, sin dejarlo en el repo, el
+  `TemasTerminal.swift` de Windows contra la vista del Mac: los 256 colores de los 87 temas, iguales.
+- **Falta:** compilar la app en GitHub y comparar en las dos demos la tira de 256 colores con Neo-Tokyo y Papel.
+
 ## 2026-12-23 · 1.2.5: las pantallas de Windows, como las del Mac (desde el Mac, rama `claude/release-1.2.5`)
 - **Aún no se ha visto en un Windows real.** Escrito desde el Mac y comprobado en las máquinas de GitHub: el resultado de las dos
   demos y la revisión de sus capturas, en el PR #29.
