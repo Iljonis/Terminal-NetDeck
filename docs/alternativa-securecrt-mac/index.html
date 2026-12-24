@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!-- La misma página en inglés es docs/en/securecrt-alternative-mac/index.html: si cambias una, cambia la otra. -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alternativa a SecureCRT para Mac, gratis | Terminal NetDeck</title>
+  <meta name="description" content="Cliente SSH gratis y de código abierto para Mac y Windows. Importa tus sesiones de SecureCRT, con carpetas y saltos, y avisa antes de enviar un reload.">
+  <meta name="theme-color" content="#0a0a20">
+  <link rel="canonical" href="https://iljonis.github.io/Terminal-NetDeck/alternativa-securecrt-mac/">
+  <link rel="alternate" hreflang="es" href="https://iljonis.github.io/Terminal-NetDeck/alternativa-securecrt-mac/">
+  <link rel="alternate" hreflang="en" href="https://iljonis.github.io/Terminal-NetDeck/en/securecrt-alternative-mac/">
+  <link rel="alternate" hreflang="x-default" href="https://iljonis.github.io/Terminal-NetDeck/en/securecrt-alternative-mac/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://iljonis.github.io/Terminal-NetDeck/alternativa-securecrt-mac/">
+  <meta property="og:title" content="Una alternativa gratis a SecureCRT para Mac y Windows">
+  <meta property="og:description" content="Importa tus sesiones, con sus carpetas y sus saltos. De código abierto.">
+  <meta property="og:image" content="https://iljonis.github.io/Terminal-NetDeck/capturas/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../web.css">
+</head>
+<body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <header class="cabecera">
+    <nav class="ancho" aria-label="Principal">
+      <a class="marca" href="../"><img src="../icono.svg" alt="" width="30" height="30">Terminal NetDeck</a>
+      <a class="seccion" href="#comparacion">Comparación</a>
+      <a class="seccion" href="#importar">Importar sesiones</a>
+      <a class="seccion" href="#preguntas">Preguntas</a>
+      <a class="seccion" href="../#instalar">Instalación</a>
+      <a href="https://github.com/Iljonis/Terminal-NetDeck">GitHub</a>
+      <a href="../en/securecrt-alternative-mac/" hreflang="en" lang="en">English</a>
+    </nav>
+  </header>
+
+  <main id="contenido">
+    <div class="portada ancho">
+      <div class="texto">
+        <h1>Una alternativa gratis a SecureCRT para Mac y Windows</h1>
+        <div>
+          <p class="entrada">Terminal NetDeck es un cliente SSH de código abierto para ingenieros de red. Importa las sesiones que ya tienes en SecureCRT, con sus carpetas y sus saltos.</p>
+          <div class="botones">
+            <a class="boton lleno" href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest/download/Terminal-NetDeck.dmg">Descargar para Mac</a>
+            <a class="boton" href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest">Descargar para Windows</a>
+          </div>
+          <p class="nota">macOS 15 o posterior con Apple Silicon. Windows 10 (2004) y 11 de 64 bits. <a href="../#instalar">Antes de abrirla, un paso</a>.</p>
+        </div>
+      </div>
+      <img class="captura" src="../capturas/portada-liquid-glass.png" width="1600" height="983" fetchpriority="high" alt="Terminal NetDeck en macOS: sesiones por carpetas a la izquierda y la salida de un router Cisco con interfaces, IPs y estados en color">
+    </div>
+
+    <section id="comparacion">
+      <div class="ancho">
+        <h2>Terminal NetDeck y SecureCRT, frente a frente</h2>
+        <div class="tabla par" tabindex="0" role="region" aria-label="Comparación con SecureCRT">
+          <table>
+            <thead><tr><td></td><th scope="col">Terminal NetDeck</th><th scope="col">SecureCRT</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Precio</th><td>Gratis</td><td>119 $, con soporte y versiones nuevas durante un año</td></tr>
+              <tr><th scope="row">Sistemas</th><td>macOS y Windows</td><td>macOS, Windows y Linux</td></tr>
+              <tr><th scope="row">Código abierto</th><td>Sí, MIT</td><td>No</td></tr>
+              <tr><th scope="row">Conexiones</th><td>SSH, Telnet, consola serie, SFTP y FTP</td><td>SSH, Telnet y consola serie. RDP, sólo en Windows</td></tr>
+              <tr><th scope="row">Dónde quedan tus sesiones</th><td>En <code>ssh_config</code>, un formato estándar</td><td>En su formato propio</td></tr>
+              <tr><th scope="row">Archivos por SFTP</th><td>Explorador gráfico incluido</td><td>En modo texto. El explorador gráfico es SecureFX, aparte</td></tr>
+              <tr><th scope="row">Color en la salida de los equipos</th><td>Reglas incluidas para Cisco, Juniper, Huawei y Nokia, y editables</td><td>Palabras clave que defines tú</td></tr>
+              <tr><th scope="row">Al pegar varias líneas</th><td>Aviso que marca las órdenes peligrosas</td><td>Aviso con el texto, que puedes editar</td></tr>
+              <tr><th scope="row">Escribir en varias sesiones</th><td>Sí, y pide confirmación si hay peligro</td><td>Sí</td></tr>
+              <tr><th scope="row">Automatizar</th><td>Macros y botones</td><td>Scripts en Python, VBScript y otros, y botones</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="nota pie">Según lo que publica VanDyke en diciembre de 2026, para SecureCRT 9.7. Precio de una licencia, sin impuestos. <a href="../#comparacion">Comparación con más programas</a>.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho">
+        <h2>Qué ganas al cambiar</h2>
+        <dl class="lista fuerte">
+          <div><dt>Cuida tu cuenta de dominio</dt><dd>Cada contraseña se escribe sola únicamente para su usuario y su equipo. Si la predeterminada falla, la app deja de probarla durante 15 minutos en todas las pestañas.</dd></div>
+          <div><dt>Avisa antes de un <code>reload</code></dt><dd>Las órdenes peligrosas se marcan antes de pegarlas, y piden confirmación antes de salir hacia varios equipos a la vez.</dd></div>
+          <div><dt>Color desde la primera conexión</dt><dd>Interfaces, estados, BGP, potencia óptica y syslog se distinguen sin que definas nada. Después cambias las reglas y los colores a tu gusto.</dd></div>
+          <div><dt>Contraseñas con nombre</dt><dd>Creas «Red principal» una vez y la eliges en una sesión, en una carpeta entera o en un botón. Se guarda en el Llavero de macOS o en el Administrador de credenciales de Windows.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="importar">
+      <div class="ancho dos">
+        <div>
+          <h2>Trae tus sesiones de SecureCRT</h2>
+          <ol>
+            <li>Al pie de la lista de sesiones, pulsa el botón de importar, el de la flecha hacia abajo.</li>
+            <li>Elige «SecureCRT de este Mac» (en Windows, «de este equipo»), que aparece si lo tienes instalado. Si vienes de otro ordenador, elige su carpeta <code>Sessions</code>.</li>
+            <li>Marca las sesiones que quieras, añádelas y pulsa «Guardar».</li>
+          </ol>
+          <p>Se conservan la carpeta, el equipo, el usuario, el puerto y el salto de cada sesión SSH o Telnet. Las contraseñas no se importan: las guardas una vez en la app. SecureCRT se queda como estaba.</p>
+        </div>
+        <pre class="orden" tabindex="0" aria-label="Carpetas de sesiones de SecureCRT"><i># macOS</i>
+~/Library/Application Support/VanDyke/SecureCRT/Config/Sessions
+
+<i># Windows</i>
+%APPDATA%\VanDyke\Config\Sessions</pre>
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho">
+        <h2>Cuándo te conviene seguir con SecureCRT</h2>
+        <p class="previo">No sustituye a SecureCRT en todo. Si dependes de algo de esto, quédate con él.</p>
+        <dl class="lista">
+          <div><dt>Scripts</dt><dd>Tienes automatizaciones en Python o VBScript. Aquí hay macros y botones, pero no un lenguaje de scripts.</dd></div>
+          <div><dt>Linux o un Mac con Intel</dt><dd>No hay versión para Linux, y la descarga para Mac es sólo para Apple Silicon.</dd></div>
+          <div><dt>Tarjetas inteligentes y FIPS</dt><dd>Tu empresa exige certificados X.509 en tarjeta o cifrados aprobados por FIPS 140-2.</dd></div>
+          <div><dt>Zmodem, Xmodem o TFTP</dt><dd>Envías firmware por la consola o usas el servidor TFTP que trae SecureCRT.</dd></div>
+          <div><dt>Equipos que sólo hablan SSH1</dt><dd>Terminal NetDeck usa OpenSSH, que ya no admite esa versión del protocolo.</dd></div>
+          <div><dt>Soporte contratado</dt><dd>Esto es un proyecto abierto: los fallos se avisan en GitHub y no hay soporte de pago.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="preguntas">
+      <div class="ancho">
+        <h2>Preguntas frecuentes</h2>
+        <details><summary>¿Puedo tener los dos programas a la vez?</summary><p>Sí. La importación sólo lee los archivos de SecureCRT, no los cambia. Puedes probar con unas pocas sesiones y seguir usando el otro.</p></details>
+        <details><summary>¿Se conecta a equipos antiguos?</summary><p>Sí, si hablan SSH2 o Telnet. Si al conectar sale un error de «no matching…», marca «Equipo antiguo» en esa sesión: activa los algoritmos que piden esos equipos sólo para ella.</p></details>
+        <details><summary>¿Hay barra de botones?</summary><p>Sí, por categorías, con las teclas F1 a F12 y con huecos para los datos que cambian, como el número de VLAN. Los botones se exportan a un archivo para compartirlos, sin las contraseñas.</p></details>
+        <details><summary>¿Tiene límite de sesiones o caduca?</summary><p>No. No hay versión de prueba ni de pago, ni hace falta una cuenta. El código está en <a href="https://github.com/Iljonis/Terminal-NetDeck">GitHub</a>, con licencia MIT.</p></details>
+        <details><summary>¿Y si vengo de MobaXterm?</summary><p>También puedes traer sus sesiones. Lo explicamos en <a href="../alternativa-mobaxterm-mac/">la alternativa a MobaXterm para Mac</a>.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="ancho">
+      <nav aria-label="Enlaces del proyecto">
+        <a href="../">Página principal</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck">Código en GitHub</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/CHANGELOG.md">Cambios por versión</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/issues/new/choose">Avisar de un error</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/LICENSE">Licencia MIT</a>
+      </nav>
+      <p>© 2026 Jonay / Iljonis. Proyecto independiente, sin relación con las marcas citadas. SecureCRT y SecureFX son de VanDyke Software.</p>
+    </div>
+  </footer>
+</body>
+</html>

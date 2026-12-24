@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<!-- La misma página en inglés es docs/en/mobaxterm-alternative-mac/index.html: si cambias una, cambia la otra. -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alternativa a MobaXterm para Mac, gratis | Terminal NetDeck</title>
+  <meta name="description" content="MobaXterm sólo existe para Windows. Terminal NetDeck lleva a tu Mac las sesiones, el SFTP junto al terminal y MultiExec. Gratis y sin límite de sesiones.">
+  <meta name="theme-color" content="#0a0a20">
+  <link rel="canonical" href="https://iljonis.github.io/Terminal-NetDeck/alternativa-mobaxterm-mac/">
+  <link rel="alternate" hreflang="es" href="https://iljonis.github.io/Terminal-NetDeck/alternativa-mobaxterm-mac/">
+  <link rel="alternate" hreflang="en" href="https://iljonis.github.io/Terminal-NetDeck/en/mobaxterm-alternative-mac/">
+  <link rel="alternate" hreflang="x-default" href="https://iljonis.github.io/Terminal-NetDeck/en/mobaxterm-alternative-mac/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://iljonis.github.io/Terminal-NetDeck/alternativa-mobaxterm-mac/">
+  <meta property="og:title" content="Una alternativa a MobaXterm para Mac, gratis y sin límite de sesiones">
+  <meta property="og:description" content="Sesiones por carpetas, SFTP junto al terminal y MultiExec. De código abierto.">
+  <meta property="og:image" content="https://iljonis.github.io/Terminal-NetDeck/capturas/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../web.css">
+</head>
+<body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <header class="cabecera">
+    <nav class="ancho" aria-label="Principal">
+      <a class="marca" href="../"><img src="../icono.svg" alt="" width="30" height="30">Terminal NetDeck</a>
+      <a class="seccion" href="#importar">Importar sesiones</a>
+      <a class="seccion" href="#comparacion">Comparación</a>
+      <a class="seccion" href="#preguntas">Preguntas</a>
+      <a class="seccion" href="../#instalar">Instalación</a>
+      <a href="https://github.com/Iljonis/Terminal-NetDeck">GitHub</a>
+      <a href="../en/mobaxterm-alternative-mac/" hreflang="en" lang="en">English</a>
+    </nav>
+  </header>
+
+  <main id="contenido">
+    <div class="portada ancho">
+      <div class="texto">
+        <h1>Una alternativa a MobaXterm para Mac, gratis y sin límite de sesiones</h1>
+        <div>
+          <p class="entrada">MobaXterm sólo existe para Windows. Terminal NetDeck funciona en los dos y te deja importar tus sesiones, para trabajar igual en el Mac y en el PC.</p>
+          <div class="botones">
+            <a class="boton lleno" href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest/download/Terminal-NetDeck.dmg">Descargar para Mac</a>
+            <a class="boton" href="https://github.com/Iljonis/Terminal-NetDeck/releases/latest">Descargar para Windows</a>
+          </div>
+          <p class="nota">macOS 15 o posterior con Apple Silicon. Windows 10 (2004) y 11 de 64 bits. <a href="../#instalar">Antes de abrirla, un paso</a>.</p>
+        </div>
+      </div>
+      <img class="captura" src="../capturas/portada-liquid-glass.png" width="1600" height="983" fetchpriority="high" alt="Terminal NetDeck en macOS: sesiones por carpetas a la izquierda y la salida de un router Cisco con interfaces, IPs y estados en color">
+    </div>
+
+    <section>
+      <div class="ancho">
+        <h2>Lo que hacías en MobaXterm, ahora en el Mac</h2>
+        <dl class="lista fuerte">
+          <div><dt>Sesiones por carpetas</dt><dd>SSH, Telnet, SFTP, FTP y consola serie en la barra lateral, con pestañas y vista dividida. Guardas todas las que quieras.</dd></div>
+          <div><dt>MultiExec</dt><dd>Escribe a la vez en los paneles que elijas. Un <code>reload</code> o un <code>write erase</code> pide confirmación antes de salir hacia varios equipos.</dd></div>
+          <div><dt>Túneles, saltos y macros</dt><dd>Túneles SSH locales, remotos y SOCKS, con su estado a la vista. Saltos encadenados por tus bastiones y macros que esperan al prompt.</dd></div>
+          <div><dt>Colores para equipos de red</dt><dd>Las reglas para Cisco, Juniper, Huawei y Nokia funcionan desde la primera conexión, y las cambias a tu gusto. Uno de los temas, «MobaXterm Net», te resultará familiar.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho">
+        <h2>El explorador SFTP, al lado del terminal</h2>
+        <p class="previo">Se abre junto a la sesión, con el mismo equipo, usuario y saltos, y subes archivos arrastrándolos. También puedes poner dos servidores en paralelo y copiar de uno a otro. Cada copia se comprueba con MD5.</p>
+        <img class="captura" src="../capturas/explorador.png" width="1600" height="910" loading="lazy" alt="Dos servidores SFTP en vista dividida, con carpetas de copias y firmware, permisos y tamaños">
+      </div>
+    </section>
+
+    <section id="importar">
+      <div class="ancho dos">
+        <div>
+          <h2>Lleva tus sesiones del PC al Mac</h2>
+          <p>Se conservan la carpeta, el equipo, el usuario y el puerto de cada sesión SSH o Telnet. Las de otros tipos, como RDP, aparecen aparte para que sepas cuáles se quedan fuera. Si usas un salto («SSH gateway»), lo eliges después en la sesión.</p>
+          <p>Las contraseñas no se importan. Las guardas una vez en el Llavero de macOS y las asignas a una sesión o a una carpeta entera.</p>
+        </div>
+        <ol>
+          <li>En MobaXterm, haz clic derecho en la carpeta de sesiones y elige «Export sessions from this folder».</li>
+          <li>Copia el archivo <code>.mxtsessions</code> a la carpeta Descargas del Mac.</li>
+          <li>En Terminal NetDeck, pulsa el botón de importar, el de la flecha hacia abajo, al pie de la lista de sesiones. El archivo ya sale propuesto; si no, elígelo tú.</li>
+          <li>Marca las sesiones que quieras, añádelas y pulsa «Guardar».</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="comparacion">
+      <div class="ancho">
+        <h2>Terminal NetDeck y MobaXterm, frente a frente</h2>
+        <div class="tabla par" tabindex="0" role="region" aria-label="Comparación con MobaXterm">
+          <table>
+            <thead><tr><td></td><th scope="col">Terminal NetDeck</th><th scope="col">MobaXterm</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Sistemas</th><td>macOS y Windows</td><td>Windows</td></tr>
+              <tr><th scope="row">Precio</th><td>Gratis</td><td>Edición Home gratis. Professional, 69 $ por usuario</td></tr>
+              <tr><th scope="row">Límites de la versión gratis</th><td>Ninguno</td><td>12 sesiones, 2 túneles SSH y 4 macros</td></tr>
+              <tr><th scope="row">Código abierto</th><td>Sí, MIT</td><td>No</td></tr>
+              <tr><th scope="row">Explorador SFTP junto al terminal</th><td>Sí</td><td>Sí</td></tr>
+              <tr><th scope="row">Escribir en varias sesiones</th><td>Sí, y pide confirmación si hay peligro</td><td>Sí</td></tr>
+              <tr><th scope="row">Al pegar varias líneas</th><td>Aviso que marca las órdenes peligrosas</td><td>Aviso</td></tr>
+              <tr><th scope="row">Color en la salida de los equipos</th><td>Reglas de red incluidas y editables</td><td>Sí, con sintaxis editables</td></tr>
+              <tr><th scope="row">Servidor X11</th><td>No</td><td>Sí</td></tr>
+              <tr><th scope="row">Escritorio remoto</th><td>No</td><td>RDP, VNC y XDMCP</td></tr>
+              <tr><th scope="row">Mosh</th><td>No</td><td>Sí</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="nota pie">Según lo que publica Mobatek en diciembre de 2026. Precio sin impuestos. <a href="../#comparacion">Comparación con más programas</a>.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="ancho">
+        <h2>Lo que Terminal NetDeck no trae</h2>
+        <p class="previo">MobaXterm reúne muchas herramientas. Terminal NetDeck se centra en las sesiones con equipos de red, y el resto lo cubrirás en el Mac con otras.</p>
+        <dl class="lista">
+          <div><dt>Ventanas X11</dt><dd>No lleva servidor X11. En el Mac existe <a href="https://www.xquartz.org/">XQuartz</a>, gratuito y de código abierto.</dd></div>
+          <div><dt>Escritorio remoto</dt><dd>No abre RDP ni VNC. Para conectarte a un PC por RDP, Microsoft tiene <a href="https://learn.microsoft.com/es-es/windows-app/overview">Windows App</a> para Mac.</dd></div>
+          <div><dt>Órdenes de Unix</dt><dd>No hacen falta aparte: macOS ya trae <code>ssh</code>, <code>grep</code> o <code>rsync</code>, y la app abre una terminal local en otra pestaña.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="preguntas">
+      <div class="ancho">
+        <h2>Preguntas frecuentes</h2>
+        <details><summary>¿Hay una versión de MobaXterm para Mac?</summary><p>No. Mobatek lo publica sólo para Windows. En un Mac necesitas otro programa, y por eso Terminal NetDeck importa sus sesiones.</p></details>
+        <details><summary>¿Puedo usar la misma app en Windows?</summary><p>Sí, en Windows 10 y 11 de 64 bits, con las mismas sesiones, temas y resaltado. Hay instalador y una versión portable en <code>.zip</code>, que no pide ser administrador.</p></details>
+        <details><summary>¿Es gratis también en la empresa?</summary><p>Sí. La licencia MIT permite el uso comercial, sin cuentas ni versión de pago. El código está en <a href="https://github.com/Iljonis/Terminal-NetDeck">GitHub</a>.</p></details>
+        <details><summary>¿Funciona en un Mac con Intel?</summary><p>La descarga es para Apple Silicon. En Intel puedes compilarla desde el código, aunque no la probamos ahí.</p></details>
+        <details><summary>¿Y si vengo de SecureCRT?</summary><p>También puedes traer sus sesiones. Lo explicamos en <a href="../alternativa-securecrt-mac/">la alternativa a SecureCRT para Mac</a>.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="ancho">
+      <nav aria-label="Enlaces del proyecto">
+        <a href="../">Página principal</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck">Código en GitHub</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/CHANGELOG.md">Cambios por versión</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/issues/new/choose">Avisar de un error</a>
+        <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/LICENSE">Licencia MIT</a>
+      </nav>
+      <p>© 2026 Jonay / Iljonis. Proyecto independiente, sin relación con las marcas citadas. MobaXterm es de Mobatek.</p>
+    </div>
+  </footer>
+</body>
+</html>

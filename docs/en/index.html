@@ -19,6 +19,22 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../icono.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../web.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Terminal NetDeck",
+    "description": "Free, open-source SSH client for network engineers, on macOS and Windows.",
+    "url": "https://iljonis.github.io/Terminal-NetDeck/en/",
+    "image": "https://iljonis.github.io/Terminal-NetDeck/capturas/social-preview.png",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "macOS 15, Windows 10, Windows 11",
+    "offers": { "@type": "Offer", "price": 0, "priceCurrency": "EUR" },
+    "license": "https://github.com/Iljonis/Terminal-NetDeck/blob/main/LICENSE",
+    "downloadUrl": "https://github.com/Iljonis/Terminal-NetDeck/releases/latest",
+    "sameAs": "https://github.com/Iljonis/Terminal-NetDeck"
+  }
+  </script>
 </head>
 <body>
   <a class="saltar" href="#contenido">Skip to content</a>
@@ -133,7 +149,7 @@ Host core-01
       <div class="ancho">
         <h2>More tools for everyday work</h2>
         <dl class="lista">
-          <div><dt>Jump hosts</dt><dd>Chained hops with <code>ProxyJump</code>. Tabs share the connection to the bastion.</dd></div>
+          <div><dt>Jump hosts</dt><dd>Chained hops with <code>ProxyJump</code>. On the Mac, tabs share the connection to the bastion.</dd></div>
           <div><dt>Serial console and Telnet</dt><dd>Connect to the console port with the speed and parity the device needs, and send BREAK from the menu.</dd></div>
           <div><dt>SSH tunnels</dt><dd>Local, remote and SOCKS, with their status in view.</dd></div>
           <div><dt>Device lists</dt><dd>Run the same command on many devices behind a jump host.</dd></div>
@@ -159,11 +175,12 @@ Host core-01
               <tr><th scope="row">Warning on multi-line paste</th><td>Yes, and flags dangerous commands</td><td>Yes</td><td>Yes</td></tr>
               <tr><th scope="row">Type into several sessions</th><td>Yes, confirming if dangerous</td><td>Yes</td><td>Yes</td></tr>
               <tr><th scope="row">Scripting</th><td>Macros and buttons</td><td>Python, VBScript and others</td><td>Macros</td></tr>
-              <tr><th scope="row">Remote desktop</th><td>No</td><td>No</td><td>RDP and VNC</td></tr>
+              <tr><th scope="row">Remote desktop</th><td>No</td><td>RDP, on Windows only</td><td>RDP and VNC</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="nota pie">Based on what each product publishes as of December 2026, without testing every version. Prices before tax, for one user. <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/README.en.md#comparison">Full table, with iTerm2 and Royal TSX</a>.</p>
+        <p class="pie">Using one of them? See <a href="securecrt-alternative-mac/">the SecureCRT alternative for Mac</a> or <a href="mobaxterm-alternative-mac/">the MobaXterm alternative for Mac</a>, with the steps to bring your sessions.</p>
+        <p class="nota">Based on what each product publishes as of December 2026, without testing every version. Prices before tax, for one user. <a href="https://github.com/Iljonis/Terminal-NetDeck/blob/main/README.en.md#comparison">Full table, with iTerm2 and Royal TSX</a>.</p>
       </div>
     </section>
 

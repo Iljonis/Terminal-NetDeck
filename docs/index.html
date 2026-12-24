@@ -19,6 +19,22 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icono.svg" type="image/svg+xml">
   <link rel="stylesheet" href="web.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Terminal NetDeck",
+    "description": "Cliente SSH gratuito y de código abierto para ingenieros de red, en macOS y Windows.",
+    "url": "https://iljonis.github.io/Terminal-NetDeck/",
+    "image": "https://iljonis.github.io/Terminal-NetDeck/capturas/social-preview.png",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "macOS 15, Windows 10, Windows 11",
+    "offers": { "@type": "Offer", "price": 0, "priceCurrency": "EUR" },
+    "license": "https://github.com/Iljonis/Terminal-NetDeck/blob/main/LICENSE",
+    "downloadUrl": "https://github.com/Iljonis/Terminal-NetDeck/releases/latest",
+    "sameAs": "https://github.com/Iljonis/Terminal-NetDeck"
+  }
+  </script>
 </head>
 <body>
   <a class="saltar" href="#contenido">Saltar al contenido</a>
@@ -133,7 +149,7 @@ Host core-01
       <div class="ancho">
         <h2>Más herramientas para el día a día</h2>
         <dl class="lista">
-          <div><dt>Bastiones</dt><dd>Saltos encadenados con <code>ProxyJump</code>. Las pestañas comparten la conexión al bastión.</dd></div>
+          <div><dt>Bastiones</dt><dd>Saltos encadenados con <code>ProxyJump</code>. En el Mac, las pestañas comparten la conexión al bastión.</dd></div>
           <div><dt>Consola serie y Telnet</dt><dd>Conéctate al puerto de consola con la velocidad y la paridad que pida el equipo, y envía BREAK desde el menú.</dd></div>
           <div><dt>Túneles SSH</dt><dd>Locales, remotos y SOCKS, con su estado a la vista.</dd></div>
           <div><dt>Listas de equipos</dt><dd>Lanza la misma orden en muchos equipos detrás de un salto.</dd></div>
@@ -159,11 +175,12 @@ Host core-01
               <tr><th scope="row">Aviso al pegar varias líneas</th><td>Sí, y marca las órdenes peligrosas</td><td>Sí</td><td>Sí</td></tr>
               <tr><th scope="row">Escribir en varias sesiones</th><td>Sí, con confirmación si hay peligro</td><td>Sí</td><td>Sí</td></tr>
               <tr><th scope="row">Scripting</th><td>Macros y botones</td><td>Python, VBScript y otros</td><td>Macros</td></tr>
-              <tr><th scope="row">Escritorio remoto</th><td>No</td><td>No</td><td>RDP y VNC</td></tr>
+              <tr><th scope="row">Escritorio remoto</th><td>No</td><td>RDP, sólo en Windows</td><td>RDP y VNC</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="nota pie">Según lo que publica cada producto en diciembre de 2026, sin probar todas sus versiones. Precios sin impuestos, por un usuario. <a href="https://github.com/Iljonis/Terminal-NetDeck#comparación">Tabla completa, con iTerm2 y Royal TSX</a>.</p>
+        <p class="pie">¿Usas uno de ellos? Mira <a href="alternativa-securecrt-mac/">la alternativa a SecureCRT para Mac</a> o <a href="alternativa-mobaxterm-mac/">la alternativa a MobaXterm para Mac</a>, con los pasos para traer tus sesiones.</p>
+        <p class="nota">Según lo que publica cada producto en diciembre de 2026, sin probar todas sus versiones. Precios sin impuestos, por un usuario. <a href="https://github.com/Iljonis/Terminal-NetDeck#comparación">Tabla completa, con iTerm2 y Royal TSX</a>.</p>
       </div>
     </section>
 
