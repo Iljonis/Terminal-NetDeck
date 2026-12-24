@@ -24,8 +24,8 @@ public final class ConPTYProcess: @unchecked Sendable {
     private var codigo: Int32?
 
     public let output: AsyncStream<Data>
-    /// Con qué código ha terminado; nil mientras vive o si lo ha cortado `terminate()`.
-    public var exitCode: Int32? { lock.withLock { done ? nil : codigo } }
+    /// Con qué código ha terminado; nil mientras vive, si lo ha cortado `terminate()` o si lo ha cerrado el askpass al cancelar.
+    public var exitCode: Int32? { lock.withLock { done || codigo == CallingSSH.exitCode ? nil : codigo } }
 
     /// `currentDirectory` nil: la de la app.
     public init(executable: String, arguments: [String], environment: [String: String],

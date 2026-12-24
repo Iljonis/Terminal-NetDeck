@@ -484,9 +484,7 @@ private final class Askpass1 {
 
     func ask(_ question: String) -> Int32 {
         Askpass.respond(question: question, environment: environment, manager: manager, store: store, ledger: ledger,
-                        tty: ui, state: state, directory: directory) {
-            self.answers.append($0); return 0
-        }
+                        tty: ui, state: state, directory: directory, reply: { self.answers.append($0); return 0 }, hangUp: {})
     }
 }
 

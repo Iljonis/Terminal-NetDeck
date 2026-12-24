@@ -3,6 +3,13 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
+## Sin publicar
+
+### Corregido
+
+- **Cancelar la pregunta de la contraseña corta la conexión a la primera:** al pulsar Esc o «Cancelar», volvía a salir hasta
+  tres veces y cada vez le llegaba al equipo una contraseña vacía.
+
 ## 1.2.5 - 2026-12-23
 
 > **Esta vez hay que instalarla a mano.** Si usas la versión instalada, descarga el `…-Setup.exe` y ábrelo encima: tus sesiones,
