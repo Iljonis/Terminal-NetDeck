@@ -27,3 +27,7 @@ seguimiento de la Release y qué hacer si falla.
 ## La página web
 Sale de `docs/` en `main` (GitHub Pages): lo que se fusiona se publica solo. `docs/google6caeabf7bd84671b.html` le demuestra
 a Google que la web es del autor (Search Console). No se borra ni se edita: sin él se pierde el alta.
+
+Cada página tiene su pareja en inglés en `docs/en/`: se cambian las dos. Una página nueva se enlaza desde la principal y se
+añade a `docs/sitemap.xml`. Las de alternativas (SecureCRT y MobaXterm) citan precios y límites ajenos con su fecha: al
+tocarlas, se vuelven a mirar en las webs oficiales.

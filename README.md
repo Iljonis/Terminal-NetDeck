@@ -150,7 +150,7 @@ La app avisa cuando hay una versión nueva y sólo la instala si pulsas **Actual
 | Contraseñas en el Llavero de macOS | ✅ | ? | — | ✅ | ? |
 | Resaltado de salida de red listo para usar | ✅ | ➖ palabras clave a mano | ? | ➖ triggers con regex | ? |
 | Scripting | ➖ macros y botones | ✅ Python, VBScript… | ➖ macros | ✅ API de Python | ➖ tareas |
-| Escritorio remoto (RDP, VNC) | ❌ | ❌ | ✅ | ❌ | ✅ |
+| Escritorio remoto (RDP, VNC) | ❌ | ➖ RDP, sólo en Windows | ✅ | ❌ | ✅ |
 
 ✅ incluido · ➖ en parte o de otra forma · ❌ no incluido · — no aplica · ? no lo hemos comprobado
 

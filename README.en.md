@@ -150,7 +150,7 @@ The app tells you when there is a new version and only installs it if you click 
 | Passwords in the macOS Keychain | ✅ | ? | — | ✅ | ? |
 | Network output highlighting out of the box | ✅ | ➖ keywords by hand | ? | ➖ regex triggers | ? |
 | Scripting | ➖ macros and buttons | ✅ Python, VBScript… | ➖ macros | ✅ Python API | ➖ tasks |
-| Remote desktop (RDP, VNC) | ❌ | ❌ | ✅ | ❌ | ✅ |
+| Remote desktop (RDP, VNC) | ❌ | ➖ RDP, on Windows only | ✅ | ❌ | ✅ |
 
 ✅ included · ➖ partly or another way · ❌ not included · — not applicable · ? not checked
 
