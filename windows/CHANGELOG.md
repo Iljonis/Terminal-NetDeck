@@ -9,6 +9,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 - **Cancelar la pregunta de la contraseña corta la conexión a la primera:** al pulsar Esc o «Cancelar», volvía a salir hasta
   tres veces y cada vez le llegaba al equipo una contraseña vacía.
+- **Los 256 colores del terminal salen del tema**, como en el Mac: con un tema claro o muy teñido se veían distintos
+  (SwiftTerm 1.99.6, la misma versión que el Mac).
 
 ## 1.2.5 - 2026-12-23
 

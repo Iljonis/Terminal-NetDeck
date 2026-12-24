@@ -17,7 +17,6 @@ struct CallingSSH {
         handle = pid > 0 ? OpenProcess(access, false, DWORD(pid)) : nil
     }
 
-    // no verificado en Windows (sólo se compila allí).
     private func close() -> Bool {
         guard let handle else { return false }
         var path = [WCHAR](repeating: 0, count: 1024)

@@ -1,3 +1,13 @@
+## 2026-12-24 · Lo de después de la 1.2.5, junto (desde el Mac, rama `windows/tras-1.2.5`)
+- **Juntado:** `windows/suites-nucleo` y `windows/colores-256` (abajo) y `fix/cancelar-contrasena`. La negrita, el atenuado y el
+  tachado (`windows/atributos-texto`) van en otro PR.
+- **Cancelar una contraseña corta la conexión a la primera, en las dos apps.** Para ssh, cancelar era una contraseña vacía: se la
+  mandaba al equipo y volvía a preguntar, hasta tres veces. Ahora el askpass cierra el ssh que lo ha llamado (`CallingSSH`), y
+  sólo si es un `ssh.exe`; el explorador y los túneles dicen «Conexión cancelada».
+- **Comprobado en GitHub** (run 51662451874, `08e32d8`): 928 tests y 143 suites en verde en Windows, con el que cierra un
+  `ssh.exe` de verdad (`cancelarSoloCierraUnSSH`). El resultado de las dos demos y de sus capturas, en el PR.
+- **Falta:** cancelar una contraseña en un PC con Windows, al conectar, en el explorador y en un túnel.
+
 ## 2026-12-24 · Todas las suites que compilan en Windows corren en GitHub (desde el Mac, rama `windows/suites-nucleo`)
 - **Hecho:** `windows/scripts/test.ps1` ya no lleva la lista de suites escrita a mano: pasa el módulo entero
   (`--filter NetDeckCoreTests`), y una suite nueva corre sola. De 99 suites a 142, de las 172 que hay. En `windows.yml` sobra
