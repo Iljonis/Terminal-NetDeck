@@ -16,6 +16,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   three times, and the device was sent an empty password each time.
 - Windows: in the terminal, the 256 colors now come from the theme, as on the Mac. With a light or strongly tinted theme
   they used to look different (SwiftTerm 1.99.6, the same version as the Mac).
+- Windows: in the terminal, bold text in one of the eight basic colors now uses the bright one, and dim, struck-through and
+  hidden text now look as on the Mac.
 - Safe paste, with a custom prompt that accepts anything (`.*`): on a very busy computer, half of “Verification code:” could
   pass for the device's prompt, and the next line was sent there.
 

@@ -35,9 +35,11 @@ struct SegmentoColor: Equatable {
     var bold: Bool
     var italic: Bool
     var underline: Bool
+    var strike: Bool
 
     func mismoEstilo(_ other: Self) -> Bool {
-        color == other.color && fondo == other.fondo && bold == other.bold && italic == other.italic && underline == other.underline
+        color == other.color && fondo == other.fondo && bold == other.bold && italic == other.italic
+            && underline == other.underline && strike == other.strike
     }
 }
 
@@ -57,8 +59,8 @@ struct PaletaTerminal: Equatable {
     }
 
     /// El color de una celda: nil si es el de por defecto. Los 256 son los de la paleta del terminal, como en el Mac:
-    /// SwiftTerm saca del tema los 240 que no trae.
-    func color(_ c: Attribute.Color, en terminal: Terminal) -> RGB? {
+    /// SwiftTerm saca del tema los 240 que no trae. `negrita`: el del texto de una celda en negrita.
+    func color(_ c: Attribute.Color, en terminal: Terminal, negrita: Bool = false) -> RGB? {
         switch c {
         case .defaultColor:
             return nil
@@ -67,10 +69,28 @@ struct PaletaTerminal: Equatable {
         case .trueColor(let r, let g, let b):
             return RGB(Double(r), Double(g), Double(b))
         case .ansi256(let code):
-            return terminal.paletteColor(index: Int(code)).map {
+            return terminal.paletteColor(index: CellText.paletteIndex(Int(code), bold: negrita)).map {
                 RGB(Double($0.red) / 257, Double($0.green) / 257, Double($0.blue) / 257)   // (de 16 bits por canal)
             }
         }
+    }
+
+    /// Una celda como la pinta el Mac, con los colores ya según sus atributos (la negrita y el atenuado, en `CellText`).
+    func segmento(_ celda: CharData, en terminal: Terminal) -> SegmentoColor {
+        let estilo = celda.attribute.style, negrita = estilo.contains(.bold), inverso = estilo.contains(.inverse)
+        // (la negrita aviva sólo el texto, que con inverso es el color que venía de fondo)
+        let fg = color(celda.attribute.fg, en: terminal, negrita: negrita && !inverso)
+        let bg = celda.attribute.bg == .defaultInvertedColor ? nil
+            : color(celda.attribute.bg, en: terminal, negrita: negrita && inverso)
+        let detras = inverso ? fg ?? texto : bg
+        var letra = inverso ? bg ?? fondo : fg
+        if estilo.contains(.dim) { letra = CellText.dimmed(letra ?? texto, over: detras ?? fondo) }
+        // (oculto: ni letra ni rayas, sólo su hueco y su fondo)
+        let oculto = estilo.contains(.invisible), caracter = celda.getCharacter(), ancho = Int(celda.width)
+        return SegmentoColor(
+            texto: oculto ? String(repeating: " ", count: ancho) : caracter == "\u{0}" ? " " : String(caracter),
+            color: letra, fondo: detras, columnas: ancho, bold: negrita, italic: estilo.contains(.italic),
+            underline: estilo.contains(.underline) && !oculto, strike: estilo.contains(.crossedOut) && !oculto)
     }
 
     /// Los colores de SwiftTerm: de 0 a 255 por canal.

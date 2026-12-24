@@ -1,3 +1,15 @@
+## 2026-12-24 · Negrita, atenuado, tachado y oculto, como en el Mac (desde el Mac, rama `windows/atributos-texto`)
+- **Hecho:** la negrita aviva los colores 0 a 7 (sólo el texto, nunca el fondo), el texto atenuado se queda a mitad de camino
+  de su fondo, y el tachado y el oculto se ven como en el Mac. SwiftTerm sólo hace esto en su vista de Apple: la regla está
+  en `CellText`, en el núcleo. El cursor tampoco enseña la letra oculta que tiene debajo.
+- **Sin hacer:** el parpadeo (SGR 5). El terminal de Windows sólo se repinta cuando algo cambia: haría falta un reloj propio, que
+  se pare sin foco y con las animaciones del sistema apagadas. Ese texto se ve fijo. Apuntado en la matriz de paridad.
+- **Demo:** `tools/demo/salida.txt` tiene una línea más, debajo de la de «negrita cursiva subrayado inverso».
+- **Comprobado en el Mac:** `CellTextTests`. Aparte, sin dejarlo en el repo, el `TemasTerminal.swift` de Windows contra lo que
+  pinta la vista del Mac, con los 86 temas y negrita, atenuado, inverso y oculto mezclados: 278.124 celdas, iguales (con el
+  código de antes, 169.783 distintas).
+- **Falta:** compilar la app en GitHub y comparar la línea nueva en las dos demos con Neo-Tokyo y Papel.
+
 ## 2026-12-24 · Lo de después de la 1.2.5, junto (desde el Mac, rama `windows/tras-1.2.5`)
 - **Juntado:** `windows/suites-nucleo` y `windows/colores-256` (abajo) y `fix/cancelar-contrasena`. La negrita, el atenuado y el
   tachado (`windows/atributos-texto`) van en otro PR.
