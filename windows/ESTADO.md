@@ -1,3 +1,17 @@
+## 2026-12-24 · Todas las suites que compilan en Windows corren en GitHub (desde el Mac, rama `windows/suites-nucleo`)
+- **Hecho:** `windows/scripts/test.ps1` ya no lleva la lista de suites escrita a mano: pasa el módulo entero
+  (`--filter NetDeckCoreTests`), y una suite nueva corre sola. De 99 suites a 142, de las 172 que hay. En `windows.yml` sobra
+  el paso suelto de `PortableUpdateTests`.
+- **Salen de su `#if`** `TransferRunTests`, `VentanasTests` y `AskpassGuardarTests` (menos tres tests, del Llavero del Mac):
+  prueban código que usa la app de Windows.
+- **Para que no vuelva a pasar:** `tools/comprobar_paridad.sh` (en `./test.sh` y en `tests.yml`) falla si un `#if` deja una
+  suite fuera de Windows sin decir por qué en esa línea.
+- **Siguen fuera 29**, con el motivo en su `#if`; 14 de ellas, sólo por compartir archivo (`PENDIENTE.md`). `IntegracionSSHTests`
+  compila pero se salta: necesita el sshd de pruebas del Mac.
+- **Comprobado en GitHub** (run 51550455029, `10a8b8a`): 920 tests y 142 suites en verde; en `main` eran 619 y 99. Las 15 que
+  corrían allí por primera vez pasan sin tocar el código de la app. También en verde «Demo macOS» (run 51550455027) y, en el
+  Mac, `./test.sh`.
+
 ## 2026-12-23 · 1.2.5: las pantallas de Windows, como las del Mac (desde el Mac, rama `claude/release-1.2.5`)
 - **Aún no se ha visto en un Windows real.** Escrito desde el Mac y comprobado en las máquinas de GitHub: el resultado de las dos
   demos y la revisión de sus capturas, en el PR #29.

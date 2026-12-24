@@ -1,6 +1,7 @@
-#if canImport(Security)
 import Foundation
+#if canImport(Security)
 import Security
+#endif
 import Testing
 @testable import NetDeckCore
 
@@ -26,8 +27,8 @@ import Testing
             let ref = named.map(CredentialRef.named) ?? .device("tu.usuario", "core-01")
             #expect(try store.password(for: ref) == "nueva")
             #expect(ui.defaults == [true])
-            #expect(ui.messages.contains { $0.contains("guardada ✓") })
-            #expect(!ui.questions.contains { $0.contains("sustituye") })
+            #expect(ui.messages.contains(L("\(Askpass.green)\(Askpass.marker) guardada ✓\(Askpass.reset)\n")))
+            #expect(!ui.questions.contains { $0.contains(L(" (sustituye la guardada)")) })
         }
     }
 
@@ -36,9 +37,9 @@ import Testing
         defer { try? FileManager.default.removeItem(at: state) }
         let ui = Teclas(["nueva"], respuesta: .no)
         #expect(asker(ui, named: "AD", store: store, state: state).user(failed: nil) == 0)
-        #expect(ui.questions.first?.hasSuffix("(sustituye la guardada)") == true)
+        #expect(ui.questions.first?.hasSuffix(L(" (sustituye la guardada)")) == true)
         #expect(try store.password(for: .named("AD")) == "vieja")
-        #expect(ui.messages.contains { $0.contains("no guardada") })
+        #expect(ui.messages.contains(L("\(Askpass.marker) no guardada\n")))
     }
 
     @Test func ctrlCEnLaPreguntaCancelaLaAutenticacion() throws {
@@ -53,6 +54,7 @@ import Testing
         #expect(replied.isEmpty && !store.contains(.named("AD")))
     }
 
+    #if canImport(Security)   // (el KeychainStore de Windows no lanza ninguna orden que simular)
     @Test func siElLlaveroNoLaAceptaLoDiceSinSuSalida() throws {
         let ui = Teclas(["nueva"], respuesta: .intro), state = estado()
         defer { try? FileManager.default.removeItem(at: state) }
@@ -62,6 +64,7 @@ import Testing
         #expect(ui.messages.contains { $0.contains("no guardada") })
         #expect(!ui.messages.joined().contains("nueva"))
     }
+    #endif
 
     // MARK: - B / I: teclas de la pestaña
 
@@ -143,6 +146,7 @@ import Testing
 
     // MARK: - F / J: el Llavero
 
+    #if canImport(Security)   // (por lo mismo; en Windows, KeychainCredencialesWindowsTests)
     @Test func unGuardadoQueSaleBienSinGuardarEsUnError() {
         let ref = CredentialRef.named("AD")
         let mudo = KeychainStore(run: { _, _ in (0, "", "") }, lookup: { _ in errSecItemNotFound })
@@ -167,6 +171,7 @@ import Testing
         #expect(throws: KeychainError.self) { try CredentialValidation.validate(String(repeating: "\"", count: 600), for: .named("AD")) }
         #expect(throws: Never.self) { try CredentialValidation.validate(String(repeating: "x", count: 1000), for: .named("AD")) }
     }
+    #endif
 
     // MARK: - G: qué líneas del askpass son secretas
 
@@ -216,4 +221,3 @@ private final class Bandera: @unchecked Sendable {
     func marcar() { lock.withLock { valor = true } }
     var marcada: Bool { lock.withLock { valor } }
 }
-#endif

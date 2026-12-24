@@ -123,7 +123,6 @@ import Testing
     }
 }
 
-#if !os(Windows)
 /// Las copias del núcleo (las mismas en el Mac y en Windows), contra un servidor en memoria y una carpeta temporal.
 @Suite struct TransferRunTests {
     /// Lo que se ha contado (desde varias tareas).
@@ -207,4 +206,3 @@ import Testing
         #expect(TransferRun.freeName(u).lastPathComponent == "LEEME 2")
     }
 }
-#endif

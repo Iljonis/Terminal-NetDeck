@@ -1,5 +1,6 @@
 #if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 import Foundation
 import Testing
 @testable import NetDeckCore
@@ -101,4 +102,3 @@ import Testing
         #expect(gone.name == nil && gone.device == nil)
     }
 }
-#endif

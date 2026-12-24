@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests: primero la privacidad (que no se publique nada tuyo: tools/privacidad.sh, y su propia prueba), el formato (sin
 # BOM ni CR en Sources, Tests y tools: tools/comprobar_formato.sh, y su prueba), la paridad Mac/Windows (nada copiado entre
-# las dos interfaces: tools/comprobar_paridad.sh, y su prueba), la comprobación de OSV y de los informes de QA (sin red), que actualizar no toque tus datos (tools/test_actualizacion.sh) y
+# las dos interfaces ni suites fuera de Windows sin su motivo: tools/comprobar_paridad.sh, y su prueba), la comprobación de OSV y de los informes de QA (sin red), que actualizar no toque tus datos (tools/test_actualizacion.sh) y
 # luego los del núcleo.
 # Sólo con CommandLineTools, SwiftPM no siempre pasa el plugin de macros de Swift Testing.
 set -euo pipefail

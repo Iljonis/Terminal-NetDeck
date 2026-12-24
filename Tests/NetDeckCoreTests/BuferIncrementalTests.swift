@@ -1,4 +1,4 @@
-#if canImport(SwiftTerm)
+#if canImport(SwiftTerm)   // (los tests no llevan SwiftTerm en Windows: Package.swift)
 import Foundation
 import Testing
 import SwiftTerm

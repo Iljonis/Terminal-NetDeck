@@ -62,8 +62,16 @@ Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
   - Botón principal, campo con foco e interruptores de los paneles: **hecho el 20-12** (`BrilloControles`, una capa
     encima de cada hoja). «Confirmar antes de reproducir» ya es un interruptor (1.2.5).
   - La letra de la interfaz según el tema: **hecho en la 1.2.5** (`ThemeLook`).
-- **Aviso para Codex:** `windows/scripts/test.ps1` no ejecuta `PortableUpdateTests`, `LegacySSHTests`, `FontFileNamesTests`,
-  `NeonGlowTests` ni `PortableModeTests` (no están en `$suitesWindows`). Pasan con `--filter`.
+- **Aviso para Codex (24-12):** `windows/scripts/test.ps1` ya no lleva la lista `$suitesWindows`: pasa todo lo que compila en
+  Windows. Lo que no puede correr allí lleva su `#if` con el motivo al lado.
+- [ ] **Tests · 14 suites fuera de Windows sólo por compartir archivo** con otra que sí es del Mac: `MultiExecSecretosTests`,
+  `MultiExecPeticionesDesconocidasTests`, `RegistroRobustoTests` y `SustituirRemotoTests` (`AuditoriaTests.swift`);
+  `EdicionCicloDeVidaTests` y `FTPColaCancelableTests` (`EdicionTransaccionesTests.swift`); `CancelarSinColgarseTests`,
+  `RegistroSinCicloTests` y `EditorMientrasGuardaTests` (`TransferenciasTests.swift`); `TunelValidacionTests`,
+  `TunelOrdenTests`, `TunelArchivoTests` y `TunelLoopbackTests` (`TunelesTests.swift`); `RemoteSizeTests`
+  (`RemoteBrowserTests.swift`). Falta acotar el `#if` de cada archivo y probarlas en GitHub.
+- [ ] **Tests · `salidaAtravesDelBufer`** (`ConPTYProcessTests`) no corre en ningún sitio: pide SwiftTerm, que los tests no
+  tienen en Windows (`Package.swift`).
 
 ### De la revisión de seguridad de la 1.2.2 (13-12, desde el Mac; sin arreglar, gravedad baja)
 - [ ] **Portable · script que no arranca:** la app se cierra en cuanto lanza `powershell.exe`; con una directiva de equipo
