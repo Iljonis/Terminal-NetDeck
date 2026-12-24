@@ -218,13 +218,14 @@ public final class RemoteBrowser {
                 try await self.connected(fs, generation: generation)
             } catch {
                 let saved = sid.flatMap { Askpass.savedMessage(session: $0) }
+                let cancelled = sid.map { Askpass.cancelled(session: $0) } ?? false
                 // (sin entrar: se confirman las que entraron; la que no valía no se bloquea, es de la sesión)
                 if let sid {
                     Askpass.settleAfterExit(session: sid, ledger: ledger) {
                         Askpass.rejection(in: [String(describing: error), error.localizedDescription])
                     }
                 }
-                self.fail(error, generation: generation)
+                self.fail(cancelled ? RemoteError(L("Conexión cancelada")) : error, generation: generation)
                 if let saved { self.host?.status = saved }          // (después del fallo: que no lo pise)
             }
         }

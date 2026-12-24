@@ -10,6 +10,11 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Cancelling a session's password prompt (Esc or “Cancel”) now ends the connection at once. It used to come back up to
+  three times, and the device was sent an empty password each time.
+
 ## [1.2.5] - 2026-12-23
 
 > **Windows, installed version: this one has to be installed by hand.** Download the `…-Setup.exe` and run it over the

@@ -809,7 +809,8 @@ public final class TunnelManager {
             while self?.running[id] === run {
                 if proc.exited {
                     let stderr = proc.errorOutput
-                    let why = TunnelFailure.reason(stderr: stderr, status: proc.exitStatus)
+                    let cancelled = self?.askpass[id].map { Askpass.cancelled(session: $0.session) } ?? false
+                    let why = cancelled ? L("Conexión cancelada") : TunnelFailure.reason(stderr: stderr, status: proc.exitStatus)
                     let rejection = run.stopping ? nil : Askpass.rejection(in: stderr.components(separatedBy: .newlines))
                     DebugLog.log("tuneles", "«\(tunnel.name)» termina: \(run.stopping ? "parado" : why)")
                     self?.finish(id, run, run.stopping ? .stopped : .failed(why), rejection: rejection)

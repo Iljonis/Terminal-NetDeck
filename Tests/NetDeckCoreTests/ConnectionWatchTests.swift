@@ -118,6 +118,21 @@ import Testing
         #expect(p.preguntas.isEmpty)
     }
 
+    /// Al cancelar la contraseña el askpass cierra ssh, que acaba sin código: ni se culpa a la guardada ni se pregunta nada.
+    @Test func alCancelarLaContrasenaSoloDiceQueSeHaCerrado() async throws {
+        var ruta = Self.directa
+        ruta.jumpSpec = ["bastion"]
+        let p = PestanaFalsa(ruta)
+        try SafeFile.write(Askpass.encodeGiven(.named("AD"), host: "core-01") + "\n" + Askpass.encodeCancelled(host: "core-01") + "\n",
+                           to: AppPaths.ensure(AppPaths.sessions).appendingPathComponent(p.id.uuidString))
+        await p.sale(["tu.usuario@core-01's password:", "Permission denied, please try again.", "[NetDeck] cancelado"])
+        p.exited = true
+        p.watch.ended(code: nil)
+        await p.watch.ending?.value
+        #expect(p.dicho.contains(L("\r\n\u{1b}[38;5;204m[NetDeck] Sesión cerrada\("")\u{1b}[0m")) && !p.dicho.contains("«AD»"))
+        #expect(p.preguntas.isEmpty && Askpass.takeAttempts(session: p.id).isEmpty)
+    }
+
     @Test func laClaveCambiadaSeQuitaSoloSiSeAcepta() async throws {
         let archivo = FileManager.default.temporaryDirectory.appendingPathComponent("known_hosts-\(UUID().uuidString)")
         try Data("core-01 ssh-ed25519 AAAA\n".utf8).write(to: archivo)

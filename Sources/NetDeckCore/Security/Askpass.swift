@@ -12,7 +12,8 @@ import Foundation
 ///  · un intento: si ssh vuelve a preguntar, no valía → te la pide a ti (no se bloquea: el bloqueo de 15 min es sólo
 ///    de la por defecto escrita sola dentro de una sesión, `PasswordAutomation`);
 ///  · sin reservas ni esperas entre sesiones guardadas;
-///  · cualquier otra pregunta (yes/no, passphrase, OTP…) te la hace a ti, en la pestaña. Esc cancela.
+///  · cualquier otra pregunta (yes/no, passphrase, OTP…) te la hace a ti, en la pestaña;
+///  · Esc cancela, y basta una vez: se cierra su ssh (`CallingSSH`), que si no seguiría con una contraseña vacía.
 /// Lo que escribe en la pestaña empieza por «[NetDeck]»: el autocompletado de equipos no lo toma por una petición.
 public enum Askpass {
     public static let flag = "NETDECK_ASKPASS"
@@ -46,7 +47,7 @@ public enum Askpass {
     public static func environment(executable: String, configPath: String?, session: UUID, manual: Bool = false,
                                    profile: String? = nil, route: ConnectionRoute? = nil) -> [String: String] {
         var env = ["SSH_ASKPASS": executable, "SSH_ASKPASS_REQUIRE": "force", flag: "1",
-                   "NETDECK_SESSION": session.uuidString]
+                   "NETDECK_SESSION": session.uuidString, connectionVariable: UUID().uuidString]
         if manual { env[manualFlag] = "1" }
         if let profile, !profile.isEmpty { env[profileVariable] = profile }
         if let route, let data = try? JSONEncoder().encode(route), let text = String(data: data, encoding: .utf8) {
@@ -82,8 +83,19 @@ public enum Askpass {
 
     static func takeAttempts(at url: URL) -> [Attempt] {
         defer { try? FileManager.default.removeItem(at: url) }
+        return attempts(at: url)
+    }
+
+    private static func attempts(at url: URL) -> [Attempt] {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return text.components(separatedBy: .newlines).compactMap(decodeAttempt)
+    }
+
+    /// ¿Lo último ha sido cancelar la contraseña o el código de un equipo? Entonces su ssh lo ha cerrado el askpass y no dice
+    /// por qué ha acabado. (la frase de una clave no lleva equipo: ssh sigue sin ella). Se mira antes de saldar los intentos.
+    static func cancelled(session: UUID) -> Bool {
+        let last = attempts(at: AppPaths.sessions.appendingPathComponent(session.uuidString)).last
+        return last?.cancelled == true && last?.host != nil
     }
 
     /// Lo que dice ssh al terminar sin entrar cuando no valía la contraseña, y de qué equipo, si lo dice
@@ -194,8 +206,9 @@ public enum Askpass {
     @MainActor
     public static func run(arguments: [String], environment env: [String: String],
                            dialog: (() -> AskpassUI?)? = nil) -> Int32 {
-        let question = arguments.dropFirst().first ?? ""
-        if git.matches(question) { return 1 }                 // (las de git no son nuestras)
+        let ssh = CallingSSH()
+        let question = arguments.dropFirst().first ?? "", state = stateFile(environment: env)
+        if skips(question, state: state) { return 1 }         // (antes de abrir ninguna ventana)
         #if os(Windows)
         if let language = env[languageFlag].flatMap(Idioma.init) { Idioma.actual = language }
         let ui: AskpassUI? = env[windowFlag] == "1" ? dialog?() : TTY()
@@ -207,7 +220,16 @@ public enum Askpass {
         let manager = SessionManager()
         manager.load(from: env["NETDECK_SSH_CONFIG"].map { URL(fileURLWithPath: $0) } ?? SessionManager.defaultConfigURL)
         return respond(question: question, environment: env, manager: manager, store: KeychainStore(),
-                       ledger: CredentialLedger.shared(), tty: tty, state: stateFile(session: env["NETDECK_SESSION"]))
+                       ledger: CredentialLedger.shared(), tty: tty, state: state, hangUp: { ssh.hangUp() })
+    }
+
+    /// Lo que no se pregunta: lo de git (no es nuestro) y, si ya has cancelado en este ssh, lo que vuelva a pedir para esa
+    /// cuenta (sólo si no se ha podido cerrar: insiste hasta tres veces por método).
+    static func skips(_ question: String, state: URL) -> Bool {
+        if git.matches(question) { return true }
+        guard let account = questions.lazy.compactMap({ $0.group(1, in: question) }).first ?? askedAccount.group(1, in: question),
+              let last = try? String(contentsOf: state, encoding: .utf8) else { return false }
+        return last.trimmed == encodeCancelled(host: account)
     }
 
     /// La misma decisión que usa el ayudante real, con sus límites de E/S inyectados (los tests no abren el Llavero ni
@@ -215,8 +237,10 @@ public enum Askpass {
     @MainActor
     static func respond(question: String, environment env: [String: String], manager: SessionManager,
                         store: CredentialStore, ledger: CredentialLedger, tty: AskpassUI, state: URL,
-                        directory: URL = AppPaths.sessions, reply: @escaping (String) -> Int32 = answer) -> Int32 {
-        if git.matches(question) { return 1 }
+                        directory: URL = AppPaths.sessions, reply: @escaping (String) -> Int32 = answer,
+                        hangUp: () -> Void) -> Int32 {
+        if skips(question, state: state) { return 1 }
+        defer { if skips(question, state: state) { hangUp() } }      // (la acabas de cancelar, y ya está apuntado)
         // (el nombre del archivo de la pestaña: sólo un UUID, nada que se salga de la carpeta)
         let session = env["NETDECK_SESSION"].flatMap(UUID.init(uuidString:))?.uuidString
         guard let account = questions.lazy.compactMap({ $0.group(1, in: question) }).first,
@@ -226,8 +250,10 @@ public enum Askpass {
             if secret { try? SafeFile.write("", to: state) }
             tty.say(question)                                  // yes/no, passphrase, OTP…: contesta la persona
             guard let a = tty.read(secret: secret) else {
-                // (Esc en un OTP: si luego ssh dice «Permission denied», no es que la contraseña no valga)
-                note(hostField(askedAccount.group(2, in: question) ?? "") + "\t" + cancelMark, session: session, directory: directory)
+                // (Esc en un OTP: si luego ssh dice «Permission denied», no es que la contraseña no valga. La frase de una
+                // clave no dice la cuenta: ssh pasa a la contraseña, que sí se pregunta)
+                note(encodeCancelled(host: askedAccount.group(2, in: question) ?? ""), session: session, directory: directory)
+                if let account = askedAccount.group(1, in: question) { try? SafeFile.write(encodeCancelled(host: account), to: state) }
                 return 1
             }
             if secret {
@@ -299,6 +325,8 @@ public enum Askpass {
     /// La variable con el nombre de la sesión guardada de la pestaña.
     static let profileVariable = "NETDECK_PROFILE"
     static let routeVariable = "NETDECK_AUTH_ROUTE"
+    /// Un UUID por conexión: el de la pestaña es el mismo al reconectar.
+    static let connectionVariable = "NETDECK_CONNECTION"
 
     /// Lo que queda de pestañas que ya no están (la app se cerró sin resolver sus intentos, un explorador que se
     /// cortó): fuera pasado un día. Lleva cuentas y equipos, nunca contraseñas. Devuelve cuántos se han borrado.
@@ -316,13 +344,13 @@ public enum Askpass {
         return removed
     }
 
-    /// Un archivo por cada ssh (sesión y PID): qué contraseña guardada se le dio. Si vuelve a preguntar, no valía.
-    /// (el UUID evita heredar un intento si macOS reutiliza el PID de otra conexión recién cerrada)
-    static func stateFile(session: String? = nil) -> URL {
+    /// Un archivo por cada ssh (conexión y PID): qué contraseña guardada se le dio (si vuelve a preguntar, no valía) o que
+    /// has cancelado. (el UUID evita heredarlo si el sistema reutiliza el PID de otra conexión recién cerrada)
+    static func stateFile(environment env: [String: String]) -> URL {
         let dir = AppPaths.ensure(AppPaths.sessions)
         purgeStale(in: dir)
         purgeStates(in: dir)
-        let id = session.flatMap(UUID.init(uuidString:))?.uuidString ?? "externa"
+        let id = (env[connectionVariable] ?? env["NETDECK_SESSION"]).flatMap(UUID.init(uuidString:))?.uuidString ?? "externa"
         #if os(Windows)
         return dir.appendingPathComponent("ndapp-askpass.\(id).\(_windowsGetppid())")
         #else
@@ -359,6 +387,9 @@ public enum Askpass {
     /// Escrita a mano sin guardar en `host`.
     static func encodeManual(host: String) -> String { "\(hostField(host))\t\(manualMark)" }
 
+    /// Cancelada en `host`.
+    static func encodeCancelled(host: String) -> String { "\(hostField(host))\t\(cancelMark)" }
+
     static func hostField(_ host: String) -> String {
         "@" + host.filter { !$0.isNewline && $0 != "\t" && $0.asciiValue.map { $0 >= 32 && $0 != 127 } ?? true }
     }
@@ -382,7 +413,8 @@ public enum Askpass {
     static func isSecret(_ question: String) -> Bool {
         !question.lowercased().contains("(yes/no") && secretQuestion.matches(question)
     }
-    static let askedAccount = Pattern(#"^\(([^ )]+)@([^ )]+)\)"#)
+    /// «(usuario@equipo) …»: la cuenta y su equipo.
+    static let askedAccount = Pattern(#"^\(([^ )]+@([^ )]+))\)"#)
 
     static func decodeAttempt(_ s: String) -> Attempt? {
         if s.hasPrefix("@") {
@@ -451,6 +483,14 @@ public enum Askpass {
             try? SafeFile.write(old + line + "\n", to: url)
         }
 
+        /// Esc, «Cancelar» o Ctrl+C: apuntado en la pestaña y en el archivo de este ssh, que ya no te pregunta más (`skips`).
+        func cancel() -> Int32 {
+            tty.say(L("\(yellow)\(marker) cancelado\(reset)\n"))
+            note(encodeCancelled(host: host), session: session, directory: directory)
+            try? SafeFile.write(encodeCancelled(host: account), to: state)
+            return 1
+        }
+
         /// Te la pide y te ofrece guardarla (Intro = sí). Ctrl+C en la pregunta de guardar cancela la autenticación.
         func user(failed: CredentialRef?) -> Int32 {
             tty.say(L("\(cyan)\(marker) Esc = cancelar\(reset)\n\(marker) \(account)'s password: "))
@@ -461,11 +501,7 @@ public enum Askpass {
                 tty.say(L("\(yellow)\(marker) está vacía: escríbela o pulsa Esc para cancelar\(reset)\n\(marker) \(account)'s password: "))
                 typed = tty.read(secret: true)
             }
-            guard let pw = typed, !pw.isEmpty else {
-                tty.say(L("\(yellow)\(marker) cancelado\(reset)\n"))
-                note(hostField(host) + "\t" + cancelMark, session: session, directory: directory)
-                return 1
-            }
+            guard let pw = typed, !pw.isEmpty else { return cancel() }
             #if os(Windows)
             if ProcessInfo.processInfo.environment[noOfferSaveFlag] == "1" {
                 given(nil)
@@ -483,9 +519,7 @@ public enum Askpass {
             let question = named.map { L("¿Guardarla como «\($0)»?") } ?? saveAccount
             guard let yes = tty.yesNo(question + (store.contains(target) ? L(" (sustituye la guardada)") : ""), default: true) else {
                 DebugLog.log("askpass", "guardar: cancelado con Ctrl+C (\(target))")
-                tty.say(L("\(yellow)\(marker) cancelado\(reset)\n"))
-                note(hostField(host) + "\t" + cancelMark, session: session, directory: directory)
-                return 1
+                return cancel()
             }
             DebugLog.log("askpass", "guardar=\(yes ? "sí" : "no") (\(target))")
             var saved: CredentialRef?
