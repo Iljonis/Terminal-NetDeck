@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (va contra el sftp-server del Mac con un guion de /bin/sh; RemoteSizeTests, por compartir archivo)
 import Foundation
 import Testing
 @testable import NetDeckCore

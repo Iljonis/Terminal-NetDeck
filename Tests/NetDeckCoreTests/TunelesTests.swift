@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (TunelProcesoTests lanza guiones de /bin/sh y mira señales; las demás suites, por compartir archivo)
 import Darwin
 import Foundation
 import Testing

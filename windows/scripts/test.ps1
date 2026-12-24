@@ -33,31 +33,11 @@ try {
     $env:NETDECK_HOME = $casa
     Push-Location $raiz
     $swift = Join-Path $toolBin 'swift.exe'
-    # En Windows, `swift test` sin --filter activa el runner XCTest (0 tests). Con --filter y un nombre de suite
-    # concreto activa el runner de Swift Testing. Incluimos sólo los suites compatibles con Windows (los envueltos
-    # en #if !os(Windows), #if canImport(Security/AppKit/CoreGraphics/SwiftTerm) quedan fuera).
-    # MainTurnTests excluido: usa RunLoop.main.perform que no cicla en Windows sin AppKit (deadlock).
-    $suitesWindows = 'AccesibilidadTests|EscTests|PasswordAutomationTests|SafePasteTests' +
-        '|JumpBatchTests|TypedPasswordTests|PromptRegexRegresionesTests|MacroIdentificadorRegresionesTests' +
-        '|MacroAsincronaRegresionesTests|PegadoSecretosRegresionesTests|GrabacionSecretosRegresionesTests' +
-        '|CredencialesPromptRegresionesTests|AutopassReintentosTests|AutopassRobustoTests|AvisosTests' +
-        '|ButtonTests|EntradaAutenticacionTests|FueraDelPrincipalTests|CredencialesEnSegundoPlanoTests' +
-        '|CredentialManagementTests|CredentialRenamerTests|DataBackupTests|DeviceListTests' +
-        '|EdicionCopiaExclusivaTests|EdicionReintentoTests|ErrorLogTests|EspaciosTests' +
-        '|EspaciosAuditoriaTests|AtribucionCredencialesTests|FiltrosPantallaTests|HighlightTests' +
-        '|IdiomaTests|IntegracionSSHTests|ListaReservasCredencialesTests|JumpSharingTests|EarlyConfirmTests' +
-        '|LedgerProcesosTests|DesbloquearTests|OfertaGuardarTests|HaEntradoHacePocoTests|LimpiezaTests' +
-        '|MacroFormatTests|MacroRecorderTests|MacroPlayerTests|MacroPegadoTests|MacroPegadoEnTrozosTests' +
-        '|MacroGuardadoSeguroTests|MultiExecPeligrosasTests|MultiExecReservaTests|AutenticacionAnidadaTests' +
-        '|FinDelProcesoTests|PasteRulesTests|PerfilesTests|PerfilesMultiExecTests|SFTPPacketTests' +
-        '|RemotePathTests|FTPParseTests|TransferTests|MoveTests|SFTPServerTests|SessionDefaultsTests' +
-        '|ReservaAutomaticaTests|PasswordPromptTests|CredentialPolicyTests|LedgerTests|AskpassTests' +
-        '|KeychainQuotingTests|SessionFileTests|ImporterTests|SafeFileTests|SessionKindTests' +
-        '|SessionOrderTests|GroupTreeTests|SessionExportTests|SessionLogTests|PromptDeviceTests' +
-        '|SSHConfigParserTests|RouteTests|UpdateCheckTests|UpdateCheckerWindowsTests|LoopbackTests|TerminalEnvironmentTests' +
-        '|LocalTerminalTests|SFTPPanelRouteTests|SFTPPanelStoreTests|RemoteEditTests|AskpassScopeTests' +
-        '|TerminalSelectionTests|ThemeOverridesTests|ThemeTests|ConPTYProcessTests|ProcesosHijosWindowsTests|CandadoWindowsTests|SerialWindowsTests|WindowsACLTests|KeychainCredencialesWindowsTests'
-    $filtroExtra = if ($args -notcontains '--filter') { @('--filter', $suitesWindows) } else { @() }
+    # En Windows, `swift test` sin --filter se queda en el runner de XCTest (0 tests). El filtro casa con el nombre entero de
+    # cada test («NetDeckCoreTests.Suite/test()/Archivo.swift:línea»): con el del módulo corre todo lo que compila aquí,
+    # también las suites nuevas. Lo que no puede correr lo saca el #if de su archivo, con el motivo al lado (lo vigila
+    # tools/comprobar_paridad.sh).
+    $filtroExtra = if ($args -notcontains '--filter') { @('--filter', 'NetDeckCoreTests') } else { @() }
     # -DOPENSSL_NO_ASM: BoringSSL necesita NASM para ASM en Windows; con este flag usa C puro.
     & $swift test --scratch-path $scratchPath -Xcc -DOPENSSL_NO_ASM @filtroExtra @args
     $codigo = $LASTEXITCODE

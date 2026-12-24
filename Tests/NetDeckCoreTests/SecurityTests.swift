@@ -193,7 +193,7 @@ final class Clock: @unchecked Sendable {
     }
 }
 
-#if canImport(Security)
+#if canImport(Security)   // (el formato de security; en Windows, KeychainCredencialesWindowsTests)
 @Suite struct KeychainQuotingTests {
     /// La contraseña va por la entrada de «security -i», entre comillas: «"» y «\» escapados, lo demás tal cual.
     @Test func comillasParaSecurityInteractivo() {

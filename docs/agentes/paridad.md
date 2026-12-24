@@ -29,7 +29,8 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
    propósito» con su porqué. Lo demás es una deuda, no una diferencia.
 6. **Quien toca el núcleo, prueba el Mac.** Un cambio en `Sources/NetDeckCore` pasa `./test.sh` y la demo en el Mac
    (`tools/verificar_demo.sh`) y, para el código de Windows, `windows/scripts/test.ps1 --no-parallel`. Lo que sólo se
-   compila en Windows se marca `// no verificado en Windows` hasta que se pruebe allí.
+   compila en Windows se marca `// no verificado en Windows` hasta que se pruebe allí. En Windows corren solas todas las
+   suites que compilan; si un `#if` deja una fuera, el motivo va en esa línea (`tools/comprobar_paridad.sh` falla sin él).
 7. **El PR lo dice.** La plantilla de PR pregunta por la paridad; contéstala.
 
 ## Matriz (estado a 2026-12-23, revisada contra el código)

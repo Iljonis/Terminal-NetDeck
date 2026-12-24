@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (mkfifo, permisos 0600 y el cambio de la .app)
 import Darwin
 import Foundation
 import Testing

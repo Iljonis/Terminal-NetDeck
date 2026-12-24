@@ -215,7 +215,7 @@ private let config = """
     }
 }
 
-#if !os(Windows)
+#if !os(Windows)   // (el .dmg y la .app; en Windows, UpdateCheckerWindowsTests)
 @Suite struct UpdateCheckTests {
     @Test func releaseConDmgYSuSha256() throws {
         let h = String(repeating: "ab", count: 32)

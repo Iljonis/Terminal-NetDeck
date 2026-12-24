@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (el sshd de tools/test_ssh_local.sh, que es del Mac)
 import Darwin
 import Foundation
 import Testing

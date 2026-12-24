@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (MiniFTPServer va con sockets de Darwin; las demás suites, por compartir archivo)
 import Darwin
 import Foundation
 import Testing
