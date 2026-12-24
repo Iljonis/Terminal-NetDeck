@@ -23,3 +23,7 @@ seguimiento de la Release y qué hacer si falla.
    sha256. Las notas salen solas de «Novedades de X.Y.Z» y «New in X.Y.Z» (`tools/notas_release.sh`): escríbelas para
    quien usa la app. La app se la ofrece («Actualizar
    ahora») a quien tenga una versión anterior, también a tu copia instalada.
+
+## La página web
+Sale de `docs/` en `main` (GitHub Pages): lo que se fusiona se publica solo. `docs/google6caeabf7bd84671b.html` le demuestra
+a Google que la web es del autor (Search Console). No se borra ni se edita: sin él se pierde el alta.
