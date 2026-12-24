@@ -8,7 +8,9 @@
   suite fuera de Windows sin decir por qué en esa línea.
 - **Siguen fuera 29**, con el motivo en su `#if`; 14 de ellas, sólo por compartir archivo (`PENDIENTE.md`). `IntegracionSSHTests`
   compila pero se salta: necesita el sshd de pruebas del Mac.
-- **Falta:** verlo en verde en GitHub («Windows (núcleo)»). Desde el Mac sólo se ha pasado `./test.sh`.
+- **Comprobado en GitHub** (run 51550455029, `10a8b8a`): 920 tests y 142 suites en verde; en `main` eran 619 y 99. Las 15 que
+  corrían allí por primera vez pasan sin tocar el código de la app. También en verde «Demo macOS» (run 51550455027) y, en el
+  Mac, `./test.sh`.
 
 ## 2026-12-23 · 1.2.5: las pantallas de Windows, como las del Mac (desde el Mac, rama `claude/release-1.2.5`)
 - **Aún no se ha visto en un Windows real.** Escrito desde el Mac y comprobado en las máquinas de GitHub: el resultado de las dos
