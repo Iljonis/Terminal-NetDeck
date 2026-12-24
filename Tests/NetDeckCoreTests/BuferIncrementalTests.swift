@@ -263,7 +263,7 @@ private final class Pestana {
     }
 }
 
-private final class Mudo: TerminalDelegate {
+final class Mudo: TerminalDelegate {
     func send(source: Terminal, data: ArraySlice<UInt8>) {}
 }
 
