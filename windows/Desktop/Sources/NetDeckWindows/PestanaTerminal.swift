@@ -408,7 +408,7 @@ final class PestanaTerminal: TerminalDelegate, @unchecked Sendable {
                     segments.append(segment)
                 }
             }
-            while let last = segments.last, last.fondo == nil {
+            while let last = segments.last, last.fondo == nil, !last.underline, !last.strike {   // (la raya se ve sin letra)
                 let trimmed = String(last.texto.reversed().drop { $0 == " " }.reversed())
                 if trimmed.isEmpty {
                     segments.removeLast()

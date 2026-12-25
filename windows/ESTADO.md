@@ -1,7 +1,7 @@
 ## 2026-12-24 · Las suites que sólo compartían archivo con otras del Mac, en Windows (desde el Mac, rama `windows/suites-por-archivo`)
 - **Hecho:** en `AuditoriaTests`, `EdicionTransaccionesTests`, `TransferenciasTests`, `TunelesTests` y `RemoteBrowserTests`,
   el `#if !os(Windows)` rodea ya sólo lo que depende del Mac (sockets y señales de Darwin, guiones de `/bin/sh`), con su
-  motivo. Los tests contra `sftp-server` no llevan `#if`: allí se saltan solos (`.enabled(if:)`), como los de `RemoteTests`.
+  motivo. Los de `EdicionTransaccionesTests` contra `sftp-server` no llevan `#if`: allí se saltan solos (`.enabled(if:)`).
 - **Entran 17 suites:** las 14 apuntadas y además `EdicionTransaccionesTests` (cuatro de sus tests son en memoria),
   `FTPEspaciosTests` (el del listado) y `SustituirSinDudasTests` (el del `lstat`).
 - **Comprobado en el Mac:** `./test.sh`, 1029 tests en 164 suites, los mismos que antes.
@@ -11,7 +11,8 @@
 ## 2026-12-24 · Negrita, atenuado, tachado y oculto, como en el Mac (desde el Mac, rama `windows/atributos-texto`)
 - **Hecho:** la negrita aviva los colores 0 a 7 (sólo el texto, nunca el fondo), el texto atenuado se queda a mitad de camino
   de su fondo, y el tachado y el oculto se ven como en el Mac. SwiftTerm sólo hace esto en su vista de Apple: la regla está
-  en `CellText`, en el núcleo. El cursor tampoco enseña la letra oculta que tiene debajo.
+  en `CellText`, en el núcleo. El cursor tampoco enseña la letra oculta que tiene debajo, y la raya del subrayado y del
+  tachado ya no se corta en los espacios del final de la línea.
 - **Sin hacer:** el parpadeo (SGR 5). El terminal de Windows sólo se repinta cuando algo cambia: haría falta un reloj propio, que
   se pare sin foco y con las animaciones del sistema apagadas. Ese texto se ve fijo. Apuntado en la matriz de paridad.
 - **Demo:** `tools/demo/salida.txt` tiene una línea más, debajo de la de «negrita cursiva subrayado inverso».
