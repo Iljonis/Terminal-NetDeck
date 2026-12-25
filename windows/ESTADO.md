@@ -1,3 +1,13 @@
+## 2026-12-24 · Las suites que sólo compartían archivo con otras del Mac, en Windows (desde el Mac, rama `windows/suites-por-archivo`)
+- **Hecho:** en `AuditoriaTests`, `EdicionTransaccionesTests`, `TransferenciasTests`, `TunelesTests` y `RemoteBrowserTests`,
+  el `#if !os(Windows)` rodea ya sólo lo que depende del Mac (sockets y señales de Darwin, guiones de `/bin/sh`), con su
+  motivo. Los tests contra `sftp-server` no llevan `#if`: allí se saltan solos (`.enabled(if:)`), como los de `RemoteTests`.
+- **Entran 17 suites:** las 14 apuntadas y además `EdicionTransaccionesTests` (cuatro de sus tests son en memoria),
+  `FTPEspaciosTests` (el del listado) y `SustituirSinDudasTests` (el del `lstat`).
+- **Comprobado en el Mac:** `./test.sh`, 1029 tests en 164 suites, los mismos que antes.
+- **Falta** la CI «Windows (núcleo)». Previsto, contando los `#if`: de 142 suites a 159, de las 172 que hay, y de 920 tests
+  a 970 (quedan 12 fuera y `IntegracionSSHTests` sigue saltándose).
+
 ## 2026-12-24 · Negrita, atenuado, tachado y oculto, como en el Mac (desde el Mac, rama `windows/atributos-texto`)
 - **Hecho:** la negrita aviva los colores 0 a 7 (sólo el texto, nunca el fondo), el texto atenuado se queda a mitad de camino
   de su fondo, y el tachado y el oculto se ven como en el Mac. SwiftTerm sólo hace esto en su vista de Apple: la regla está
