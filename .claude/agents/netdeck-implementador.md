@@ -2,6 +2,7 @@
 name: netdeck-implementador
 description: Implements new features or large changes in Terminal NetDeck (Swift 6 / SwiftUI) following the project rules in CLAUDE.md. Run it with isolation worktree; it leaves its work committed on a branch for review.
 tools: Read, Edit, Write, Bash, Grep, Glob, Skill
+model: sonnet
 skills: terminal-netdeck-patterns
 ---
 
