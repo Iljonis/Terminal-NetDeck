@@ -63,8 +63,8 @@ Objetivo del autor: que la app de Windows sea tan profesional como la del Mac.
   - La letra de la interfaz según el tema: **hecho en la 1.2.5** (`ThemeLook`).
 - **Aviso para Codex (24-12):** `windows/scripts/test.ps1` ya no lleva la lista `$suitesWindows`: pasa todo lo que compila en
   Windows. Lo que no puede correr allí lleva su `#if` con el motivo al lado.
-- [~] **Tests · 14 suites fuera de Windows sólo por compartir archivo:** su `#if` ya está acotado (rama
-  `windows/suites-por-archivo`, ver `ESTADO.md`). Falta verlas en GitHub («Windows (núcleo)»).
+- [x] **Tests · 14 suites fuera de Windows sólo por compartir archivo:** su `#if` rodea ya sólo lo que es del Mac (ver
+  `ESTADO.md`).
 - [ ] **Tests · `salidaAtravesDelBufer`** (`ConPTYProcessTests`) no corre en ningún sitio: pide SwiftTerm, que los tests no
   tienen en Windows (`Package.swift`).
 
