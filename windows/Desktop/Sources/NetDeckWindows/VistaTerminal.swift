@@ -223,7 +223,11 @@ final class VistaTerminal {
                 run.text = segment.texto
                 if segment.bold { run.fontWeight = FontWeight(weight: 700) }
                 if segment.italic { run.fontStyle = .init(rawValue: 2) }
-                if segment.underline { run.textDecorations = .init(rawValue: 1) }
+                if segment.underline || segment.strike {
+                    run.textDecorations = .init(rawValue: (segment.underline ? 1 : 0) | (segment.strike ? 2 : 0))
+                    // (espacio duro: la raya llega al final aunque la línea acabe en espacios, como en el Mac)
+                    run.text = segment.texto.replacingOccurrences(of: " ", with: "\u{A0}")
+                }
                 if let color = segment.color { run.foreground = brush(color) }
                 screen.inlines.append(run)
             }

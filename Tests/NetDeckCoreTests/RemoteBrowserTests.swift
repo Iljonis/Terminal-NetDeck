@@ -1,8 +1,8 @@
-#if !os(Windows)   // (va contra el sftp-server del Mac con un guion de /bin/sh; RemoteSizeTests, por compartir archivo)
 import Foundation
 import Testing
 @testable import NetDeckCore
 
+#if !os(Windows)   // (va contra el sftp-server del Mac, con un guion de /bin/sh y SIGPIPE)
 /// El explorador común a las dos apps contra un sftp-server de verdad (el del Mac, sin ssh ni red): lo que pregunta,
 /// cuándo pisa y cuándo no, y «Editar» sin perder nunca la copia local.
 @MainActor
@@ -251,6 +251,7 @@ struct RemoteBrowserTests {
         #expect(panel.browser == nil && b.state != .connected)
     }
 }
+#endif
 
 @Suite struct RemoteSizeTests {
     @Test func lasRutasDeEsteEquipoComoEnSuSistema() {
@@ -282,4 +283,3 @@ struct RemoteBrowserTests {
         #expect(RemoteListing.size(524_000).hasSuffix("KB"))
     }
 }
-#endif

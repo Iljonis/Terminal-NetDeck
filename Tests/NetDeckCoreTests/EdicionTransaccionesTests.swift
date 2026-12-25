@@ -1,4 +1,3 @@
-#if !os(Windows)   // (usa SFTPLikeFileSystem, de AuditoriaTests; las dos últimas suites, por compartir archivo)
 import Foundation
 import Testing
 @testable import NetDeckCore
@@ -463,4 +462,3 @@ actor EdicionPause {
         #expect(reused == 3)
     }
 }
-#endif

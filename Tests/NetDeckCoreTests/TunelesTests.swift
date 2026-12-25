@@ -1,5 +1,6 @@
-#if !os(Windows)   // (TunelProcesoTests lanza guiones de /bin/sh y mira señales; las demás suites, por compartir archivo)
+#if !os(Windows)   // (sockets y señales de Darwin, para TunelProcesoTests)
 import Darwin
+#endif
 import Foundation
 import Testing
 @testable import NetDeckCore
@@ -268,6 +269,7 @@ import Testing
     }
 }
 
+#if !os(Windows)   // (lanza guiones de /bin/sh en lugar de ssh y mira señales)
 /// El ciclo de vida con un ejecutable de prueba en lugar de ssh (un script en una carpeta temporal).
 @MainActor @Suite(.serialized) struct TunelProcesoTests {
     let dir: URL = {
@@ -797,6 +799,7 @@ import Testing
         #expect(TunnelFailure.reason(stderr: "", status: 9) == "ssh ha terminado (señal 9)")
     }
 }
+#endif
 
 /// Sólo cuenta como «este Mac» una IP numérica de 127/8, ::1 (o mapeada) o localhost: un nombre que empieza por
 /// «127.» lo resuelve el DNS a donde quiera, y escuchar en él exige marcarlo expresamente.
@@ -813,4 +816,3 @@ import Testing
         #expect(t.problem != nil)                                           // (sin marcarlo, no)
     }
 }
-#endif

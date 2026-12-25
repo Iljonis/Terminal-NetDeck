@@ -350,8 +350,8 @@ final class PestanaTerminal: TerminalDelegate, @unchecked Sendable {
         let punto = terminal.getCursorLocation()
         guard punto.x >= 0, punto.x < terminal.cols, let linea = lineaVisible(punto.y) else { return (" ", 1) }
         let celda = linea[punto.x]
-        let letra = celda.getCharacter()
-        return (letra == "\u{0}" ? " " : String(letra), max(1, Int(celda.width)))
+        let letra = celda.getCharacter(), vacia = letra == "\u{0}" || celda.attribute.style.contains(.invisible)
+        return (vacia ? " " : String(letra), max(1, Int(celda.width)))
     }
 
     /// La fila absoluta (la invariante de SwiftTerm, que no cambia al desplazar ni al llegar salida) de la primera fila de
@@ -400,24 +400,15 @@ final class PestanaTerminal: TerminalDelegate, @unchecked Sendable {
             for col in 0..<terminal.cols {
                 let cell = linea[col]
                 guard cell.width != 0 else { continue }   // (0: la mitad de un ancho doble)
-                let letter = cell.getCharacter()
-                let character = letter == "\u{0}" ? " " : String(letter)
-                let style = cell.attribute.style
-                let color = palette.color(cell.attribute.fg, en: terminal)
-                let fondo = cell.attribute.bg == .defaultInvertedColor ? nil : palette.color(cell.attribute.bg, en: terminal)
-                let inverso = style.contains(.inverse)
-                let segment = SegmentoColor(texto: character, color: inverso ? fondo ?? palette.fondo : color,
-                                            fondo: inverso ? color ?? palette.texto : fondo,
-                                            columnas: Int(cell.width), bold: style.contains(.bold),
-                                            italic: style.contains(.italic), underline: style.contains(.underline))
+                let segment = palette.segmento(cell, en: terminal)
                 if let last = segments.last, last.mismoEstilo(segment) {
-                    segments[segments.count - 1].texto += character
+                    segments[segments.count - 1].texto += segment.texto
                     segments[segments.count - 1].columnas += segment.columnas
                 } else {
                     segments.append(segment)
                 }
             }
-            while let last = segments.last, last.fondo == nil {
+            while let last = segments.last, last.fondo == nil, !last.underline, !last.strike {   // (la raya se ve sin letra)
                 let trimmed = String(last.texto.reversed().drop { $0 == " " }.reversed())
                 if trimmed.isEmpty {
                     segments.removeLast()

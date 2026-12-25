@@ -1,4 +1,3 @@
-#if !os(Windows)   // (usa MiniFTPServer, de AuditoriaTests; las tres últimas suites, por compartir archivo)
 import Foundation
 import Testing
 @testable import NetDeckCore
@@ -6,6 +5,7 @@ import Testing
 /// Sustituir en el destino sólo si consta que no hay nada o que hay un archivo normal: un LIST que falla, un tipo que
 /// no se sabe o un SIZE que contesta sin que el listado lo enseñe paran la copia antes de escribir nada.
 @Suite struct SustituirSinDudasTests {
+    #if !os(Windows)   // (contra MiniFTPServer, de AuditoriaTests: va con sockets de Darwin)
     func connect(_ s: MiniFTPServer) async throws -> FTPFileSystem {
         try await FTPFileSystem.connect(label: "prueba", host: "127.0.0.1", port: Int(s.port), user: "tu.usuario", password: "prueba")
     }
@@ -37,6 +37,7 @@ import Testing
         #expect(try await AtomicRemoteWriter.existingFile(fs, "/d/nuevo.cfg") == nil)
         await fs.close()
     }
+    #endif
 
     /// SFTP: un lstat que no contesta «no existe» (permiso denegado, respuesta rara) no es ausencia.
     @Test func lstatDudosoNoEsAusencia() async throws {
@@ -177,4 +178,3 @@ import Testing
         #expect(gate.blocks(.connect) == nil && gate.blocks(.close) == nil && !gate.saving)
     }
 }
-#endif

@@ -55,6 +55,7 @@ cómo se conecta). «Mac» y «Win» dicen quién la usa.
 - `Terminal/ConnectionWatch`: la conexión de una pestaña de principio a fin (salto, clave de equipo cambiada, título,
   contraseñas, qué se dice al terminar). Mac `TerminalSession`; Win `PestanaTerminal+Conexion`.
 - `Terminal/LogFinder`: la hoja «Buscar en los registros»; busca con `LogSearch`. Mac `LogSearch`; Win `PanelBuscarRegistros`.
+- `Terminal/CellText`: el color del texto en negrita o atenuado. Sólo Win (`TemasTerminal`); en el Mac lo hace SwiftTerm.
 - `Terminal/TerminalFind`: buscar en la salida. Sólo Win (`PanelBuscarTerminal`); el Mac usa la barra de SwiftTerm.
 - `Terminal/WordSelection`: la palabra del doble clic y sus separadores de serie. Mac `TerminalSession`; Win `SeleccionTerminal`.
 - `Highlight/HighlightRuleDraft`: el editor de una regla de resaltado. Mac `HighlightEditor`; Win `EditorRegla`.

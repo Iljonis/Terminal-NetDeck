@@ -1,5 +1,6 @@
-#if !os(Windows)   // (MiniFTPServer va con sockets de Darwin; las demás suites, por compartir archivo)
+#if !os(Windows)   // (MiniFTPServer va con sockets de Darwin)
 import Darwin
+#endif
 import Foundation
 import Testing
 @testable import NetDeckCore
@@ -93,6 +94,7 @@ import Testing
         #expect(FTPParse.list("01-31-24 09:15AM 12   oculto", in: "/d") == nil)
     }
 
+    #if !os(Windows)   // (contra MiniFTPServer, que va con sockets de Darwin)
     /// Listar y borrar « oculto»: se borra ése, no «oculto» (que también existe).
     @Test func borrarElDeEspacioDelanteNoBorraOtro() async throws {
         let server = try MiniFTPServer(listing: ["-rw-r--r--    1 u  g   5 Jan  1 12:00  oculto",
@@ -120,6 +122,7 @@ import Testing
         await fs.close()
         #expect(!server.commands.contains { ["STOR", "RNFR", "RNTO", "DELE"].contains(String($0.prefix(4))) })
     }
+    #endif
 }
 
 /// El registro de una pestaña: tope de cursor y de memoria, sin regex con los espacios del final y sin fallos callados.
@@ -273,6 +276,7 @@ final class SFTPLikeFileSystem: RemoteFileSystem, @unchecked Sendable {
     func close() async {}
 }
 
+#if !os(Windows)   // (sockets de Darwin)
 /// Un servidor FTP mínimo en 127.0.0.1 (sockets de verdad): saludo, USER/PASS, FEAT (sin MLSD), EPSV, CWD, LIST con
 /// `listing`, y apunta cada orden. DELE/RNFR/RNTO/STOR contestan bien sin hacer nada.
 final class MiniFTPServer: @unchecked Sendable {
@@ -375,6 +379,7 @@ final class MiniFTPServer: @unchecked Sendable {
         }
     }
 }
+#endif
 
 /// MultiExec con peticiones que la app no conoce: lo tecleado ahí no sale de su pestaña, y a una pestaña en esa
 /// petición no le llega lo de las demás. Lo normal (desde el prompt, a los que están en el suyo) sigue igual.
@@ -415,4 +420,3 @@ final class MiniFTPServer: @unchecked Sendable {
         #expect(a.sent.last == "show users\r" && b.sent.last == "show users\r" && c.sent == ["show users\r"])
     }
 }
-#endif

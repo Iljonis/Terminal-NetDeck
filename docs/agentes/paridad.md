@@ -61,6 +61,7 @@ todavía en un Windows real.
 | Ajustes | ✅ | Salvo lo que aquí figura aparte |
 | Temas: galería, importar, personalizar colores y exportar | 🟡 | `ThemeChoices`, `ThemeOverrides`, `ThemeLook`, `ThemeSamples`. En Windows, «Claro» y «Oscuro» van en una segunda fila (no caben) y los deslizadores se aplican 350 ms después de parar |
 | 256 colores del terminal | ✅ | Los 240 que el tema no trae los saca SwiftTerm en las dos (`paletteColor(index:)` en Windows). Cada app fija su versión: se suben a la vez (`Colores256Tests`) |
+| Atributos de texto del terminal: negrita, atenuado, tachado y oculto | 🟡 | `CellText` en Windows; en el Mac los pinta SwiftTerm. En Windows faltan el parpadeo (SGR 5: ese texto se ve fijo) y las variantes del subrayado (doble, ondulado, de puntos, a rayas o con color propio: salen como el normal) |
 | Fuentes | 🟡 | `ThemeLook`, `ThemeSamples`. Windows avisa de la que falta, pero no la instala (el Mac usa Homebrew) |
 | Halo de neón | 🟡 | `NeonGlow`. En Windows, sin ver al 125 o 150 % ni comparar en las pantallas nuevas; el título del asistente no lleva resplandor |
 | Resaltado y editor de reglas | ✅ | `HighlightStore`, `HighlightRuleDraft` |
