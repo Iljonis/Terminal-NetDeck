@@ -11,6 +11,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   tres veces y cada vez le llegaba al equipo una contraseña vacía.
 - **Los 256 colores del terminal salen del tema**, como en el Mac: con un tema claro o muy teñido se veían distintos
   (SwiftTerm 1.99.6, la misma versión que el Mac).
+- **Pegado seguro con un prompt propio que lo acepta todo (`.*`):** con el equipo muy cargado podía tomar medio «Verification
+  code:» por el prompt y mandar ahí la línea siguiente.
 
 ## 1.2.5 - 2026-12-23
 
