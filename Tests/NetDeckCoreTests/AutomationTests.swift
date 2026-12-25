@@ -321,8 +321,7 @@ import Testing
 }
 
 /// Los avisos modales (borrar en el explorador…) nunca dentro de la acción de un botón: en la vuelta siguiente.
-/// En Windows no hay AppKit run loop: RunLoop.main.perform no cicla sin él (MainTurn.next deadlock).
-#if !os(Windows)
+#if !os(Windows)   // (sin AppKit, RunLoop.main.perform no llega a correr y MainTurn.next se queda esperando)
 @Suite @MainActor struct MainTurnTests {
     @Test func elAvisoVaDespuesDeLaAccion() async {
         var order: [String] = []

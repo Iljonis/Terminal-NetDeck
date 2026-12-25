@@ -1,4 +1,4 @@
-#if canImport(SwiftTerm)
+#if canImport(SwiftTerm)   // (los tests no llevan SwiftTerm en Windows: Package.swift)
 import Foundation
 import Testing
 import SwiftTerm
@@ -263,7 +263,7 @@ private final class Pestana {
     }
 }
 
-private final class Mudo: TerminalDelegate {
+final class Mudo: TerminalDelegate {
     func send(source: Terminal, data: ArraySlice<UInt8>) {}
 }
 

@@ -62,15 +62,15 @@ public struct Pattern: @unchecked Sendable {
         return false
     }
 
-    private func first(_ s: String) -> NSTextCheckingResult? {
+    func first(_ s: String, tope: Duration = .milliseconds(5)) -> NSTextCheckingResult? {
         let range = NSRange(s.startIndex..., in: s)
         guard acotada else { return regex.firstMatch(in: s, range: range) }
         // (ICU llama periódicamente durante el backtracking; el límite también cubre regex no detectadas arriba)
-        let fin = ContinuousClock.now + .milliseconds(5)
+        let fin = ContinuousClock.now + tope
         var resultado: NSTextCheckingResult?
         regex.enumerateMatches(in: s, options: [.reportProgress], range: range) { match, _, stop in
-            if ContinuousClock.now >= fin { stop.pointee = true; return }
-            if let match { resultado = match; stop.pointee = true }
+            // (un acierto vale aunque haya vencido el tope: con el equipo cargado se va sin que la regex haya hecho nada)
+            if let match { resultado = match; stop.pointee = true } else if ContinuousClock.now >= fin { stop.pointee = true }
         }
         return resultado
     }

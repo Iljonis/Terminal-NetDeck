@@ -1,3 +1,39 @@
+## 2026-12-24 · Lo de después de la 1.2.5, junto (desde el Mac, rama `windows/tras-1.2.5`)
+- **Juntado:** `windows/suites-nucleo` y `windows/colores-256` (abajo) y `fix/cancelar-contrasena`. La negrita, el atenuado y el
+  tachado (`windows/atributos-texto`) van en otro PR.
+- **Cancelar una contraseña corta la conexión a la primera, en las dos apps.** Para ssh, cancelar era una contraseña vacía: se la
+  mandaba al equipo y volvía a preguntar, hasta tres veces. Ahora el askpass cierra el ssh que lo ha llamado (`CallingSSH`), y
+  sólo si es un `ssh.exe`; el explorador y los túneles dicen «Conexión cancelada».
+- **Comprobado en GitHub** (run 51662451874, `08e32d8`): 928 tests y 143 suites en verde en Windows, con el que cierra un
+  `ssh.exe` de verdad (`cancelarSoloCierraUnSSH`). El resultado de las dos demos y de sus capturas, en el PR.
+- **Falta:** cancelar una contraseña en un PC con Windows, al conectar, en el explorador y en un túnel.
+
+## 2026-12-24 · Todas las suites que compilan en Windows corren en GitHub (desde el Mac, rama `windows/suites-nucleo`)
+- **Hecho:** `windows/scripts/test.ps1` ya no lleva la lista de suites escrita a mano: pasa el módulo entero
+  (`--filter NetDeckCoreTests`), y una suite nueva corre sola. De 99 suites a 142, de las 172 que hay. En `windows.yml` sobra
+  el paso suelto de `PortableUpdateTests`.
+- **Salen de su `#if`** `TransferRunTests`, `VentanasTests` y `AskpassGuardarTests` (menos tres tests, del Llavero del Mac):
+  prueban código que usa la app de Windows.
+- **Para que no vuelva a pasar:** `tools/comprobar_paridad.sh` (en `./test.sh` y en `tests.yml`) falla si un `#if` deja una
+  suite fuera de Windows sin decir por qué en esa línea.
+- **Siguen fuera 29**, con el motivo en su `#if`; 14 de ellas, sólo por compartir archivo (`PENDIENTE.md`). `IntegracionSSHTests`
+  compila pero se salta: necesita el sshd de pruebas del Mac.
+- **Comprobado en GitHub** (run 51550455029, `10a8b8a`): 920 tests y 142 suites en verde; en `main` eran 619 y 99. Las 15 que
+  corrían allí por primera vez pasan sin tocar el código de la app. También en verde «Demo macOS» (run 51550455027) y, en el
+  Mac, `./test.sh`.
+
+## 2026-12-24 · Los 256 colores, como en el Mac (desde el Mac, rama `windows/colores-256`)
+- **Hecho:** SwiftTerm de Windows pasa de la 1.99.3 a la 1.99.6, la del Mac, y los colores 16 a 255 ya no son los fijos de
+  xterm: cada celda pide el suyo a la paleta de su terminal (`paletteColor(index:)`), que SwiftTerm saca del tema. Las dos
+  versiones los calculan igual: la app ya los tenía y no los usaba.
+- **Cambia también:** si un programa redefine un color de la paleta (OSC 4), ahora se ve, como en el Mac.
+- **Comprobado en el Mac:** `Colores256Tests` (tema Papel; 16, 52, 231, 232 y 255). Aparte, sin dejarlo en el repo, el
+  `TemasTerminal.swift` de Windows contra la vista del Mac: los 256 colores de los 87 temas, iguales.
+- **Comprobado en GitHub** (`7b9f9ac`, run 51550508414): la app compila y la demo de Windows da 65 bien, 0 con fallos. Con
+  Neo-Tokyo y Papel, las 72 celdas de la tira son las de la demo del Mac (run 51366715310, el mismo código del Mac); en la
+  1.2.5 no coincidía ninguna. Fuera de la tira sólo cambian de tono los avisos «[NetDeck] …», que usan esos colores: ahora
+  son los del Mac. **Sin ver en un Windows real.**
+
 ## 2026-12-23 · 1.2.5: las pantallas de Windows, como las del Mac (desde el Mac, rama `claude/release-1.2.5`)
 - **Aún no se ha visto en un Windows real.** Escrito desde el Mac y comprobado en las máquinas de GitHub: el resultado de las dos
   demos y la revisión de sus capturas, en el PR #29.

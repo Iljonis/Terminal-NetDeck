@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (usa MiniFTPServer, de AuditoriaTests; las tres últimas suites, por compartir archivo)
 import Foundation
 import Testing
 @testable import NetDeckCore

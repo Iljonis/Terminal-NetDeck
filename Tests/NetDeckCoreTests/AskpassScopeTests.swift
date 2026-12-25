@@ -229,6 +229,110 @@ import Testing
         #expect(!test.ledger.isBlocked(.named("salto")))
     }
 
+    // MARK: - cancelar
+
+    /// ssh no sabe que has cancelado (le llega como una contraseña vacía) y vuelve a llamar al askpass, hasta tres veces por
+    /// método (primero keyboard-interactive, luego password): sólo se pregunta la primera. Cancelar no bloquea.
+    @Test func cancelarUnaVezBasta() throws {
+        let clave = "tu.usuario@192.0.2.11's password:", teclado = "(tu.usuario@192.0.2.11) Password:"
+        for (guardada, preguntas) in [(false, [clave, clave, clave]), (true, [clave, clave, clave]),
+                                      (false, [teclado, teclado, teclado, clave, clave, clave])] {
+            let test = try Inicio(profiles: [a], selected: a, items: guardada ? [.named("clave-a"): "rechazada"] : [:])
+            if guardada { #expect(test.ask(clave) == 0) }                       // (la guardada, sola: no vale)
+            #expect(preguntas.allSatisfy { test.ask($0) == 1 })                 // (la primera, Esc)
+            #expect(test.ui.secretReads == [true] && test.answers == (guardada ? ["rechazada"] : []))
+            #expect(test.hangUps == 1)                                          // (y se cierra ssh: nada vacío al equipo)
+            let failed = Askpass.settleAfterExit(session: test.session, ledger: test.ledger, directory: test.directory) {
+                Askpass.rejection(in: ["tu.usuario@192.0.2.11: Permission denied (password)."])
+            }
+            #expect(failed.isEmpty && !test.ledger.isBlocked(.named("clave-a")))
+        }
+    }
+
+    /// Esc en el código (OTP): ssh vuelve a empezar por la contraseña. Ni se le da otra vez la guardada ni se pregunta.
+    @Test func cancelarElOtpTampocoVuelveAEmpezar() throws {
+        let test = try Inicio(profiles: [a], selected: a, items: [.named("clave-a"): "propia"])
+        #expect(test.ask("(tu.usuario@192.0.2.11) Password:") == 0)
+        #expect(test.ask("(tu.usuario@192.0.2.11) Enter PASSCODE:") == 1)       // (Esc)
+        #expect(test.ask("(tu.usuario@192.0.2.11) Password:") == 1)
+        #expect(test.ask("(tu.usuario@192.0.2.11) Enter PASSCODE:") == 1)
+        #expect(test.answers == ["propia"] && test.ui.secretReads == [true] && test.hangUps == 1)
+    }
+
+    /// Esc en la frase de una clave sólo descarta esa clave: ssh sigue con la contraseña, y ésa sí se pregunta.
+    @Test func cancelarLaFraseDeUnaClaveNoCancelaLaContrasena() throws {
+        let test = try Inicio(profiles: [a], selected: a, items: [:])
+        #expect(test.ask("Enter passphrase for key '/x':") == 1)
+        test.ui.responses = ["buena"]
+        #expect(test.ask("tu.usuario@192.0.2.11's password:") == 0)
+        #expect(test.answers == ["buena"] && test.hangUps == 0)
+    }
+
+    @Test func equivocarseDejaRepetirla() throws {
+        let test = try Inicio(profiles: [a], selected: a, items: [:])
+        test.ui.responses = ["mala", "otra", "buena"]
+        #expect((0..<3).allSatisfy { _ in test.ask("tu.usuario@192.0.2.11's password:") == 0 })
+        #expect(test.answers == ["mala", "otra", "buena"] && test.hangUps == 0)
+        // (y tras una mala también basta con cancelar una vez)
+        let cancelada = try Inicio(profiles: [a], selected: a, items: [:])
+        cancelada.ui.responses = ["mala", nil, "tarde"]
+        #expect((0..<3).map { _ in cancelada.ask("tu.usuario@192.0.2.11's password:") } == [0, 1, 1])
+        #expect(cancelada.answers == ["mala"] && cancelada.ui.secretReads.count == 2 && cancelada.hangUps == 1)
+    }
+
+    /// Salto y destino son dos ssh, cada uno con su archivo: cancelar uno no cancela el otro, ni a otra pestaña.
+    @Test func cancelarElSaltoNoAfectaAlDestinoNiAOtraConexion() throws {
+        let jump = SessionProfile(name: "bastion", hostName: "192.0.2.1", user: "tu.usuario")
+        var target = a; target.proxyJump = [jump.name]
+        let salto = "tu.usuario@192.0.2.1's password:", destino = "tu.usuario@192.0.2.11's password:"
+        for (cancelado, otro) in [(salto, destino), (destino, salto)] {
+            let test = try Inicio(profiles: [jump, target], selected: target, items: [:])
+            #expect((0..<3).allSatisfy { _ in test.ask(cancelado, ssh: "uno") == 1 })
+            #expect(test.ui.secretReads.count == 1)
+            test.ui.responses = ["buena", "buena"]
+            #expect(test.ask(otro, ssh: "dos") == 0 && test.ask(otro, ssh: "uno") == 0)     // (otro ssh; otro equipo)
+            let pestana = try Inicio(profiles: [jump, target], selected: target, items: [:])
+            pestana.ui.responses = ["buena"]
+            #expect(pestana.ask(cancelado, ssh: "uno") == 0)
+        }
+    }
+
+    /// La pestaña conserva su UUID al reconectar y el PID se puede repetir (Windows los reutiliza): cada conexión, su archivo.
+    @Test func alReconectarVuelveAPreguntar() throws {
+        let test = try Inicio(profiles: [a], selected: a, items: [:]), clave = "tu.usuario@192.0.2.11's password:"
+        func conexion() -> String {
+            Askpass.stateFile(environment: Askpass.environment(executable: "/x", configPath: nil, session: test.session)).lastPathComponent
+        }
+        let primera = conexion()
+        #expect((0..<3).allSatisfy { _ in test.ask(clave, ssh: primera) == 1 } && test.ui.secretReads.count == 1)
+        test.ui.responses = ["buena"]
+        #expect(test.ask(clave, ssh: conexion()) == 0 && test.answers == ["buena"])
+    }
+
+    /// Se cierra el ssh que ha llamado y nada más: quien lance el askpass a mano (la demo, un script) sigue vivo.
+    @Test func cancelarSoloCierraUnSSH() throws {
+        // (sort lee hasta que le cierran la entrada: suelto, y como servidor que no contesta a ssh)
+        #if os(Windows)
+        let sort = SystemTools.locate("sort", subfolder: "", searchPath: false)
+        #else
+        let sort = "/usr/bin/sort"
+        #endif
+        for (programa, argumentos, esSSH) in [(SystemTools.ssh, ["-F", "none", "-o", "ProxyCommand=\(sort)", "core-01"], true),
+                                              (sort, [], false)] {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: programa)
+            p.arguments = argumentos
+            (p.standardInput, p.standardOutput) = (Pipe(), FileHandle.nullDevice)
+            try p.run()
+            defer { if p.isRunning { p.terminate() } }
+            let cerrado = CallingSSH(pid: p.processIdentifier).hangUp()
+            #expect(cerrado == esSSH)
+            for _ in 0..<600 where cerrado && p.isRunning { Thread.sleep(forTimeInterval: 0.05) }
+            #expect(p.isRunning != cerrado)
+        }
+        #expect(!CallingSSH(pid: 1).hangUp())                                   // (el padre, si su ssh ya no está)
+    }
+
     @Test func otpYPassphraseSiguenManualesYSinEco() throws {
         let test = try Inicio(profiles: [a], selected: a, items: [.named("clave-a"): "propia"])
         for question in ["Enter PASSCODE:", "Enter passphrase for key '/x':", "New password:"] {
@@ -283,6 +387,8 @@ import Testing
     let ui = Entrada()
     var environment: [String: String]
     var answers: [String] = []
+    /// Las veces que se ha cerrado ssh.
+    var hangUps = 0
 
     convenience init(profiles: [SessionProfile], selected: SessionProfile, items: [CredentialRef: String]) throws {
         let route = try SessionManager(profiles: profiles).route(to: selected)
@@ -300,11 +406,11 @@ import Testing
 
     deinit { try? FileManager.default.removeItem(at: directory) }
 
-    func ask(_ question: String) -> Int32 {
+    /// `ssh`: el que pregunta (cada proceso tiene su archivo de estado).
+    func ask(_ question: String, ssh: String = "estado") -> Int32 {
         Askpass.respond(question: question, environment: environment, manager: manager, store: store, ledger: ledger,
-                        tty: ui, state: directory.appendingPathComponent("estado"), directory: directory) {
-            self.answers.append($0); return 0
-        }
+                        tty: ui, state: directory.appendingPathComponent(ssh), directory: directory,
+                        reply: { self.answers.append($0); return 0 }, hangUp: { self.hangUps += 1 })
     }
 }
 

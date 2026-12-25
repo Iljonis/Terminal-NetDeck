@@ -87,6 +87,13 @@ final class RelojVirtual: PollClock, @unchecked Sendable {
         #expect(PromptRule.problem(regex) == nil)
     }
 
+    /// Si se tirase el acierto, «.*» no constaría como regla que acepta vacío y medio «Verification code:» pasaría por el
+    /// prompt del equipo: el pegado mandaría ahí la línea siguiente.
+    @Test func unAciertoValeAunqueHayaVencidoElTope() throws {
+        let regla = try #require(PromptRule(".*"))
+        #expect(regla.pattern.first("", tope: .zero) != nil)
+    }
+
     @Test func presupuestoDeICUCortaTambienLoQueNoRechazaElFiltro() throws {
         // (se compilan directamente: el presupuesto funciona sin depender del filtro estático de PromptRule)
         for regex in ["^(a|aa)+$", "^((a)+)+$", "^a+a+a+a+a+a+$"] {

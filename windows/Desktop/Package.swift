@@ -13,7 +13,7 @@ let package = Package(
     name: "NetDeckWindows",
     dependencies: [
         .package(name: "Terminal-NetDeck", path: "../.."),
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.3"),
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.6"),
         .package(url: "https://github.com/moreSwift/swift-winui.git", exact: "0.1.1"),
     ],
     targets: [

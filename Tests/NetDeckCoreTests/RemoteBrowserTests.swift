@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (va contra el sftp-server del Mac con un guion de /bin/sh; RemoteSizeTests, por compartir archivo)
 import Foundation
 import Testing
 @testable import NetDeckCore
@@ -20,6 +20,8 @@ struct RemoteBrowserTests {
         let carpeta: URL
         /// ssh dice por qué se ha cortado en cuanto aparece «cortar» al lado de la carpeta.
         var seCorta = false
+        /// Se cancela la contraseña: el askpass lo apunta en esta sesión y cierra ssh, que no dice nada.
+        var cancelada: UUID?
         /// Lo que se contesta a cada pregunta (sin nada, «Cancelar») y lo preguntado.
         var respuestas: [(button: Int, text: String)] = []
         var preguntas: [RemoteQuestion] = []
@@ -28,6 +30,9 @@ struct RemoteBrowserTests {
         init(_ carpeta: URL) { self.carpeta = carpeta }
         func credentialsChanged() {}
         func sftpLaunch(_ route: ConnectionRoute) throws -> SFTPLaunch? {
+            if let cancelada {
+                return SFTPLaunch(executable: "/bin/sh", arguments: ["-c", "kill -TERM $$"], environment: [:], askpass: cancelada)
+            }
             guard !seCorta else {
                 let guion = #"exec 3<&0; /usr/libexec/sftp-server -d "$1" <&3 & while [ ! -e "$1-cortar" ]; do sleep 0.05; done; "#
                     + #"echo "Connection to 192.0.2.30 closed by remote host." >&2; kill $!"#
@@ -215,6 +220,18 @@ struct RemoteBrowserTests {
         guard case .failed = b.state else { Issue.record("\(b.state)"); return }
         try await Task.sleep(for: .milliseconds(200))
         guard case .failed = b.state else { Issue.record("\(b.state)"); return }
+    }
+
+    @Test func cancelarLaContrasenaLoDice() async throws {
+        let ventana = Ventana(FileManager.default.temporaryDirectory), sesion = UUID()
+        try SafeFile.write(Askpass.encodeCancelled(host: "192.0.2.30") + "\n",
+                           to: AppPaths.ensure(AppPaths.sessions).appendingPathComponent(sesion.uuidString))
+        ventana.cancelada = sesion
+        let b = RemoteBrowser(route: ConnectionRoute(title: "ficheros-01", target: Endpoint(user: "tu.usuario", host: "192.0.2.30"), transport: .sftp), host: ventana)
+        b.connect()
+        try await esperar("que falle") { b.state != .connecting }
+        #expect(b.state == .failed(L("Conexión cancelada")))
+        #expect(Askpass.takeAttempts(session: sesion).isEmpty)
     }
 
     /// El panel junto al terminal: espera a que entre, y ocultarlo no corta la conexión (cerrar la pestaña, sí).

@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (usa SFTPLikeFileSystem, de AuditoriaTests; las dos últimas suites, por compartir archivo)
 import Foundation
 import Testing
 @testable import NetDeckCore

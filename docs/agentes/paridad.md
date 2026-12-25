@@ -29,7 +29,8 @@ Mac**. No lo garantiza la memoria de nadie; lo garantizan estas reglas y `tools/
    propósito» con su porqué. Lo demás es una deuda, no una diferencia.
 6. **Quien toca el núcleo, prueba el Mac.** Un cambio en `Sources/NetDeckCore` pasa `./test.sh` y la demo en el Mac
    (`tools/verificar_demo.sh`) y, para el código de Windows, `windows/scripts/test.ps1 --no-parallel`. Lo que sólo se
-   compila en Windows se marca `// no verificado en Windows` hasta que se pruebe allí.
+   compila en Windows se marca `// no verificado en Windows` hasta que se pruebe allí. En Windows corren solas todas las
+   suites que compilan; si un `#if` deja una fuera, el motivo va en esa línea (`tools/comprobar_paridad.sh` falla sin él).
 7. **El PR lo dice.** La plantilla de PR pregunta por la paridad; contéstala.
 
 ## Matriz (estado a 2026-12-23, revisada contra el código)
@@ -59,7 +60,7 @@ todavía en un Windows real.
 | Marca ● REC | 🟡 | En Windows, en la barra de estado (autor, W16); en el Mac, en la esquina del terminal |
 | Ajustes | ✅ | Salvo lo que aquí figura aparte |
 | Temas: galería, importar, personalizar colores y exportar | 🟡 | `ThemeChoices`, `ThemeOverrides`, `ThemeLook`, `ThemeSamples`. En Windows, «Claro» y «Oscuro» van en una segunda fila (no caben) y los deslizadores se aplican 350 ms después de parar |
-| 256 colores del terminal | 🟡 | El Mac deriva del tema los 240 de más; Windows pinta los de xterm. Se arregla al subir su SwiftTerm (1.99.3) al del Mac (1.99.6, `paletteColor(index:)`) |
+| 256 colores del terminal | ✅ | Los 240 que el tema no trae los saca SwiftTerm en las dos (`paletteColor(index:)` en Windows). Cada app fija su versión: se suben a la vez (`Colores256Tests`) |
 | Fuentes | 🟡 | `ThemeLook`, `ThemeSamples`. Windows avisa de la que falta, pero no la instala (el Mac usa Homebrew) |
 | Halo de neón | 🟡 | `NeonGlow`. En Windows, sin ver al 125 o 150 % ni comparar en las pantallas nuevas; el título del asistente no lleva resplandor |
 | Resaltado y editor de reglas | ✅ | `HighlightStore`, `HighlightRuleDraft` |

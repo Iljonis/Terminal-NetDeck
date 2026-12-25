@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (termios sobre un pseudoterminal; en Windows, SerialWindowsTests)
 import Foundation
 import Darwin
 import Testing

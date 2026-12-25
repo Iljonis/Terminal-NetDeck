@@ -4,6 +4,8 @@
 # Sources/TerminalNetDeck (SwiftUI/AppKit) y en windows/Desktop/Sources (WinUI): es lógica copiada, y la próxima corrección
 # llegará a una sola. También avisa (sin fallar) de las que sólo comparten nombre: suelen ser el mismo concepto escrito dos
 # veces. Excepciones: un archivo tools/paridad_permitidos.txt con un nombre de función por línea y el motivo detrás de «#».
+# Falla también si un #if deja una suite de Tests/ fuera de Windows sin decir por qué en esa misma línea: test.ps1 pasa allí
+# todo lo que compila, así que sólo así se queda una suite sin correr sin que nadie se entere.
 # Lo lanza ./test.sh (y tests.yml, en macOS); necesita python3. NETDECK_PARIDAD_RAIZ cambia la carpeta a revisar (pruebas).
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -50,14 +52,31 @@ for n, (a, b) in iguales:
     print(f'FALLO {n}: mismo cuerpo en {a} y {b}')
 for n, (a, b) in parecidas:
     print(f'AVISO {n}: existe en {a} y en {b}')
+for f in sorted(glob.glob(f'{raiz}/Tests/**/*.swift', recursive=True)):
+    abiertos, fuera = [], True          # (la línea de cada #if abierto que calla su motivo, o 0; fuera de cualquier tipo)
+    for n, l in enumerate(open(f, encoding='utf-8-sig'), 1):
+        d = re.match(r'#(if|elseif|else|endif)\b(.*)', l)
+        if d:
+            if d[1] != 'if':
+                abiertos.pop()
+            if d[1] != 'endif':
+                abiertos.append(n if fuera and '//' not in d[2] and d[2].strip() != 'os(Windows)' else 0)
+        elif re.match(r'\S.*\{$', l):
+            fuera = False
+        elif l[0] == '}':
+            fuera = True
+        if any(abiertos) and re.match(r'[^/"]*@(Suite|Test)\b', l):
+            print(f"MOTIVO {f.replace(raiz + '/', '')}:{max(abiertos)}")
+            abiertos = [0] * len(abiertos)
 print(f'TOTAL {len(mac)} {len(win)}')
 PY
 ) || { echo "${R}✗ Paridad: no se ha podido analizar${N}"; exit 1; }
 
-fallos=$(grep -c '^FALLO' <<< "$salida")
+fallos=$(grep -cE '^(FALLO|MOTIVO)' <<< "$salida")
 while IFS= read -r l; do
   case "$l" in
     FALLO*) echo "${R}✗ Paridad: ${l#FALLO } → muévela a NetDeckCore (con test) y que las dos interfaces la llamen${N}" ;;
+    MOTIVO*) echo "${R}✗ Paridad: ${l#MOTIVO } deja una suite fuera de Windows → quita el #if o escribe el motivo en esa línea (// …)${N}" ;;
     AVISO*) [ -n "${NETDECK_PARIDAD_VERBOSE:-}" ] && echo "${A}· ${l#AVISO }${N}" ;;
   esac
 done <<< "$salida"

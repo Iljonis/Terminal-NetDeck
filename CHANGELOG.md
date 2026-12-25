@@ -10,6 +10,15 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Cancelling a session's password prompt (Esc or “Cancel”) now ends the connection at once. It used to come back up to
+  three times, and the device was sent an empty password each time.
+- Windows: in the terminal, the 256 colors now come from the theme, as on the Mac. With a light or strongly tinted theme
+  they used to look different (SwiftTerm 1.99.6, the same version as the Mac).
+- Safe paste, with a custom prompt that accepts anything (`.*`): on a very busy computer, half of “Verification code:” could
+  pass for the device's prompt, and the next line was sent there.
+
 ## [1.2.5] - 2026-12-23
 
 > **Windows, installed version: this one has to be installed by hand.** Download the `…-Setup.exe` and run it over the

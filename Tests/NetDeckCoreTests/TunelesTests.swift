@@ -1,4 +1,4 @@
-#if !os(Windows)
+#if !os(Windows)   // (TunelProcesoTests lanza guiones de /bin/sh y mira señales; las demás suites, por compartir archivo)
 import Darwin
 import Foundation
 import Testing
@@ -416,6 +416,21 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: AppPaths.sessions.appendingPathComponent(askpass.session.uuidString).path))
     }
 
+    /// Al cancelar la contraseña el askpass cierra ssh: ni «señal 15» ni lo que ssh dijera del intento anterior. En la frase
+    /// de una clave ssh sigue solo, y se dice lo suyo.
+    @Test(arguments: [("core-01", L("Conexión cancelada")), ("", L("autenticación fallida (Permission denied)"))])
+    func cancelarLaContrasenaLoDice(equipo: String, motivo: String) async throws {
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let askpass = try askpass(["bastion"], cancelada: equipo)
+        let t = Tunnel(name: "web", session: "core-01", kind: .remote, targetHost: "127.0.0.1")
+        let m = runner()
+        let ssh = try script("echo 'Permission denied, please try again.' >&2\nkill -TERM $$")
+        m.start(t, executable: ssh, arguments: try arguments(t), environment: env, askpass: askpass)
+        #expect(await until { m.state(t.id) != .starting })
+        #expect(m.state(t.id) == .failed(motivo))
+        #expect(!askpass.ledger.isBlocked(.device("tu.usuario", "bastion")))
+    }
+
     @Test func alPararloAntesDeEntrarSeOlvidanLasDelAskpass() async throws {
         defer { try? FileManager.default.removeItem(at: dir) }
         let askpass = try askpass(["core-01"])
@@ -428,9 +443,10 @@ import Testing
     }
 
     /// Un askpass que ya ha dado la contraseña de esos equipos, como lo apunta el ayudante.
-    func askpass(_ equipos: [String]) throws -> (session: UUID, ledger: CredentialLedger) {
+    func askpass(_ equipos: [String], cancelada: String? = nil) throws -> (session: UUID, ledger: CredentialLedger) {
         let sid = UUID()
-        try SafeFile.write(equipos.map { Askpass.encodeGiven(.device("tu.usuario", $0), host: $0) + "\n" }.joined(),
+        try SafeFile.write((equipos.map { Askpass.encodeGiven(.device("tu.usuario", $0), host: $0) }
+                            + (cancelada.map { [Askpass.encodeCancelled(host: $0)] } ?? [])).map { $0 + "\n" }.joined(),
                            to: AppPaths.ensure(AppPaths.sessions).appendingPathComponent(sid.uuidString))
         return (sid, CredentialLedger())
     }

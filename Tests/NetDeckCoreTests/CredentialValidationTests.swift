@@ -1,4 +1,4 @@
-#if canImport(Security)
+#if canImport(Security)   // (mira las órdenes de security; en Windows, KeychainCredencialesWindowsTests)
 import Foundation
 import Testing
 @testable import NetDeckCore

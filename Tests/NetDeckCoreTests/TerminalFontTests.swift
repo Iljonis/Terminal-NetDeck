@@ -1,4 +1,4 @@
-#if canImport(AppKit)
+#if canImport(AppKit)   // (AppKit y CoreText)
 import AppKit
 import CoreText
 import Testing
