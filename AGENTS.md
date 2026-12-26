@@ -12,6 +12,10 @@ si cambias uno, cambia el otro.
 - Más órdenes (install, actualizar, seguridad_cron, capturas y sus variables `NETDECK_SNAPSHOT*`): docs/agentes/comandos.md.
 
 ## Reglas que no se rompen
+- **Orquestador, siempre** (regla del autor, 2026-12-25): la sesión principal decide, reparte, comprueba y firma; el trabajo
+  lo hacen agentes. Leer, uno de sólo lectura; escribir, `netdeck-implementador`; comprobar, uno que no lo haya escrito y el
+  revisor que toque (`netdeck-revisor-ui`, `netdeck-revisor-red`, `netdeck-auditor`). Nunca dos escritores en los mismos
+  archivos. Ella sólo hace lo que se resuelve en pocas llamadas → docs/agentes/agentes.md.
 - **Idiomas:** el código está en castellano de España y la interfaz va en castellano e inglés. Todo texto visible va con
   `L("…")` y su inglés en `NetDeckCore/Support/Ingles.swift` → docs/agentes/idiomas.md antes de tocar textos.
 - **Sesiones:** sólo en el archivo propio de la app, en formato ssh_config (`SessionFile`, validado con `ssh -G`), con
@@ -82,8 +86,8 @@ compilando en Windows (desde el paso P2), los tests con `windows/scripts/test.ps
   `windows/scripts/test.ps1` lo gestiona Codex: si hay que tocarlo, se avisa. Publicar un tag o una Release lo hace el autor.
 
 ## Más detalle (léelo cuando el trabajo lo toque)
-- docs/agentes/agentes.md: qué agente o skill usar y cómo se fusiona su trabajo. Los agentes, para trabajo grande y
-  revisiones.
+- docs/agentes/agentes.md: qué agente o skill usar y cómo se fusiona su trabajo. Siempre con
+  orquestador.
 - docs/agentes/publicar.md: cambio de versión, tag y Release (skill `netdeck-publicar` en .agents/skills).
 - docs/agentes/arquitectura.md · docs/agentes/idiomas.md · docs/agentes/comandos.md · docs/agentes/paridad.md.
 - `windows/CLAUDE.md`: guía completa del port Windows (ramas `windows/*`). **Si trabajas desde Windows,

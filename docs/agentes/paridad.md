@@ -42,7 +42,7 @@ todavía en un Windows real.
 | Barra de menús | ✅ | Windows la pinta dentro de la ventana (`BarraMenus`), con atajos de Ctrl |
 | Barra superior configurable | ✅ | `ToolbarLayout` |
 | Portada sin pestañas y rejilla CRT | ✅ | |
-| Sesiones: gestor, formulario, grupos y exportar | ✅ | `SessionDraft`, `SessionForm`, `SessionGroups`, `SessionExport` |
+| Sesiones: gestor, formulario, grupos y exportar | ✅ | `SessionDraft`, `SessionForm`, `SessionGroups`, `SessionExport`. El logo de cada sesión, `SessionLogo` |
 | Importador de sesiones | ✅ | `SessionImporter`, `SessionDraft` |
 | Elegir otro ssh_config | ❌ | Windows usa siempre `~/.ssh/config` |
 | Conexión rápida | ✅ | |

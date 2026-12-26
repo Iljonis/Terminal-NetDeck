@@ -8,7 +8,7 @@ import WinUI
 /// Se rellena cada vez que se abre (lo que se puede hacer cambia) y se vacía al cerrarse.
 final class MenuTema {
     enum Entrada {
-        case orden(String, String? = nil, tecla: String? = nil, activa: Bool = true, peligro: Bool = false,
+        case orden(String, String? = nil, logo: SessionLogo? = nil, tecla: String? = nil, activa: Bool = true, peligro: Bool = false,
                    tinte: SolidColorBrush? = nil, ayuda: String? = nil, id: String? = nil, () -> Void)
         /// Una opción de un desplegable, con la marca en la elegida (al abrirlo, encendida y a la vista).
         case opcion(String, elegida: Bool, () -> Void)
@@ -29,6 +29,7 @@ final class MenuTema {
         let barra: Grid
         let nombre: TextBlock
         let icono: TextBlock?
+        let logo: WinUI.Path?
         let colorIcono: SolidColorBrush
         let color: SolidColorBrush
         /// Cuánto se ve el acento con la fila encendida: menos en la cabecera de un submenú, como en el Mac.
@@ -185,9 +186,10 @@ final class MenuTema {
     private func rellenar(_ panel: StackPanel, _ entradas: [Entrada], grupos: [StackPanel]?) {
         for entrada in entradas {
             switch entrada {
-            case .orden(let texto, let glifo, let tecla, let activa, let peligro, let tinte, let ayuda, let id, let accion):
+            case .orden(let texto, let glifo, let logo, let tecla, let activa, let peligro, let tinte, let ayuda, let id, let accion):
                 let icono = glifo.map { EstiloMac.icono($0, tamano: 11, color: tinte ?? estilo.acento2) }
-                let (boton, vista) = fila(texto, icono: icono, tinte: tinte, activa: activa, color: peligro ? estilo.mal : estilo.texto,
+                let dibujo = logo.map { LogoSesion.vista($0, lado: 13, ancho: amplio ? 16 : 15, pincel: tinte ?? estilo.acento2) }
+                let (boton, vista) = fila(texto, icono: icono, logo: dibujo, tinte: tinte, activa: activa, color: peligro ? estilo.mal : estilo.texto,
                                           grupos: grupos, al: tecla.map(detalle),
                                           pulsar: { [weak self] in self?.elegir(accion) })
                 if let ayuda { ToolTipService.setToolTip(boton, ayuda) }
@@ -313,7 +315,7 @@ final class MenuTema {
     }
 
     /// Una fila con el icono (11, en `accent2`), el texto (12) y, a la derecha, su tecla o la flecha.
-    private func fila(_ texto: String, icono: TextBlock? = nil, tinte: SolidColorBrush? = nil, cuadro: Border? = nil,
+    private func fila(_ texto: String, icono: TextBlock? = nil, logo: WinUI.Path? = nil, tinte: SolidColorBrush? = nil, cuadro: Border? = nil,
                       activa: Bool = true, color: SolidColorBrush, velo: Double = 0.14, sangria: Double = 0,
                       grupos: [StackPanel]?, al derecha: TextBlock?,
                       pulsar: @escaping () -> Void) -> (boton: Button, vista: Grid) {
@@ -329,15 +331,15 @@ final class MenuTema {
         EstiloMac.conservarColores(boton, encima: estilo.acento(alfa: velo), pulsado: estilo.acento(alfa: velo + 0.1))
         let nombre = EstiloMac.letra("", tamano: 12, color: color)
         EstiloMac.poner(texto, en: nombre)
-        nombre.margin = Thickness(left: icono == nil && cuadro == nil ? 0 : amplio ? 9 : 8, top: 0, right: derecha == nil ? 0 : 14, bottom: 0)
+        nombre.margin = Thickness(left: icono == nil && logo == nil && cuadro == nil ? 0 : amplio ? 9 : 8, top: 0, right: derecha == nil ? 0 : 14, bottom: 0)
         icono?.width = amplio ? 16 : 15
-        let piezas = [icono as FrameworkElement?, cuadro].compactMap { $0 }
+        let piezas = [icono as FrameworkElement?, logo, cuadro].compactMap { $0 }
         boton.content = PiezasExplorador.enFila([(.auto, piezas), (.star, [nombre]), (.auto, derecha.map { [$0] } ?? [])])
         AutomationProperties.setName(boton, texto)
         AutomationProperties.setAutomationControlType(boton, .menuItem)
         let (vista, barra) = estilo.conBarra(boton)
         let numero = filas.count
-        filas.append(Fila(boton: boton, barra: barra, nombre: nombre, icono: icono, colorIcono: tinte ?? estilo.acento2,
+        filas.append(Fila(boton: boton, barra: barra, nombre: nombre, icono: icono, logo: logo, colorIcono: tinte ?? estilo.acento2,
                           color: color, velo: velo, grupos: grupos, pulsar: pulsar))
         boton.click.addHandler { _, _ in pulsar() }
         boton.pointerEntered.addHandler { [weak self] _, _ in self?.encender(numero) }
@@ -360,6 +362,7 @@ final class MenuTema {
             fila.boton.background = si ? estilo.acento(alfa: fila.velo) : estilo.transparente
             fila.barra.visibility = si && estilo.brilla ? .visible : .collapsed
             fila.icono?.foreground = si ? estilo.acento : fila.colorIcono
+            fila.logo?.fill = si ? estilo.acento : fila.colorIcono
             if fila.color !== estilo.mal { fila.nombre.foreground = si ? estilo.acento : fila.color }
         }
         if let encendida, filas.indices.contains(encendida) { pintar(encendida, false) }

@@ -211,8 +211,8 @@ final class GestorSesiones {
 
     private func fila(_ s: EditableSession) -> HojaConLista.Parte {
         let alArrancar = app.settings.sesionInicio == s.name, favorita = app.favoritas.contains(s.name)
-        let glifo = s.kind.glifo(conSalto: !s.jump.isEmpty)
-        return .fila(clave: "\(s.id)\(glifo)\(alArrancar)\(favorita)", dato: s.id, s.displayName, s.endpoint(here: L("Este equipo")),
+        let logo = s.shownLogo
+        return .fila(clave: "\(s.id)\(logo.id)\(alArrancar)\(favorita)", dato: s.id, s.displayName, s.endpoint(here: L("Este equipo")),
                      elegida: s.id == draft.selected) { [weak self] in
             let e = EstiloMac.actual
             var marcas: [TextBlock] = []
@@ -223,7 +223,7 @@ final class GestorSesiones {
             }
             if favorita { marcas.append(EstiloMac.icono(Glifo.estrella, tamano: 9, color: e.aviso)) }
             let id = s.id
-            let fila = HojaConLista.Fila(glifo, detras: e.enLinea(marcas), conColor: marcas, id: "Gestor_Sesion_\(s.name)") { [weak self] in
+            let fila = HojaConLista.Fila(logo: logo, detras: e.enLinea(marcas), conColor: marcas, id: "Gestor_Sesion_\(s.name)") { [weak self] in
                 if let self, !arrastre.acabaDeArrastrar { draft.choose(id) }
             }
             fila.boton.contextFlyout = MenuTema.alAbrir { [weak self] in self?.opcionesSesion(id) ?? [] }
@@ -357,20 +357,6 @@ final class GestorSesiones {
                 SelectorArchivos.guardar(titulo: L("Exportar…"), tipo: csv ? "CSV" : "JSON", patron: csv ? "*.csv" : "*.json",
                                          nombre: nombre, owner: $0)
             }
-        }
-    }
-}
-
-extension SessionProfile.Transport {
-    /// Icono de la lista: el de su tipo (ssh con salto, con la flecha).
-    func glifo(conSalto: Bool) -> String {
-        switch self {
-        case .ssh: conSalto ? Glifo.salto : Glifo.terminal
-        case .telnet: Glifo.red
-        case .sftp: Glifo.carpeta
-        case .ftp: Glifo.disco
-        case .serial: Glifo.serie
-        case .local: Glifo.terminal
         }
     }
 }

@@ -204,8 +204,7 @@ struct SessionRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 10.5, weight: .semibold))
+            SessionLogoView(logo: profile.shownLogo, side: 13)
                 .foregroundStyle(SwiftUI.Color(hover || selected ? t.accent : profile.transport.tint(t)))
                 .frame(width: 16)
             Text(profile.displayName).font(t.ui(12, .medium)).foregroundStyle(SwiftUI.Color(t.text)).lineLimit(1)
@@ -280,8 +279,6 @@ struct SessionRow: View {
             }
         }
     }
-
-    private var icon: String { profile.transport.icon(jump: !profile.proxyJump.isEmpty) }
 
     /// En gris junto al nombre: usuario@equipo (o el puerto serie / «Este Mac»).
     private var subtitle: String {

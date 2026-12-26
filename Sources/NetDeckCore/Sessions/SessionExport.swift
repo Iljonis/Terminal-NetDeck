@@ -13,6 +13,7 @@ public enum SessionExport {
         var alias: String?
         var tipo: String
         var descripcion: String?
+        var logo: String?
         var equipo: String?
         var usuario: String?
         var puerto: String?
@@ -44,7 +45,7 @@ public enum SessionExport {
         func opt(_ s: String) -> String? { s.isEmpty ? nil : s }
         let doc = Document(formato: format, version: 1, sesiones: sessions.map { s in
             Entry(grupo: s.group, nombre: s.displayName, alias: s.savedLabel == nil ? nil : s.name,
-                  tipo: s.kind.annotation, descripcion: opt(s.summary), equipo: opt(s.host),
+                  tipo: s.kind.annotation, descripcion: opt(s.summary), logo: opt(s.logo), equipo: opt(s.host),
                   usuario: opt(s.user), puerto: opt(s.port), salto: opt(s.jump), clave: opt(s.credential),
                   claveFile: opt(s.keyFile), antiguo: s.legacy ? true : nil,
                   serie: s.kind == .serial ? s.serial.annotation : nil,
@@ -80,6 +81,7 @@ public enum SessionExport {
                                           port: e.puerto.flatMap { $0.isEmpty ? nil : $0 } ?? "22", jump: e.salto ?? "",
                                           ref: e.alias ?? e.nombre, summary: e.descripcion ?? "")
             f.kind = SessionProfile.Transport(annotation: e.tipo) ?? .ssh
+            f.logo = e.logo ?? ""
             f.keyFile = e.claveFile ?? ""
             f.legacy = e.antiguo ?? false
             f.serial = e.serie.flatMap(SerialLine.init(annotation:))

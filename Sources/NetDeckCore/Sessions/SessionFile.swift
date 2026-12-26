@@ -9,6 +9,9 @@ public struct EditableSession: Hashable, Sendable, Identifiable {
     /// «# @nombre …»: el nombre que se ve, con espacios o acentos; vacío = el alias.
     public var label = ""
     public var summary = ""
+    /// «# @logo …»: el id del logo elegido; vacío = el de la conexión. Uno desconocido se conserva.
+    public var logo = ""
+    public var shownLogo: SessionLogo { SessionLogo(rawValue: logo) ?? .automatic(kind, jump: !jump.isEmpty) }
     public var host = ""
     public var user = ""
     public var port = "22"
@@ -69,7 +72,7 @@ public struct EditableSession: Hashable, Sendable, Identifiable {
 
     public static func == (a: Self, b: Self) -> Bool {
         (a.group, a.name, a.label, a.summary, a.host, a.user) == (b.group, b.name, b.label, b.summary, b.host, b.user)
-            && a.port == b.port
+            && a.port == b.port && a.logo == b.logo
             && (a.jump, a.keyFile, a.legacy, a.credential, a.kind, a.extra) == (b.jump, b.keyFile, b.legacy, b.credential, b.kind, b.extra)
             && (a.serial, a.notes, a.terminal) == (b.serial, b.notes, b.terminal)
     }
@@ -148,6 +151,7 @@ public struct SessionFile: Sendable {
         #    # @grupo NOMBRE      agrupa los Host que vienen debajo
         #    # @nombre TEXTO      el nombre que se ve (con espacios); el Host es el alias para ssh
         #    # @desc TEXTO        descripción
+        #    # @logo router       logo de la sesión (sin él, el de su conexión)
         #    # @antiguo           equipo antiguo (algoritmos ssh viejos)
         #    # @clave NOMBRE      usa la contraseña con nombre NOMBRE (p. ej. «AD ES»); «-» = la propia del equipo
         #    # @clave-grupo NOMBRE   (debajo de @grupo) la contraseña con nombre de todo el grupo
@@ -201,6 +205,7 @@ public struct SessionFile: Sendable {
             } else if let i = cur {
                 if s.isEmpty || s == Self.free { continue }
                 if s.hasPrefix("# @desc ") { sessions[i].summary = String(s.dropFirst(8)).trimmed }
+                else if let note, note.0 == "logo" { if sessions[i].logo.isEmpty { sessions[i].logo = note.1 } }
                 else if s == "# @antiguo" { sessions[i].legacy = true }
                 else if s == "# @telnet" { sessions[i].kind = .telnet }
                 else if s.hasPrefix("# @tipo "), let k = SessionProfile.Transport(annotation: String(s.dropFirst(8))) {
@@ -314,6 +319,7 @@ public struct SessionFile: Sendable {
                 out += "\nHost \(s.name)\n"
                 if let l = s.savedLabel { out += "    # @nombre \(l)\n" }
                 if !s.summary.isEmpty { out += "    # @desc \(s.summary)\n" }
+                if !s.logo.isEmpty { out += "    # @logo \(s.logo)\n" }
                 if !s.credential.isEmpty { out += "    # @clave \(s.credential)\n" }
                 if s.kind == .telnet { out += "    # @telnet\n" } else if s.kind != .ssh { out += "    # @tipo \(s.kind.annotation)\n" }
                 if s.kind == .serial { out += "    # @serie \(s.serial.annotation)\n" }
@@ -349,7 +355,7 @@ public struct SessionFile: Sendable {
             }
             // (un salto de línea o un carácter de control en cualquier campo abriría otra línea en el ssh_config:
             // «ProxyCommand …», «Host *»…)
-            if ([s.label, s.summary, s.credential, s.jump, s.keyFile, s.serial.device] + s.extra).contains(where: Self.hasControl) {
+            if ([s.label, s.summary, s.logo, s.credential, s.jump, s.keyFile, s.serial.device] + s.extra).contains(where: Self.hasControl) {
                 out.append(L("«\(s.name)»: saltos de línea o caracteres de control en un campo"))
             }
             if let k = s.extra.compactMap({ SSHConfigParser.option($0.trimmed)?.0 }).first(where: { ["host", "match"].contains($0) }) {

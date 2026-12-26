@@ -117,8 +117,7 @@ struct SessionCard: View {
             // (como una fila de la lista de sesiones: icono y color del tipo, ★, usuario@equipo y su carpeta)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 7) {
-                    Image(systemName: profile.transport.icon(jump: !profile.proxyJump.isEmpty))
-                        .font(.system(size: 12, weight: .semibold))
+                    SessionLogoView(logo: profile.shownLogo, side: 14)
                         .foregroundStyle(SwiftUI.Color(profile.transport.tint(t)))
                         .frame(width: 16)
                     Text(profile.displayName).font(t.ui(13, .bold)).foregroundStyle(SwiftUI.Color(t.text)).lineLimit(1)

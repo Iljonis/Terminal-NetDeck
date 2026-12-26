@@ -564,7 +564,6 @@ enum Glifo {
     static let encendido = "\u{E7E8}"
     static let recientes = "\u{E81C}"
     static let lista = "\u{E8FD}"
-    static let red = "\u{E839}"
     static let serie = "\u{E88E}"
     static let disco = "\u{E8CE}"
     static let salto = "\u{E7A6}"

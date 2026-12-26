@@ -554,7 +554,13 @@ Caso 'espacios-abrir' 'es' 'neo-tokyo' 'espacios' -esperar 'Espacios_Nombre' -pa
 # («Mas opciones» va al final del formulario: basta con que este, aunque haya que desplazarse)
 Caso 'sesion-nueva' 'es' 'neo-tokyo' 'sesion-nueva' -esperar 'Editor_Guardar' -pasos {
     Comprobar ([bool](Buscar 'Editor_MasOpciones' 5)) "$($script:caso): el formulario tiene «Mas opciones»"
+    Pulsar 'Logo_router'
+    Start-Sleep -Milliseconds 500
+    $marca = (Buscar 'Logo_router').Current.ItemStatus
+    Comprobar ($marca -eq 'elegido') "$($script:caso): el logo pulsado queda elegido («$marca»)"
 }
+# (con el primer logo y los ultimos de su fila y de la rejilla: en Ajustes hay menos ancho y se cortaban)
+Caso 'ajustes-sesiones' 'es' 'neo-tokyo' 'settings:sesiones' -esperar 'Logo_auto', 'Logo_cortafuegos', 'Logo_sede'
 Caso 'ajustes-general' 'en' 'neo-tokyo' 'settings:general' -esperar 'Barra_NuevaLocal'
 Caso 'barra-reducida' 'es' 'neo-tokyo' 'pestañas:12' -ocultos 'Macros,Tuneles,DividirTerminal,Llavero,MultiExec,Espacios' -pasos {
     Comprobar ((Contar 'Macros') -eq 0 -and (Contar 'Llavero') -eq 0) "$($script:caso): los iconos ocultos no salen"

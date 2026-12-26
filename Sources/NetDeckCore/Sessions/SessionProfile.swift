@@ -48,6 +48,9 @@ public struct SessionProfile: Identifiable, Hashable, Sendable {
     public var group: String?
     /// «# @desc …»
     public var summary: String?
+    /// «# @logo …»: el id del logo elegido; vacío = el de la conexión. Uno desconocido se conserva.
+    public var logo = ""
+    public var shownLogo: SessionLogo { SessionLogo(rawValue: logo) ?? .automatic(transport, jump: !proxyJump.isEmpty) }
     /// Contraseña con nombre del Llavero: «# @clave NOMBRE» o, si no, la del grupo («# @clave-grupo NOMBRE»).
     public var namedCredential: String?
     /// «# @antiguo»: equipo con algoritmos SSH antiguos.

@@ -637,7 +637,7 @@ struct NewMenu: View {
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(ps, id: \.name) { p in
                         let fav = model.favorites.contains(p.name)
-                        item(p.displayName, icon: fav ? "star.fill" : p.transport.icon(jump: !p.proxyJump.isEmpty),
+                        item(p.displayName, icon: "star.fill", logo: fav ? nil : p.shownLogo,
                              key: p.user.map { "\($0)@\(p.endpoint.host)" } ?? p.endpoint.host,
                              tint: fav ? t.warning : nil) { model.open(p) }
                     }
@@ -663,9 +663,9 @@ struct NewMenu: View {
             .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 3)
     }
 
-    private func item(_ title: String, icon: String, key: String? = nil, tint: RGB? = nil, indent: Int = 0,
-                      action: @escaping () -> Void) -> some View {
-        NewMenuItem(title: title, icon: icon, key: key, tint: tint, indent: indent) {
+    private func item(_ title: String, icon: String, logo: SessionLogo? = nil, key: String? = nil, tint: RGB? = nil,
+                      indent: Int = 0, action: @escaping () -> Void) -> some View {
+        NewMenuItem(title: title, icon: icon, logo: logo, key: key, tint: tint, indent: indent) {
             close()
             action()
         }
@@ -676,6 +676,8 @@ private struct NewMenuItem: View {
     @Environment(\.theme) private var t
     let title: String
     let icon: String
+    /// El de una sesión, en lugar del símbolo.
+    let logo: SessionLogo?
     let key: String?
     let tint: RGB?
     /// Subcarpeta (en «Grupos»): un poco a la derecha de su carpeta.
@@ -687,9 +689,15 @@ private struct NewMenuItem: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: icon).font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(SwiftUI.Color(hover ? t.accent : (tint ?? t.accent2)))
-                    .frame(width: 16)
+                Group {
+                    if let logo {
+                        SessionLogoView(logo: logo, side: 13)
+                    } else {
+                        Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(SwiftUI.Color(hover ? t.accent : (tint ?? t.accent2)))
+                .frame(width: 16)
                 Text(title).foregroundStyle(SwiftUI.Color(hover ? t.accent : t.text)).lineLimit(1)
                 Spacer(minLength: 16)
                 if let key { Text(key).font(t.ui(10.5)).foregroundStyle(SwiftUI.Color(t.dim)).lineLimit(1) }
