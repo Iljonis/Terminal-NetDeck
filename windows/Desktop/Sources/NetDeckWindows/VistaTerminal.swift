@@ -1,9 +1,7 @@
 import Foundation
 import NetDeckCore
 import WinSDK
-import struct UWP.FontWeight
 import struct WindowsFoundation.Point
-import struct WindowsFoundation.Size
 import WinUI
 
 /// Una superficie de texto para un terminal, con su propia caché de colores.
@@ -11,7 +9,9 @@ final class VistaTerminal {
     let surface = Border()
     let screen = TextBlock()
     let filtro = FiltroTerminal()
+    private let letra = LetraTerminal()
     private let fondos = Canvas()
+    private let rayas = Canvas()
     private let cursorLayer = Canvas()
     private let contenidoTerminal = Grid()
     private let seleccion = SeleccionTerminal()
@@ -19,6 +19,7 @@ final class VistaTerminal {
     private let caret = Border()
     /// El carácter bajo el cursor, en el color del fondo, para que se siga leyendo dentro del bloque (como en macOS).
     private let caretTexto = TextBlock()
+    private let parpadeo: Parpadeo
     /// «● REC» en la esquina: sólo en las pestañas sueltas en su propia ventana (`registroEnLaVista`). En la ventana
     /// principal va en la barra de estado, para no tapar el texto del terminal.
     let marcaRegistro = MarcaRegistro()
@@ -65,6 +66,7 @@ final class VistaTerminal {
     private var interlineadoActual = 0.0
     var columnas: Int { max(2, Int((surface.actualWidth - 22) / cellWidth)) }
     var filas: Int { max(2, Int((surface.actualHeight - 16) / cellHeight)) }
+    private var escala = 1.0
     private var pintado: [[SegmentoColor]]?
     private var plano: String?
 
@@ -72,10 +74,12 @@ final class VistaTerminal {
     static let nombreSuperficie = "NetDeckSuperficieTerminal"
 
     init(id: String) {
+        parpadeo = Parpadeo(screen)
         AutomationProperties.setAutomationId(screen, id)
         surface.name = Self.nombreSuperficie
         let layers = Grid()
         fondos.isHitTestVisible = false
+        rayas.isHitTestVisible = false
         cursorLayer.isHitTestVisible = false
         caretTexto.isHitTestVisible = false
         caret.child = caretTexto
@@ -84,6 +88,7 @@ final class VistaTerminal {
         contenidoTerminal.children.append(fondos)
         contenidoTerminal.children.append(seleccion.capa)
         contenidoTerminal.children.append(screen)
+        contenidoTerminal.children.append(rayas)
         contenidoTerminal.children.append(cursorLayer)
         layers.children.append(contenidoTerminal)
         layers.children.append(filtro.view)
@@ -131,26 +136,11 @@ final class VistaTerminal {
         // Si falta la elegida, también Cascadia Mono (sin ella, WinUI caía en Segoe UI, que no es monoespaciada; Ajustes
         // avisa como el Mac: «no está instalada: se usa Cascadia Mono»).
         let familiaWindows = ["Menlo", "Monaco", "SF Mono"].contains(familia) ? "Cascadia Mono" : familia
-        let fuente = Arranque.familia(familiaWindows == "Cascadia Mono" ? familiaWindows : familiaWindows + ", Cascadia Mono")
-        // El ancho de celda sale de una tira larga: WinUI redondea `desiredSize` al píxel y, medido con pocas letras,
-        // ese redondeo se acumulaba columna a columna y el cursor, la selección y los fondos acababan desplazados.
-        let muestra = 256
-        let medidor = TextBlock()
-        medidor.fontFamily = fuente
-        medidor.fontSize = tamano
-        medidor.text = String(repeating: "M", count: muestra)
-        try? medidor.measure(Size(width: 100_000, height: 1000))
-        let medida = Double(medidor.desiredSize.width) / Double(muestra)
         let alto = (tamano * 19 / 15 * interlineado).rounded()
-        cellSize(width: medida > 0 ? medida : 8.25 * tamano / 15, height: alto)
-        // Con el modo por defecto (MaxHeight) `lineHeight` es sólo un mínimo y cada fila podía medir más que la
-        // celda: el texto se iba separando del cursor hacia abajo. Así cada fila mide exactamente `alto`.
-        for texto in [screen, caretTexto] {
-            texto.fontFamily = fuente
-            texto.fontSize = tamano
-            texto.lineHeight = alto
-            texto.lineStackingStrategy = .blockLineHeight
-        }
+        letra.cambiar(familiaWindows == "Cascadia Mono" ? familiaWindows : familiaWindows + ", Cascadia Mono", tamano: tamano, alto: alto)
+        cellSize(width: letra.celda, height: alto)
+        invalidate()                                              // (dos letras pueden medir lo mismo)
+        for texto in [screen, caretTexto] { letra.vestir(texto) }
     }
 
     func aplicarSeleccion(_ color: RGB?) {
@@ -173,6 +163,15 @@ final class VistaTerminal {
         plano = nil
     }
 
+    private func vaciar() {
+        fondos.children.clear()
+        rayas.children.clear()
+        parpadeo.pantalla = []
+    }
+
+    /// Al píxel entero de la pantalla: así dos fondos seguidos casan sin dejar una raya entre ellos.
+    private func pixel(_ valor: Double) -> Double { (valor * escala).rounded() / escala }
+
     func render(_ tab: PestanaTerminal?, palette: PaletaTerminal?, cursorActive: Bool, brush: (RGB) -> SolidColorBrush) {
         if self.tab !== tab {
             self.tab = tab
@@ -182,6 +181,12 @@ final class VistaTerminal {
             ponerBarra(tab?.barraBuscar)
             invalidate()
         }
+        let escalaNueva = surface.xamlRoot?.rasterizationScale ?? 1
+        if escalaNueva != escala {                                // (la ventana ha pasado a otra pantalla)
+            escala = escalaNueva
+            invalidate()
+        }
+        defer { parpadeo.seguir() }
         actualizarBarra()
         seleccion.seguirDesplazamiento()
         marcaRegistro.marcar(tab?.archivoRegistro)
@@ -190,46 +195,54 @@ final class VistaTerminal {
             pintarCursor(tab, palette: palette, activo: cursorActive, brush: brush)
         } else {
             caret.visibility = .collapsed
+            parpadeo.cursor = nil
         }
         guard let tab, let palette else {
             let texto = tab?.screen ?? ""
             guard texto != plano else { return }
             pintado = nil
             plano = texto
-            fondos.children.clear()
+            vaciar()
             screen.text = texto
             return
         }
-        let lines = tab.coloredLines(palette)
+        let lines = tab.coloredLines(palette, encaje: letra.encaje)
         guard lines != pintado else { return }
         pintado = lines
         plano = nil
         screen.text = ""
-        fondos.children.clear()
+        vaciar()
         for (index, line) in lines.enumerated() {
             var columna = 0
             for segment in line {
                 if let fondo = segment.fondo {
                     let background = Border()
-                    background.width = Double(segment.columnas) * cellWidth
-                    background.height = cellHeight
+                    let x = pixel(Double(columna) * cellWidth), y = pixel(Double(index) * cellHeight)
+                    background.width = pixel(Double(columna + segment.columnas) * cellWidth) - x
+                    background.height = pixel(Double(index + 1) * cellHeight) - y
                     background.background = brush(fondo)
-                    Canvas.setLeft(background, Double(columna) * cellWidth)
-                    Canvas.setTop(background, Double(index) * cellHeight)
+                    Canvas.setLeft(background, x)
+                    Canvas.setTop(background, y)
                     fondos.children.append(background)
                 }
-                columna += segment.columnas
-                let run = Run()
-                run.text = segment.texto
-                if segment.bold { run.fontWeight = FontWeight(weight: 700) }
-                if segment.italic { run.fontStyle = .init(rawValue: 2) }
-                if segment.underline || segment.strike {
-                    run.textDecorations = .init(rawValue: (segment.underline ? 1 : 0) | (segment.strike ? 2 : 0))
-                    // (espacio duro: la raya llega al final aunque la línea acabe en espacios, como en el Mac)
-                    run.text = segment.texto.replacingOccurrences(of: " ", with: "\u{A0}")
-                }
+                let run = letra.run(segment)
                 if let color = segment.color { run.foreground = brush(color) }
                 screen.inlines.append(run)
+                let raya = segment.subrayado.map {
+                    letra.raya($0, fila: index, columna: columna, columnas: segment.columnas, escala: escala)
+                }
+                if let raya {
+                    raya.stroke = brush(segment.colorRaya ?? segment.color ?? palette.texto)
+                    rayas.children.append(raya)
+                }
+                if segment.parpadea {
+                    let color = brush(segment.color ?? palette.texto), nada = estiloRegistro.transparente
+                    parpadeo.pantalla.append { visible in
+                        run.foreground = visible ? color : nada
+                        raya?.opacity = visible ? 1 : 0
+                    }
+                }
+                columna += segment.columnas
             }
             if index < lines.count - 1 {
                 let newline = Run()
@@ -244,22 +257,29 @@ final class VistaTerminal {
     private func pintarCursor(_ tab: PestanaTerminal, palette: PaletaTerminal, activo: Bool,
                               brush: (RGB) -> SolidColorBrush) {
         let punto = tab.terminal.getCursorLocation()
-        let celda = tab.celdaCursor()
+        let celda = tab.celdaCursor(palette)
         let columna = min(max(0, punto.x), tab.terminal.cols - 1)
         Canvas.setLeft(caret, Double(columna) * cellWidth)
         Canvas.setTop(caret, Double(punto.y) * cellHeight)
-        caret.width = Double(min(celda.columnas, tab.terminal.cols - columna)) * cellWidth
+        caret.width = Double(min(max(1, celda?.columnas ?? 1), tab.terminal.cols - columna)) * cellWidth
         caret.height = cellHeight
+        caretTexto.inlines.clear()
+        parpadeo.cursor = nil
         if activo {
             caret.background = brush(palette.cursor)
             caret.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-            caretTexto.text = celda.texto
-            caretTexto.foreground = brush(palette.fondo)
+            if var celda {
+                celda.strike = false                              // (dentro del bloque el Mac pinta la letra sin rayas)
+                celda.encaje = letra.encaje(celda)
+                let run = letra.run(celda), color = brush(palette.fondo), nada = estiloRegistro.transparente
+                run.foreground = color
+                caretTexto.inlines.append(run)
+                if celda.parpadea { parpadeo.cursor = { run.foreground = $0 ? color : nada } }
+            }
         } else {
             caret.background = nil
             caret.borderBrush = brush(palette.cursor)
             caret.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-            caretTexto.text = ""
         }
         caret.visibility = .visible
     }

@@ -23,6 +23,8 @@ $script:sinNumero = $true
 Add-Type -Namespace NetDeck -Name Raton -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, uint d, System.UIntPtr e);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void keybd_event(byte tecla, byte s, uint f, System.UIntPtr e);
+[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] public static extern bool LeerAjuste(uint que, uint n, ref int valor, uint f);
+[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] public static extern bool PonerAjuste(uint que, uint n, System.IntPtr valor, uint f);
 '@
 
 # sftp-server sin ssh ni red: el de Windows y, si no esta, el que trae Git
@@ -206,6 +208,41 @@ function Comprobar-Palabra([string]$base) {
     Comprobar ($copiado -ceq $palabra) "$($script:caso): el doble clic elige la direccion entera («$copiado»)"
 }
 
+# El texto que parpadea (SGR 5) se ve y se oculta; sin las animaciones de Windows, se queda a la vista, como en el Mac con
+# «Reducir movimiento». (El Windows de GitHub las trae apagadas: se ponen y se dejan como estaban.)
+function Comprobar-Parpadeo([string]$base) {
+    $fila = 0
+    foreach ($linea in Get-Content -Encoding UTF8 (Join-Path $Demo 'salida.txt')) { if ($linea.Contains('parpadeo')) { break }; $fila++ }
+    $celda = (Get-Content "$base.celda.txt" -Raw).Trim().Split(' ') | ForEach-Object { [double]::Parse($_, [Globalization.CultureInfo]::InvariantCulture) }
+    $r = (Buscar 'PantallaTerminal').Current.BoundingRectangle
+    $foto = New-Object System.Drawing.Bitmap ([int](8 * $celda[0])), ([int]$celda[1])
+    $distintas = {
+        $vistas = @{}
+        foreach ($i in 1..12) {
+            $g = [System.Drawing.Graphics]::FromImage($foto)
+            $g.CopyFromScreen([int]$r.X, [int]($r.Y + $fila * $celda[1]), 0, 0, $foto.Size)
+            $g.Dispose()
+            $bytes = New-Object System.IO.MemoryStream
+            $foto.Save($bytes, [System.Drawing.Imaging.ImageFormat]::Png)
+            $vistas[[Convert]::ToBase64String($bytes.ToArray())] = $true
+            Start-Sleep -Milliseconds 250
+        }
+        $vistas.Count
+    }
+    $antes = 0
+    [void][NetDeck.Raton]::LeerAjuste(0x1042, 0, [ref]$antes, 0)
+    try {
+        [void][NetDeck.Raton]::PonerAjuste(0x1043, 0, [IntPtr]1, 2)
+        Start-Sleep -Seconds 1
+        $con = & $distintas
+        [void][NetDeck.Raton]::PonerAjuste(0x1043, 0, [IntPtr]0, 2)
+        Start-Sleep -Seconds 1
+        $sin = & $distintas
+    } finally { [void][NetDeck.Raton]::PonerAjuste(0x1043, 0, [IntPtr]$antes, 2) }
+    Comprobar ($con -ge 2) "$($script:caso): el texto que parpadea se ve y se oculta ($con imagenes distintas)"
+    Comprobar ($sin -eq 1) "$($script:caso): y sin animaciones se queda fijo ($sin)"
+}
+
 function Preparar-Casa {
     $casa = Join-Path $env:TEMP ('netdeck-demo-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
     New-Item -ItemType Directory -Force $casa | Out-Null
@@ -352,7 +389,7 @@ Caso 'portada' 'es' 'neo-tokyo' '' -esperar 'Portada_Destino', 'Portada_Conectar
 Caso 'portada-en' 'en' 'neo-tokyo' '' -esperar 'Portada_Destino'
 Caso 'terminal-mobaxterm' 'es' 'mobaxterm-net' 'terminal' -pasos $muestra
 Caso 'terminal-neo-tokyo' 'es' 'neo-tokyo' 'terminal' -pasos { param($base) Comprobar-Muestra $base; Comprobar-Palabra $base }
-Caso 'terminal-papel' 'es' 'papel' 'terminal' -pasos $muestra
+Caso 'terminal-papel' 'es' 'papel' 'terminal' -pasos { param($base) Comprobar-Muestra $base; Comprobar-Parpadeo $base }
 Caso 'terminal-bloque' 'es' 'neo-tokyo' 'terminal' -pasos {
     param($base)
     $pantalla = Buscar 'PantallaTerminal'

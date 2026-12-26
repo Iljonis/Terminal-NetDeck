@@ -32,14 +32,25 @@ struct SegmentoColor: Equatable {
     var color: RGB?
     var fondo: RGB?
     var columnas: Int
-    var bold: Bool
-    var italic: Bool
-    var underline: Bool
-    var strike: Bool
+    var bold = false
+    var italic = false
+    var subrayado: UnderlineShape?
+    /// El del subrayado si no es el del texto (SGR 58).
+    var colorRaya: RGB?
+    var strike = false
+    var parpadea = false
+    var encaje = Encaje()
+
+    /// Cómo entra un signo en sus celdas (`LetraTerminal.encaje`): lo que se le hace y si es de los que van como texto (⚠).
+    struct Encaje: Equatable {
+        var medida = CellText.Fit()
+        var signo = false
+    }
 
     func mismoEstilo(_ other: Self) -> Bool {
-        color == other.color && fondo == other.fondo && bold == other.bold && italic == other.italic
-            && underline == other.underline && strike == other.strike
+        var otro = other
+        (otro.texto, otro.columnas) = (texto, columnas)
+        return otro == self
     }
 }
 
@@ -87,10 +98,13 @@ struct PaletaTerminal: Equatable {
         if estilo.contains(.dim) { letra = CellText.dimmed(letra ?? texto, over: detras ?? fondo) }
         // (oculto: ni letra ni rayas, sólo su hueco y su fondo)
         let oculto = estilo.contains(.invisible), caracter = celda.getCharacter(), ancho = Int(celda.width)
+        let raya = estilo.contains(.underline) && !oculto
+            ? UnderlineShape(rawValue: Int(celda.attribute.underlineStyle.rawValue)) ?? .single : nil
         return SegmentoColor(
             texto: oculto ? String(repeating: " ", count: ancho) : caracter == "\u{0}" ? " " : String(caracter),
             color: letra, fondo: detras, columnas: ancho, bold: negrita, italic: estilo.contains(.italic),
-            underline: estilo.contains(.underline) && !oculto, strike: estilo.contains(.crossedOut) && !oculto)
+            subrayado: raya, colorRaya: raya == nil ? nil : celda.attribute.underlineColor.flatMap { color($0, en: terminal) },
+            strike: estilo.contains(.crossedOut) && !oculto, parpadea: estilo.contains(.blink) && !oculto)
     }
 
     /// Los colores de SwiftTerm: de 0 a 255 por canal.
