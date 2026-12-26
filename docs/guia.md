@@ -125,6 +125,8 @@ siguen únicamente en el Llavero de macOS.
   sin guardar.
 - **Importar** de SecureCRT, MobaXterm, PuTTY, electerm, CSV u otro `ssh_config`; **exportar** a JSON o CSV.
   Nunca contraseñas.
+- **Un logo por sesión** (router, switch, cortafuegos, OLT, servidor…), que se elige en Sesiones y se ve en la lista,
+  la portada y ⌘K. Sin elegir ninguno, lo pone la conexión; en el `ssh_config` es `# @logo router`.
 - **Perfiles por sesión:** tema, fuente, tamaño, interlineado, historial, teclado y prompt en anotaciones del propio
   `ssh_config` (`# @tema`, `# @fuente`, `# @interlineado`, `# @prompt`…); lo que no definas hereda de Ajustes.
 - Las pestañas se reparten el ancho de la ventana y, si no caben, se desplazan sin perder de vista la activa.

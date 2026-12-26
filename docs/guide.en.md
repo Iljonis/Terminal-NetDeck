@@ -125,6 +125,8 @@ name, the app keeps that entry and tells you. External files are not rewritten; 
   without saving.
 - **Import** from SecureCRT, MobaXterm, PuTTY, electerm, CSV or another `ssh_config`; **export** to JSON or CSV.
   Never passwords.
+- **A logo per session** (router, switch, firewall, OLT, server…), picked in the session manager and shown in the list,
+  the start page and ⌘K. If you pick none, the connection type sets it; in `ssh_config` it is `# @logo router`.
 - **Per-session profiles:** theme, font, size, line spacing, scrollback, keyboard and prompt as annotations in the `ssh_config`
   itself (`# @tema`, `# @fuente`, `# @interlineado`, `# @prompt`…); anything you leave out inherits from Settings.
 - Tabs share the window's width and, when they don't fit, scroll while keeping the active one in view.

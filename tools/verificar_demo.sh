@@ -173,6 +173,7 @@ caso tuneles               es neo-tokyo     tuneles
 caso espacios              es neo-tokyo     espacios:verificar
 caso espacios-en           en neo-tokyo     espacios:verificar
 caso sesion-nueva          es neo-tokyo     sesion-nueva
+caso ajustes-sesiones      es neo-tokyo     settings:sesiones
 caso ajustes-general       en neo-tokyo     settings:general
 # (barra superior: por defecto todo visible, aunque tus ajustes reales tengan algo oculto: el binario sin .app lee los de TerminalNetDeck; reducida: los ids ocultos van como en Ajustes → General; con pestañas, para ver que se encogen las pestañas, no los botones)
 OCULTOS='(Macros,Tuneles,DividirTerminal,Llavero,MultiExec,Espacios)' caso barra-reducida es neo-tokyo "pestañas:12"

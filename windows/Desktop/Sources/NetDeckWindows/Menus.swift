@@ -302,7 +302,7 @@ extension NetDeckWindows {
                 [.titulo(nombre), .orden(L("Abrir todas"), Glifo.espacios, tecla: String(suyas.count), ayuda: ayuda, abrir), .separador,
                  .lista(suyas.map { p in
                      let favorita = self.favoritas.contains(p.name)
-                     return .orden(p.displayName, favorita ? Glifo.estrella : self.iconoTransporte(p).0, tecla: Self.destino(p),
+                     return .orden(p.displayName, favorita ? Glifo.estrella : nil, logo: favorita ? nil : p.shownLogo, tecla: Self.destino(p),
                                    tinte: favorita ? self.estilo.aviso : nil) { self.openProfile(p) }
                  }, maximo: 12.5)]
             }, abrir)

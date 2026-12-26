@@ -10,8 +10,15 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A logo per session (router, switch, firewall, OLT, server… 29 in all), picked in the session manager and shown in the
+  session list, the start page and the quick-connect menu. Without one, the connection type sets it. It is saved as
+  `# @logo` in the sessions file and travels in the JSON export.
+
 ### Fixed
 
+- Closing a tab or an SFTP panel while it was listing a folder could close the whole app.
 - Cancelling a session's password prompt (Esc or “Cancel”) now ends the connection at once. It used to come back up to
   three times, and the device was sent an empty password each time.
 - Windows: in the terminal, the 256 colors now come from the theme, as on the Mac. With a light or strongly tinted theme

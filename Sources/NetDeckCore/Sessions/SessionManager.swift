@@ -33,21 +33,25 @@ public final class SessionManager {
         profiles = SSHConfigParser().parse("""
             # @grupo Saltos
             Host bastion
+              # @logo bastion
               HostName 192.0.2.1
               User tu.usuario
               # @desc Salto de ejemplo
             # @grupo Core
             # @clave-grupo AD
             Host core-01
+              # @logo chasis
               HostName 192.0.2.11
               User tu.usuario
               ProxyJump bastion
             Host core-02
+              # @logo router
               HostName 192.0.2.12
               User admin
               ProxyJump bastion
               # @clave admin-core
             Host olt-01
+              # @logo olt
               HostName 192.0.2.21
               ProxyJump bastion
               # @telnet

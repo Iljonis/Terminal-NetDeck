@@ -27,7 +27,7 @@ final class Portada {
     private var estilo = EstiloMac(tema: nil)
     private var sesiones: [SessionProfile] = []
     private var favoritas: Set<String> = []
-    private var icono: ((SessionProfile) -> (String, SolidColorBrush))?
+    private var color: ((SessionProfile) -> SolidColorBrush)?
     private var salto = ""
     private var columnas = 4
     // (fijas: el envoltorio Swift de un control creado al pintar se libera enseguida y un manejador que lo guarde
@@ -75,8 +75,8 @@ final class Portada {
 
     /// Rehace la portada con el tema, las sesiones y lo que se pueda reabrir; lo escrito se conserva.
     func pintar(estilo: EstiloMac, sesiones: [SessionProfile], favoritas: Set<String>, crt: Bool,
-                reabrir: (titulo: String, accion: () -> Void)?, icono: @escaping (SessionProfile) -> (String, SolidColorBrush)) {
-        (self.estilo, self.sesiones, self.favoritas, self.icono) = (estilo, sesiones, favoritas, icono)
+                reabrir: (titulo: String, accion: () -> Void)?, color: @escaping (SessionProfile) -> SolidColorBrush) {
+        (self.estilo, self.sesiones, self.favoritas, self.color) = (estilo, sesiones, favoritas, color)
         let e = estilo, neon = e.tema.style == .neon
         // (la caja de texto y su fila son siempre las mismas, con lo escrito y el foco)
         columna.children.clear()
@@ -229,7 +229,7 @@ final class Portada {
         let cabecera = StackPanel()
         cabecera.orientation = .horizontal
         cabecera.spacing = 7
-        if let marca = icono?(perfil) { cabecera.children.append(EstiloMac.icono(marca.0, tamano: 12, color: marca.1)) }
+        if let tono = color?(perfil) { cabecera.children.append(LogoSesion.vista(perfil.shownLogo, lado: 14, ancho: 16, pincel: tono)) }
         cabecera.children.append(EstiloMac.letra(perfil.displayName, tamano: 13, peso: 700, color: e.texto))
         if favoritas.contains(perfil.name) { cabecera.children.append(EstiloMac.icono(Glifo.estrella, tamano: 9, color: e.aviso)) }
         let cuerpo = StackPanel()

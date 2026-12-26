@@ -167,11 +167,12 @@ final class FilasDeLista {
         private let titulo: TextBlock
         private let detalle = EstiloMac.letra("", tamano: 9.5)
         private let icono: TextBlock?
+        private let logo: WinUI.Path?
         private let conColor: [(letra: TextBlock, color: Brush?)]
 
         /// `deSistema`: como la `List` de macOS (el editor de botones): sin negrita, con una raya entre filas y la elegida en gris.
         /// `conColor`: lo de `detras` o `debajo` que tiene color propio; en la fila elegida, el del nombre, que es el que se lee.
-        init(_ glifo: String? = nil, delante: FrameworkElement? = nil, junto: FrameworkElement? = nil, detras: FrameworkElement? = nil,
+        init(_ glifo: String? = nil, logo: SessionLogo? = nil, delante: FrameworkElement? = nil, junto: FrameworkElement? = nil, detras: FrameworkElement? = nil,
              debajo: FrameworkElement? = nil, conColor: [TextBlock] = [], deSistema: Bool = false, id: String, _ pulsar: @escaping () -> Void) {
             self.deSistema = deSistema
             self.conColor = conColor.map { ($0, $0.foreground) }
@@ -179,7 +180,10 @@ final class FilasDeLista {
             icono = glifo.map { EstiloMac.icono($0, tamano: 10) }
             icono?.width = 16
             icono?.textAlignment = .center
-            let textos = StackPanel(), alPrincipio = [icono ?? delante].compactMap { $0 }
+            let dibujo = logo.map { LogoSesion.vista($0, lado: 12, ancho: 16, pincel: EstiloMac.actual.acento2) }
+            self.logo = dibujo
+            // (sólo llega uno de los tres)
+            let textos = StackPanel(), alPrincipio = [icono as FrameworkElement?, dibujo, delante].compactMap { $0 }
             textos.spacing = 1
             textos.verticalAlignment = .center
             textos.margin = Thickness(left: alPrincipio.isEmpty ? 0 : 8, top: 0, right: 0, bottom: 0)
@@ -209,6 +213,7 @@ final class FilasDeLista {
             for letra in [titulo, detalle] { letra.foreground = color }
             for (letra, suyo) in conColor { letra.foreground = elegida && !deSistema ? color : suyo }
             icono?.foreground = elegida ? e.sobrePestana : e.acento2
+            logo?.fill = elegida ? e.sobrePestana : e.acento2
             let encendida = deSistema ? EstiloMac.pincel(e.tema.text, alfa: 0.28) : e.pestana
             vista.background = elegida ? encendida : e.transparente
             vista.cornerRadius = EstiloMac.radio(deSistema && !elegida ? 0 : 6)

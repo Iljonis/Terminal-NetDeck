@@ -15,6 +15,7 @@ public enum SessionImporter {
         public var jump = ""
         public var ref: String?
         public var summary = ""
+        public var logo = ""
         public var telnet = false
         public var keyFile = ""
         public var legacy = false
@@ -111,7 +112,7 @@ public enum SessionImporter {
             return ("ssh_config", file.sessions.map {
                 Found(group: $0.group == "General" ? "ssh_config" : $0.group, original: $0.displayName,
                       host: $0.host.isEmpty && $0.kind.isNetwork ? $0.name : $0.host, user: $0.user, port: $0.port,
-                      jump: $0.jump, ref: $0.name, summary: $0.summary, telnet: $0.telnet, keyFile: $0.keyFile,
+                      jump: $0.jump, ref: $0.name, summary: $0.summary, logo: $0.logo, telnet: $0.telnet, keyFile: $0.keyFile,
                       legacy: $0.legacy, extra: $0.extra, kind: $0.kind, serial: $0.kind == .serial ? $0.serial : nil,
                       notes: $0.notes, terminal: $0.terminal)
             }, [])
@@ -135,7 +136,7 @@ public enum SessionImporter {
         "rekeylimit", "escapechar", "hashknownhosts", "fingerprinthash", "visualhostkey",
     ]
 
-    static let reservedNotes = ["grupo", "clave", "tipo", "serie", "telnet", "desc", "antiguo", "nombre"] + TerminalProfile.keys
+    static let reservedNotes = ["grupo", "clave", "tipo", "serie", "telnet", "desc", "logo", "antiguo", "nombre"] + TerminalProfile.keys
 
     /// Una opción por línea: cada elemento se parte por sus saltos de línea («ServerAliveInterval 5\nProxyCommand …»
     /// serían dos líneas en el ssh_config), sin caracteres de control, y sólo quedan las de `allowedOptions`.
@@ -438,6 +439,8 @@ public enum SessionImporter {
             } else if s.summary.isEmpty, name != e.original {
                 s.summary = String(e.original.prefix(60))
             }
+            // (sólo minúsculas, cifras y guion: un logo ajeno no puede colar un salto de línea ni otra anotación)
+            if e.logo.allSatisfy({ ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" }) { s.logo = e.logo }
             s.kind = kind
             if kind.isNetwork {
                 s.host = host

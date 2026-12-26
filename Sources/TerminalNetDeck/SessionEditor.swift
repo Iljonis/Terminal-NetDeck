@@ -163,8 +163,8 @@ struct SessionEditor: View {
     private func row(_ s: EditableSession) -> some View {
         let on = s.id == draft.selected
         return HStack(spacing: 8) {
-            Image(systemName: s.kind.icon(jump: !s.jump.isEmpty))
-                .font(.system(size: 10)).foregroundStyle(SwiftUI.Color(on ? t.onTab : t.accent2)).frame(width: 16)
+            SessionLogoView(logo: s.shownLogo, side: 12)
+                .foregroundStyle(SwiftUI.Color(on ? t.onTab : t.accent2)).frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text(s.displayName).font(t.ui(12, .semibold)).lineLimit(1)
                 Text(s.endpoint(here: L("Este Mac"))).font(t.ui(9.5)).opacity(0.7).lineLimit(1)
@@ -231,6 +231,11 @@ struct SessionEditor: View {
                     Text(n.text).font(.caption).foregroundStyle(n.isProblem ? AnyShapeStyle(SwiftUI.Color(t.bad)) : AnyShapeStyle(.secondary))
                 }
                 LabeledContent(L("Descripción")) { TextField("", text: s.summary, prompt: Text(L("opcional"))).frame(maxWidth: 380) }
+                LabeledContent(L("Logo")) {
+                    Text(SessionLogo(rawValue: file.sessions[i].logo)?.name ?? L("Automático (según la conexión)"))
+                        .foregroundStyle(SwiftUI.Color(t.accent))
+                }
+                SessionLogoPicker(selection: s.logo)
                 Toggle(L("⏻ Abrir al arrancar (sólo una; ⌥⌘K la abre cuando quieras)"), isOn: Binding(
                     get: { model.settings.startupSession == file.sessions[i].name },
                     set: { model.settings.startupSession = $0 ? file.sessions[i].name : "" }))
@@ -576,19 +581,5 @@ struct ImportPane: View {
         let r = draft.read(u)
         result = r
         chosen = Set(r.sessions.map(\.id))
-    }
-}
-
-extension SessionProfile.Transport {
-    /// Icono de la lista: el de su tipo (ssh con salto, con la flecha).
-    func icon(jump: Bool) -> String {
-        switch self {
-        case .ssh: jump ? "arrow.triangle.turn.up.right.diamond.fill" : "terminal.fill"
-        case .telnet: "cable.connector"
-        case .sftp: "folder.fill"
-        case .ftp: "externaldrive.connected.to.line.below"
-        case .serial: "cable.connector.horizontal"
-        case .local: "apple.terminal"
-        }
     }
 }

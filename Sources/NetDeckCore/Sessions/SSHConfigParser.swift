@@ -101,6 +101,7 @@ public struct SSHConfigParser: Sendable {
             legacy: note("antiguo") != nil,
             serial: note("serie").flatMap(SerialLine.init(annotation:)))
         p.label = note("nombre").flatMap { $0.isEmpty || $0 == alias ? nil : $0 }
+        p.logo = note("logo") ?? ""
         p.hasProxyCommand = opt["proxycommand"].map { $0.lowercased() != "none" } ?? false
         for k in TerminalProfile.keys { if let v = note(k) { p.terminal.read(k, v, session: alias) } }
         return p

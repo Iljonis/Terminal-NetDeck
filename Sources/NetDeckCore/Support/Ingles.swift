@@ -943,6 +943,64 @@ enum Ingles {
             "Device",
         "192.0.2.5 · admin@core-01 · core-01:2222":
             "192.0.2.5 · admin@core-01 · core-01:2222",
+        "Logo":
+            "Logo",
+        "Automático (según la conexión)":
+            "Automatic (from the connection)",
+        "Router":
+            "Router",
+        "Switch":
+            "Switch",
+        "Switch de capa 3":
+            "Layer 3 switch",
+        "Chasis de core":
+            "Core chassis",
+        "OLT o fibra":
+            "OLT or fiber",
+        "Router de cliente":
+            "Customer router (CPE)",
+        "Punto de acceso wifi":
+            "Wi-Fi access point",
+        "Radio, 4G o 5G":
+            "Radio, 4G or 5G",
+        "Cortafuegos":
+            "Firewall",
+        "VPN":
+            "VPN",
+        "Bastión":
+            "Bastion host",
+        "Servidor":
+            "Server",
+        "Máquina virtual":
+            "Virtual machine",
+        "Base de datos":
+            "Database",
+        "Almacenamiento":
+            "Storage",
+        "Archivos":
+            "Files",
+        "Portátil":
+            "Laptop",
+        "Consola serie":
+            "Serial console",
+        "Puerto de red":
+            "Network port",
+        "Monitorización":
+            "Monitoring",
+        "Nube":
+            "Cloud",
+        "Internet":
+            "Internet",
+        "Teléfono IP":
+            "IP phone",
+        "Cámara":
+            "Camera",
+        "SAI o PDU":
+            "UPS or PDU",
+        "Laboratorio":
+            "Lab",
+        "Sede":
+            "Site",
         "Salto":
             "Jump host",
         "(el del equipo o el de la sesión)":

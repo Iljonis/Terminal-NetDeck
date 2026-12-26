@@ -5,6 +5,11 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ## Sin publicar
 
+### Añadido
+
+- **Un logo por sesión** (router, switch, cortafuegos, OLT, servidor… 29 en total), como en el Mac: se elige en Sesiones y,
+  sin elegir ninguno, lo pone la conexión. Se guarda como `# @logo` en el archivo de sesiones y viaja en el JSON exportado.
+
 ### Corregido
 
 - **Cancelar la pregunta de la contraseña corta la conexión a la primera:** al pulsar Esc o «Cancelar», volvía a salir hasta

@@ -1110,7 +1110,7 @@ final class NetDeckWindows: SwiftApplication {
         }
         portada.pintar(estilo: e, sesiones: MainActor.assumeIsolated { sessions.profiles }, favoritas: favoritas,
                        crt: settings.efectoCRT && !contrasteActivo, reabrir: reabrir,
-                       icono: { [weak self] in self?.iconoTransporte($0) ?? ("", e.texto) })
+                       color: { [weak self] in self?.colorTransporte($0) ?? e.texto })
     }
 
     func buildSidebar() {
@@ -1271,16 +1271,15 @@ final class NetDeckWindows: SwiftApplication {
         }
     }
 
-    /// Icono y color de cada tipo de sesión, como en el Mac (ssh acento2, telnet aviso, sftp/ftp bien, serie acento).
-    func iconoTransporte(_ perfil: SessionProfile) -> (String, SolidColorBrush) {
+    /// Color de cada tipo de sesión, como en el Mac (ssh acento2, telnet aviso, sftp/ftp bien, serie acento).
+    func colorTransporte(_ perfil: SessionProfile) -> SolidColorBrush {
         let e = estilo
-        switch perfil.transport {
-        case .ssh: return (perfil.proxyJump.isEmpty ? Glifo.terminal : Glifo.salto, e.acento2)
-        case .telnet: return (Glifo.red, e.aviso)
-        case .sftp: return (Glifo.carpeta, e.bien)
-        case .ftp: return (Glifo.disco, e.bien)
-        case .serial: return (Glifo.serie, e.acento)
-        case .local: return (Glifo.terminal, e.texto)
+        return switch perfil.transport {
+        case .ssh: e.acento2
+        case .telnet: e.aviso
+        case .sftp, .ftp: e.bien
+        case .serial: e.acento
+        case .local: e.texto
         }
     }
 
@@ -1295,10 +1294,8 @@ final class NetDeckWindows: SwiftApplication {
     private func makeSidebarRow(_ perfil: SessionProfile, profundidad: Int = 0) -> Grid {
         let e = estilo
         let elegido = (sesionLateral ?? selected?.route.sessionName) == perfil.name
-        let (glifo, tono) = iconoTransporte(perfil)
         let fila = filaLateral(columnas: [.pixel, .auto, .star, .auto])
-        let icono = EstiloMac.icono(glifo, tamano: 11, color: elegido ? e.acento : tono)
-        icono.width = 16
+        let icono = LogoSesion.vista(perfil.shownLogo, lado: 13, ancho: 16, pincel: elegido ? e.acento : colorTransporte(perfil))
         icono.horizontalAlignment = .left
         let nombre = EstiloMac.letra(perfil.displayName, tamano: 12, peso: 500, color: e.texto)
         let detalle = EstiloMac.letra(subtitulo(perfil), tamano: 10, color: e.apagado)
@@ -2519,6 +2516,7 @@ final class NetDeckWindows: SwiftApplication {
         session.port = perfil.port.map(String.init) ?? EditableSession.defaultPort(perfil.transport)
         session.jump = perfil.proxyJump.joined(separator: ",")
         session.summary = perfil.summary ?? ""
+        session.logo = perfil.logo
         session.legacy = perfil.legacy
         session.serial = perfil.serial ?? SerialLine()
         session.credential = perfil.namedCredential ?? ""

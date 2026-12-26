@@ -44,8 +44,67 @@ extension GestorSesiones {
             e.fila(L("Nombre"), campo: f.campo(nombre, L("core-01 o Core 01 Madrid"), id: "Editor_Nombre")),
             aviso,
             e.fila(L("Descripción"), campo: f.campo(enlace(s, \.summary), L("opcional"), id: "Editor_Descripcion")),
+            filaLogo(s),
+            rejillaLogos(s),
             e.fila(L("⏻ Abrir al arrancar (sólo una; Ctrl+Alt+K la abre cuando quieras)"), f.interruptor(alArrancar), id: "Editor_AlArrancar"),
         ]
+    }
+
+    /// «Logo», con el nombre del elegido a la derecha.
+    private func filaLogo(_ s: EditableSession) -> Grid {
+        let sesion = enlace(s, \.logo), nombre = EstiloMac.letra("", tamano: 12, color: e.acento)
+        f.alPintar {
+            nombre.text = SessionLogo(rawValue: sesion.leer())?.name ?? L("Automático (según la conexión)")
+            AutomationProperties.setName(nombre, "")             // (que el lector diga el texto, no «Logo»)
+        }
+        return e.fila(L("Logo"), nombre)
+    }
+
+    /// `SessionLogoPicker` del Mac: «A» (automático, vacío) y todos, de 10 en 10 (caben también en Ajustes). Con un id desconocido, ninguno marcado.
+    private func rejillaLogos(_ s: EditableSession) -> StackPanel {
+        let sesion = enlace(s, \.logo), rejilla = StackPanel(), e = self.e
+        rejilla.spacing = 5
+        var fila = StackPanel()
+        for (i, logo) in ([nil] + SessionLogo.allCases.map { Optional($0) }).enumerated() {
+            if i % 10 == 0 {
+                fila = StackPanel()
+                fila.orientation = .horizontal
+                fila.spacing = 5
+                rejilla.children.append(fila)
+            }
+            let id = logo?.id ?? "", nombre = logo?.name ?? L("Automático (según la conexión)")
+            let boton = Button(), letra = EstiloMac.letra("A", tamano: 13, peso: 700)
+            let dibujo = logo.map { LogoSesion.vista($0, lado: 16, pincel: e.texto) }
+            if let dibujo { boton.content = dibujo } else { boton.content = letra }
+            boton.width = 30
+            boton.height = 30
+            boton.minWidth = 0
+            boton.minHeight = 0
+            boton.padding = Thickness(left: 0, top: 0, right: 0, bottom: 0)
+            boton.cornerRadius = EstiloMac.radio(5)
+            boton.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
+            ToolTipService.setToolTip(boton, nombre)
+            AutomationProperties.setName(boton, nombre)
+            AutomationProperties.setAutomationId(boton, "Logo_\(logo?.id ?? "auto")")
+            boton.click.addHandler { _, _ in sesion.escribir(id) }
+            var puesto: Bool?
+            f.alPintar {
+                let elegido = sesion.leer() == id
+                if puesto == elegido { return }
+                puesto = elegido
+                let fondo = elegido ? e.acento : e.panel(alfa: 0.6), borde = e.acento(alfa: elegido ? 1 : 0.25)
+                boton.background = fondo
+                boton.borderBrush = borde
+                // (con el ratón encima, el mismo fondo y el borde de acento)
+                EstiloMac.conservarColores(boton, encima: fondo, pulsado: fondo, borde: e.acento)
+                let tinta = elegido ? EstiloMac.pincel(e.tema.accent.readable) : e.texto
+                letra.foreground = tinta
+                dibujo?.fill = tinta
+                AutomationProperties.setItemStatus(boton, elegido ? L("elegido") : "")
+            }
+            fila.children.append(boton)
+        }
+        return rejilla
     }
 
     private func conexion(_ s: EditableSession) -> [FrameworkElement] {
