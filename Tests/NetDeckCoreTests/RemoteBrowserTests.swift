@@ -166,6 +166,19 @@ struct RemoteBrowserTests {
         guard case .failed = b.state else { Issue.record("\(b.state) \(b.message ?? "")"); return }
     }
 
+    /// Cerrar la pestaña mientras lista corta ssh desde otro hilo, quizá a mitad de una escritura: da un error, no tira la app.
+    @Test func cortarAMitadDeUnaEscrituraNoTiraLaApp() async throws {
+        signal(SIGPIPE, SIG_IGN)                                // (como la app al arrancar)
+        for _ in 0..<200 {
+            let p = try ChildProcess(executable: "/bin/cat", arguments: [], environment: [:])
+            let escribe = Task.detached { while (try? p.write(Data([0]))) != nil {} }
+            try await Task.sleep(for: .microseconds(Int.random(in: 0...300)))
+            p.terminate()
+            await escribe.value
+            #expect(throws: RemoteError.self) { try p.write(Data([0])) }
+        }
+    }
+
     @Test func copiarAOtroConChoqueMantieneLosDosOSeCancela() async throws {
         let (b, v, dir) = try await conectado()
         let (otro, _, destino) = try await conectado()

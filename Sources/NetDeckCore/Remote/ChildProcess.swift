@@ -19,6 +19,9 @@ public final class ChildProcess: @unchecked Sendable {
     /// este objeto ya se esté liberando; así nunca se manda una señal a un PID recogido (y quizá ya de otro).
     private let reaped = Reaped()
     private var errorText = ""
+    /// Escrituras en marcha y si ya toca cerrar `input`, con `lock`: la cierra la última que acabe. Cerrada desde otro
+    /// hilo a mitad de una escritura, `FileHandle` lanza una excepción de Objective-C que Swift no captura y tira la app.
+    private var writing = 0, closing = false
     #if os(Windows)
     /// El proceso y su Job Object (ver `WindowsChild`).
     private let windowsChild: WindowsChild
@@ -151,14 +154,19 @@ public final class ChildProcess: @unchecked Sendable {
     public var exited: Bool { reaped.lock.withLock { reaped.status != nil } }
 
     public func write(_ d: Data) throws {
-        do { try input.write(contentsOf: d) } catch { throw RemoteError.lost(L("Se ha perdido la conexión")) }
+        do {
+            guard lock.withLock({ if !closing { writing += 1 }; return !closing }) else { throw CancellationError() }
+            defer { if lock.withLock({ writing -= 1; return closing && writing == 0 }) { try? input.close() } }
+            try input.write(contentsOf: d)
+        } catch { throw RemoteError.lost(L("Se ha perdido la conexión")) }
     }
 
     public func terminate() {
         stdout.readabilityHandler = nil
         stderr.readabilityHandler = nil
         finishOutput()
-        try? input.close()
+        // (sin esperar a una escritura a medias, que puede estar parada hasta que ssh muera: la cierra ella al acabar)
+        if lock.withLock({ defer { closing = true }; return !closing && writing == 0 }) { try? input.close() }
         // (a todo su grupo: ssh y el askpass que haya lanzado. Sin recoger aún, el grupo es suyo: ver arriba)
         reaped.lock.withLock {
             guard reaped.status == nil else { return }
