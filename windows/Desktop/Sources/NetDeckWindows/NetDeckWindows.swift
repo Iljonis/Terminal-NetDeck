@@ -1295,7 +1295,8 @@ final class NetDeckWindows: SwiftApplication {
         let e = estilo
         let elegido = (sesionLateral ?? selected?.route.sessionName) == perfil.name
         let fila = filaLateral(columnas: [.pixel, .auto, .star, .auto])
-        let icono = LogoSesion.vista(perfil.shownLogo, lado: 13, ancho: 16, pincel: elegido ? e.acento : colorTransporte(perfil))
+        let tono = colorTransporte(perfil)
+        let icono = LogoSesion.vista(perfil.shownLogo, lado: 13, ancho: 16, pincel: elegido ? e.acento : tono)
         icono.horizontalAlignment = .left
         let nombre = EstiloMac.letra(perfil.displayName, tamano: 12, peso: 500, color: e.texto)
         let detalle = EstiloMac.letra(subtitulo(perfil), tamano: 10, color: e.apagado)
@@ -1325,8 +1326,8 @@ final class NetDeckWindows: SwiftApplication {
         btn.height = 24
         btn.padding = Thickness(left: 19 + 14 * Double(profundidad), top: 0, right: 8, bottom: 0)
         if !elegido {
-            btn.pointerEntered.addHandler { _, _ in icono.foreground = e.acento }
-            btn.pointerExited.addHandler { _, _ in icono.foreground = tono }
+            btn.pointerEntered.addHandler { _, _ in icono.fill = e.acento }
+            btn.pointerExited.addHandler { _, _ in icono.fill = tono }
         }
         // (la elegida, como el Mac: el acento al 20 % y la barra de 2 px a la izquierda con su halo)
         let (vista, barra) = e.conBarra(btn)
