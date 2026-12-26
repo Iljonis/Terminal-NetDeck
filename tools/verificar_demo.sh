@@ -34,6 +34,11 @@ caso() {   # nombre idioma tema acción [clic x,y] [subcarpeta del explorador] [
   [ -n "${SOLO:-}" ] && [[ "$nombre" != *"$SOLO"* ]] && return
   casa=$(mktemp -d /tmp/netdeck-demo.XXXX)                      # (ruta corta: se ve en el explorador)
   cp -R tools/demo/. "$casa/"
+  # (el editor sólo lista las del archivo propio de la app: ahí y con su Include, como en una instalación de verdad)
+  if [[ $accion == settings:sesiones || $accion == sesion-nueva ]]; then
+    mkdir -p "$casa/.config/netdeck" && mv "$casa/.ssh/config" "$casa/.config/netdeck/ssh_config"
+    echo 'Include ~/.config/netdeck/ssh_config' > "$casa/.ssh/config"
+  fi
   local bin="$BIN"
   if [ -n "${NETDECK_QA_APP:-}" ]; then
     mkdir -p "$casa/Applications"
