@@ -1,7 +1,17 @@
 # Agentes y skills (detalle)
 
-Léelo antes de encargar trabajo a un agente o de fusionar su rama. Los agentes se usan para el trabajo grande y para
-las revisiones; los arreglos pequeños se hacen directamente.
+Léelo antes de encargar trabajo a un agente o de fusionar su rama.
+
+## Orquestador (siempre, regla del autor del 2026-12-25)
+La sesión principal orquesta: decide, reparte, comprueba y firma. Ella sólo hace lo que se resuelve en pocas llamadas.
+1. **Leer:** `Explore`, para toda lectura o búsqueda amplia. Devuelve conclusiones con archivo:línea.
+2. **Decidir:** la sesión principal, con lo que ha vuelto. Si hay algo de gusto (un diseño), se enseña antes de escribirlo.
+3. **Escribir:** `netdeck-implementador`. Dos a la vez sólo si no comparten archivos.
+4. **Comprobar:** `vigilante`, siempre que un agente haya escrito código, y el revisor que toque de la tabla. Si devuelve el
+   trabajo, una segunda vuelta al que lo escribió; si vuelve a fallar, se para y se le cuenta al autor.
+
+`Explore` y `vigilante` son agentes del autor (`~/.claude/agents`, fuera del repo). Con Codex, un agente nuevo de sólo
+lectura que no haya escrito el cambio.
 
 ## Agentes
 Los de este proyecto están en `.claude/agents/` (Claude) y `.codex/agents/` (Codex) y conocen ya las reglas. Los de
