@@ -142,15 +142,16 @@ enum Arranque {
     /// `AddFontResourceExW` (eso es GDI): con sólo el nombre, toda fuente de la carpeta `Fonts` que no estuviera instalada en
     /// Windows salía en Cascadia Mono o Segoe UI. Cada familia que está en `Fonts` apunta a su archivo
     /// («ms-appx:///Fonts/JetBrainsMono%5Bwght%5D.ttf#JetBrains Mono») y detrás va su nombre, por si está instalada.
-    static func familia(_ lista: String) -> FontFamily {
-        FontFamily(familiaWinUI(lista))
+    /// `negrita`: la de los archivos «-Bold», que WinUI no encuentra solo; sin ella, Windows la fabrica, y sale más ancha.
+    static func familia(_ lista: String, negrita: Bool = false) -> FontFamily {
+        FontFamily(familiaWinUI(lista, negrita: negrita))
     }
 
-    static func familiaWinUI(_ lista: String) -> String {
+    static func familiaWinUI(_ lista: String, negrita: Bool = false) -> String {
         lista.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             .flatMap { nombre -> [String] in
                 guard let archivo = indiceFuentes[nombre.lowercased()] else { return [nombre] }
-                return [uriFuente(archivo) + "#" + nombre, nombre]
+                return [uriFuente(negrita ? FontFileNames.bold(of: archivo) : archivo) + "#" + nombre, nombre]
             }
             .joined(separator: ", ")
     }

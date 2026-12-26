@@ -345,13 +345,11 @@ final class PestanaTerminal: TerminalDelegate, @unchecked Sendable {
         return (linea.textoWindows, (0..<terminal.cols).map { Int(linea[$0].width) })
     }
 
-    /// El carácter bajo el cursor y las columnas que ocupa, para pintarlo invertido dentro del bloque del cursor.
-    func celdaCursor() -> (texto: String, columnas: Int) {
+    /// La celda bajo el cursor, para pintar su letra invertida dentro del bloque del cursor.
+    func celdaCursor(_ palette: PaletaTerminal) -> SegmentoColor? {
         let punto = terminal.getCursorLocation()
-        guard punto.x >= 0, punto.x < terminal.cols, let linea = lineaVisible(punto.y) else { return (" ", 1) }
-        let celda = linea[punto.x]
-        let letra = celda.getCharacter(), vacia = letra == "\u{0}" || celda.attribute.style.contains(.invisible)
-        return (vacia ? " " : String(letra), max(1, Int(celda.width)))
+        guard punto.x >= 0, punto.x < terminal.cols, let linea = lineaVisible(punto.y) else { return nil }
+        return palette.segmento(linea[punto.x], en: terminal)
     }
 
     /// La fila absoluta (la invariante de SwiftTerm, que no cambia al desplazar ni al llegar salida) de la primera fila de
@@ -392,15 +390,16 @@ final class PestanaTerminal: TerminalDelegate, @unchecked Sendable {
                                 end: Position(col: b.col, row: b.row - recorte))
     }
 
-    /// Agrupa celdas contiguas con el mismo estilo de texto.
-    func coloredLines(_ palette: PaletaTerminal) -> [[SegmentoColor]] {
+    /// Agrupa celdas contiguas con el mismo estilo de texto. `encaje`: cómo entra cada signo en sus celdas.
+    func coloredLines(_ palette: PaletaTerminal, encaje: (SegmentoColor) -> SegmentoColor.Encaje) -> [[SegmentoColor]] {
         (0..<terminal.rows).map { row in
             guard let linea = lineaVisible(row) else { return [] }
             var segments: [SegmentoColor] = []
             for col in 0..<terminal.cols {
                 let cell = linea[col]
                 guard cell.width != 0 else { continue }   // (0: la mitad de un ancho doble)
-                let segment = palette.segmento(cell, en: terminal)
+                var segment = palette.segmento(cell, en: terminal)
+                segment.encaje = encaje(segment)
                 if let last = segments.last, last.mismoEstilo(segment) {
                     segments[segments.count - 1].texto += segment.texto
                     segments[segments.count - 1].columnas += segment.columnas
@@ -408,7 +407,7 @@ final class PestanaTerminal: TerminalDelegate, @unchecked Sendable {
                     segments.append(segment)
                 }
             }
-            while let last = segments.last, last.fondo == nil, !last.underline, !last.strike {   // (la raya se ve sin letra)
+            while let last = segments.last, last.fondo == nil, last.subrayado == nil, !last.strike {   // (la raya se ve sin letra)
                 let trimmed = String(last.texto.reversed().drop { $0 == " " }.reversed())
                 if trimmed.isEmpty {
                     segments.removeLast()

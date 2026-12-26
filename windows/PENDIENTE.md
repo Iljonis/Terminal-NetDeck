@@ -17,6 +17,10 @@ MultiExec con órdenes peligrosas. El resto sigue abierto.
 - **Lista de salto** de la barra de tareas y **movimiento** (el botón que se encoge al pulsar y lo demás de `Motion.swift`).
 - **Idioma:** se aplica del todo al volver a abrir la app.
 - **Reconectar:** el texto anterior queda arriba, en el historial.
+- **Negrita de la interfaz:** los títulos, las etiquetas y la muestra de Resaltado piden peso 600 o 700 sobre el archivo normal de
+  la letra, y Windows la fabrica. El terminal ya usa la de la familia (`Arranque.familia(_:negrita:)`, 26-12).
+- **Letra del terminal:** dibujar los marcos, los bloques y los signos de Powerline como el Mac, y decidir la cursiva (incluir los
+  archivos «Italic» o dejarla derecha). Motivos en `docs/agentes/paridad.md`.
 - **En el Mac:** ofrecer «Equipo antiguo» al fallar la negociación (`LegacySSH`), que hoy sólo lo hace Windows.
 - No son deuda: opacidad, trazo fino, «Mostrar en el Explorador», Ctrl por ⌘, W10 y W16 (motivos en `docs/agentes/paridad.md`).
 

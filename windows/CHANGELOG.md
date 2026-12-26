@@ -18,6 +18,10 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   (SwiftTerm 1.99.6, la misma versión que el Mac).
 - **La negrita, el atenuado, el tachado y el texto oculto del terminal se ven como en el Mac:** la negrita en uno de los ocho
   colores básicos sale con el vivo; los otros tres no se distinguían del texto normal.
+- **Cada signo del terminal, en su celda**, como en el Mac: una línea con texto en negrita ya no se separa de su fondo, de la
+  selección ni del cursor; «->» o «!=» ya no se juntan en un solo signo; y «⚠» sale del color del texto, no como un emoji amarillo.
+- **El texto que parpadea parpadea**, y los subrayados doble, ondulado, de puntos, a rayas o con su propio color se ven como en el
+  Mac. Con las animaciones de Windows apagadas, no parpadea.
 - **Pegado seguro con un prompt propio que lo acepta todo (`.*`):** con el equipo muy cargado podía tomar medio «Verification
   code:» por el prompt y mandar ahí la línea siguiente.
 
