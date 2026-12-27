@@ -41,10 +41,12 @@ struct SegmentoColor: Equatable {
     var parpadea = false
     var encaje = Encaje()
 
-    /// Cómo entra un signo en sus celdas (`LetraTerminal.encaje`): lo que se le hace y si es de los que van como texto (⚠).
+    /// Cómo entra un signo en sus celdas (`LetraTerminal.encaje`): lo que se le hace y de qué letra sale.
     struct Encaje: Equatable {
         var medida = CellText.Fit()
-        var signo = false
+        var glifo = CellText.Glyph.letter
+        /// Aunque el texto vaya en negrita: la letra no trae la de ese signo.
+        var fina = false
     }
 
     func mismoEstilo(_ other: Self) -> Bool {

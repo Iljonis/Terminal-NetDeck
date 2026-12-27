@@ -21,6 +21,7 @@ MultiExec con órdenes peligrosas. El resto sigue abierto.
   la letra, y Windows la fabrica. El terminal ya usa la de la familia (`Arranque.familia(_:negrita:)`, 26-12).
 - **Letra del terminal:** dibujar los marcos, los bloques y los signos de Powerline como el Mac, y decidir la cursiva (incluir los
   archivos «Italic» o dejarla derecha). Motivos en `docs/agentes/paridad.md`.
+- **Selección en bloque** (Alt + arrastrar): pintarla como el Mac, encima del texto y con borde (`SeleccionTerminal.pintar`).
 - **En el Mac:** ofrecer «Equipo antiguo» al fallar la negociación (`LegacySSH`), que hoy sólo lo hace Windows.
 - No son deuda: opacidad, trazo fino, «Mostrar en el Explorador», Ctrl por ⌘, W10 y W16 (motivos en `docs/agentes/paridad.md`).
 

@@ -5,16 +5,22 @@
 - **Cada signo, en su celda:** el que no trae la letra del tema se mide y se ajusta, con la regla del Mac (`CellText.fit`).
 - **Sin ligaduras:** `Typography` no está en swift-winui; se llama a su clase de WinRT a mano (`Tipografia`).
 - **«⚠» del color del texto** (y los demás signos que Unicode cuenta entre los emoji sin ser de color de serie). Los emoji de
-  verdad, y «⚠» con U+FE0F detrás, siguen en color, como en el Mac.
+  verdad siguen en color, sin engordar con la negrita, y «⚠» con U+FE0F detrás sale en color aunque la letra traiga el suyo.
 - **Parpadeo (SGR 5)** cada 0,7 s, con un reloj que sólo anda si hay algo que parpadee a la vista; fijo si la app no está delante o
-  Windows tiene las animaciones apagadas. **Subrayados** doble, ondulado, de puntos, a rayas y con su color, dibujados aparte.
+  Windows tiene las animaciones apagadas. **Subrayados** doble, ondulado, de puntos, a rayas y con su color, dibujados aparte y
+  a píxeles enteros.
 - **Dónde:** `LetraTerminal` (nuevo) y `VistaTerminal`; las reglas, en el núcleo (`CellText`, `UnderlineShape`, `FontFileNames`).
 - **Demo:** tres líneas más en `tools/demo/salida.txt`: dos iguales, la segunda en negrita, que tienen que acabar en la misma
   columna, y la del parpadeo y los subrayados. `terminal-papel` comprueba en Windows que el texto se ve y se oculta.
 - **Comprobado en el Mac:** los tests nuevos comparan las reglas con lo que hacen CoreText y SwiftTerm. Aparte, sin dejarlo en el
   repo, estos archivos con un WinUI de mentira y las letras incluidas: ningún signo se aparta más de 0,3 px de su celda.
-- **Sigue distinto** (en la matriz, con el motivo): la cursiva y los marcos, que el Mac dibuja él mismo.
-- **Falta:** el resultado de las dos demos, en el PR; y verlo en un PC, también al 125 y al 150 %.
+- **Primera demo de las dos apps, en verde,** y comparadas en Neo-Tokyo, Papel y MobaXterm: negrita, ligaduras, «⚠» y parpadeo,
+  como en el Mac. Enseñó tres fallos, ya corregidos: «⚠️» salía como texto en MobaXterm (JetBrains Mono trae su «⚠»), los emoji
+  engordaban en negrita y la onda y las rayas del subrayado salían borrosas a ratos (celdas de 7,8 px). Al revisarlo salió otro:
+  los signos de texto en negrita (↔) iban finos; ahora salen de la negrita de la letra, si los trae.
+- **Sigue distinto** (en la matriz, con el motivo): la cursiva, los marcos, que el Mac dibuja él mismo, y los bordes de las rayas.
+- **Falta:** la demo de Windows con esas correcciones, en el PR (también dirá si los emoji compuestos, como 👩🏽‍💻, se montan
+  bien sin ligaduras); y verlo en un PC, también al 125 y al 150 %.
 
 ## 2026-12-24 · Las suites que sólo compartían archivo con otras del Mac, en Windows (desde el Mac, rama `windows/suites-por-archivo`)
 - **Hecho:** en `AuditoriaTests`, `EdicionTransaccionesTests`, `TransferenciasTests`, `TunelesTests` y `RemoteBrowserTests`,

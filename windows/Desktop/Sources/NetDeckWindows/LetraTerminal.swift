@@ -15,10 +15,12 @@ final class LetraTerminal {
     private var tamano = 15.0
     private var alto = 19.0
     private var normal = FontFamily("Cascadia Mono")
-    /// nil: la letra no la trae. Windows la fabricaría, más ancha; el Mac la deja en la normal.
-    private var negrita: FontFamily?
-    /// La de los signos que el Mac pinta como texto (⚠): WinUI los sacaría de la letra de los emoji, en color.
-    private var signos = FontFamily("Segoe UI Symbol")
+    /// La negrita de las letras y de los signos de texto. Vacía: la letra no la trae; Windows la fabricaría, más ancha, y el
+    /// Mac la deja en la normal.
+    private var negritas: [CellText.Glyph: FontFamily] = [:]
+    /// Las de los signos que no van como una letra más: solo, WinUI saca «⚠» en color, «⚠️» como texto si la letra lo trae y
+    /// los emoji en negrita, más gordos.
+    private var signos: [CellText.Glyph: FontFamily] = [:]
     private var base = 0.0
     private var subrayado = (position: -0.1, thickness: 0.05)
     private let medidor = TextBlock()
@@ -29,17 +31,20 @@ final class LetraTerminal {
     func cambiar(_ lista: String, tamano: Double, alto: Double) {
         (self.tamano, self.alto) = (tamano, alto)
         normal = Arranque.familia(lista)
-        signos = Arranque.familia(lista + ", Segoe UI Symbol")
+        let elegida = lista.split(separator: ",").first.map(String.init) ?? lista
+        signos = [.symbol: Arranque.familia(lista + ", Segoe UI Symbol"), .emoji: Arranque.familia(elegida + ", Segoe UI Emoji"),
+                  .color: Arranque.familia("Segoe UI Emoji")]
         encajes = [[:], [:]]
         vestir(medidor)
         let medida = avance(SegmentoColor(texto: "M", columnas: 1))
         celda = medida > 0 ? medida : 8.25 * tamano / 15
         base = medidor.baselineOffset
-        negrita = Arranque.familia(lista, negrita: true)
-        if abs(avance(SegmentoColor(texto: "M", columnas: 1, bold: true)) - celda) > 0.05 { negrita = nil }
-        let archivo = lista.split(separator: ",").first.flatMap { Arranque.indiceFuentes[$0.lowercased()] }
+        negritas = [.letter: Arranque.familia(lista, negrita: true),
+                    .symbol: Arranque.familia(lista + ", Segoe UI Symbol", negrita: true)]
+        if fabricada(SegmentoColor(texto: "M", columnas: 1, bold: true)) { negritas = [:] }
         // (de una letra que no va con la app no se sabe el archivo: lo que pide casi cualquiera)
-        subrayado = archivo.flatMap { try? Data(contentsOf: $0) }.flatMap(FontFileNames.underline) ?? (-0.1, 0.05)
+        subrayado = Arranque.indiceFuentes[elegida.lowercased()].flatMap { try? Data(contentsOf: $0) }
+            .flatMap(FontFileNames.underline) ?? (-0.1, 0.05)
     }
 
     func vestir(_ texto: TextBlock) {
@@ -57,11 +62,11 @@ final class LetraTerminal {
         let run = Run()
         // (espacio duro: el tachado llega al final aunque la línea acabe en espacios, como en el Mac)
         run.text = s.strike ? s.texto.replacingOccurrences(of: " ", with: "\u{A0}") : s.texto
-        if s.encaje.signo {
-            run.fontFamily = signos
-        } else if s.bold, let negrita {
+        if s.bold, !s.encaje.fina, let negrita = negritas[s.encaje.glifo] {
             run.fontFamily = negrita
             run.fontWeight = FontWeight(weight: 700)
+        } else if let familia = signos[s.encaje.glifo] {
+            run.fontFamily = familia
         }
         if s.italic { run.fontStyle = .init(rawValue: 2) }
         if s.strike { run.textDecorations = .init(rawValue: 2) }
@@ -76,10 +81,18 @@ final class LetraTerminal {
         let peso = s.bold ? 1 : 0
         if let sabido = encajes[peso][s.texto] { return sabido }
         var prueba = s
-        prueba.encaje = .init(signo: CellText.isTextSymbol(signo))
+        prueba.encaje = .init(glifo: CellText.glyph(signo))
+        prueba.encaje.fina = prueba.encaje.glifo == .symbol && fabricada(prueba)
         prueba.encaje.medida = CellText.fit(signo, advance: avance(prueba), slot: Double(s.columnas) * celda)
         encajes[peso][s.texto] = prueba.encaje
         return prueba.encaje
+    }
+
+    /// Si la negrita de un signo la fabrica Windows, porque no viene en la letra: sale más ancha que sin ella.
+    private func fabricada(_ s: SegmentoColor) -> Bool {
+        var normal = s
+        normal.bold = false
+        return abs(avance(s) - avance(normal)) > 0.05
     }
 
     /// Lo que avanza un signo. Sale de una tira larga: WinUI redondea `desiredSize` al píxel y, medido con pocas letras,
@@ -94,17 +107,19 @@ final class LetraTerminal {
         return Double(medidor.desiredSize.width) / Double(muestra)
     }
 
-    /// El subrayado de un segmento que empieza en `columna`, sobre la rejilla de celdas y a píxeles enteros. No se deja a
-    /// WinUI: sólo sabe hacer la raya sencilla, y a la altura que pida la letra de cada signo.
+    /// El subrayado de un segmento que empieza en `columna`. No se deja a WinUI: sólo sabe hacer la raya sencilla, y a la
+    /// altura que pida la letra de cada signo. El Mac lo pinta sin suavizar los bordes y con celdas de píxeles enteros; aquí
+    /// ni se puede lo primero ni las celdas los miden, y todo va al píxel entero para que no salga borroso.
     func raya(_ estilo: UnderlineShape, fila: Int, columna: Int, columnas: Int, escala: Double) -> WinUI.Path {
+        func pixel(_ valor: Double) -> Double { (valor * escala).rounded() / escala }
         let grosor = UnderlineShape.thickness(font: subrayado.thickness * tamano, scale: escala)
-        let izquierda = Double(columna) * celda
-        let arriba = Double(fila) * alto + base - subrayado.position * tamano - grosor / 2
+        // (una recta llena su fila de píxeles; la onda va entre dos, medio trazo en cada una)
+        let medio = estilo == .curly ? 0 : grosor / 2
+        let bordes = (columna...(columna + columnas)).map { pixel(Double($0) * celda) }
+        let arriba = Double(fila) * alto + base - subrayado.position * tamano - medio
         let figuras = PathFigureCollection()
-        for linea in estilo.lines(cells: columnas, width: celda, thickness: grosor) {
-            let puntos = linea.map {
-                Point(x: Float(izquierda + $0.x), y: Float(((arriba + $0.y) * escala).rounded() / escala + grosor / 2))
-            }
+        for linea in estilo.lines(edges: bordes, thickness: grosor) {
+            let puntos = linea.map { Point(x: Float(pixel($0.x)), y: Float(pixel(arriba + $0.y) + medio)) }
             let tramos = PathSegmentCollection()
             for punto in puntos.dropFirst() {
                 let tramo = LineSegment()

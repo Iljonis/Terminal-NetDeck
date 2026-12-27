@@ -7,12 +7,26 @@ public enum CellText {
     /// Atenuado (SGR 2): a mitad de camino entre el texto y su fondo.
     public static func dimmed(_ text: RGB, over background: RGB) -> RGB { text.mix(background, 0.5) }
 
-    /// Un signo que el Mac pinta como texto, del color de la línea, aunque Unicode lo cuente entre los emoji (⚠ ✔ ▶): los
-    /// que no son de color de serie ni llevan detrás U+FE0F. Desde U+1F300, el Mac sólo los tiene en color.
-    public static func isTextSymbol(_ character: Character) -> Bool {
+    /// De qué letra sale un signo en el Mac (la que elige CoreText). Un emoji no cambia con la negrita.
+    public enum Glyph: Sendable {
+        /// De la del terminal, como una letra más.
+        case letter
+        /// De la del terminal o de otra de texto: del color de la línea, aunque Unicode lo cuente entre los emoji (⚠ ✔ ▶).
+        case symbol
+        /// De la del terminal si lo trae y, si no, de la de los emoji (✅).
+        case emoji
+        /// Siempre de la de los emoji, aunque la del terminal traiga ese signo: lleva U+FE0F o es un emoji compuesto.
+        case color
+    }
+
+    public static func glyph(_ character: Character) -> Glyph {
         let scalars = character.unicodeScalars
-        guard let first = scalars.first, (0x100..<0x1F300).contains(first.value), first.properties.isEmoji else { return false }
-        return !scalars.contains { $0.value == 0xFE0F || $0.properties.isEmojiPresentation }
+        guard let first = scalars.first, first.properties.isEmoji else { return .letter }
+        if scalars.contains(where: { [0xFE0F, 0x200D].contains($0.value) || $0.properties.isEmojiModifier }) { return .color }
+        if first.value < 0x100 { return .letter }
+        // (desde U+1F300, el Mac sólo los tiene en color)
+        let colored = first.properties.isEmojiPresentation || first.value >= 0x1F300
+        return colored && !scalars.contains { $0.value == 0xFE0E } ? .emoji : .symbol
     }
 
     /// Lo que se le hace a un signo para que ocupe justo sus celdas: su tamaño (1, el suyo) y el hueco que deja detrás.
