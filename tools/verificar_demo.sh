@@ -56,7 +56,7 @@ caso() {   # nombre idioma tema acción [clic x,y] [subcarpeta del explorador] [
   CFFIXED_USER_HOME="$casa" NETDECK_HOME="$casa" NETDECK_SAMPLES=1 NETDECK_SNAPSHOT="$png" NETDECK_SNAPSHOT_ACTION="$accion" \
   NETDECK_SNAPSHOT_CLICK="$clic" NETDECK_SNAPSHOT_BLOCK="${BLOQUE:-}" \
     "$bin" -idioma "$idioma" -themeID "$tema" -themeAuto NO -sshConfigPath "$casa/.ssh/config" -configured YES \
-           -asistenteVisto YES -sidebarVisible YES -buttonBar arriba -highlightEnabled YES -highlightSource app \
+           -asistenteVisto YES -sidebarVisible "${LATERAL:-YES}" -buttonBar arriba -highlightEnabled YES -highlightSource app \
            -highlightDisabled '()' -highlightThemeColors YES ${FILTRO:+-screenFilter "$FILTRO" -screenFilterOn YES} -ndToolbarOcultos "${OCULTOS:-()}" \
            >"$OUT/$nombre-proceso.log" 2>&1 &
   local pid=$!
@@ -171,6 +171,9 @@ caso explorador            es mobaxterm-net explorador
 caso explorador-vista      es neo-tokyo     explorador:vista
 caso explorador-md5        es neo-tokyo     explorador:md5
 caso explorador-local      es neo-tokyo     explorador:local
+# (sin la lista de sesiones: en los 1024 px de GitHub, cada mitad mide unos 509, como en un Mac pequeño. «<false/>» y no
+# «NO», que en la línea de órdenes es un texto y la app lo toma por no puesto)
+LATERAL='<false/>' caso explorador-local-vista es neo-tokyo explorador:local-vista
 caso panel-sftp            es neo-tokyo     panel-sftp
 caso macros                es neo-tokyo     macros
 caso macros-en             en neo-tokyo     macros

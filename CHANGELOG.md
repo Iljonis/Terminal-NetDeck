@@ -19,6 +19,12 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 ### Fixed
 
 - Closing a tab or an SFTP panel while it was listing a folder could close the whole app.
+- Mac: with both panes of the SFTP/FTP explorer open, a narrow window or a split view cut off its sides, even more with a
+  copy running or while asking for the FTP password. The two panes now share the width there is, as on Windows, and the
+  buttons that don't fit move into “⋯”.
+- Mac: in the explorer, the column titles line up with the files again when the scroll bar is always visible.
+- In a very narrow explorer pane, the Size column goes away before the file names are cut down to “s…fg”, and the ✕ that
+  cancels a copy always stays in view.
 - Cancelling a session's password prompt (Esc or “Cancel”) now ends the connection at once. It used to come back up to
   three times, and the device was sent an empty password each time.
 - Windows: in the terminal, the 256 colors now come from the theme, as on the Mac. With a light or strongly tinted theme

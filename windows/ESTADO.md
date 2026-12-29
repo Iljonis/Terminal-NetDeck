@@ -1,3 +1,14 @@
+## 2026-12-29 · El explorador en un panel estrecho (desde el Mac, rama `windows/explorador-estrecho`)
+- **La columna Tamaño** se quita con menos de 260 px de panel (los dos paneles en la pantalla dividida), para no dejar los
+  nombres en «s…fg». La regla está en el núcleo (`ExplorerColumns`) y vale para las dos apps; aquí la pinta `PiezasExplorador`.
+- **La ✕ que cancela una copia ya no se tapa:** el texto de al lado medía 170 px fijos y la sacaba de un panel estrecho. Ahora
+  mide 170 como mucho (`PanelTransferencias`).
+- **Lo demás es del Mac:** allí el explorador se cortaba por los lados y los títulos se descuadraban con la barra de
+  desplazamiento fija. Sus mínimos salen ahora de `PaneSplit`, los que ya usaba Windows: aquí el reparto no cambia.
+- **Comprobado en el Mac:** `./test.sh`, con tests nuevos de las dos reglas. Las dos demos, en GitHub al subir la rama; en la de
+  Windows, lo estrecho se ve en `explorador-vista`.
+- **Falta:** ver en un PC la ✕ con una copia en marcha en un panel estrecho. No sale en ninguna captura.
+
 ## 2026-12-26 · La letra del terminal, como en el Mac (desde el Mac, rama `windows/letra-del-terminal`)
 - **La negrita ya no descuadra la línea.** Windows la fabricaba con la letra normal, 0,26 px más ancha a 13 puntos, y todo lo de
   detrás se corría. Ahora sale del archivo «-Bold» de la familia (o del mismo, si es variable), y las que no la traen (VT323,

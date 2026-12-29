@@ -16,16 +16,19 @@ struct TwoPaneBrowser: View {
         let toggle = (visible: showLocal, toggle: { model.core.localPaneVisible.toggle() })
         Group {
             if showLocal, let local = session.localBrowser {
-                HSplitView {
-                    RemoteBrowserView(session: session, browser: local, copyToOther: { copy($0, from: local, to: browser) },
-                                      showsTransferPanel: false)
-                        .frame(minWidth: 320, idealWidth: 480)
-                    HStack(spacing: 0) {
-                        arrows(local)
-                        RemoteBrowserView(session: session, browser: browser,
-                                          copyToOther: { copy($0, from: browser, to: local) }, localPane: toggle)
+                GeometryReader { g in
+                    let least = PaneSplit.minimums(usable: g.size.width - 35)      // (34 de las flechas y 1 del separador)
+                    HSplitView {
+                        RemoteBrowserView(session: session, browser: local, copyToOther: { copy($0, from: local, to: browser) },
+                                          showsTransferPanel: false)
+                            .frame(minWidth: least.local, idealWidth: 480)
+                        HStack(spacing: 0) {
+                            arrows(local)
+                            RemoteBrowserView(session: session, browser: browser,
+                                              copyToOther: { copy($0, from: browser, to: local) }, localPane: toggle)
+                        }
+                        .frame(minWidth: least.remote + 34)
                     }
-                    .frame(minWidth: 460)
                 }
             } else {
                 RemoteBrowserView(session: session, browser: browser, localPane: toggle)

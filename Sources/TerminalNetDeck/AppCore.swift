@@ -21,10 +21,10 @@ final class AppCore {
     /// Visible y ancho del explorador lateral de cada sesión (panel-sftp.json).
     @ObservationIgnored var panelStore = SFTPPanelStore()
     /// El panel local del explorador SFTP/FTP (las carpetas del Mac a la izquierda): se ve o no, en todas las pestañas.
-    /// En las capturas, sólo en la de los dos paneles (las demás hacen clic donde estaba el explorador solo).
+    /// En las capturas, sólo en las de los dos paneles (las demás hacen clic donde estaba el explorador solo).
     var localPaneVisible: Bool = {
         let env = ProcessInfo.processInfo.environment
-        if env["NETDECK_SNAPSHOT"] != nil { return env["NETDECK_SNAPSHOT_ACTION"] == "explorador:local" }
+        if env["NETDECK_SNAPSHOT"] != nil { return env["NETDECK_SNAPSHOT_ACTION"]?.hasPrefix("explorador:local") == true }
         return SFTPPanelStore().local.visible
     }() {
         didSet {
