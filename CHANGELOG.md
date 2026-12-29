@@ -25,6 +25,10 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   they used to look different (SwiftTerm 1.99.6, the same version as the Mac).
 - Windows: in the terminal, bold text in one of the eight basic colors now uses the bright one, and dim, struck-through and
   hidden text now look as on the Mac.
+- Windows: in the terminal, every character now sits in its own cell, as on the Mac. A line with bold text no longer drifts
+  away from its background, the selection and the cursor; `->` or `!=` are no longer drawn as a single sign; and ⚠ takes the
+  color of the text instead of showing as a yellow emoji.
+- Windows: in the terminal, blinking text blinks, and double, curly, dotted, dashed and colored underlines look as on the Mac.
 - Safe paste, with a custom prompt that accepts anything (`.*`): on a very busy computer, half of “Verification code:” could
   pass for the device's prompt, and the next line was sent there.
 
