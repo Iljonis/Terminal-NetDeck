@@ -1,3 +1,11 @@
+## 2026-12-29 · El explorador estrecho, en la demo (desde el Mac, rama `windows/explorador-estrecho`)
+- **Caso nuevo `explorador-local-vista`**, el gemelo del que tiene la demo del Mac: la ventana a 1300 px y partida en dos, para
+  que cada panel baje de 260. Comprueba que se va la columna Tamaño y que la ✕ de una copia en marcha sale entera y la cancela.
+- **Por qué:** ese cambio salió en la 1.2.6 y ninguna captura de Windows lo enseñaba. A 1920 px, cada panel de `explorador-vista`
+  mide unos 390.
+- **Sólo cambia la demo:** se pasa sobre la portable de la 1.2.6, sin recompilar (`reutilizar`, en `windows-release.yml`). El
+  resultado, en el PR.
+
 ## 2026-12-29 · 1.2.6: cada sesión con su contraseña y explorador estrecho (desde el Mac, rama `windows/version-1.2.6`)
 - **Dos sesiones con el mismo usuario ya no se pisan la contraseña.** Lo vio el autor en Windows, y en el Mac pasaba igual: al
   guardar la de una se escribía encima de la que compartía con las demás. La regla está en el núcleo (`SharedPassword`,

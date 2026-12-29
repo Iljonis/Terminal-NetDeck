@@ -549,6 +549,32 @@ Caso 'explorador-enviar' 'es' 'neo-tokyo' 'explorador-enviar' -esperar 'SFTP_Con
     }
 }
 Caso 'explorador-local' 'es' 'neo-tokyo' 'explorador' -esperar $filas
+# (como en el Mac, los dos paneles en media ventana: a 1300 de ancho cada uno baja de 260 y se va la columna Tamaño. La ✕ de una
+#  copia en marcha sigue dentro del panel; el archivo crece a 4 GB para que dé tiempo a verla)
+Caso 'explorador-local-vista' 'es' 'neo-tokyo' 'explorador:vista' -esperar $filas -pasos {
+    $grande = [IO.File]::OpenWrite((Join-Path (Split-Path $args[0]) 'ficheros\firmware\ios-xe-17.12.bin'))
+    try { $grande.SetLength(4GB) } finally { $grande.Close() }
+    Comprobar ((Contar 'Tamaño') -ge 2) "$($script:caso): con sitio, los dos paneles llevan la columna Tamaño"
+    $ventana = Ventanas-App | Where-Object { $_.Current.Name -eq 'Terminal NetDeck' } | Select-Object -First 1
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+    Start-Sleep -Seconds 1
+    $mover = $ventana.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
+    $mover.Resize(1300, 700)
+    $mover.Move(60, 40)
+    Start-Sleep -Seconds 1
+    Comprobar ((Contar 'Nombre') -ge 2 -and (Contar 'Tamaño') -eq 0) "$($script:caso): en media ventana, sólo el nombre"
+    $c = Centro (Buscar 'SFTP_Fila_firmware'); Clic $c[0] $c[1]
+    Pulsar 'Doble_Bajar'
+    $x = Buscar 'SFTP_CancelarCopia' 8
+    $panel = (Buscar $filas).Current.BoundingRectangle
+    $sitio = if ($x) { $x.Current.BoundingRectangle }
+    # (mide 30: si el panel la corta, Windows da sólo el trozo que se ve)
+    Comprobar ($x -and -not $x.Current.IsOffscreen -and $sitio.Width -ge 29 -and $sitio.Right -le $panel.Right) "$($script:caso): la ✕ de la copia, entera y dentro del panel ($sitio en $panel)"
+    Guardar-Paso "$($script:caso)-copia"
+    if ($x) { $c = Centro $x; Clic $c[0] $c[1] }
+    Comprobar (!@(Esperar 'cancelada' 8).Count) "$($script:caso): un clic en ella cancela la copia"
+    Remove-Item -Recurse -Force (Join-Path $env:USERPROFILE 'Downloads\firmware') -ErrorAction SilentlyContinue
+}
 # (en Windows el panel de al lado espera a que entre la conexion: «Conectar ya» lo abre sin esperar)
 Caso 'panel-sftp' 'es' 'neo-tokyo' 'panel-sftp' -esperar 'SFTP_ConectarYa' -pasos {
     Pulsar 'SFTP_ConectarYa'
