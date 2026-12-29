@@ -1,3 +1,12 @@
+## 2026-12-29 · 1.2.6: cada sesión con su contraseña y explorador estrecho (desde el Mac, rama `windows/version-1.2.6`)
+- **Dos sesiones con el mismo usuario ya no se pisan la contraseña.** Lo vio el autor en Windows, y en el Mac pasaba igual: al
+  guardar la de una se escribía encima de la que compartía con las demás. La regla está en el núcleo (`SharedPassword`,
+  `CredentialCenter.form(for:in:)` y `assign`); aquí sólo se pinta el aviso y se llama.
+- El Administrador de credenciales no distingue mayúsculas: dos entradas que sólo cambian en eso son la misma
+  (`CredentialRef.isSameEntry`).
+- **Explorador en un panel muy estrecho:** sin la columna Tamaño por debajo de 260 px, y la ✕ de una copia siempre a la vista.
+- **Falta verlo en un PC:** dos sesiones con «root» y contraseñas distintas, y cambiar una en todas.
+
 ## 2026-12-26 · La letra del terminal, como en el Mac (desde el Mac, rama `windows/letra-del-terminal`)
 - **La negrita ya no descuadra la línea.** Windows la fabricaba con la letra normal, 0,26 px más ancha a 13 puntos, y todo lo de
   detrás se corría. Ahora sale del archivo «-Bold» de la familia (o del mismo, si es variable), y las que no la traen (VT323,

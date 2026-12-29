@@ -10,6 +10,8 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-29
+
 ### Added
 
 - A logo per session (router, switch, firewall, OLT, server… 29 in all), picked in the session manager and shown in the
@@ -24,7 +26,7 @@ All notable changes to Terminal NetDeck are listed here. The format follows
   still used.
 - When you accept the offer to save the password you have just typed, the session now uses it, even if it already had
   another one. Before, it kept the old one, which didn't work.
-- Closing a tab or an SFTP panel while it was listing a folder could close the whole app.
+- Mac: closing a tab or an SFTP panel while it was listing a folder could close the whole app.
 - Mac: with both panes of the SFTP/FTP explorer open, a narrow window or a split view cut off its sides, even more with a
   copy running or while asking for the FTP password. The two panes now share the width there is, as on Windows, and the
   buttons that don't fit move into “⋯”.
@@ -492,7 +494,8 @@ Paths shown with `~`, private permissions (0700/0600) for the app's data, and do
 First public release: background update checks (never installs without a click), standard `.dmg` install and
 rejection of names, hosts and users starting with `-`.
 
-[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.5...HEAD
+[Unreleased]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.6...HEAD
+[1.2.6]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/Iljonis/Terminal-NetDeck/compare/v1.2.2...v1.2.3
