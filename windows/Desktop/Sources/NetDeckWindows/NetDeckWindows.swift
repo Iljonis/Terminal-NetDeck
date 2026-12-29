@@ -2323,22 +2323,19 @@ final class NetDeckWindows: SwiftApplication {
         guard let oferta = tecleadas[id] else { return }
         guard !modal else { estado = L("✗ Cierra la ventana abierta antes de guardar la contraseña"); return }
         tecleadas[id] = nil
-        MainActor.assumeIsolated {
-            let usuario = oferta.session.flatMap { sessions.profile(named: $0)?.effectiveUser } ?? ""
-            nuevaCredencial(.init(namedOnly: true, name: oferta.name, password: oferta.secret, usualUser: usuario)) { [weak self] ref, mensaje in
-                guard let self else { return }
-                estado = [mensaje, asignarTecleada(ref.account, a: oferta.session)].compactMap { $0 }.joined(separator: " · ")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard let form = await credenciales.form(for: oferta, in: self) else { estado = L("Guardada ✓ (\(oferta.account))"); return }
+            guard !modal else { tecleadas[id] = oferta; return }             // (abierta mientras se leía la guardada)
+            nuevaCredencial(form) { [weak self] ref, mensaje in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let asignada = await credenciales.assign(ref, to: oferta.session, in: self)
+                    estado = [mensaje, asignada].compactMap { $0 }.joined(separator: " · ")
+                }
             }
+            if ventanasPestana[id] != nil { try? window?.activate() }
         }
-        if ventanasPestana[id] != nil { try? window?.activate() }
-    }
-
-    /// Guardada: si su sesión no tenía contraseña (ni la del grupo), se le asigna (`assignSaved` del Mac).
-    private func asignarTecleada(_ nombre: String, a sesion: String?) -> String? {
-        guard let sesion, !isDemo, let archivo = archivoEditable()?.assigning(nombre, to: sesion, known: { ref in
-            MainActor.assumeIsolated { self.credenciales.mayContain(ref) }
-        }), persistirSesiones(archivo) else { return nil }
-        return L("asignada a la sesión «\(sesion)»")
     }
 
     /// El panel flotante de cada terminal a la vista (`SessionNotices` del Mac), también en las ventanas sueltas.

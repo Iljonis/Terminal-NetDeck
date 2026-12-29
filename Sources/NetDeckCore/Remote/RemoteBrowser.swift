@@ -258,14 +258,16 @@ public final class RemoteBrowser {
                 guard !Task.isCancelled, self.connectionGeneration == generation else { await fs.close(); return }
                 if let ref { ledger.confirmDirect(ref) }
                 if let save {
-                    var saved: String?
+                    var status: String?
                     do {
-                        try await store.saveInBackground(password, for: save)
-                        ledger.reset(save); ledger.confirmDirect(save)
-                    } catch { saved = error.localizedDescription }
+                        if let saved = try await self.keep(password, as: save, for: host) {
+                            ledger.reset(saved); ledger.confirmDirect(saved)
+                            status = L("🔑 «\(saved.account)» guardada en el Llavero")
+                        }
+                    } catch { status = "✗ \(error.localizedDescription)" }
                     guard !Task.isCancelled, self.connectionGeneration == generation else { await fs.close(); return }
                     host.credentialsChanged()
-                    if let saved { host.status = "✗ \(saved)" } else { host.status = L("🔑 «\(save.account)» guardada en el Llavero") }
+                    if let status { host.status = status }
                 }
                 try await self.connected(fs, generation: generation)
             } catch is FTPLoginError {
@@ -281,6 +283,32 @@ public final class RemoteBrowser {
                 self.fail(error, generation: generation)
             }
         }
+    }
+
+    /// Guarda la que has escrito y devuelve con cuál se ha quedado. Si también es la de otras sesiones, antes pregunta
+    /// (`SharedPassword`). nil: no se guarda.
+    private func keep(_ password: String, as ref: CredentialRef, for host: any RemoteBrowserHost) async throws -> CredentialRef? {
+        host.sessions.reloadIfChanged()
+        let store = host.store, user = user, file = host.sessions.ownFile
+        let mine = host.sessions.profile(named: route.sessionName ?? "")
+        let stage = mine?.stage ?? .init(endpoint: Endpoint(user: user, host: route.target.host, port: route.target.port ?? 21), jumps: [])
+        let others = host.sessions.others(using: ref, than: stage)
+        if !others.isEmpty, let shared = SharedPassword(ref, others: others, stored: await store.readInBackground(ref), typed: password) {
+            let own = mine.flatMap { SharedPassword.canOwn($0.name, in: file) ? $0 : nil }
+            let buttons = [own.map { L("Sólo en «\($0.displayName)»") }, L("Cambiarla en todas"), L("No guardarla")].compactMap { $0 }
+            let answer = await host.ask(.init(shared.question, buttons: buttons, destructive: buttons.count - 2), from: self).button
+            guard answer < buttons.count - 1 else { return nil }
+            if answer == 0, let own {
+                defer { host.sessions.reloadIfChanged() }
+                return try await withCheckedThrowingContinuation { done in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        done.resume(with: Result { try shared.give(password, user: user, to: own.name, store: store, in: file) })
+                    }
+                }
+            }
+        }
+        try await store.saveInBackground(password, for: ref)
+        return ref
     }
 
     /// Dónde guardar la contraseña FTP que se escribe: la con nombre de la sesión o la de usuario@equipo.

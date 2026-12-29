@@ -145,8 +145,12 @@ final class AppModel {
     @ObservationIgnored var pasteDraft: (text: String, toAll: Bool)?
     /// Sugerencia o elección manual pendiente en cada pestaña.
     var notices: [TerminalSession.ID: PasswordAutomation.Event] = [:]
-    /// «Guardar la que has escrito»: la hoja de credencial nueva ya con ella puesta.
-    var typedSave: TypedOffer?
+    /// «Guardar la que has escrito»: la hoja de la credencial, ya con ella puesta.
+    var typedSave: TypedSave?
+    struct TypedSave: Identifiable {
+        let id = UUID()
+        let form: CredentialForm, session: String?
+    }
     /// «¿Guardar la que has escrito?» en cada pestaña: un aviso encima del terminal, no una ventana modal (no se queda
     /// con el teclado mientras sigues escribiendo). Viaja con la pestaña si pasa a otra ventana.
     var typedOffers: [TerminalSession.ID: TypedOffer] = [:]
@@ -1068,24 +1072,19 @@ final class AppModel {
         }
     }
 
-    /// «Guardar…» en el aviso: la hoja de credencial nueva, ya con ella (con otra hoja abierta, el aviso se queda).
+    /// «Guardar…» en el aviso: la hoja de la credencial, ya con ella (con otra hoja abierta, el aviso se queda).
     func acceptTypedOffer(in s: TerminalSession) {
         guard let o = typedOffers[s.id] else { return }
         guard sheet == nil, typedSave == nil else { status = L("✗ Cierra la ventana abierta antes de guardar la contraseña"); return }
-        typedSave = o
         typedOffers[s.id] = nil
+        Task {
+            guard let form = await core.credentials.form(for: o, in: self) else { status = L("Guardada ✓ (\(o.account))"); return }
+            guard sheet == nil else { showTypedOffer(o, in: s); return }     // (abierta mientras se leía el Llavero)
+            typedSave = TypedSave(form: form, session: o.session)
+        }
     }
 
     func dismissTypedOffer(in s: TerminalSession) { typedOffers[s.id] = nil }
-
-    /// Guardada: si su sesión no tenía contraseña (ni la del grupo), se le asigna. Si el ssh_config no se puede leer,
-    /// no se toca.
-    func assignSaved(_ name: String, to session: String?) async -> String? {
-        guard let session, let f = (try? SessionFile(contentsOf: SessionFile.defaultURL))?
-            .assigning(name, to: session, known: hasCredential) else { return nil }
-        if let err = await saveSessions(f) { return "✗ \(err)" }
-        return L("asignada a la sesión «\(session)»")
-    }
 
     /// «Desbloquear» (barra de estado, Ajustes → Contraseñas): vuelve a escribirse sola; los avisos de su bloqueo, fuera.
     func unlockCredential(_ ref: CredentialRef) {

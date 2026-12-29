@@ -45,7 +45,12 @@ name is never overwritten. Older per-user-and-device entries still work, folded 
 In **Sessions → Password**, pick one by name, the group's, or **New…** to create it right there; **For the whole
 group** assigns it to every session in the group. **Uses:** shows the one that will be used; click **Save** to keep
 the assignment. Each jump host uses its own session's credential. If you type the session's password yourself and get
-in, the app offers to save it (you can turn this off in Settings → Passwords).
+in, the app offers to save it (you can turn this off in Settings → Passwords) and uses it from then on: it changes the one
+the session had or, if other sessions or the group also use that one, creates a new one just for this session.
+
+If the saved password is also used by other sessions, typing a different one makes the app ask whether to change it in all
+of them. Pressing Enter or Esc doesn't: the new one is saved only for that session, as `username@session`, and the others
+keep theirs.
 
 Every password keeps its **usual username**: picking it on a device without a username fills it in. Under **Default** you
 choose the one that is typed on devices opened from a session that have none of their own, and only when they ask for

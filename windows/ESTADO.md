@@ -1,13 +1,11 @@
-## 2026-12-29 · El explorador en un panel estrecho (desde el Mac, rama `windows/explorador-estrecho`)
-- **La columna Tamaño** se quita con menos de 260 px de panel (los dos paneles en la pantalla dividida), para no dejar los
-  nombres en «s…fg». La regla está en el núcleo (`ExplorerColumns`) y vale para las dos apps; aquí la pinta `PiezasExplorador`.
-- **La ✕ que cancela una copia ya no se tapa:** el texto de al lado medía 170 px fijos y la sacaba de un panel estrecho. Ahora
-  mide 170 como mucho (`PanelTransferencias`).
-- **Lo demás es del Mac:** allí el explorador se cortaba por los lados y los títulos se descuadraban con la barra de
-  desplazamiento fija. Sus mínimos salen ahora de `PaneSplit`, los que ya usaba Windows: aquí el reparto no cambia.
-- **Comprobado en el Mac:** `./test.sh`, con tests nuevos de las dos reglas. Las dos demos, en GitHub al subir la rama; en la de
-  Windows, lo estrecho se ve en `explorador-vista`.
-- **Falta:** ver en un PC la ✕ con una copia en marcha en un panel estrecho. No sale en ninguna captura.
+## 2026-12-29 · 1.2.6: cada sesión con su contraseña y explorador estrecho (desde el Mac, rama `windows/version-1.2.6`)
+- **Dos sesiones con el mismo usuario ya no se pisan la contraseña.** Lo vio el autor en Windows, y en el Mac pasaba igual: al
+  guardar la de una se escribía encima de la que compartía con las demás. La regla está en el núcleo (`SharedPassword`,
+  `CredentialCenter.form(for:in:)` y `assign`); aquí sólo se pinta el aviso y se llama.
+- El Administrador de credenciales no distingue mayúsculas: dos entradas que sólo cambian en eso son la misma
+  (`CredentialRef.isSameEntry`).
+- **Explorador en un panel muy estrecho:** sin la columna Tamaño por debajo de 260 px, y la ✕ de una copia siempre a la vista.
+- **Falta verlo en un PC:** dos sesiones con «root» y contraseñas distintas, y cambiar una en todas.
 
 ## 2026-12-26 · La letra del terminal, como en el Mac (desde el Mac, rama `windows/letra-del-terminal`)
 - **La negrita ya no descuadra la línea.** Windows la fabricaba con la letra normal, 0,26 px más ancha a 13 puntos, y todo lo de

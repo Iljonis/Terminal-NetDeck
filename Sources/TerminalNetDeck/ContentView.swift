@@ -57,10 +57,9 @@ struct ContentView: View {
             model.core.credentials.refresh()
         }
         .sheet(item: $model.typedSave) { save in
-            CredentialEditorSheet(.init(namedOnly: true, name: save.name, password: save.secret,
-                                        usualUser: save.session.flatMap { model.sessions.profile(named: $0)?.effectiveUser } ?? "")) { ref, result in
+            CredentialEditorSheet(save.form) { ref, result in
                 Task {
-                    let assigned = await model.assignSaved(ref.account, to: save.session)
+                    let assigned = await model.core.credentials.assign(ref, to: save.session, in: model)
                     model.status = [result, assigned].compactMap { $0 }.joined(separator: " · ")
                 }
             }

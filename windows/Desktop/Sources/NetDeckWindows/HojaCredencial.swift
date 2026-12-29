@@ -104,10 +104,11 @@ final class HojaCredencial: HojaClave {
     private var form = CredentialForm()
     private var acabar: (CredentialRef, String) -> Void = { _, _ in }
     private var avisos = StackPanel()
+    private var nombre = TextBox()
 
     func mostrar(_ form: CredentialForm, _ acabar: @escaping (CredentialRef, String) -> Void) {
         (self.form, self.acabar, error) = (form, acabar, "")
-        self.form.fill(from: app.credentialUsers)
+        self.form.fill(from: app.credentialUsers, known: app.credenciales.accounts)
         montar()
     }
 
@@ -122,14 +123,17 @@ final class HojaCredencial: HojaClave {
                 self?.montar()
             }))
         }
-        func campo(_ titulo: String, _ valor: String, _ indicacion: String = "", id: String, _ cambio: @escaping (String) -> Void) {
-            filas.append(e.fila(titulo, campo: e.campo(valor, indicacion: indicacion, id: id, alEscribir(cambio)), ancho: .infinity))
+        @discardableResult
+        func campo(_ titulo: String, _ valor: String, _ indicacion: String = "", id: String, _ cambio: @escaping (String) -> Void) -> TextBox {
+            let caja = e.campo(valor, indicacion: indicacion, id: id, alEscribir(cambio))
+            filas.append(e.fila(titulo, campo: caja, ancho: .infinity))
+            return caja
         }
         if form.service == .named {
             if form.askUser {
                 campo(L("Usuario"), form.usualUser, L("tu.usuario"), id: "Llavero_Usuario") { [weak self] in self?.form.usualUser = $0 }
             }
-            campo(form.nameTitle, form.name, form.namePrompt, id: "Llavero_Nombre") { [weak self] in self?.form.name = $0 }
+            nombre = campo(form.nameTitle, form.name, form.namePrompt, id: "Llavero_Nombre") { [weak self] in self?.form.name = $0 }
         } else {
             campo(L("Usuario"), form.user, id: "Llavero_Usuario") { [weak self] in self?.form.user = $0 }
             campo(L("Equipo"), form.host, "core-01", id: "Llavero_Equipo") { [weak self] in self?.form.host = $0 }
@@ -145,6 +149,7 @@ final class HojaCredencial: HojaClave {
     }
 
     override fileprivate func pintar() {
+        nombre.placeholderText = form.namePrompt
         avisos.children.clear()
         let filas = [form.missing.map { aviso($0, e.aviso, id: "Llavero_Falta") },
                      error.isEmpty ? nil : aviso(error, e.mal, id: "Llavero_Error")].compactMap { $0 }
@@ -175,16 +180,19 @@ final class HojaCambioClave: HojaClave {
     private var distintas = TextBlock(), fallo = TextBlock()
     private var cajas: [Border] = []
 
-    func mostrar(_ ref: CredentialRef, _ acabar: @escaping (String) -> Void) {
+    func mostrar(_ ref: CredentialRef, aviso compartida: String?, _ acabar: @escaping (String) -> Void) {
         (self.ref, self.acabar, primera, segunda, error) = (ref, acabar, "", "", "")
         let f = empezar()
         distintas = aviso(L("No coinciden"), e.aviso, id: "CambioClave_Distintas")
         fallo = aviso("", e.mal, id: "CambioClave_Error")
-        cajas = e.apartado(existe ? L("Cambiar «\(ref.account)»") : L("Guardar «\(ref.account)»"), [
+        var filas: [FrameworkElement] = [
             secreto(L("Contraseña nueva"), id: "CambioClave_Primera") { [weak self] in self?.primera = $0 },
             secreto(L("Escríbela otra vez"), id: "CambioClave_Segunda") { [weak self] in self?.segunda = $0 },
             distintas, fallo,
-        ], pie: L("Se guarda sólo en el Llavero y se olvida su bloqueo por fallo."), en: f)
+        ]
+        if let compartida { filas.insert(aviso(compartida, e.aviso, id: "CambioClave_Compartida"), at: 0) }
+        cajas = Array(e.apartado(existe ? L("Cambiar «\(ref.account)»") : L("Guardar «\(ref.account)»"), filas,
+                                 pie: L("Se guarda sólo en el Llavero y se olvida su bloqueo por fallo."), en: f).suffix(4))
         terminar(f, id: "CambioClave")
     }
 
