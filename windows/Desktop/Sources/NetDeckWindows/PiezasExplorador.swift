@@ -72,6 +72,30 @@ enum PiezasExplorador {
         return g
     }
 
+    /// Los textos de una fila de columnas `star`, como en un `HStack` del Mac: cada columna llega hasta lo que ocupa el suyo
+    /// (`anchos`) y, si no caben todos, ceden a partes iguales y acaban en «…»; en una `auto` se salían del panel. `hueco`: la
+    /// que se queda lo que sobre y la primera que cede.
+    static func repartir(_ fila: Grid, _ anchos: [Int: Double], hueco: Int? = nil) {
+        // (+1: que el redondeo al píxel no le quite una letra a un texto que cabe)
+        for (i, ancho) in anchos { fila.columnDefinitions[i]?.maxWidth = ancho == 0 ? 0 : ancho + 1 }
+        if let hueco { fila.columnDefinitions[hueco]?.width = GridLength(value: 0.001, gridUnitType: .star) }
+    }
+
+    /// Uno o dos botones en el centro, con 8 entre ellos: si no caben, ceden también como en el Mac.
+    static func botones(_ lista: [BotonNeon]) -> Grid {
+        let fila = enFila([(.star, [])] + lista.map { (.star, [$0.vista]) } + [(.star, [])])
+        var anchos: [Int: Double] = [:]
+        for (i, boton) in lista.enumerated() {
+            // (+5: al medir, WinUI redondea hacia abajo en cada nivel. Pegados uno al otro, eso que sobra queda por fuera)
+            boton.vista.horizontalAlignment = lista.count == 1 ? .center : (i == 0 ? .right : .left)
+            boton.vista.margin = Thickness(left: 4, top: 0, right: 4, bottom: 0)
+            anchos[i + 1] = BotonNeon.ancho(boton.titulo, EstiloMac.actual) + 8 + 5
+        }
+        repartir(fila, anchos, hueco: 0)
+        repartir(fila, [:], hueco: lista.count + 1)
+        return fila
+    }
+
     /// La raya vertical entre grupos de iconos.
     static func separador() -> FrameworkElement {
         let s = Border()
@@ -389,15 +413,20 @@ enum PiezasExplorador {
 extension EstiloMac {
     /// Lo que ocupa un texto en una línea, sin ponerlo en pantalla.
     static func ancho(de texto: String, tamano: Double, peso: UInt16) -> Double {
-        let t = letra(texto, tamano: tamano, peso: peso)
-        try? t.measure(Size(width: 10000, height: 100))
-        return Double(t.desiredSize.width)
+        ancho(letra(texto, tamano: tamano, peso: peso))
+    }
+
+    /// Lo mismo, de una pieza ya hecha que aún no está en pantalla.
+    static func ancho(_ pieza: FrameworkElement) -> Double {
+        try? pieza.measure(Size(width: 10000, height: 100))
+        return Double(pieza.desiredSize.width)
     }
 }
 
 extension BotonNeon {
     /// Lo que ocupa el botón: su letra, el icono de 11, el hueco entre los dos, el relleno y el borde.
     static func ancho(_ titulo: String, _ e: EstiloMac) -> Double {
-        EstiloMac.ancho(de: titulo, tamano: 11.5, peso: 600) + 11 + 6 + (e.tema.style == .glass ? 24 : 20) + 2
+        EstiloMac.ancho(de: titulo, tamano: 11.5, peso: 600) + EstiloMac.ancho(EstiloMac.icono(Glifo.cerrar, tamano: 11)) + 6
+            + (e.tema.style == .glass ? 24 : 20) + 2        // (el icono se mide: crece con el «Tamaño del texto» de Windows)
     }
 }

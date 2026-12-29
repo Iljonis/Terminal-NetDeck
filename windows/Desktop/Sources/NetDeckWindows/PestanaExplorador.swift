@@ -96,7 +96,13 @@ final class PestanaExplorador {
         ayuda.fontFamily = EstiloMac.fuenteMono
         ayuda.fontSize = 10.5
         ayuda.text = L("sftp> put · get · ls · cd · help")
-        raya.child = PiezasExplorador.enFila([(.auto, [selectores[1].vista]), (.star, []), (.auto, [ayuda])])
+        // (en un panel estrecho, en dos o tres líneas, como en el Mac)
+        ayuda.horizontalAlignment = .right
+        ayuda.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
+        ayuda.textWrapping = .wrap
+        ayuda.maxLines = 3
+        ayuda.textTrimming = .characterEllipsis
+        raya.child = PiezasExplorador.enFila([(.auto, [selectores[1].vista]), (.star, [ayuda])])
         raya.padding = Thickness(left: 10, top: 5, right: 10, bottom: 5)
         raya.borderThickness = Thickness(left: 0, top: 0, right: 0, bottom: 1)
         barraConsola.children.append(raya)

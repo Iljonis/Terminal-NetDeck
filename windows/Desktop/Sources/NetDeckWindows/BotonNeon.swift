@@ -9,7 +9,7 @@ final class BotonNeon {
     private let estilo: EstiloMac
     private let tinte: RGB
     private let glifo: String
-    private var titulo: String
+    private(set) var titulo: String
     private var encima = false
     var activo = false { didSet { if activo != oldValue { pintar() } } }
     var encendido = true { didSet { boton.isEnabled = encendido; halo.vista.opacity = encendido ? 1 : 0.45 } }
@@ -46,11 +46,10 @@ final class BotonNeon {
         let e = estilo, neon = e.tema.style == .neon
         let color = EstiloMac.pincel(tinte)
         let letra = activo ? EstiloMac.pincel(tinte.readable) : (encima && neon ? color : e.texto)
-        let fila = StackPanel()
-        fila.orientation = .horizontal
-        fila.spacing = 6
-        fila.children.append(EstiloMac.icono(glifo, tamano: 11, color: letra))
-        fila.children.append(EstiloMac.letra(titulo, tamano: 11.5, peso: 600, color: letra))
+        // (el texto, en una columna `star`: si el botón se queda sin sitio acaba en «…», como el `NeonLabel` del Mac)
+        let fila = PiezasExplorador.enFila([(.auto, [EstiloMac.icono(glifo, tamano: 11, color: letra)]),
+                                            (.star, [EstiloMac.letra(titulo, tamano: 11.5, peso: 600, color: letra)])])
+        fila.columnSpacing = 6                  // (y no un margen: con él, WinUI redondea y al 250 % quitaba letras con sitio de sobra)
         boton.content = fila
         let fondo = activo ? color : e.panel(alfa: neon ? 0.55 : 0.75)
         boton.background = fondo

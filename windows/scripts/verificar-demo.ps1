@@ -67,6 +67,17 @@ function Centro($e) { $r = $e.Current.BoundingRectangle; return @(($r.X + $r.Wid
 
 function Todo-Visible { return @(Todos ([System.Windows.Automation.Condition]::TrueCondition) | Where-Object { -not $_.Current.IsOffscreen }) }
 
+# La ventana de la app, suelta y con ese ancho (en vez de a toda la pantalla)
+function Encoger([double]$ancho) {
+    $ventana = Ventanas-App | Where-Object { $_.Current.Name -eq 'Terminal NetDeck' } | Select-Object -First 1
+    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+    Start-Sleep -Seconds 1
+    $mover = $ventana.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
+    $mover.Resize($ancho, 700)
+    $mover.Move(60, 40)
+    Start-Sleep -Seconds 1
+}
+
 # Cuantos de los controles a la vista se llaman o se identifican como el patron
 function Contar([string]$patron) {
     return @(Todo-Visible | Where-Object { $_.Current.AutomationId -like $patron -or $_.Current.Name -like $patron }).Count
@@ -555,13 +566,7 @@ Caso 'explorador-local-vista' 'es' 'neo-tokyo' 'explorador:vista' -esperar $fila
     $grande = [IO.File]::OpenWrite((Join-Path (Split-Path $args[0]) 'ficheros\firmware\ios-xe-17.12.bin'))
     try { $grande.SetLength(4GB) } finally { $grande.Close() }
     Comprobar ((Contar 'Tamaño') -ge 2) "$($script:caso): con sitio, los dos paneles llevan la columna Tamaño"
-    $ventana = Ventanas-App | Where-Object { $_.Current.Name -eq 'Terminal NetDeck' } | Select-Object -First 1
-    $ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
-    Start-Sleep -Seconds 1
-    $mover = $ventana.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
-    $mover.Resize(1300, 700)
-    $mover.Move(60, 40)
-    Start-Sleep -Seconds 1
+    Encoger 1300
     Comprobar ((Contar 'Nombre') -ge 2 -and (Contar 'Tamaño') -eq 0) "$($script:caso): en media ventana, sólo el nombre"
     $c = Centro (Buscar 'SFTP_Fila_firmware'); Clic $c[0] $c[1]
     Pulsar 'Doble_Bajar'
@@ -570,10 +575,41 @@ Caso 'explorador-local-vista' 'es' 'neo-tokyo' 'explorador:vista' -esperar $fila
     $sitio = if ($x) { $x.Current.BoundingRectangle }
     # (mide 30: si el panel la corta, Windows da sólo el trozo que se ve)
     Comprobar ($x -and -not $x.Current.IsOffscreen -and $sitio.Width -ge 29 -and $sitio.Right -le $panel.Right) "$($script:caso): la ✕ de la copia, entera y dentro del panel ($sitio en $panel)"
+    # (los textos del pie y de la cola ceden a partes iguales, a unos 40 y 60 px: en la 1.2.6, de «Quitar las acabadas» se veían 12)
+    $textos = 'SFTP_Elegidos', 'SFTP_EtiquetaTransferencias', 'SFTP_Conexion', 'SFTP_ComprobarMD5', 'SFTP_QuitarAcabadas'
+    # (los del panel del servidor: el de este equipo lleva los suyos a la izquierda)
+    $vistos = @(Todo-Visible | Where-Object { $textos -contains $_.Current.AutomationId -and $_.Current.BoundingRectangle.X -ge $panel.X })
+    foreach ($id in $textos) {
+        $r = $vistos | Where-Object { $_.Current.AutomationId -eq $id } | Select-Object -First 1 | ForEach-Object { $_.Current.BoundingRectangle }
+        Comprobar ($r -and $r.Width -ge 25 -and $r.Right -le $panel.Right) "$($script:caso): $id cede sin salirse ($r)"
+    }
     Guardar-Paso "$($script:caso)-copia"
     if ($x) { $c = Centro $x; Clic $c[0] $c[1] }
     Comprobar (!@(Esperar 'cancelada' 8).Count) "$($script:caso): un clic en ella cancela la copia"
     Remove-Item -Recurse -Force (Join-Path $env:USERPROFILE 'Downloads\firmware') -ErrorAction SilentlyContinue
+}
+# (se cae el servidor en ese panel estrecho: los dos botones ceden, con su relleno a la vista; antes se salían por los lados)
+Caso 'explorador-caido' 'es' 'neo-tokyo' 'explorador:vista' -esperar $filas -pasos {
+    Encoger 1300
+    $panel = (Buscar $filas).Current.BoundingRectangle
+    $carpeta = Buscar 'SFTP_Fila_backups'
+    Get-Process sftp-server -ErrorAction SilentlyContinue | Stop-Process -Force
+    Doble-Clic $carpeta
+    Comprobar (!@(Esperar 'SFTP_Reintentar', 'SFTP_AbrirConsola').Count) "$($script:caso): sin conexion, «Reintentar» y «Abrir la consola»"
+    $boton = (Buscar 'SFTP_AbrirConsola' 1).Current.BoundingRectangle
+    $letra = Todo-Visible | Where-Object { $_.Current.Name -eq 'Abrir la consola' -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Text } | Select-Object -First 1
+    $texto = if ($letra) { $letra.Current.BoundingRectangle }
+    Comprobar ($letra -and $texto.Width -ge 25 -and $boton.Right - $texto.Right -ge 8 -and $boton.Right -le $panel.Right + 1) "$($script:caso): «Abrir la consola» cede sin salirse ($texto en $boton)"
+}
+# (la barra de encima de la consola sftp: su ayuda, en una línea si cabe y en dos en un panel estrecho, como en el Mac; antes se cortaba)
+Caso 'explorador-consola' 'es' 'neo-tokyo' 'explorador:vista' -esperar $filas -pasos {
+    Pulsar 'SFTP_Modo_Consola'
+    foreach ($medida in @(1300, 1), @(1000, 2)) {
+        Encoger $medida[0]
+        $ayuda = Todo-Visible | Where-Object { $_.Current.Name -like 'sftp> put*' } | Select-Object -First 1
+        $r = if ($ayuda) { $ayuda.Current.BoundingRectangle }
+        Comprobar ($ayuda -and [Math]::Round($r.Height / 14) -eq $medida[1]) "$($script:caso): a $($medida[0]) de ancho, la ayuda de la consola en $($medida[1]) linea(s) ($r)"
+    }
 }
 # (en Windows el panel de al lado espera a que entre la conexion: «Conectar ya» lo abre sin esperar)
 Caso 'panel-sftp' 'es' 'neo-tokyo' 'panel-sftp' -esperar 'SFTP_ConectarYa' -pasos {

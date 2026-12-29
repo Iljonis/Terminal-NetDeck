@@ -1,10 +1,20 @@
-## 2026-12-29 · El explorador estrecho, en la demo (desde el Mac, rama `windows/explorador-estrecho`)
+## 2026-12-29 · El explorador estrecho: la demo y los textos que se cortaban (desde el Mac, rama `windows/explorador-estrecho`)
 - **Caso nuevo `explorador-local-vista`**, el gemelo del que tiene la demo del Mac: la ventana a 1300 px y partida en dos, para
-  que cada panel baje de 260. Comprueba que se va la columna Tamaño y que la ✕ de una copia en marcha sale entera y la cancela.
-- **Por qué:** ese cambio salió en la 1.2.6 y ninguna captura de Windows lo enseñaba. A 1920 px, cada panel de `explorador-vista`
-  mide unos 390.
-- **Sólo cambia la demo:** se pasa sobre la portable de la 1.2.6, sin recompilar (`reutilizar`, en `windows-release.yml`). El
-  resultado, en el PR.
+  que cada panel baje de 260 (a 1920 mide unos 390, y ninguna captura lo enseñaba). Comprueba que se va la columna Tamaño y que la
+  ✕ de una copia en marcha sale entera y la cancela. Pasó sobre la portable de la 1.2.6.
+- **Lo que sacó ese caso:** en la cola, «Quitar las acabadas» sólo enseñaba la «Q», y en el pie la conexión acababa sin «…». Una
+  columna `auto` no cede: se sale del panel. `PiezasExplorador.repartir` hace lo que un `HStack` del Mac: cada texto llega hasta
+  lo que ocupa y, si no caben, ceden a partes iguales. Va en la cabecera de la cola, el nombre de cada copia, el pie (que además
+  lleva ya la letra del tema y «N elegidos» en su sitio aparte) y los botones de «No se ha podido conectar», que según las cuentas
+  no cabían. La ayuda de la barra de la consola pasa a dos o tres líneas.
+- **`BotonNeon` acorta su texto con «…» si se queda sin sitio**, como el `NeonLabel` del Mac. Lo usa toda la app. Simulado con las
+  cuentas de WinUI 1.5, del 100 al 350 %: con sitio mide lo mismo que antes y no pierde letras. La separación va en la rejilla: con
+  un margen, el redondeo se las quitaba a algunos al 250 %.
+- **La demo lo mide:** el ancho de esos textos con una copia en marcha y, en dos casos nuevos, los botones con el servidor caído
+  (`explorador-caido`) y las líneas de la ayuda (`explorador-consola`). Ninguna captura enseñaba esas dos pantallas.
+- **Antes de fusionar:** mirar las capturas de la demo de esta rama. Hay que lanzarla a mano (`windows-release.yml`): un push que
+  sólo toca `windows/Desktop` no la arranca.
+- **Falta verlo en un PC al 125 y al 150 %:** GitHub pinta al 100 %, y con otra escala WinUI redondea los anchos al píxel.
 
 ## 2026-12-29 · 1.2.6: cada sesión con su contraseña y explorador estrecho (desde el Mac, rama `windows/version-1.2.6`)
 - **Dos sesiones con el mismo usuario ya no se pisan la contraseña.** Lo vio el autor en Windows, y en el Mac pasaba igual: al

@@ -3,6 +3,16 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
+## Sin publicar
+
+### Corregido
+
+- **En un explorador SFTP/FTP estrecho ya no se cortan los textos del pie ni los de la cola de copias.** «Quitar las acabadas»
+  se quedaba en una «Q»: ahora ceden todos por igual y acaban en «…», como en el Mac. Lo mismo hacen «Reintentar» y «Abrir la
+  consola» si se cae la conexión, y la ayuda de la consola SFTP pasa a otra línea en vez de salirse.
+- **El pie del explorador, con la letra del tema**, como en el Mac: usaba siempre la de Windows. Y «Comprobar MD5», a la altura
+  de los textos de al lado.
+
 ## 1.2.6 - 2026-12-29
 
 ### Añadido

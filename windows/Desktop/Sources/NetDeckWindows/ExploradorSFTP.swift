@@ -68,10 +68,11 @@ final class ExploradorSFTP {
     private var tarjetaClave: TarjetaClaveFTP?
     // pie
     private let pie = Border()
-    private let cuenta = TextBlock()
+    private let cuenta = TextBlock(), elegidos = TextBlock(), etiquetaPie = TextBlock()
     private let huecoMensaje = Border()
-    private let etiquetaPie = TextBlock()
     private let etiquetaCopias = Button()
+    private lazy var filaPie = PiezasExplorador.enFila([(.star, [cuenta, huecoMensaje]), (.star, [elegidos]), (.star, []),
+                                                        (.star, [etiquetaCopias]), (.star, [etiquetaPie])])
     private var copiasPintadas: (activas: Int, todas: Int)?
     private var verTransferencias = true
     private let transferencias: PanelTransferencias
@@ -115,7 +116,6 @@ final class ExploradorSFTP {
         montarLista()
         montarPie()
         estadoPanel.spacing = 14
-        estadoPanel.horizontalAlignment = .center
         estadoPanel.verticalAlignment = .center
         estadoPanel.margin = Thickness(left: 16, top: 24, right: 16, bottom: 24)
         for (fila, elemento) in [(0, barra.view as FrameworkElement), (1, barraRuta), (2, cabecera), (3, zonaLista), (3, estadoPanel),
@@ -151,8 +151,10 @@ final class ExploradorSFTP {
         barraRuta.background = e.panel(alfa: 0.35)
         cabecera.background = EstiloMac.pincel(e.tema.bar, alfa: 0.8)
         pie.background = e.barra
-        cuenta.foreground = e.apagado
-        etiquetaPie.foreground = e.apagado
+        for (t, color) in [(cuenta, e.apagado), (elegidos, e.acento), (etiquetaPie, e.apagado)] {
+            t.fontFamily = EstiloMac.fuenteInterfaz
+            t.foreground = color
+        }
         listaVisor.background = e.transparente              // (transparente pero se le puede soltar y pulsar en el hueco)
         listaVisor.contextFlyout = MenuTema.alAbrir { [weak self] in self?.opcionesCarpeta() ?? [] }
         e.vestirIcono(escribirRuta, Glifo.cursorTexto, ayuda: L("Escribir la ruta"), id: "SFTP_EscribirRuta")
@@ -230,28 +232,32 @@ final class ExploradorSFTP {
         pie.height = 24
         pie.padding = Thickness(left: 10, top: 0, right: 10, bottom: 0)
         pie.borderThickness = Thickness(left: 0, top: 1, right: 0, bottom: 0)
-        for t in [cuenta, etiquetaPie] {
+        for t in [cuenta, elegidos, etiquetaPie] {
             t.fontSize = 10.5
             t.fontWeight.weight = 500
             t.verticalAlignment = .center
             t.textTrimming = .characterEllipsis
         }
-        etiquetaPie.margin = Thickness(left: 12, top: 0, right: 0, bottom: 0)
-        AutomationProperties.setAutomationId(cuenta, "SFTP_Estado")
+        // (12 entre cada dos, por el lado del hueco del centro)
+        for pieza in [cuenta, huecoMensaje, elegidos] as [FrameworkElement] { pieza.margin = Thickness(left: 0, top: 0, right: 12, bottom: 0) }
+        for pieza in [etiquetaCopias, etiquetaPie] as [FrameworkElement] { pieza.margin = Thickness(left: 12, top: 0, right: 0, bottom: 0) }
+        for (t, id) in [(cuenta, "SFTP_Estado"), (elegidos, "SFTP_Elegidos"), (etiquetaPie, "SFTP_Conexion")] {
+            AutomationProperties.setAutomationId(t, id)
+        }
         huecoMensaje.background = EstiloMac.actual.transparente
         huecoMensaje.tapped.addHandler { [weak self] _, _ in self?.browser.message = nil }
         // («⇅ TRANSFERENCIAS activas/todas»: enseña u oculta la lista de copias)
         etiquetaCopias.minHeight = 0
         etiquetaCopias.minWidth = 0
         etiquetaCopias.padding = Thickness(left: 0, top: 0, right: 0, bottom: 0)
-        etiquetaCopias.margin = Thickness(left: 12, top: 0, right: 0, bottom: 0)
         etiquetaCopias.verticalAlignment = .center
         AutomationProperties.setAutomationId(etiquetaCopias, "SFTP_EtiquetaTransferencias")
         etiquetaCopias.click.addHandler { [weak self] _, _ in
             self?.verTransferencias.toggle()
             self?.pintarCopias()
         }
-        pie.child = PiezasExplorador.enFila([(.star, [cuenta, huecoMensaje]), (.auto, [etiquetaCopias]), (.auto, [etiquetaPie])])
+        PiezasExplorador.repartir(filaPie, [:], hueco: 2)
+        pie.child = filaPie
     }
 
     // MARK: - la ruta
@@ -422,10 +428,15 @@ final class ExploradorSFTP {
                 })
             }
         }
-        if !botonesEstado.isEmpty { piezas.append(EstiloMac.actual.enLinea(botonesEstado.map(\.vista))) }
         for pieza in piezas {
             pieza.horizontalAlignment = .center
             estadoPanel.children.append(pieza)
+        }
+        if !botonesEstado.isEmpty {
+            let fila = PiezasExplorador.botones(botonesEstado)
+            // (de lado a lado, como en el Mac: los 16 del panel son para los textos y 4 son de cada botón)
+            fila.margin = Thickness(left: -20, top: 0, right: -20, bottom: 0)
+            estadoPanel.children.append(fila)
         }
         tarjetaClave?.enfocar()
     }
@@ -443,26 +454,19 @@ final class ExploradorSFTP {
     /// Lo último que ha fallado (un clic lo quita) o «N elementos · tamaño» y «N elegidos»; a la derecha, las copias y la
     /// conexión.
     private func pintarPie() {
-        let e = EstiloMac.actual
+        let e = EstiloMac.actual, contar = browser.message == nil && browser.state == .connected
+        cuenta.text = contar ? RemoteBrowser.countText(browser.rows.map(\.entry)) : ""
+        elegidos.text = contar && !browser.selection.isEmpty ? RemoteBrowser.selectedText(browser.selection.count) : ""
         etiquetaPie.text = compacto ? "" : browser.label
-        cuenta.inlines.clear()
         huecoMensaje.child = nil
         huecoMensaje.visibility = browser.message == nil ? .collapsed : .visible
         if let mensaje = browser.message {
             let t = EstiloMac.letra(mensaje, tamano: 10.5, peso: 500, color: e.mal)
             AutomationProperties.setAutomationId(t, "SFTP_Mensaje")
             huecoMensaje.child = e.recortado(t, porElCentro: true)
-        } else if browser.state == .connected {
-            let total = Run()
-            total.text = RemoteBrowser.countText(browser.rows.map(\.entry))
-            cuenta.inlines.append(total)
-            if !browser.selection.isEmpty {
-                let elegidos = Run()
-                elegidos.text = "    " + RemoteBrowser.selectedText(browser.selection.count)
-                elegidos.foreground = e.acento
-                cuenta.inlines.append(elegidos)
-            }
         }
+        let tope = { (texto: String) in texto.isEmpty ? 0 : EstiloMac.ancho(de: texto, tamano: 10.5, peso: 500) + 12 }
+        PiezasExplorador.repartir(filaPie, [0: tope(browser.message ?? cuenta.text), 1: tope(elegidos.text), 4: tope(etiquetaPie.text)])
     }
 
     /// Han entrado, acabado o salido copias. (Con dos paneles, sólo en el del servidor.)
@@ -474,9 +478,10 @@ final class ExploradorSFTP {
         guard copiasPintadas.map({ $0 != (activas, todas) }) ?? true else { return }   // (cada trozo copiado pasa por aquí)
         copiasPintadas = (activas, todas)
         let e = EstiloMac.actual
-        let texto = L("⇅ TRANSFERENCIAS \(activas)/\(todas)")
+        let texto = L("⇅ TRANSFERENCIAS \(activas)/\(todas)"), etiqueta = e.etiqueta(texto, activas > 0 ? e.tema.warning : e.tema.accent2)
+        PiezasExplorador.repartir(filaPie, [3: hay ? EstiloMac.ancho(etiqueta) + 12 : 0])
         e.plano(etiquetaCopias)
-        etiquetaCopias.content = e.etiqueta(texto, activas > 0 ? e.tema.warning : e.tema.accent2)
+        etiquetaCopias.content = etiqueta
         EstiloMac.conservarColores(etiquetaCopias, encima: e.acento(alfa: 0.12), pulsado: e.acento(alfa: 0.2))
         AutomationProperties.setName(etiquetaCopias, texto)
     }

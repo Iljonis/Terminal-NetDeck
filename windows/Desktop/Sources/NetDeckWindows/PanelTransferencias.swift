@@ -60,15 +60,23 @@ final class PanelTransferencias {
         let titulo = EstiloMac.letra(L("TRANSFERENCIAS"), tamano: 10, peso: 800, color: e.acento)
         titulo.characterSpacing = e.espaciado(10)
         let nota = EstiloMac.letra(L("servidor ↔ servidor en memoria · sin pasar por el disco de este equipo"), tamano: 10, color: e.apagado)
-        nota.margin = Thickness(left: 8, top: 0, right: 8, bottom: 0)
+        nota.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
         let comprobar = e.casilla(L("Comprobar MD5"), ColaTransferencias.verificar, id: "SFTP_ComprobarMD5") { ColaTransferencias.verificar = $0 }
-        comprobar.content = EstiloMac.letra(L("Comprobar MD5"), tamano: 10.5, color: e.texto)
+        let textoMD5 = EstiloMac.letra(L("Comprobar MD5"), tamano: 10.5, color: e.texto)
+        let textoQuitar = EstiloMac.letra(L("Quitar las acabadas"), tamano: 10.5, peso: 600, color: e.acento2)
+        // (la casilla: 8 de margen, 20 del cuadro, 7 hasta su letra y 2 porque, al medirla, WinUI redondea hacia abajo en cada
+        //  nivel: sin ellos, al 225 % acababa en «…» con sitio de sobra; el botón: 8 de margen y 6 a cada lado)
+        let anchos = [0: EstiloMac.ancho(titulo), 2: EstiloMac.ancho(textoMD5) + 37, 3: EstiloMac.ancho(textoQuitar) + 20]
+        comprobar.content = textoMD5
         comprobar.minHeight = 0
+        comprobar.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
+        comprobar.padding = Thickness(left: 7, top: 0, right: 0, bottom: 0)
+        comprobar.verticalContentAlignment = .center                              // (a la altura de los textos de al lado)
         ToolTipService.setToolTip(comprobar, L("Al acabar cada archivo se vuelve a leer del destino y su MD5 tiene que ser el de lo leído del origen; si no, no se guarda. Con destino remoto tarda más (se lee dos veces)."))
         md5 = comprobar
         let quitar = Button()
         e.plano(quitar)
-        quitar.content = EstiloMac.letra(L("Quitar las acabadas"), tamano: 10.5, peso: 600, color: e.acento2)
+        quitar.content = textoQuitar
         quitar.minHeight = 0
         quitar.padding = Thickness(left: 6, top: 0, right: 6, bottom: 0)
         quitar.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
@@ -77,7 +85,8 @@ final class PanelTransferencias {
         AutomationProperties.setAutomationId(quitar, "SFTP_QuitarAcabadas")
         AutomationProperties.setName(quitar, L("Quitar las acabadas"))
         quitar.click.addHandler { [weak self] _, _ in self?.cola.clearFinished() }
-        let g = PiezasExplorador.enFila([(.auto, [titulo]), (.star, [nota]), (.auto, [comprobar]), (.auto, [quitar])])
+        let g = PiezasExplorador.enFila([(.star, [titulo]), (.star, [nota]), (.star, [comprobar]), (.star, [quitar])])
+        PiezasExplorador.repartir(g, anchos, hueco: 1)
         g.height = 24
         g.padding = Thickness(left: 10, top: 0, right: 10, bottom: 0)
         return g
@@ -106,8 +115,12 @@ final class PanelTransferencias {
         icono.width = 16
         icono.verticalAlignment = .center
         let nombre = PiezasExplorador.texto(t.title, mono: 11.5, peso: 600, color: e.texto)
-        let ruta = e.recortado(EstiloMac.letra("\(t.from) → \(t.to)", tamano: 10, color: e.apagado), porElCentro: true)
+        let textoRuta = EstiloMac.letra("\(t.from) → \(t.to)", tamano: 10, color: e.apagado)
+        let anchos = [0: EstiloMac.ancho(nombre), 1: EstiloMac.ancho(textoRuta) + 8]
+        let ruta = e.recortado(textoRuta, porElCentro: true)
         ruta.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
+        let arriba = PiezasExplorador.enFila([(.star, [nombre]), (.star, [ruta])])
+        PiezasExplorador.repartir(arriba, anchos)
         let detalle = PiezasExplorador.texto("", mono: 10.5, color: e.acento)
         detalle.textAlignment = .right
         let cancelar = e.botonIcono(Glifo.cerrar, ayuda: L("Cancelar"), id: "SFTP_CancelarCopia", tinte: e.mal) { t.cancel() }
@@ -115,7 +128,7 @@ final class PanelTransferencias {
         let centro = StackPanel()
         centro.spacing = 3
         centro.margin = Thickness(left: 10, top: 0, right: 10, bottom: 0)
-        centro.children.append(PiezasExplorador.enFila([(.auto, [nombre]), (.star, [ruta])]))
+        centro.children.append(arriba)
         let raiz = PiezasExplorador.enFila([(.auto, [icono]), (.star, [centro]), (.star, [detalle]), (.auto, [cancelar])])
         raiz.columnDefinitions[2]?.maxWidth = 170               // (como mucho: en un panel estrecho tapaba la ✕)
         raiz.padding = Thickness(left: 0, top: 3, right: 0, bottom: 3)
