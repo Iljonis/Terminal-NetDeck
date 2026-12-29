@@ -18,6 +18,12 @@ All notable changes to Terminal NetDeck are listed here. The format follows
 
 ### Fixed
 
+- Two sessions with the same username and different passwords no longer overwrite each other's. If the password you type
+  replaces one that other sessions also use, the app asks: press Enter and it is saved only for that session, or change it
+  in all of them. A new password without a name no longer takes the name of an existing one. Everything you had saved is
+  still used.
+- When you accept the offer to save the password you have just typed, the session now uses it, even if it already had
+  another one. Before, it kept the old one, which didn't work.
 - Closing a tab or an SFTP panel while it was listing a folder could close the whole app.
 - Cancelling a session's password prompt (Esc or “Cancel”) now ends the connection at once. It used to come back up to
   three times, and the device was sent an empty password each time.

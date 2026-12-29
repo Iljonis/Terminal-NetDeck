@@ -9,6 +9,8 @@ public struct TypedOffer: Identifiable, Sendable {
     /// El nombre que se propone para la credencial y la sesión a la que se le asignaría.
     public let name: String
     public let session: String?
+    /// La sesión o, sin guardar, el equipo: distingue la suya si ya hay otra con ese nombre (`CredentialForm.session`).
+    let place: String
     public let secret: String
     public let expires = Date().addingTimeInterval(20)
 
@@ -23,7 +25,7 @@ public struct TypedOffer: Identifiable, Sendable {
         s.askedToSave = true
         account = c.account ?? s.title
         name = c.user ?? s.title
-        (session, secret) = (s.route.sessionName, c.secret)
+        (session, place, secret) = (s.route.sessionName, s.route.sessionName ?? s.route.target.host, c.secret)
     }
 }
 

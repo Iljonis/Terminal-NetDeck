@@ -48,8 +48,9 @@ extension NetDeckWindows: CredentialHost {
         mostrarSubhoja(hojaCredencial.view)
     }
 
-    func cambiarClave(_ ref: CredentialRef, _ acabar: @escaping (String) -> Void) {
-        hojaCambioClave.mostrar(ref, acabar)
+    /// `aviso`: si también es la de otras sesiones (`SessionDraft.sharing`).
+    func cambiarClave(_ ref: CredentialRef, aviso: String?, _ acabar: @escaping (String) -> Void) {
+        hojaCambioClave.mostrar(ref, aviso: aviso, acabar)
         mostrarSubhoja(hojaCambioClave.view)
     }
 

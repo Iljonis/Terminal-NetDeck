@@ -44,7 +44,11 @@ nombre existente no se sobrescribe. Las antiguas de usuario y equipo siguen func
 En **Sesiones → Contraseña**, elige una por su nombre, la del grupo o **Nueva…** para crearla ahí mismo; **Para todo
 el grupo** la asigna a todas las del grupo. La indicación **Usa:** muestra la que se usará; pulsa **Guardar** para
 conservar la asignación. Cada salto usa la de su propia sesión. Si escribes tú la contraseña de la sesión y entras,
-la app te ofrece guardarla (se puede desactivar en Ajustes → Contraseñas).
+la app te ofrece guardarla (se puede desactivar en Ajustes → Contraseñas) y la próxima vez entra con ella: cambia la que
+tenía o, si también es la de otras sesiones o la del grupo, crea una sólo para ésta.
+
+Si la guardada también es la de otras sesiones, al escribir otra la app pregunta si cambiarla en todas. Con Intro o Esc no
+se cambia: la nueva se guarda sólo para esa sesión, con el nombre `usuario@sesión`, y las demás siguen con la suya.
 
 Cada contraseña guarda su **usuario habitual**: al elegirla en un equipo sin usuario, lo rellena. En **Por defecto** eliges
 la que se pone sola en los equipos abiertos desde una sesión que no tengan una propia, y sólo cuando piden ese mismo

@@ -43,6 +43,16 @@ final class DialogAskpass: AskpassUI {
         let yes = a.addButton(withTitle: L("Sí")), no = a.addButton(withTitle: L("No"))
         yes.keyEquivalent = d ? "\r" : ""
         no.keyEquivalent = d ? "\u{1b}" : "\r"
+        if !d {
+            // (cada botón tiene un solo atajo: el Esc de «No» lo lleva otro que no se ve)
+            let esc = NSButton(title: "", target: no, action: #selector(NSButton.performClick(_:)))
+            esc.keyEquivalent = "\u{1b}"
+            esc.isTransparent = true
+            esc.refusesFirstResponder = true                    // (ni el tabulador
+            esc.cell?.setAccessibilityElement(false)            // ni VoiceOver pasan por él)
+            esc.frame = .zero
+            a.window.contentView?.addSubview(esc)
+        }
         return a.runModal() == .alertFirstButtonReturn
     }
 }

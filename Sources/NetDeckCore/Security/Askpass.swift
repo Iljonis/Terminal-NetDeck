@@ -266,7 +266,10 @@ public enum Askpass {
             ?? env[profileVariable].flatMap(manager.profile(named:)).flatMap { try? manager.route(to: $0) }
         let scope = manager.initialCredentialScope(account: Endpoint(user: user, host: host), route: route)
         let ask = Asker(tty: tty, account: account, user: user, host: host, named: scope.named,
-                        store: store, ledger: ledger, state: state, session: session, directory: directory, reply: reply)
+                        store: store, ledger: ledger, state: state, session: session, directory: directory, reply: reply,
+                        profile: scope.stage?.profile,
+                        others: manager.others(using: scope.named.map(CredentialRef.named) ?? .device(user, host), than: scope.stage),
+                        sessionFile: manager.ownFile)
 
         if let session { confirmEarlier(session: session, host: host, ledger: ledger, directory: directory) }
         // ssh vuelve a preguntar enseguida: la que le dimos no valía → te la pide a ti (un solo intento por pregunta; no
@@ -455,6 +458,10 @@ public enum Askpass {
         let session: String?
         var directory: URL = AppPaths.sessions
         var reply: (String) -> Int32 = Askpass.answer
+        /// La sesión guardada que la pide y las demás que entran con la misma (`SessionManager.others`).
+        var profile: SessionProfile?
+        var others: [String] = []
+        var sessionFile = SessionFile.defaultURL
 
         /// La que se dio a esta misma pregunta en este mismo ssh, y cuándo (la hora del archivo de estado). Sin límite
         /// de tiempo: el archivo es de este ssh (sesión y PID), y si repregunta tarde (un TACACS lento) tampoco valía.
@@ -491,6 +498,26 @@ public enum Askpass {
             return 1
         }
 
+        /// ¿Guardarla? Intro = sí. Si también es la de otras sesiones, cambiársela se pregunta aparte y ahí Intro = no: se queda
+        /// sólo en ésta (`own`). nil: Ctrl+C.
+        private func choose(_ typed: String, _ target: CredentialRef, afterFailure: Bool) -> (save: Bool, own: SessionProfile?)? {
+            let prefix = afterFailure ? L("nueva ") : ""
+            #if os(Windows)
+            let saveAccount = L("¿Guardar la \(prefix)contraseña de \(account) en el Administrador de credenciales?")
+            #else
+            let saveAccount = L("¿Guardar la \(prefix)contraseña de \(account) en el Llavero?")
+            #endif
+            guard !others.isEmpty, let shared = SharedPassword(target, others: others, stored: store.read(target), typed: typed) else {
+                let question = named.map { L("¿Guardarla como «\($0)»?") } ?? saveAccount
+                return tty.yesNo(question + (store.contains(target) ? L(" (sustituye la guardada)") : ""), default: true).map { ($0, nil) }
+            }
+            guard let save = tty.yesNo(saveAccount, default: true) else { return nil }
+            guard save else { return (false, nil) }
+            let mine = profile.flatMap { SharedPassword.canOwn($0.name, in: sessionFile) ? $0 : nil }
+            guard let all = tty.yesNo(mine.map { shared.question(orOnlyIn: $0.displayName) } ?? shared.question, default: false) else { return nil }
+            return all ? (true, nil) : (mine != nil, mine)
+        }
+
         /// Te la pide y te ofrece guardarla (Intro = sí). Ctrl+C en la pregunta de guardar cancela la autenticación.
         func user(failed: CredentialRef?) -> Int32 {
             tty.say(L("\(cyan)\(marker) Esc = cancelar\(reset)\n\(marker) \(account)'s password: "))
@@ -510,34 +537,32 @@ public enum Askpass {
             #endif
             // (Intro = sí: la respuesta es una pulsación nueva, el TTY descarta lo que quedara de antes)
             let target = named.map(CredentialRef.named) ?? .device(user, host)
-            let prefix = failed != nil ? L("nueva ") : ""
-            #if os(Windows)
-            let saveAccount = L("¿Guardar la \(prefix)contraseña de \(account) en el Administrador de credenciales?")
-            #else
-            let saveAccount = L("¿Guardar la \(prefix)contraseña de \(account) en el Llavero?")
-            #endif
-            let question = named.map { L("¿Guardarla como «\($0)»?") } ?? saveAccount
-            guard let yes = tty.yesNo(question + (store.contains(target) ? L(" (sustituye la guardada)") : ""), default: true) else {
+            guard let (save, own) = choose(pw, target, afterFailure: failed != nil) else {
                 DebugLog.log("askpass", "guardar: cancelado con Ctrl+C (\(target))")
                 return cancel()
             }
-            DebugLog.log("askpass", "guardar=\(yes ? "sí" : "no") (\(target))")
+            DebugLog.log("askpass", "guardar=\(save ? "sí" : "no") (\(target))\(own.map { ", sólo en «\($0.name)»" } ?? "")")
             var saved: CredentialRef?
-            if yes {
+            if save {
                 do {
-                    try store.save(pw, for: target)
-                    ledger.reset(target)
-                    saved = target
-                    tty.say(L("\(green)\(marker) guardada ✓\(reset)\n"))
-                    if tty.reportsSaved { noteSaved(target, ok: true, session: session, directory: directory) }
+                    let ref = try own.map {
+                        try SharedPassword(ref: target, others: others).give(pw, user: user, to: $0.name, store: store, in: sessionFile)
+                    } ?? target
+                    if own == nil { try store.save(pw, for: target) }
+                    ledger.reset(ref)
+                    saved = ref
+                    tty.say(own.map { L("\(green)\(marker) guardada ✓ sólo para «\($0.displayName)», como «\(ref.account)»\(reset)\n") }
+                        ?? L("\(green)\(marker) guardada ✓\(reset)\n"))
+                    if tty.reportsSaved { noteSaved(ref, ok: true, session: session, directory: directory) }
                 } catch {
                     // (nunca la salida de security en la pestaña: podría llevar la orden con la contraseña)
                     ErrorLog.warning("askpass", "no se ha podido guardar «\(target)» en el Llavero")
                     #if os(Windows)
-                    tty.say(L("\(red)\(marker) no guardada: el Administrador de credenciales no la ha aceptado\(reset)\n"))
+                    let refused = L("\(red)\(marker) no guardada: el Administrador de credenciales no la ha aceptado\(reset)\n")
                     #else
-                    tty.say(L("\(red)\(marker) no guardada: el Llavero no la ha aceptado\(reset)\n"))
+                    let refused = L("\(red)\(marker) no guardada: el Llavero no la ha aceptado\(reset)\n")
                     #endif
+                    tty.say(own.map { "\(red)\(marker) \(SharedPassword.failure($0.displayName))\(reset)\n" } ?? refused)
                     if tty.reportsSaved { noteSaved(target, ok: false, session: session, directory: directory) }
                 }
             } else {

@@ -79,6 +79,16 @@ extension SessionDraft {
             missing: named != nil && !known.contains(ref), assigned: named != nil || hasDevice ? ref : nil)
     }
 
+    /// Lo que se avisa antes de cambiar la de la sesión elegida, si también es la de otras: las del borrador y las de un
+    /// ssh_config ajeno, que están en `sessions` y no en el archivo de la app.
+    public func sharing(_ ref: CredentialRef, in sessions: SessionManager) -> String? {
+        let mine = Set(saved.sessions.map(\.name))
+        let all = SessionManager(profiles: SSHConfigParser().parse(file.render()) + sessions.profiles.filter { !mine.contains($0.name) })
+        guard let p = session.flatMap({ all.profile(named: $0.name) }) else { return nil }
+        let others = all.others(using: ref, than: p.stage)
+        return others.isEmpty ? nil : SharedPassword(ref: ref, others: others).warning
+    }
+
     /// Las que se pueden elegir por su nombre («-» es «la propia de este equipo»).
     public static func namedAccounts(_ known: [CredentialRef]) -> [String] {
         known.filter { $0.service == .named && $0.account != "-" }.map(\.account)

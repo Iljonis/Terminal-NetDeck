@@ -118,6 +118,8 @@ struct PasswordChangeSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let ref: CredentialRef
+    /// Si también es la de otras sesiones (`SessionDraft.sharing`).
+    var warning: String?
     var done: (String) -> Void = { _ in }
     @Stored private var first = ""
     @Stored private var second = ""
@@ -127,6 +129,7 @@ struct PasswordChangeSheet: View {
         let exists = model.hasCredential(ref)
         Form {
             Section {
+                if let warning { Text(warning).font(.caption).foregroundStyle(.orange) }
                 SecureField(L("Contraseña nueva"), text: $first)
                 SecureField(L("Escríbela otra vez"), text: $second)
                 if !second.isEmpty, first != second {

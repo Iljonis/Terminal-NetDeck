@@ -201,7 +201,7 @@ struct CredentialEditorSheet: View {
         .themedControls()
         .disabled(busy)
         .interactiveDismissDisabled(busy)
-        .onAppear { form.fill(from: model.settings.credentialUsers) }
+        .onAppear { form.fill(from: model.settings.credentialUsers, known: model.keychainAccounts) }
     }
 
     private func save() {

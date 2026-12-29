@@ -19,6 +19,7 @@ public final class SessionManager {
     // MARK: - carga
 
     public func load(from url: URL = SessionManager.defaultConfigURL) {
+        ownFileRead = ownFileDate
         do {
             profiles = try SSHConfigParser().parse(contentsOf: url)
             source = url
@@ -27,6 +28,10 @@ public final class SessionManager {
             loadError = L("No se puede leer \(url.path): \(error.localizedDescription)")
         }
     }
+
+    /// El archivo de la app, el único en el que se escribe, y su fecha cuando se leyó (`reloadIfChanged`).
+    @ObservationIgnored var ownFile = SessionFile.defaultURL
+    @ObservationIgnored private(set) var ownFileRead: Date?
 
     /// Sin ssh_config: un salto y equipos detrás (datos de ejemplo, nada real).
     public func loadSamples() {
@@ -246,16 +251,20 @@ public final class SessionManager {
     struct InitialCredentialScope {
         var candidates: [CredentialCandidate]
         var named: String?
+        /// La que la pide; nil: no se sabe cuál es.
+        var stage: Stage?
+    }
+
+    /// Una etapa de una conexión: el equipo (el destino o un salto), su sesión si está guardada y los saltos por los que se llega.
+    struct Stage {
+        var endpoint: Endpoint
+        var profile: SessionProfile?
+        var jumps: [String]
     }
 
     func initialCredentialScope(account: Endpoint, route: ConnectionRoute?) -> InitialCredentialScope {
         guard let route, let user = account.user else { return .init(candidates: [], named: nil) }
-        struct Scope: Hashable {
-            var endpoint: Endpoint
-            var profile: SessionProfile?
-            var names: Set<String> { Set([endpoint.host, profile?.name].compactMap { $0?.lowercased() }) }
-        }
-        func scope(_ endpoint: Endpoint, profile: SessionProfile?) -> Scope {
+        func scope(_ endpoint: Endpoint, profile: SessionProfile?, jumps: [String]) -> Stage {
             var endpoint = endpoint
             if endpoint.user == nil { endpoint.user = profile?.effectiveUser ?? NSUserName() }
             // (un usuario o puerto explícito de otro extremo no hereda su # @clave)
@@ -263,14 +272,14 @@ public final class SessionManager {
                 p.endpoint.host.caseInsensitiveCompare(endpoint.host) == .orderedSame
                     && p.effectiveUser == endpoint.user && (p.port ?? 22) == (endpoint.port ?? 22) ? p : nil
             }
-            return Scope(endpoint: endpoint, profile: own)
+            return Stage(endpoint: endpoint, profile: own, jumps: own?.proxyJump ?? jumps)
         }
-        func jumps(_ specs: [String], seen: Set<String>) -> [Scope] {
-            var out: [Scope] = []
-            for spec in specs {
+        func jumps(_ specs: [String], seen: Set<String>) -> [Stage] {
+            var out: [Stage] = []
+            for (i, spec) in specs.enumerated() {
                 guard let endpoint = Endpoint(parsing: spec) else { continue }
                 guard let p = profile(named: spec) ?? profile(named: endpoint.host) else {
-                    out.append(scope(endpoint, profile: nil)); continue
+                    out.append(scope(endpoint, profile: nil, jumps: Array(specs[..<i]))); continue
                 }
                 guard !seen.contains(p.name) else { continue }
                 out += jumps(p.proxyJump, seen: seen.union([p.name]))
@@ -279,24 +288,27 @@ public final class SessionManager {
                     if let u = endpoint.user { target.user = u }
                     if let port = endpoint.port { target.port = port }
                 }
-                out.append(scope(target, profile: p))
+                out.append(scope(target, profile: p, jumps: p.proxyJump))
             }
             return out
         }
         let selected = (route.authenticationProfile ?? route.alias ?? route.sessionName).flatMap(profile(named:))
         let specs = route.jumpSpec ?? route.configJumps ?? selected?.proxyJump ?? []
         var scopes = jumps(specs, seen: Set([selected?.name].compactMap { $0 }))
-        if specs.isEmpty { scopes += route.jumps.map { scope($0, profile: nil) } }
+        if specs.isEmpty { scopes += route.jumps.map { scope($0, profile: nil, jumps: []) } }
         // (telnet: askpass sólo autentica el ssh al salto, nunca la consola telnet del destino)
-        if route.transport == .ssh || route.transport == .sftp { scopes.append(scope(route.target, profile: selected)) }
-        let matches = Set(scopes.filter { $0.names.contains(account.host.lowercased()) && $0.endpoint.user == user })
+        if route.transport == .ssh || route.transport == .sftp { scopes.append(scope(route.target, profile: selected, jumps: specs)) }
+        let host = account.host.lowercased()
+        let matches = scopes.filter { [$0.endpoint.host.lowercased(), $0.profile?.name.lowercased()].contains(host) && $0.endpoint.user == user }
         // (askpass no incluye el puerto: dos etapas con el mismo usuario/equipo son ambiguas)
-        guard matches.count == 1, let own = matches.first else { return .init(candidates: [], named: nil) }
+        guard let own = matches.first, matches.allSatisfy({ $0.endpoint == own.endpoint && $0.profile == own.profile }) else {
+            return .init(candidates: [], named: nil)
+        }
         let named = own.profile?.namedCredential.flatMap { $0 == "-" ? nil : $0 }
         var candidates: [CredentialCandidate] = []
         if let named { candidates.append(.init(ref: .named(named), owners: [user], origin: .sessionNamed)) }
         candidates.append(.init(ref: .device(user, own.endpoint.host), owners: [user], origin: .device))
-        return .init(candidates: candidates, named: named)
+        return .init(candidates: candidates, named: named, stage: own)
     }
 
     /// Usuarios dueños de una contraseña con nombre: los de las sesiones que la usan.
@@ -332,6 +344,7 @@ public final class SessionManager {
     public func credentialCandidates(for request: PasswordRequest, commandOf pw: PasswordAutomation,
                                      defaultCredential: DefaultCredential?) -> [CredentialCandidate] {
         guard let target = pw.commandTarget else { return [] }
+        reloadIfChanged()
         var request = request
         if request.account == nil, let user = request.user ?? pw.commandUser { request.account = "\(user)@\(target.host)" }
         return credentialCandidates(for: request, route: nil, defaultCredential: defaultCredential,

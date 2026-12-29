@@ -215,12 +215,48 @@ public final class CredentialCenter {
     }
 }
 
+/// La que tecleas en una pestaña y dices que se guarde: la misma regla que en el askpass (`SharedPassword`).
+extension CredentialCenter {
+    /// El formulario para guardarla: el de cambiar la que usa la sesión, si es sólo suya, o el de una nueva para ella si la comparte (con
+    /// otra o con su grupo) o no tiene; luego se le asigna (`assign`). nil: la que usa ya es ésa.
+    public func form(for offer: TypedOffer, in host: any CredentialHost) async -> CredentialForm? {
+        host.sessions.reloadIfChanged()
+        let p = offer.session.flatMap(host.sessions.profile(named:))
+        func saving(_ ref: CredentialRef?) -> CredentialForm {
+            .init(ref: ref, namedOnly: true, name: offer.name, password: offer.secret, usualUser: p?.effectiveUser ?? "", session: offer.place)
+        }
+        guard let p else { return saving(nil) }
+        let file = host.sessionFile, mine = file.sessions.first { $0.name == p.name }
+        switch await store.readInBackground(p.entry) {
+        case .found(offer.secret): return nil
+        // (como en el askpass: la con nombre que aún no está no se le cambia a nadie, y una sesión ajena no puede tener otra)
+        case .missing: return saving(p.entry.service == .named || mine == nil ? p.entry : nil)
+        case .found, .failed:
+            let ofGroup = mine.flatMap(file.namedCredential)?.fromGroup == true
+            return saving(ofGroup || !host.sessions.others(using: p.entry, than: p.stage).isEmpty ? nil : p.entry)
+        }
+    }
+
+    /// Ya guardada: pasa a ser la de la sesión, si entraba con otra. Devuelve lo que se dice.
+    public func assign(_ ref: CredentialRef, to session: String?, in host: any CredentialHost) async -> String? {
+        let file = paths.sessions
+        guard let session, ref.service == .named, host.sessions.profile(named: session)?.entry != ref,
+              SharedPassword.canOwn(session, in: file) else { return nil }
+        do { try await Task.detached { try SharedPassword.assign(ref.account, to: session, in: file) }.value } catch {
+            return "✗ \(error.localizedDescription)"
+        }
+        host.reloadReferences()
+        return L("asignada a la sesión «\(session)»")
+    }
+}
+
 extension SessionManager {
     /// ¿La usa alguna sesión, también las de un ssh_config externo? Si no se han podido leer, se da por usada.
     func uses(_ ref: CredentialRef) -> Bool {
         loadError != nil || profiles.contains { profile in
-            ref.service == .named ? profile.namedCredential == ref.account
-                : CredentialRef.device(profile.effectiveUser, profile.endpoint.host) == ref
+            let used = ref.service == .named ? profile.namedCredential.map(CredentialRef.named)
+                : .device(profile.effectiveUser, profile.endpoint.host)
+            return used?.isSameEntry(as: ref) ?? false
         }
     }
 }

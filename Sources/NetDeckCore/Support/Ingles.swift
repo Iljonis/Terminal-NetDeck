@@ -2380,6 +2380,8 @@ enum Ingles {
             "Name (optional)",
         "Si lo dejas vacío, se usa el usuario":
             "Leave it empty to use the username",
+        "Si lo dejas vacío, se usa «%@»":
+            "Leave it empty to use “%@”",
         "El usuario es el habitual: si la eliges en un equipo con otro usuario, vale también para él.":
             "This is the usual username: if you pick this password on a device with another user, it works for that user too.",
         "Entra con":
@@ -2523,6 +2525,16 @@ enum Ingles {
         " (sustituye la guardada)": " (replaces the saved one)",
         "%@%@ no guardada: el Llavero no la ha aceptado%@\n": "%@%@ not saved: the Keychain didn't accept it%@\n",
         "%@ no guardada\n": "%@ not saved\n",
+        "«%@» también es la de %@: ¿cambiarla en todas?": "“%@” is also used by %@: change it in all of them?",
+        "«%@» también es la de %@: ¿cambiarla en todas? (No: sólo en «%@»)":
+            "“%@” is also used by %@: change it in all of them? (No: only in “%@”)",
+        "«%@» también es la de %@: se cambia en todas. Para que ésta tenga la suya, usa «Nueva…».":
+            "“%@” is also used by %@: it changes in all of them. To give this one its own, use “New…”.",
+        "%@%@ guardada ✓ sólo para «%@», como «%@»%@\n": "%@%@ saved ✓ only for “%@”, as “%@”%@\n",
+        "no se ha podido dar a «%@» su propia contraseña": "couldn't give “%@” its own password",
+        "Sólo en «%@»": "Only in “%@”",
+        "Cambiarla en todas": "Change it in all",
+        "No guardarla": "Don't save it",
         "✗ Cierra la ventana abierta antes de guardar la contraseña": "✗ Close the open window before saving the password",
         "no se ha podido guardar la contraseña": "couldn't save the password",
         "el nombre de la cuenta es demasiado largo": "the account name is too long",

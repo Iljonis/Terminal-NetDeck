@@ -46,6 +46,9 @@ cómo se conecta). «Mac» y «Win» dicen quién la usa.
 - `Sessions/WorkspaceDraft`: la hoja de espacios de trabajo. Mac `Workspaces`; Win `PanelEspacios`.
 - `Security/CredentialCenter` y `CredentialForm`: las credenciales guardadas con sus cambios, de uno en uno, y el formulario de
   una. Mac `CredentialManagement`, `PasswordSettings`; Win `Credenciales`, `HojaCredencial`.
+- `Security/SharedPassword`: cambiar una contraseña con la que entran varias sesiones nunca es en silencio: el askpass y FTP
+  preguntan (en todas o sólo en ésta, que se queda con una suya), la que se teclea en la pestaña crea una nueva
+  (`CredentialCenter.form`) y el formulario de la sesión lo avisa.
 - `Productivity/ListDraft`: el editor de listas de equipos. Mac `Sheets`; Win `HojaListas`.
 - `Productivity/ButtonDraft`: Ajustes → Botones. Mac `Buttons`; Win `EditorBotones`. Los huecos de un botón, en `ButtonHoles`.
 - `Support/EditorAsk`: cómo pregunta un editor común. Mac `ThemedAlert`; Win `Pregunta`.

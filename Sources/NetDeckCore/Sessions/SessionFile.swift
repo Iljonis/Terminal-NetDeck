@@ -281,8 +281,8 @@ public struct SessionFile: Sendable {
 
     /// Quién usa una contraseña con nombre: las sesiones con «# @clave NOMBRE» y los grupos con «# @clave-grupo NOMBRE».
     public func usage(ofNamed name: String) -> (sessions: [String], groups: [String]) {
-        (sessions.filter { $0.credential == name }.map(\.displayName),
-         groups.filter { groupCredentials[$0] == name })
+        func uses(_ credential: String?) -> Bool { credential.map { CredentialRef.named($0).isSameEntry(as: .named(name)) } ?? false }
+        return (sessions.filter { uses($0.credential) }.map(\.displayName), groups.filter { uses(groupCredentials[$0]) })
     }
 
     /// La con nombre que usa una sesión (la suya o la de su grupo) y de dónde sale. nil: ninguna o «-» (la propia).
@@ -293,16 +293,23 @@ public struct SessionFile: Sendable {
         return nil
     }
 
-    /// El archivo con la credencial `name` en la sesión `session`, si aún no entra con ninguna: ni suya, ni de su grupo,
-    /// ni la de su usuario@equipo (`known`: está en el Llavero). nil: no se toca.
-    public func assigning(_ name: String, to session: String, known: (CredentialRef) -> Bool) -> SessionFile? {
-        guard let i = sessions.firstIndex(where: { $0.name == session }), sessions[i].credential.isEmpty,
-              namedCredential(of: sessions[i]) == nil else { return nil }
-        let s = sessions[i]
-        guard !known(.device(s.user.isEmpty ? AppPaths.userName : s.user, s.host.isEmpty ? s.name : s.host)) else { return nil }
-        var f = self
-        f.sessions[i].credential = name
-        return f
+    /// `text`, el del archivo, con «# @clave `name`» en la sesión `session`: en su línea o, si no tenía, debajo de su Host. Lo demás
+    /// queda tal cual, también lo escrito a mano y los fines de línea. nil: no está.
+    static func assigning(_ name: String, to session: String, in text: String) -> String? {
+        func credential(in text: String) -> String? { SessionFile(text: text).sessions.first { $0.name == session }?.credential }
+        let old = credential(in: text)
+        var inside = false, found = false
+        let (new, _) = CredentialRenamer.replaceLines(text) { line in
+            let note = "# @clave \(name)" + (line.hasSuffix("\r") ? "\r" : "")
+            if let (key, value) = SSHConfigParser.option(line), key == "host" || key == "match" {
+                inside = !found && key == "host" && value == session
+                found = found || inside
+                return inside && old == "" ? "\(line)\n    \(note)" : nil
+            }
+            return inside && SSHConfigParser.note(line.trimmed)?.0 == "clave" ? line.prefix { " \t".contains($0) } + note : nil
+        }
+        // (y que lo lea igual `init(text:)`: si no, no se toca)
+        return !hasControl(name) && credential(in: new) == name ? new : nil
     }
 
     /// El texto del archivo, igual que lo escribe el gestor de Sesiones de NetDeck.

@@ -296,14 +296,16 @@ import Testing
         #expect(TypedOffer(escrita("tu.usuario@core-01"), in: a) == nil)
     }
 
-    @Test func laGuardadaSeAsignaSoloSiLaSesionNoTenia() {
-        var f = SessionFile()
-        f.sessions = ["core-01", "core-02"].map { EditableSession(name: $0) }
-        f.sessions[1].credential = "otra"
-        #expect(f.assigning("AD", to: "core-01") { _ in false }?.sessions[0].credential == "AD")
-        #expect(f.assigning("AD", to: "core-01") { _ in true } == nil)     // (ya entra con la de usuario@equipo)
-        #expect(f.assigning("AD", to: "core-02") { _ in false } == nil)
-        #expect(f.assigning("AD", to: "no-está") { _ in false } == nil)
+    /// (cuándo se asigna, en `CredentialCenterTests`)
+    @Test func laGuardadaSeAsignaALaSesionTengaOtraONo() {
+        let texto = "Host core-01\nHost core-02\n  # @clave otra\n"
+        func claves(_ sesion: String, _ nombre: String = "AD") -> [String]? {
+            SessionFile.assigning(nombre, to: sesion, in: texto).map { SessionFile(text: $0).sessions.map(\.credential) }
+        }
+        #expect(claves("core-01") == ["AD", "otra"])
+        #expect(claves("core-02") == ["", "AD"])
+        #expect(claves("no-está") == nil)
+        #expect(claves("core-01", "AD\n  ProxyCommand x") == nil && claves("core-01", "A\u{1b}D") == nil)
     }
 
     // MARK: - listas

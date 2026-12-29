@@ -12,6 +12,9 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ### Corregido
 
+- **Dos sesiones con el mismo usuario y contraseñas distintas ya no se la cambian la una a la otra.** Si la que escribes
+  sustituye a una que también usan otras sesiones, la app pregunta: con Intro se guarda sólo para ésa, o puedes cambiarla en
+  todas. Y una contraseña nueva sin nombre ya no toma el de otra. Lo que tenías guardado se sigue usando igual.
 - **Cancelar la pregunta de la contraseña corta la conexión a la primera:** al pulsar Esc o «Cancelar», volvía a salir hasta
   tres veces y cada vez le llegaba al equipo una contraseña vacía.
 - **Los 256 colores del terminal salen del tema**, como en el Mac: con un tema claro o muy teñido se veían distintos

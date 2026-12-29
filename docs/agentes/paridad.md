@@ -48,7 +48,7 @@ todavía en un Windows real.
 | Conexión rápida | ✅ | |
 | Conexión: fin del proceso (Intro reconecta, Esc cierra), clave de equipo cambiada, salto rechazado y título que sigue al equipo | 🟡 | `ConnectionWatch`. Al reconectar en Windows, el texto anterior queda arriba, en el historial |
 | «Equipo antiguo» ofrecido al fallar la negociación | 🟡 | `LegacySSH`. Falta en el Mac: allí se marca a mano en la sesión |
-| Contraseñas: buscar, por equipo, renombrar, cambiar, predeterminada y usuario habitual | ✅ | `CredentialCenter`, `CredentialForm`, `CredentialUsers` |
+| Contraseñas: buscar, por equipo, renombrar, cambiar, predeterminada y usuario habitual | ✅ | `CredentialCenter`, `CredentialForm`, `CredentialUsers`. Las que comparten varias sesiones, `SharedPassword` |
 | Avisos de contraseña y «¿Guardar la que has escrito?» | ✅ | `PasswordAutomation`, `TypedPassword`, `TypedOffer` |
 | Listas de equipos | ✅ | `ListDraft`, `TabAutomation` |
 | Botones: editor, categorías, huecos, importar y exportar | ✅ | `ButtonDraft`, `ButtonHoles`. Windows, además, ordena arrastrando (autor, 09-12) |
