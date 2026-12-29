@@ -66,36 +66,28 @@ pasting configs while dreading a `reload`. Terminal NetDeck brings all of that i
 
 Every feature, in detail and with more screenshots, is in the **[guide](docs/guide.en.md)**.
 
-## New in 1.2.5
+## New in 1.2.6
 
-- **On Windows, this one has to be installed by hand:** if you use the installed version, download the `…-Setup.exe` and
-  run it over the current one; you lose nothing. The updater required a paid signature the app does not have, so it
-  turned every version down. That is fixed: from 1.2.5 on it updates itself. The portable version updates as usual.
-- **The Windows app, like the Mac one:** the menu bar, Settings, sessions, passwords, tunnels, macros, themes and the
-  setup assistant have the same screens, in the same place. It opens on a start page to connect or reopen your last tabs.
-- **SFTP and FTP inside the Windows window:** in their own tab or next to the terminal, with “Send to…”, drag and drop and
-  a card to compare MD5 sums.
-- **Clearer connections on Windows:** if a session drops, Enter reconnects and Esc closes. Every tab shows its state, and
-  the app warns you before closing with open connections or when a device's key has changed.
-- **The Windows terminal:** a right-click menu, the mouse in vim, tmux and mc, and “Paste” sends the whole text after you
-  review it. To go line by line, use “Safe Paste…”.
-- **One click connects:** the sessions in the list open with a single click instead of two. On the Mac it works the first
-  time even with the app behind another window.
-- **Every saved password keeps its usual username:** picking it on a device without a username fills it in. What you had
-  set up is kept.
-- **Double click selects what you expect:** a whole IP address, interface, MAC address or path. The separators can be
-  changed in Settings → Terminal.
-- **Fixes:** “Add the new built-in ones” no longer freezes Settings on the Mac, tunnels notice that their ssh has ended,
-  and renaming over FTP, uploading or copying no longer replaces another file without warning.
-- **Security on Windows:** when you copy a folder to the local panel or edit a file, a malicious server can no longer
-  write outside the folder you chose.
-- **Website** in Spanish and English: [iljonis.github.io/Terminal-NetDeck/en](https://iljonis.github.io/Terminal-NetDeck/en/).
+- **Every session keeps its own password:** two sessions with the same username (`root`, for example) no longer overwrite
+  each other's. If you type a password other than the saved one and more sessions use it, the app asks: press Enter to save
+  it only for that session, or “y” to change it in all of them. Everything you had saved still works.
+- **A logo for every session:** router, switch, firewall, OLT, server… 29 in all. Pick it in Sessions and see it in the
+  list, on the start page and in the “+” menu.
+- **Cancelling the password ends the connection at once:** after Esc or “Cancel”, the question used to come back up to three
+  times, and the device was sent an empty password each time.
+- **The Windows terminal looks like the Mac one:** every character sits in its place even next to bold text, the 256 colors
+  come from the theme, and dim, struck-through, blinking and underlined text look as they should.
+- **The SFTP/FTP explorer on the Mac is no longer cut off:** with both panes open it adapts to a narrow window and to the split
+  view, and the titles sit above their columns even when the scroll bar is always visible.
+- **Fix on the Mac:** closing a tab or an SFTP panel while it was loading a folder could close the whole app.
+- **On Windows with 1.2.4 or earlier, install it by hand:** download the `…-Setup.exe` and run it over the current one; you
+  lose nothing. From 1.2.5 on it updates itself.
 
 Earlier releases are in the [CHANGELOG](CHANGELOG.md).
 
 ## Installation
 
-Current version: **[v1.2.5](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.5)**
+Current version: **[v1.2.6](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.6)**
 
 ### macOS
 

@@ -66,36 +66,28 @@ juegue una mala pasada.**
 
 Cada función, con detalle y más capturas, en la **[guía](docs/guia.md)**.
 
-## Novedades de 1.2.5
+## Novedades de 1.2.6
 
-- **En Windows, esta vez hay que instalarla a mano:** si usas la versión instalada, descarga el `…-Setup.exe` y ábrelo
-  encima; no pierdes nada. El actualizador pedía una firma de pago que la app no tiene y no dejaba pasar ninguna versión.
-  Ya está arreglado: desde la 1.2.5 se actualiza sola. La portable, como siempre.
-- **La app de Windows, como la del Mac:** barra de menús, Ajustes, sesiones, contraseñas, túneles, macros, temas y
-  asistente tienen las mismas pantallas, en el mismo sitio. Se abre con una portada para conectar o reabrir lo último.
-- **SFTP y FTP dentro de la ventana de Windows:** en su pestaña o junto al terminal, con «Enviar a…», arrastrar y soltar y
-  una tarjeta para comparar el MD5.
-- **Conexiones más claras en Windows:** si se corta la sesión, Intro reconecta y Esc cierra. Cada pestaña enseña su
-  estado, y la app avisa antes de cerrar con conexiones abiertas o si ha cambiado la clave de un equipo.
-- **El terminal de Windows:** menú del clic derecho, ratón en vim, tmux y mc, y «Pegar» envía el texto entero después de
-  revisarlo. Para ir línea a línea, «Pegado seguro…».
-- **Un clic conecta:** las sesiones de la lista se abren con un solo clic, no con dos. En el Mac funciona a la primera
-  aunque la app esté detrás de otra ventana.
-- **Cada contraseña guardada lleva su usuario habitual:** al elegirla en un equipo sin usuario, lo rellena. Lo que tenías
-  configurado se conserva.
-- **El doble clic elige lo que esperas:** una IP, una interfaz, una MAC o una ruta enteras. Los separadores se cambian en
-  Ajustes → Terminal.
-- **Arreglos:** «Añadir las nuevas de serie» ya no cuelga Ajustes en el Mac, los túneles se enteran de que su ssh ha
-  terminado, y renombrar por FTP, subir o copiar archivos ya no sustituye otro sin avisar.
-- **Seguridad en Windows:** al copiar una carpeta al panel local o editar un archivo, un servidor malicioso ya no puede
-  escribir fuera de la carpeta que has elegido.
-- **Página web** en castellano e inglés: [iljonis.github.io/Terminal-NetDeck](https://iljonis.github.io/Terminal-NetDeck/).
+- **Cada sesión, con su contraseña:** dos sesiones con el mismo usuario (por ejemplo, `root`) ya no se la cambian la una a
+  la otra. Si escribes una distinta de la guardada y otras sesiones usan esa misma, la app pregunta: con Intro se guarda
+  sólo para ésa y con «s» se cambia en todas. Lo que tenías guardado sigue valiendo.
+- **Un logo para cada sesión:** router, switch, cortafuegos, OLT, servidor… 29 en total. Se elige en Sesiones y se ve en la
+  lista, en la portada y en el menú «+».
+- **Cancelar la contraseña corta a la primera:** al pulsar Esc o «Cancelar», la pregunta volvía a salir hasta tres veces y
+  al equipo le llegaba cada vez una contraseña vacía.
+- **El terminal de Windows se ve como el del Mac:** cada signo en su sitio aunque haya negrita, los 256 colores salen del
+  tema, y el texto atenuado, tachado, que parpadea o subrayado se ve como debe.
+- **El explorador SFTP/FTP del Mac ya no se corta:** con los dos paneles abiertos se adapta a una ventana estrecha y a la vista
+  dividida, y los títulos caen sobre sus columnas aunque la barra de desplazamiento esté siempre a la vista.
+- **Arreglo en el Mac:** cerrar una pestaña o un panel SFTP mientras cargaba una carpeta podía cerrar la app entera.
+- **Si en Windows tienes la 1.2.4 o una anterior, instálala a mano:** descarga el `…-Setup.exe` y ábrelo encima; no pierdes
+  nada. Desde la 1.2.5 se actualiza sola.
 
 Las versiones anteriores están en el [CHANGELOG](CHANGELOG.md).
 
 ## Instalación
 
-Versión actual: **[v1.2.5](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.5)**
+Versión actual: **[v1.2.6](https://github.com/Iljonis/Terminal-NetDeck/releases/tag/v1.2.6)**
 
 ### macOS
 

@@ -109,7 +109,6 @@ final class PanelTransferencias {
         let ruta = e.recortado(EstiloMac.letra("\(t.from) → \(t.to)", tamano: 10, color: e.apagado), porElCentro: true)
         ruta.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
         let detalle = PiezasExplorador.texto("", mono: 10.5, color: e.acento)
-        detalle.width = 170
         detalle.textAlignment = .right
         let cancelar = e.botonIcono(Glifo.cerrar, ayuda: L("Cancelar"), id: "SFTP_CancelarCopia", tinte: e.mal) { t.cancel() }
         cancelar.margin = Thickness(left: 10, top: 0, right: 0, bottom: 0)
@@ -117,7 +116,8 @@ final class PanelTransferencias {
         centro.spacing = 3
         centro.margin = Thickness(left: 10, top: 0, right: 10, bottom: 0)
         centro.children.append(PiezasExplorador.enFila([(.auto, [nombre]), (.star, [ruta])]))
-        let raiz = PiezasExplorador.enFila([(.auto, [icono]), (.star, [centro]), (.auto, [detalle]), (.auto, [cancelar])])
+        let raiz = PiezasExplorador.enFila([(.auto, [icono]), (.star, [centro]), (.star, [detalle]), (.auto, [cancelar])])
+        raiz.columnDefinitions[2]?.maxWidth = 170               // (como mucho: en un panel estrecho tapaba la ✕)
         raiz.padding = Thickness(left: 0, top: 3, right: 0, bottom: 3)
         AutomationProperties.setName(raiz, t.title)
         let f = Fila(icono: icono, detalle: detalle, cancelar: cancelar, raiz: raiz)

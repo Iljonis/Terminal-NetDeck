@@ -76,9 +76,9 @@ public struct SFTPPanelLayout: Codable, Equatable, Sendable {
     }
 }
 
-/// El reparto del ancho entre el panel local y el del servidor del explorador de dos paneles cuando se arrastra el
-/// separador (Windows; el Mac usa el `HSplitView` del sistema): qué parte del ancho que queda a los dos paneles se lleva
-/// el local, sin dejar a ninguno por debajo de su mínimo.
+/// El reparto del ancho entre el panel local y el del servidor del explorador de dos paneles, sin dejar a ninguno por
+/// debajo de su mínimo. En Windows, qué parte del ancho que queda a los dos se lleva el local al arrastrar el separador; en
+/// el Mac el separador es el del `HSplitView` del sistema y de aquí salen sus mínimos.
 public enum PaneSplit {
     /// Lo mínimo de cada panel (nombre, tamaño y fecha, y la barra de iconos).
     public static let minLocal = 280.0
@@ -97,6 +97,13 @@ public enum PaneSplit {
     public static func clamp(_ f: Double, usable: Double) -> Double {
         guard f.isFinite, usable.isFinite, usable >= minLocal + minRemote else { return fallback }
         return min(max(f, minLocal / usable), 1 - minRemote / usable)
+    }
+
+    /// Lo mínimo de cada panel con `usable` de ancho para los dos. Nunca más de la mitad: un `HSplitView` con mínimos que
+    /// no caben se sale de la ventana y se corta por los lados.
+    public static func minimums(usable: Double) -> (local: Double, remote: Double) {
+        let half = max(0, (usable / 2).rounded(.down))
+        return (min(minLocal, half), min(minRemote, half))
     }
 }
 

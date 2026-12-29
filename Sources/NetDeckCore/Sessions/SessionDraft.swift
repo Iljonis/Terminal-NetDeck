@@ -206,6 +206,7 @@ public final class SessionDraft {
         if let why = gate.blocks(.save) { message = why; return false }
         guard dirty else { return true }
         guard gate.begin() else { return false }
+        keepAssigned(host.sessions())
         let toSave = file
         message = L("Guardando…")
         let error = await host.store(toSave)
@@ -218,6 +219,18 @@ public final class SessionDraft {
         // (lo que se haya cambiado mientras se guardaba sigue aquí, sin guardar)
         message = dirty ? L("✓ Guardadas; los cambios de mientras se guardaba siguen sin guardar") : L("✓ Guardadas")
         return true
+    }
+
+    /// Con el gestor abierto, el askpass, que es otro proceso, puede haberle dado a una sesión su propia contraseña
+    /// (`SharedPassword.give`): la que aquí no se ha tocado se queda con la que tenga ahora el archivo.
+    private func keepAssigned(_ sessions: SessionManager) {
+        // (sin `source` no hay archivo detrás: la demo)
+        guard sessions.source != nil, let now = try? SessionFile(contentsOf: sessions.ownFile) else { return }
+        for (i, old) in saved.sessions.enumerated() {
+            guard let new = now.sessions.first(where: { $0.name == old.name })?.credential, new != old.credential,
+                  let j = file.sessions.firstIndex(where: { $0.id == old.id && $0.credential == old.credential }) else { continue }
+            (saved.sessions[i].credential, file.sessions[j].credential) = (new, new)
+        }
     }
 
     private func finish(_ host: Host) {

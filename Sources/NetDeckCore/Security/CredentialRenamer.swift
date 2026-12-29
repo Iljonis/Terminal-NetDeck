@@ -133,12 +133,12 @@ public enum CredentialRenamer {
         }
     }
 
-    private static func matches(_ original: String, at url: URL) throws -> Bool {
+    static func matches(_ original: String, at url: URL) throws -> Bool {
         guard let current = try SafeFile.read(url) else { return false }
         return current.utf8.elementsEqual(original.utf8)
     }
 
-    private static func replaceLines(_ text: String, transform: (String) -> String?) -> (String, Int) {
+    static func replaceLines(_ text: String, transform: (String) -> String?) -> (String, Int) {
         var count = 0
         // (por escalares Unicode: «\r\n» es UN carácter para Swift, y fuera de Apple `components(separatedBy: "\n")` no lo parte
         // —un ssh_config con CRLF se leía como una sola línea y no cambiaba ninguna referencia—; así parte igual en todas)

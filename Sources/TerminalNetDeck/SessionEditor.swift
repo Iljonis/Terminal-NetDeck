@@ -72,10 +72,10 @@ struct SessionEditor: View {
             if model.settingsLeave?.owner == token { model.settingsLeave = nil }
         }
         .sheet(isPresented: Binding(get: { changing != nil }, set: { if !$0 { changing = nil } })) {
-            if let ref = changing { PasswordChangeSheet(ref: ref) { message = $0 } }
+            if let ref = changing { PasswordChangeSheet(ref: ref, warning: draft.sharing(ref, in: model.sessions)) { message = $0 } }
         }
         .sheet(isPresented: $creatingCredential) {
-            CredentialEditorSheet(.init(namedOnly: true, usualUser: index.map { file.sessions[$0].user } ?? "")) { ref, result in
+            CredentialEditorSheet(.init(namedOnly: true, usualUser: draft.session?.user ?? "", session: draft.session?.name ?? "")) { ref, result in
                 draft.use(ref.account, users: model.settings.credentialUsers)
                 message = result
             }

@@ -180,7 +180,7 @@ extension GestorSesiones {
         let id = s.id, sesion = enlace(s, \.self)
         let nueva = e.boton(L("Nueva…"), id: "Editor_ClaveNueva") { [weak self] in
             guard let self else { return }
-            app.nuevaCredencial(.init(namedOnly: true, usualUser: draft.session?.user ?? "")) { [weak self] ref, mensaje in
+            app.nuevaCredencial(.init(namedOnly: true, usualUser: draft.session?.user ?? "", session: draft.session?.name ?? "")) { [weak self] ref, mensaje in
                 guard let self else { return }
                 draft.use(ref.account, users: app.settings.usuariosClave)
                 draft.message = mensaje
@@ -202,7 +202,7 @@ extension GestorSesiones {
         falta.margin = Thickness(left: 8, top: 0, right: 0, bottom: 0)
         let cambiarla = e.boton("", id: "Editor_CambiarClave") { [weak self] in
             guard let self, let s = draft.session, s.id == id, let ref = clave(de: s).assigned else { return }
-            app.cambiarClave(ref) { [weak self] in self?.draft.message = $0 }
+            app.cambiarClave(ref, aviso: draft.sharing(ref, in: app.sessions)) { [weak self] in self?.draft.message = $0 }
         }
         f.alPintar { [weak self] in
             guard let self else { return }

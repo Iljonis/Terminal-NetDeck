@@ -3,7 +3,7 @@
 Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el formato de
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El de la versión de macOS está en el [CHANGELOG de la raíz](../CHANGELOG.md).
 
-## Sin publicar
+## 1.2.6 - 2026-12-29
 
 ### Añadido
 
@@ -12,6 +12,11 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
 
 ### Corregido
 
+- **Dos sesiones con el mismo usuario y contraseñas distintas ya no se la cambian la una a la otra.** Si la que escribes
+  sustituye a una que también usan otras sesiones, la app pregunta: con Intro se guarda sólo para ésa, o puedes cambiarla en
+  todas. Y una contraseña nueva sin nombre ya no toma el de otra. Lo que tenías guardado se sigue usando igual.
+- **La contraseña que acabas de teclear y aceptas guardar pasa a ser la de esa sesión**, aunque ya tuviera otra. Antes seguía
+  entrando con la vieja, que no valía.
 - **Cancelar la pregunta de la contraseña corta la conexión a la primera:** al pulsar Esc o «Cancelar», volvía a salir hasta
   tres veces y cada vez le llegaba al equipo una contraseña vacía.
 - **Los 256 colores del terminal salen del tema**, como en el Mac: con un tema claro o muy teñido se veían distintos
@@ -24,6 +29,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   Mac. Con las animaciones de Windows apagadas, no parpadea.
 - **Pegado seguro con un prompt propio que lo acepta todo (`.*`):** con el equipo muy cargado podía tomar medio «Verification
   code:» por el prompt y mandar ahí la línea siguiente.
+- **Explorador SFTP/FTP en un panel muy estrecho** (los dos paneles en la pantalla dividida): se quita la columna Tamaño antes
+  que dejar los nombres en «s…fg», y la ✕ que cancela una copia ya no se tapa.
 
 ## 1.2.5 - 2026-12-23
 
