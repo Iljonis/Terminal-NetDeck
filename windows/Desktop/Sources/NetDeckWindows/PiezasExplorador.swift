@@ -45,7 +45,8 @@ enum PiezasExplorador {
     /// Las columnas del Mac: icono y nombre, tamaño, permisos (104 + 14 de margen), propietario (120 + 10) y fecha.
     static func rejilla(_ columnas: Columnas) -> Grid {
         let g = Grid()
-        var anchos: [Double?] = [20, nil, columnas.compacto ? 70 : ExplorerColumns.sizeWidth]
+        var anchos: [Double?] = [20, nil]
+        if columnas.visibles.size { anchos.append(columnas.compacto ? 70 : ExplorerColumns.sizeWidth) }
         if columnas.visibles.permissions { anchos += [118, 130] }
         if columnas.visibles.modified { anchos.append(columnas.anchoFecha) }
         for ancho in anchos {
@@ -92,8 +93,8 @@ enum PiezasExplorador {
     static func cabecera(_ orden: RemoteListing.SortKey, ascendente: Bool, _ tipo: Columnas, alOrdenar: @escaping (RemoteListing.SortKey) -> Void) -> Grid {
         let e = EstiloMac.actual
         let g = rejilla(tipo)
-        var columnas = [Columna(titulo: L("Nombre"), clave: .name, indice: 0),
-                        Columna(titulo: L("Tamaño"), clave: .size, indice: 2, derecha: true)]
+        var columnas = [Columna(titulo: L("Nombre"), clave: .name, indice: 0)]
+        if tipo.visibles.size { columnas.append(Columna(titulo: L("Tamaño"), clave: .size, indice: 2, derecha: true)) }
         if tipo.visibles.permissions {
             columnas += [Columna(titulo: L("Permisos"), clave: .permissions, indice: 3),
                          Columna(titulo: L("Propietario"), clave: nil, indice: 4)]
@@ -209,7 +210,7 @@ enum PiezasExplorador {
         let size = texto(entry.isDirectory ? "\u{2014}" : entry.size.map(RemoteListing.size) ?? "?", mono: 11.5, color: e.texto)
         size.horizontalAlignment = .right
         grid.children.append(cabeza)                    // (columnas 0 y 1)
-        var celdas: [FrameworkElement] = [size]
+        var celdas: [FrameworkElement] = tipo.visibles.size ? [size] : []
         if tipo.visibles.permissions {
             let permisos = texto(entry.permissionString, mono: 11.5, color: e.apagado)
             permisos.margin = Thickness(left: 14, top: 0, right: 0, bottom: 0)

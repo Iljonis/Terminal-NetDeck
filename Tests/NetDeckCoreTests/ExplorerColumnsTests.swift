@@ -27,6 +27,14 @@ import Testing
         #expect(ExplorerColumns.fit(width: 449, compact: false, twoPane: true) == ExplorerColumns(permissions: false, modified: false))
     }
 
+    /// Los dos paneles en media pantalla de 1280: antes el nombre que «sw…fg» con sus bytes al lado. El lateral no cambia.
+    @Test func panelMuyEstrechoSoloElNombre() {
+        #expect(ExplorerColumns.fit(width: 260, compact: false, twoPane: true) == ExplorerColumns(permissions: false, modified: false))
+        #expect(ExplorerColumns.fit(width: 259, compact: false, twoPane: true)
+                == ExplorerColumns(size: false, permissions: false, modified: false))
+        #expect(ExplorerColumns.fit(width: 259, compact: true, twoPane: false).size)
+    }
+
     /// Un ancho todavía sin medir (0) o negativo no rompe nada: sólo nombre y tamaño.
     @Test func anchoSinMedir() {
         #expect(ExplorerColumns.fit(width: 0, compact: false, twoPane: false) == ExplorerColumns(permissions: false, modified: false))

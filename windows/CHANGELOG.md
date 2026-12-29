@@ -27,6 +27,8 @@ Historial de cambios de la versión de Windows de Terminal NetDeck. Sigue el for
   Mac. Con las animaciones de Windows apagadas, no parpadea.
 - **Pegado seguro con un prompt propio que lo acepta todo (`.*`):** con el equipo muy cargado podía tomar medio «Verification
   code:» por el prompt y mandar ahí la línea siguiente.
+- **Explorador SFTP/FTP en un panel muy estrecho** (los dos paneles en la pantalla dividida): se quita la columna Tamaño antes
+  que dejar los nombres en «s…fg», y la ✕ que cancela una copia ya no se tapa.
 
 ## 1.2.5 - 2026-12-23
 

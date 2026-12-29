@@ -138,6 +138,9 @@ struct RemoteBrowserView: View {
     /// el de una ventana normal: así no parpadean las columnas al aparecer.
     @Stored private var listWidth = 900.0
     private var columns: ExplorerColumns { .fit(width: listWidth, compact: compact, twoPane: twoPane) }
+    /// Lo que quita a las filas la barra de desplazamiento cuando va siempre a la vista (con la flotante, 0): la cabecera lo
+    /// deja libre a la derecha y sus columnas caen encima de las de la lista.
+    @Stored private var scrollerWidth = 0.0
     @Stored private var showTransfers = true
     /// Lo que se está arrastrando encima de la lista: archivos del Mac (subir) o filas (mover aquí).
     @Stored private var dropping: ListDrop.Kind?
@@ -201,6 +204,8 @@ struct RemoteBrowserView: View {
             narrowToolbarRow(connected: connected, sel: sel)
             // (en un panel de la vista dividida: «⋯» siempre a la vista, con todo lo demás dentro)
             narrowToolbarRow(connected: connected, sel: sel, tiny: true)
+            // (y si ni así, sin el selector: al ocultar el panel local vuelve a caber)
+            narrowToolbarRow(connected: connected, sel: sel, tiny: true, modes: false)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .frame(maxWidth: .infinity)
@@ -250,10 +255,10 @@ struct RemoteBrowserView: View {
     }
 
     /// La barra más estrecha (el servidor con el panel local al lado en una ventana pequeña): lo que no cabe, en «⋯».
-    private func narrowToolbarRow(connected: Bool, sel: [RemoteEntry], tiny: Bool = false) -> some View {
+    private func narrowToolbarRow(connected: Bool, sel: [RemoteEntry], tiny: Bool = false, modes: Bool = true) -> some View {
         HStack(spacing: 6) {
             localPaneButton
-            RemoteModeSwitch(session: session, icons: true).fixedSize()
+            if modes { RemoteModeSwitch(session: session, icons: true).fixedSize() }
             if !tiny {
                 IconButton(icon: "arrow.up",
                            help: L("Carpeta de arriba")) { browser.goUp() }.disabled(!connected || browser.path == "/")
@@ -272,7 +277,7 @@ struct RemoteBrowserView: View {
     }
 
     /// «⋯»: lo que no está en la barra. `copies`: también subir, descargar y enviar (con dos paneles, van con las flechas).
-    /// `all`: también navegar, editar y borrar (la barra más estrecha).
+    /// `all`: también navegar, borrar y editar (en el panel local, ver en el Finder): la barra más estrecha.
     private func moreMenu(connected: Bool, sel: [RemoteEntry], copies: Bool = false, all: Bool = false) -> some View {
         IconMenu(icon: "ellipsis", help: L("Más")) {
             if all {
@@ -294,10 +299,17 @@ struct RemoteBrowserView: View {
                 Label(browser.showHidden ? L("Esconder los ocultos") : L("Mostrar los ocultos"), systemImage: browser.showHidden ? "eye.slash" : "eye")
             }
             if all {
-                let one = sel.count == 1 ? sel[0] : nil
-                Button { if let one { browser.edits?.edit(one) } } label: { Label(L("Editar…"), systemImage: "square.and.pencil") }
-                    .disabled(!connected || !(one.map(RemoteEdits.canEdit) ?? false))
-                Button(role: .destructive) { browser.askDelete(sel) } label: { Label(L("Borrar…"), systemImage: "trash") }.disabled(sel.isEmpty)
+                if browser.isLocal {
+                    Button { revealInFinder(sel) } label: { Label(L("Mostrar en el Finder"), systemImage: "macwindow") }.disabled(!connected)
+                } else {
+                    let one = sel.count == 1 ? sel[0] : nil
+                    Button { if let one { browser.edits?.edit(one) } } label: { Label(L("Editar…"), systemImage: "square.and.pencil") }
+                        .disabled(!connected || !(one.map(RemoteEdits.canEdit) ?? false))
+                }
+                Button(role: .destructive) { browser.askDelete(sel) } label: {
+                    Label(browser.isLocal ? L("Llevar a la Papelera") : L("Borrar…"), systemImage: "trash")
+                }
+                .disabled(sel.isEmpty)
             }
             if copies || compact {
                 MenuDivider()
@@ -311,6 +323,14 @@ struct RemoteBrowserView: View {
         ViewThatFits(in: .horizontal) {
             localToolbarRow(connected: connected, sel: sel, narrow: false)
             localToolbarRow(connected: connected, sel: sel, narrow: true).onAppear { browser.filter = "" }
+            // (en la vista dividida: todo en «⋯», como la del servidor)
+            HStack(spacing: 6) {
+                IconButton(icon: "arrow.up",
+                           help: L("Carpeta de arriba")) { browser.goUp() }.disabled(!connected || browser.path == "/")
+                moreMenu(connected: connected, sel: sel, all: true)
+                Spacer(minLength: 0)
+            }
+            .onAppear { browser.filter = "" }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .frame(maxWidth: .infinity)
@@ -420,7 +440,7 @@ struct RemoteBrowserView: View {
     private var header: some View {
         HStack(spacing: 0) {
             column(L("Nombre"), .name).frame(maxWidth: .infinity, alignment: .leading)
-            column(L("Tamaño"), .size, trailing: true).frame(width: compact ? 70 : 90, alignment: .trailing)
+            if columns.size { column(L("Tamaño"), .size, trailing: true).frame(width: compact ? 70 : 90, alignment: .trailing) }
             if columns.permissions {
                 column(L("Permisos"), .permissions).frame(width: 104, alignment: .leading).padding(.leading, 14)
                 Text(L("Propietario").uppercased()).frame(width: 130, alignment: .leading)
@@ -431,7 +451,7 @@ struct RemoteBrowserView: View {
         }
         .font(t.ui(10, .bold)).tracking(t.tracking / 2)
         .foregroundStyle(SwiftUI.Color(t.accent2))
-        .padding(.horizontal, 10).frame(height: 24)
+        .padding(.horizontal, 10).padding(.trailing, scrollerWidth).frame(height: 24)
         .background(SwiftUI.Color(t.bar).opacity(0.8))
         .overlay(alignment: .bottom) { NeonLine(color: t.accent2) }
     }
@@ -460,6 +480,11 @@ struct RemoteBrowserView: View {
                         .font(t.ui(12)).foregroundStyle(SwiftUI.Color(t.dim)).padding(30)
                 }
             }
+        }
+        // (contra la propia lista y no contra `listWidth`: en un panel muy estrecho la cabecera ensancha el explorador, y cada
+        //  medida agrandaría la siguiente sin fin)
+        .onScrollGeometryChange(for: Double.self) { Double($0.containerSize.width - $0.contentSize.width) } action: { _, w in
+            scrollerWidth = max(0, w)
         }
         .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -704,8 +729,10 @@ private struct EntryRow: View {
             }
             .padding(.leading, CGFloat(depth) * 16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(entry.isDirectory ? "—" : entry.size.map(RemoteListing.size) ?? "?")
-                .frame(width: compact ? 70 : 90, alignment: .trailing)
+            if columns.size {
+                Text(entry.isDirectory ? "—" : entry.size.map(RemoteListing.size) ?? "?")
+                    .frame(width: compact ? 70 : 90, alignment: .trailing)
+            }
             if columns.permissions {
                 Text(entry.permissionString).frame(width: 104, alignment: .leading).padding(.leading, 14)
                     .foregroundStyle(SwiftUI.Color(t.dim))
@@ -896,7 +923,7 @@ private struct FTPPasswordPrompt: View {
             }
         }
         .padding(20)
-        .frame(width: 440)
+        .frame(maxWidth: 440)
         .background(RoundedRectangle(cornerRadius: t.corner ?? 8).fill(SwiftUI.Color(t.bar.opaque)))
         .overlay(RoundedRectangle(cornerRadius: t.corner ?? 8).strokeBorder(SwiftUI.Color(t.accent).opacity(0.4)))
         .shadow(color: SwiftUI.Color(t.accent).opacity(0.3), radius: t.glow(12))
@@ -949,7 +976,7 @@ private struct MD5Panel: View {
             }
         }
         .padding(20)
-        .frame(width: 480)
+        .frame(maxWidth: 480)
         .background(RoundedRectangle(cornerRadius: t.corner ?? 8).fill(SwiftUI.Color(t.bar.opaque)))
         .overlay(RoundedRectangle(cornerRadius: t.corner ?? 8).strokeBorder(SwiftUI.Color(t.accent).opacity(0.4)))
         .shadow(color: SwiftUI.Color(t.accent).opacity(0.3), radius: t.glow(12))
@@ -966,7 +993,7 @@ private struct MD5Panel: View {
         case .done(let hash):
             HStack(spacing: 8) {
                 Text(hash).font(t.mono(14)).foregroundStyle(SwiftUI.Color(t.text)).textSelection(.enabled)
-                    .padding(.horizontal, 8).frame(height: 30)
+                    .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 30)       // (entero, en varias líneas si no cabe)
                     .background(RoundedRectangle(cornerRadius: t.corner ?? 5).fill(SwiftUI.Color(t.background.opaque)))
                 Spacer(minLength: 0)
                 NeonButton(title: copied ? L("Copiado") : L("Copiar MD5"), icon: copied ? "checkmark" : "doc.on.doc",
@@ -1024,6 +1051,7 @@ struct TransferPanel: View {
             HStack {
                 Text(L("TRANSFERENCIAS")).font(t.ui(10, .heavy)).tracking(t.tracking).foregroundStyle(SwiftUI.Color(t.accent))
                 Text(L("servidor ↔ servidor en memoria · sin pasar por el disco del Mac")).font(t.ui(10)).foregroundStyle(SwiftUI.Color(t.dim))
+                    .layoutPriority(-1)                             // (si no cabe todo, cede la nota y no los botones)
                 Spacer()
                 Toggle(L("Comprobar MD5"), isOn: Binding(get: { model.settings.verifyTransfers },
                                                          set: { model.settings.verifyTransfers = $0 }))
@@ -1059,7 +1087,8 @@ private struct TransferRow: View {
                 }
                 NeonProgress(fraction: job.status.bar, color: color)
             }
-            Text(detail).font(t.mono(10.5)).foregroundStyle(SwiftUI.Color(color)).frame(width: 170, alignment: .trailing)
+            // (170 como mucho y no fijos: en un panel estrecho ensanchaba el explorador y sacaba las flechas del medio)
+            Text(detail).font(t.mono(10.5)).foregroundStyle(SwiftUI.Color(color)).frame(maxWidth: 170, alignment: .trailing)
                 .lineLimit(1).truncationMode(.middle)
             if !job.finished {
                 IconButton(icon: "xmark", tint: t.bad, help: L("Cancelar")) { job.cancel() }

@@ -188,7 +188,7 @@ import Testing
         #expect(try leer(d + "/a.txt") == "original")
     }
 
-    // MARK: el separador entre los paneles (Windows)
+    // MARK: el separador entre los paneles
 
     @Test func separadorRespetaLosMinimosYElSitioQueHay() {
         let usable = 1000.0
@@ -199,6 +199,17 @@ import Testing
         #expect(PaneSplit.fraction(at: .nan, usable: usable) == PaneSplit.fallback)
         #expect(PaneSplit.fraction(at: 300, usable: 0) == PaneSplit.fallback)
         #expect(PaneSplit.clamp(.infinity, usable: usable) == PaneSplit.fallback)
+    }
+
+    @Test func losMinimosDeLosDosPanelesSiempreCaben() {
+        #expect(PaneSplit.minimums(usable: 1000) == (PaneSplit.minLocal, PaneSplit.minRemote))
+        #expect(PaneSplit.minimums(usable: 656) == (280, 328))      // (la ventana más pequeña del Mac, con las sesiones a la vista)
+        #expect(PaneSplit.minimums(usable: 475) == (237, 237))      // (la mitad de una pantalla de 1024)
+        #expect(PaneSplit.minimums(usable: -35) == (0, 0))          // (aún sin medir)
+        for ancho in stride(from: 0.0, through: 1500, by: 7.5) {
+            let m = PaneSplit.minimums(usable: ancho)
+            #expect(m.local + m.remote <= ancho)
+        }
     }
 
     // MARK: lo recordado
